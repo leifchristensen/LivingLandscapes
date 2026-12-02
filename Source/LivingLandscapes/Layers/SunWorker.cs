@@ -39,14 +39,13 @@ public class SunWorker : EnvironmentLayerWorker
         float latitude = LatitudeOf(context.Map);
         float sunDirection = latitude >= 0f ? -Mathf.PI / 2f : Mathf.PI / 2f;
         float zenith = Mathf.Min(Mathf.Abs(latitude), MaxZenith) * Mathf.Deg2Rad;
-        float cosZ = Mathf.Cos(zenith), sinZ = Mathf.Sin(zenith);
 
         var sun = new float[slope.Length];
         for (int i = 0; i < sun.Length; i++)
         {
-            float beta = Mathf.Atan(slope[i]);
-            float cosI = Mathf.Cos(beta) * cosZ + Mathf.Sin(beta) * sinZ * Mathf.Cos(aspect[i] - sunDirection);
-            sun[i] = Mathf.Clamp01(p.flatExposure * Mathf.Max(0f, cosI) / cosZ);
+            // P7 Lambert cosine law: insolation on a slope relative to flat ground (zenith capped at MaxZenith, so Principles' 1e-3 floor never acts).
+            sun[i] = Mathf.Clamp01(p.flatExposure * (float)Principles.SolarGeometry.SlopeInsolationRatio(
+                Mathf.Atan(slope[i]), zenith, aspect[i], sunDirection));
         }
         return sun;
     }
