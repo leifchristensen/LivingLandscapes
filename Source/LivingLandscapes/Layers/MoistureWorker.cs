@@ -49,7 +49,7 @@ public class MoistureWorker : EnvironmentLayerWorker
         var moisture = new float[distance.Length];
         for (int i = 0; i < moisture.Length; i++)
         {
-            float proximity = Mathf.Exp(-distance[i] / p.waterReachCells);
+            float proximity = (float)Principles.WaterBalance.WaterProximity(distance[i], p.waterReachCells);
             // The one water formula (#132): rain, terrain and open water, each wetting what the others leave dry.
             moisture[i] = WaterFieldMath.Moisture(climate, wetness?[i] ?? 0f, proximity);
         }
