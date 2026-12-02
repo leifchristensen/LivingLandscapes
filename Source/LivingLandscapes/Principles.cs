@@ -15,7 +15,8 @@ namespace LivingLandscapes.Principles;
 //    parameters too, supplied by XML or settings. Only physical constants and literature-fitted constants are built in.
 //  - Lengths are in map metres and cells are one map metre unless a parameter says otherwise. Discharge is the model's
 //    relative discharge (map scale), not a real cubic metres per second, unless stated.
-//  - Nothing calls these yet. Replacing the duplicated copies in the generators is a separate, later step.
+//  - The game code calls these; a local copy of a law elsewhere is a bug. Calibration (floors on inputs, ceilings, unit
+//    conversions, regime nudges) stays at the call site.
 
 /// <summary>Small numeric helpers shared by the principles.</summary>
 internal static class PrincipleMath
