@@ -185,7 +185,9 @@ public class HydraulicsTests
     public void Speed_IsCappedAtTheCriticalSpeed_AndNeverNaNOnFlatOrAdverseSlope()
     {
         float steep = Hydraulics.Speed(0.5f, 10f, 0.035f);
-        Assert.Equal(Mathf.Sqrt(Hydraulics.Gravity * 0.5f), steep);
+        // Speed is computed in double (Principles) and cast back: allow one float step, not exact equality.
+        float expected = Mathf.Sqrt(Hydraulics.Gravity * 0.5f);
+        Assert.InRange(steep, expected - 1e-5f, expected + 1e-5f);
         Assert.True(Hydraulics.Speed(0.5f, 0f, 0.035f) > 0f);
         Assert.True(Hydraulics.Speed(0.5f, -1f, 0.035f) > 0f);
         Assert.True(Hydraulics.Speed(0f, 0.01f, 0.035f) > 0f);
