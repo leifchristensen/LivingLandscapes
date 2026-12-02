@@ -572,8 +572,17 @@ internal static class DrainageNetwork
             if (o > top) { top = o; count = 1; }
             else if (o == top) count++;
         }
-        return top == 0 ? 1 : count >= 2 ? top + 1 : top;
+        return StrahlerOrder(top, count);
     }
+
+    /// <summary>
+    /// Strahler stream order from the running top: the highest order among the tributaries seen so far and how many of them
+    /// reach it. A headwater (no tributaries, top 0) is order 1; two tributaries of the top order raise it by one.
+    /// </summary>
+    /// <param name="topTributaryOrder">The highest order among the streams that join (0 for none).</param>
+    /// <param name="countAtTop">How many tributaries have that order.</param>
+    public static int StrahlerOrder(int topTributaryOrder, int countAtTop) =>
+        topTributaryOrder == 0 ? 1 : countAtTop >= 2 ? topTributaryOrder + 1 : topTributaryOrder;
 }
 
 // =====================================================================================================================
