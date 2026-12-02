@@ -1077,8 +1077,8 @@ public static class LandscapeGenerator
 
         var rockK = new float[n];
         var creep = new float[n];
-        // Explicit diffusion is stable only below 0.25 per step.
-        float maxCreepFactor = 0.24f / Mathf.Max(1e-6f, p.hillslopeDiffusion);
+        // Explicit diffusion is stable only below 0.25 per step (HillslopeDiffusion.StabilityLimit, 0.25 x 0.96 = 0.24).
+        float maxCreepFactor = (float)Principles.HillslopeDiffusion.StabilityLimit() / Mathf.Max(1e-6f, p.hillslopeDiffusion);
 
         int count = 0;
         // A world river's bed is never lifted above its graded height (uplift, deposit or creep): erosion may cut it lower, nothing fills it.
@@ -1337,9 +1337,11 @@ public static class LandscapeGenerator
                 // otherwise raise the cell toward its receiver, filling hollows with ground from nowhere.
                 if (r < 0 || h[c] <= h[r])
                     continue;
-                float f = p.erodibility * rockK[c] * Mathf.Pow(area[c], p.areaExponent) / receiverDist[c];
+                // Stream power (P2): the step factor is K A^m / distance (slope 1 here; the implicit step divides by the distance).
+                // rockK already carries the cell's erodibility, so p.erodibility x rockK counts it twice: kept as it is (results do not change).
+                float f = (float)Principles.StreamPowerErosion.Incision(p.erodibility * rockK[c], area[c], 1.0, p.areaExponent, 1.0) / receiverDist[c];
                 float before = h[c];
-                h[c] = (h[c] + f * h[r]) / (1f + f);
+                h[c] = (float)Principles.StreamPowerErosion.ImplicitStep(h[c], h[r], f);
                 eroded[c] = Mathf.Max(0f, before - h[c]);
                 // Cutting into a cell removes its deposit first.
                 deposited[c] = Mathf.Max(0f, deposited[c] - eroded[c]);
@@ -1536,8 +1538,9 @@ public static class LandscapeGenerator
                 int i = z * gx + x;
                 if (outlet[i])
                     continue;
-                float laplacian = h[i - 1] + h[i + 1] + h[i - gx] + h[i + gx] - 4f * h[i];
-                next[i] = h[i] + k * factor[i] * laplacian;
+                // Hillslope diffusion (soil creep, Culling 1960): the five-point Laplacian and the explicit step, weak rock creeping faster.
+                double laplacian = Principles.HillslopeDiffusion.Laplacian(h[i], h[i - 1], h[i + 1], h[i - gx], h[i + gx]);
+                next[i] = (float)Principles.HillslopeDiffusion.Step(h[i], laplacian, k, factor[i]);
             }
         }
         Array.Copy(next, h, h.Length);
