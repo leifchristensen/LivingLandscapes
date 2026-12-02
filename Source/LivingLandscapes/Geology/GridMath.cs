@@ -79,7 +79,7 @@ public static class GridMath
         radius = Mathf.Max(1, Mathf.CeilToInt(sigma * 3f));
         var kernel = new float[radius * 2 + 1];
         for (int i = -radius; i <= radius; i++)
-            kernel[i + radius] = Mathf.Exp(-(i * i) / (2f * sigma * sigma));
+            kernel[i + radius] = (float)Principles.PrincipleMath.Gaussian(i, sigma);
         return kernel;
     }
 
