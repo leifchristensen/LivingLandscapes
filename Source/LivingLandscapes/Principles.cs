@@ -17,6 +17,9 @@ namespace LivingLandscapes.Principles;
 //    relative discharge (map scale), not a real cubic metres per second, unless stated.
 //  - The game code calls these; a local copy of a law elsewhere is a bug. Calibration (floors on inputs, ceilings, unit
 //    conversions, regime nudges) stays at the call site.
+//  - These compute in double precision and callers cast to float, so a result can differ in the last digit from float
+//    arithmetic. A cell sitting exactly on a yes/no threshold (a hollow at the water table, a plant at its minimum fitness)
+//    can then flip. Accepted by the owner as rounding (issue #262).
 
 /// <summary>Small numeric helpers shared by the principles.</summary>
 internal static class PrincipleMath
