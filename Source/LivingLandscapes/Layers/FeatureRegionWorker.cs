@@ -24,7 +24,7 @@ public class FeatureRegionWorker : EnvironmentLayerWorker
         var kinds = new float[context.CellCount];
         for (int i = 0; i < kinds.Length; i++)
         {
-            PlannedRegion drawn = regions.Shown ?? (regions.Dominant[i] >= 0 ? regions.Table[regions.Dominant[i]] : null);
+            PlannedRegion drawn = regions.Shown ?? (regions.Drawn[i] >= 0 ? regions.Table[regions.Drawn[i]] : null);
             kinds[i] = drawn != null && weight[i] > 0f ? drawn.region.type.index : NoRegion;
         }
         return kinds;

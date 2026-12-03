@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using LivingLandscapes.Environment;
 using LivingLandscapes.Geology;
@@ -43,10 +45,10 @@ public static class LayerImageExporter
             float[] opacity = style.opacityLayer != null && environment.TryGetGrid(style.opacityLayer, out EnvironmentGrid opacityGrid)
                 ? opacityGrid.ToArray()
                 : null;
-            float[] contourValues = style.contourLayer != null && environment.TryGetGrid(style.contourLayer, out EnvironmentGrid contourGrid)
-                ? contourGrid.ToArray()
+            List<(float[] weights, Color color)> outlines = style.regionOutlines && environment.PlannedRegions is { } regions
+                ? regions.Outlined.Select(row => (regions.RelativeWeights(row), FeatureTypeColours.OutlineOf(row.region.type))).ToList()
                 : null;
-            Export(map, grid, style, path, markCliffs, opacity, contourValues);
+            Export(map, grid, style, path, markCliffs, opacity, outlines);
             if (GenCommandLine.CommandLineArgPassed("ll-export-raw"))
                 ExportRaw(grid.ToArray(), Path.Combine(Folder, $"{layer.defName}.f32"));
             summary.AppendLine($"{layer.defName}: min {grid.Min:F3} max {grid.Max:F3} {layer.unit} -> {path}");
@@ -104,11 +106,11 @@ public static class LayerImageExporter
 
     /// <summary>
     /// Writes one layer. With <paramref name="markCliffs"/>, terrace cliffs (dark red) and steps (white) are drawn
-    /// over it, so their placement can be checked against the contours. <paramref name="contourValues"/> are the values of
-    /// the style's contour layer, whose one line is drawn over this layer.
+    /// over it, so their placement can be checked against the contours. <paramref name="outlines"/> are feature
+    /// regions' relative weights and colours, whose half-strength lines are drawn over this layer.
     /// </summary>
     private static void Export(Map map, EnvironmentGrid grid, OverlayProperties style, string path, bool markCliffs, float[] opacity = null,
-        float[] contourValues = null)
+        List<(float[] weights, Color color)> outlines = null)
     {
         int sizeX = map.Size.x;
         int sizeZ = map.Size.z;
@@ -126,17 +128,6 @@ public static class LayerImageExporter
                     ? values[CellIndicesUtility.CellToIndex(px / PixelsPerCell, py / PixelsPerCell, sizeX)]
                     : Sample(values, sizeX, sizeZ, (px + 0.5f) / PixelsPerCell - 0.5f, (py + 0.5f) / PixelsPerCell - 0.5f);
         }
-        float[] line = null;
-        if (contourValues != null)
-        {
-            line = new float[width * height];
-            for (int py = 0; py < height; py++)
-            {
-                for (int px = 0; px < width; px++)
-                    line[py * width + px] = Sample(contourValues, sizeX, sizeZ, (px + 0.5f) / PixelsPerCell - 0.5f, (py + 0.5f) / PixelsPerCell - 0.5f);
-            }
-        }
-
         var pixels = new Color[width * height];
         bool contours = style.contourInterval > 0f;
         for (int py = 0; py < height; py++)
@@ -158,8 +149,6 @@ public static class LayerImageExporter
                     if (level != int.MinValue)
                         color = Color.Lerp(color, style.contourColor, style.IsIndexLevel(level) ? 1f : 0.7f);
                 }
-                if (line != null && CrossesAt(line, width, height, px, py, style.contourLevel))
-                    color = style.contourColor;
                 if (markCliffs && map.edificeGrid[CellIndicesUtility.CellToIndex(px / PixelsPerCell, py / PixelsPerCell, sizeX)] is { } cliff
                     && CliffDefs.IsCliff(cliff.def))
                     color = cliff.def.passability == Traversability.Standable ? StepsMark : CliffMark;
@@ -168,12 +157,60 @@ public static class LayerImageExporter
             }
         }
 
+        if (outlines != null)
+            DrawOutlines(pixels, width, height, sizeX, sizeZ, outlines, style.contourColor);
         MarkStartSpot(map, pixels, width);
         var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
         texture.SetPixels(pixels);
         texture.Apply();
         texture.SaveAsPNG(path);
         Object.Destroy(texture);
+    }
+
+    /// <summary>
+    /// Feature regions' half-strength lines in their own colours over a dark edging, all edgings first so no region's
+    /// edging covers another's colour.
+    /// </summary>
+    private static void DrawOutlines(Color[] pixels, int width, int height, int sizeX, int sizeZ,
+        List<(float[] weights, Color color)> outlines, Color casing)
+    {
+        var crossings = new List<(List<int> pixels, Color color)>();
+        var sampled = new float[width * height];
+        foreach ((float[] weights, Color color) in outlines)
+        {
+            for (int py = 0; py < height; py++)
+            {
+                for (int px = 0; px < width; px++)
+                    sampled[py * width + px] = Sample(weights, sizeX, sizeZ, (px + 0.5f) / PixelsPerCell - 0.5f, (py + 0.5f) / PixelsPerCell - 0.5f);
+            }
+            var line = new List<int>();
+            for (int py = 0; py < height; py++)
+            {
+                for (int px = 0; px < width; px++)
+                {
+                    if (CrossesAt(sampled, width, height, px, py, FeatureShapeMath.HalfStrength))
+                        line.Add(py * width + px);
+                }
+            }
+            crossings.Add((line, color));
+        }
+
+        void Stamp(int at, int from, int to, Color color)
+        {
+            for (int dy = from; dy <= to; dy++)
+            {
+                for (int dx = from; dx <= to; dx++)
+                {
+                    int x = at % width + dx, y = at / width + dy;
+                    if (x >= 0 && y >= 0 && x < width && y < height)
+                        pixels[y * width + x] = new Color(color.r, color.g, color.b, 1f);
+                }
+            }
+        }
+        foreach ((List<int> line, _) in crossings)
+            line.ForEach(at => Stamp(at, -1, 2, casing));
+        foreach ((List<int> line, Color color) in crossings)
+            line.ForEach(at => Stamp(at, 0, 1, color));
     }
 
     /// <summary>

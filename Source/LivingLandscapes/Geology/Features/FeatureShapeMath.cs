@@ -91,6 +91,28 @@ public static class FeatureShapeMath
     /// <summary>A weight as a share of its shape's peak, 0..1: how strongly the region acts here compared with its strongest.</summary>
     public static float RelativeWeight(float weight, float peak) => peak > 0f ? Mathf.Clamp01(weight / peak) : 0f;
 
+    /// <summary>The relative weight a region's outline is drawn at: inside it the region acts at half strength or more.</summary>
+    public const float HalfStrength = 0.5f;
+
+    /// <summary>
+    /// Which of the regions on a cell the "Feature regions" overlay draws: of those inside their outline there
+    /// (<paramref name="relative"/> at <see cref="HalfStrength"/> or more), the narrowest (fewest cells inside its outline,
+    /// <paramref name="areas"/>), so a narrow region shows inside a wide one. Outside every outline, the strongest.
+    /// -1 where none acts; a tie keeps the region listed first.
+    /// </summary>
+    public static int RegionOnTop(IReadOnlyList<float> relative, IReadOnlyList<int> areas)
+    {
+        int narrowest = -1, strongest = -1;
+        for (int r = 0; r < relative.Count; r++)
+        {
+            if (relative[r] >= HalfStrength && (narrowest < 0 || areas[r] < areas[narrowest]))
+                narrowest = r;
+            if (relative[r] > 0f && (strongest < 0 || relative[r] > relative[strongest]))
+                strongest = r;
+        }
+        return narrowest >= 0 ? narrowest : strongest;
+    }
+
     /// <summary>1 within <paramref name="size"/> - <paramref name="edge"/> of the core, 0 beyond size + edge, smooth between.</summary>
     public static float Falloff(float distance, float size, float edge) =>
         1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(size - edge, size + edge, distance));

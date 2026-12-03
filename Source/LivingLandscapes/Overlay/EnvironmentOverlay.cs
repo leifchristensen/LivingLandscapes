@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using LivingLandscapes.Environment;
+using LivingLandscapes.Geology;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -16,6 +17,10 @@ public class EnvironmentOverlay
 {
     private const float MinorWidth = 0.08f;
     private const float IndexWidth = 0.18f;
+
+    /// <summary>A feature region's outline, and the dark edging under it.</summary>
+    private const float OutlineWidth = 0.3f;
+    private const float OutlineCasingWidth = 0.55f;
 
     /// <summary>One label every this many segments of an index contour.</summary>
     private const int SegmentsPerLabel = 60;
@@ -98,13 +103,8 @@ public class EnvironmentOverlay
             map.Size.x, map.Size.z, FillRenderQueue, style.fillOpacity);
 
         float altitude = AltitudeLayer.MetaOverlays.AltitudeFor();
-        if (style.contourLayer != null && environment.TryGetGrid(style.contourLayer, out EnvironmentGrid contourGrid))
-        {
-            var edge = new LineMeshBuilder(altitude);
-            foreach (ContourSegment s in ContourTracer.TraceAt(contourGrid.ToArray(), map.Size.x, map.Size.z, style.contourLevel))
-                edge.Add(s.A, s.B, IndexWidth);
-            render.lines.Add((LineMaterial(style), edge.Finish()));
-        }
+        if (style.regionOutlines && environment.PlannedRegions != null)
+            AddRegionOutlines(render, altitude);
 
         if (style.contourInterval <= 0f)
             return render;
@@ -131,10 +131,43 @@ public class EnvironmentOverlay
         return render;
     }
 
-    private static Material LineMaterial(OverlayProperties style)
+    /// <summary>
+    /// Each region's half-strength outline in its own colour over a dark edging, so a region still shows where it lies
+    /// under another. The legend then also names a region that only its outline shows.
+    /// </summary>
+    private void AddRegionOutlines(LayerRender render, float altitude)
     {
-        Material material = SolidColorMaterials.NewSolidColorMaterial(style.contourColor, ShaderDatabase.SolidColor);
-        material.renderQueue = LineRenderQueue;
+        Map map = environment.Map;
+        PlannedRegions regions = environment.PlannedRegions;
+        var casing = new LineMeshBuilder(altitude);
+        var coloured = new List<(Material material, List<Mesh> meshes)>();
+        var outlinedTypes = new HashSet<int>();
+        foreach (PlannedRegion row in regions.Outlined)
+        {
+            List<ContourSegment> outline = ContourTracer.TraceAt(regions.RelativeWeights(row), map.Size.x, map.Size.z, FeatureShapeMath.HalfStrength);
+            if (outline.Count == 0)
+                continue;
+            var line = new LineMeshBuilder(altitude);
+            foreach (ContourSegment s in outline)
+            {
+                casing.Add(s.A, s.B, OutlineCasingWidth);
+                line.Add(s.A, s.B, OutlineWidth);
+            }
+            coloured.Add((LineMaterial(FeatureTypeColours.OutlineOf(row.region.type), LineRenderQueue + 1), line.Finish()));
+            outlinedTypes.Add(row.region.type.index);
+        }
+        render.lines.Add((LineMaterial(render.style.contourColor, LineRenderQueue), casing.Finish()));
+        render.lines.AddRange(coloured);
+        // The style is this map's own copy (a discrete layer lists only what is present), so the list can be replaced.
+        render.style.colors = render.layer.overlay.colors.FindAll(stop => render.style.colors.Contains(stop) || outlinedTypes.Contains((int)stop.value));
+    }
+
+    private static Material LineMaterial(OverlayProperties style) => LineMaterial(style.contourColor, LineRenderQueue);
+
+    private static Material LineMaterial(Color color, int renderQueue)
+    {
+        Material material = SolidColorMaterials.NewSolidColorMaterial(color, ShaderDatabase.SolidColor);
+        material.renderQueue = renderQueue;
         return material;
     }
 

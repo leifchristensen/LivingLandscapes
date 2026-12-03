@@ -32,11 +32,12 @@ public class PlannedRegions
     /// <summary>The one region the dev overlay shows (debug action "Feature regions: show one region"); null shows all.</summary>
     public PlannedRegion Shown { get; set; }
 
-    /// <summary>Per map cell (x fastest), the table index of the region with the largest relative weight there; -1 for none.</summary>
-    public int[] Dominant { get; }
+    /// <summary>Per map cell (x fastest), the table index of the region the overlay draws there
+    /// (<see cref="FeatureShapeMath.RegionOnTop"/>); -1 for none.</summary>
+    public int[] Drawn { get; }
 
     /// <summary>Per map cell, that region's relative weight, 0..1.</summary>
-    public float[] DominantWeight { get; }
+    public float[] DrawnWeight { get; }
 
     /// <summary>The largest difference found between <see cref="FeaturePlan.WeightAtMapCell"/> and the generator's own weights.</summary>
     public float SelfCheckDiff { get; }
@@ -66,8 +67,10 @@ public class PlannedRegions
             planIndex.Add(r);
         }
 
-        Dominant = new int[sizeX * sizeZ];
-        DominantWeight = new float[sizeX * sizeZ];
+        var weights = new float[table.Count][];
+        var areas = new int[table.Count];
+        for (int t = 0; t < table.Count; t++)
+            weights[t] = new float[sizeX * sizeZ];
         for (int z = 0; z < sizeZ; z++)
         {
             for (int x = 0; x < sizeX; x++)
@@ -75,21 +78,24 @@ public class PlannedRegions
                 int cell = z * sizeX + x;
                 Vector2 p = FeatureShapeMath.MapFraction(x, z, sizeX, sizeZ);
                 Vector2 warp = plan.WarpAt(p);
-                int best = -1;
-                float strongest = 0f;
                 for (int t = 0; t < table.Count; t++)
                 {
-                    float w = FeatureShapeMath.RelativeWeight(FeatureShapeMath.WarpedWeight(table[t].region, p, warp), table[t].peak);
-                    // A tie keeps the region listed first.
-                    if (w > strongest)
-                    {
-                        strongest = w;
-                        best = t;
-                    }
+                    weights[t][cell] = FeatureShapeMath.RelativeWeight(FeatureShapeMath.WarpedWeight(table[t].region, p, warp), table[t].peak);
+                    if (weights[t][cell] >= FeatureShapeMath.HalfStrength)
+                        areas[t]++;
                 }
-                Dominant[cell] = best;
-                DominantWeight[cell] = strongest;
             }
+        }
+
+        Drawn = new int[sizeX * sizeZ];
+        DrawnWeight = new float[sizeX * sizeZ];
+        var here = new float[table.Count];
+        for (int cell = 0; cell < Drawn.Length; cell++)
+        {
+            for (int t = 0; t < table.Count; t++)
+                here[t] = weights[t][cell];
+            Drawn[cell] = FeatureShapeMath.RegionOnTop(here, areas);
+            DrawnWeight[cell] = Drawn[cell] >= 0 ? here[Drawn[cell]] : 0f;
         }
 
         // Self-check: where a model cell lies on the map, the weight asked for by map position is the generator's own weight.
@@ -112,6 +118,9 @@ public class PlannedRegions
         }
         SelfCheckDiff = largest;
     }
+
+    /// <summary>The regions whose outlines the overlay draws: the one shown alone, or all of them.</summary>
+    public IEnumerable<PlannedRegion> Outlined => Shown != null ? new[] { Shown } : (IEnumerable<PlannedRegion>)table;
 
     /// <summary>One region's relative weight per map cell (x fastest), whether or not another region dominates there.</summary>
     public float[] RelativeWeights(PlannedRegion row)

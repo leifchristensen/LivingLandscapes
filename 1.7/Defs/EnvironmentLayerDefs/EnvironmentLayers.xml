@@ -722,7 +722,7 @@
   <LivingLandscapes.Environment.EnvironmentLayerDef>
     <defName>LL_FeatureRegion</defName>
     <label>feature regions</label>
-    <description>Dev view: the areas the generator marked before shaping the ground, coloured by kind. Stronger colour where a region acts more strongly; the line is where it acts at half strength. Where regions overlap, the strongest shows (debug action "Feature regions: show one region" shows one alone). Only known on a freshly generated map. Computed when shown; not saved.</description>
+    <description>Dev view: the areas the generator marked before shaping the ground, coloured by kind. Stronger colour where a region acts more strongly; each region has a line in its own colour where it acts at half strength. Where regions overlap, the narrowest shows on top (debug action "Feature regions: show one region" shows one alone). Only known on a freshly generated map. Computed when shown; not saved.</description>
     <workerClass>LivingLandscapes.Layers.FeatureRegionWorker</workerClass>
     <onDemand>true</onDemand>
     <precision>UShort</precision>
@@ -734,8 +734,7 @@
       <featureTypeColors>true</featureTypeColors>
       <discrete>true</discrete>
       <opacityLayer>LL_FeatureRegionWeight</opacityLayer>
-      <contourLayer>LL_FeatureRegionWeight</contourLayer>
-      <contourLevel>0.5</contourLevel>
+      <regionOutlines>true</regionOutlines>
       <fillOpacity>0.75</fillOpacity>
     </overlay>
   </LivingLandscapes.Environment.EnvironmentLayerDef>

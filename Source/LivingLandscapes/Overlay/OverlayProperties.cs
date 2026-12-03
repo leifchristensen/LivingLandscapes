@@ -111,11 +111,9 @@ public class OverlayProperties
     /// </summary>
     public bool discrete;
 
-    /// <summary>Another layer whose <see cref="contourLevel"/> line is drawn over this one, such as where its strength is half.</summary>
-    public EnvironmentLayerDef contourLayer;
-
-    /// <summary>The value of <see cref="contourLayer"/> the line is drawn at.</summary>
-    public float contourLevel = 0.5f;
+    /// <summary>Draw each feature region's half-strength outline in its type's colour, also where another region is drawn
+    /// over it.</summary>
+    public bool regionOutlines;
 
     /// <summary>The colour stops are built in code after the defs load, one per feature type (<see cref="FeatureTypeColours"/>).</summary>
     public bool featureTypeColors;
