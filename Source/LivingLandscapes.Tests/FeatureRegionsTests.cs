@@ -417,4 +417,28 @@ public class FeatureRegionsTests
         Assert.Equal(1f, FeatureShapeMath.RelativeWeight(0.9f, 0.84375f));
         Assert.Equal(0f, FeatureShapeMath.RelativeWeight(0.5f, 0f));
     }
+
+    [Fact]
+    public void ANarrowRegionShowsInsideAWideOne()
+    {
+        // A wide region at full strength and a narrow one inside its outline: the narrow one is drawn.
+        Assert.Equal(1, FeatureShapeMath.RegionOnTop(new[] { 1f, 0.6f }, new[] { 900, 200 }));
+        // Outside the narrow region's outline the wide one stays.
+        Assert.Equal(0, FeatureShapeMath.RegionOnTop(new[] { 1f, 0.4f }, new[] { 900, 200 }));
+    }
+
+    [Fact]
+    public void OutsideEveryOutlineTheStrongestShows()
+    {
+        Assert.Equal(1, FeatureShapeMath.RegionOnTop(new[] { 0.1f, 0.3f }, new[] { 200, 900 }));
+        Assert.Equal(-1, FeatureShapeMath.RegionOnTop(new[] { 0f, 0f }, new[] { 200, 900 }));
+        Assert.Equal(-1, FeatureShapeMath.RegionOnTop(new float[0], new int[0]));
+    }
+
+    [Fact]
+    public void ATieKeepsTheRegionListedFirst()
+    {
+        Assert.Equal(0, FeatureShapeMath.RegionOnTop(new[] { 0.8f, 0.9f }, new[] { 300, 300 }));
+        Assert.Equal(0, FeatureShapeMath.RegionOnTop(new[] { 0.2f, 0.2f }, new[] { 300, 100 }));
+    }
 }

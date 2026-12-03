@@ -36,4 +36,12 @@ public static class FeatureTypeColours
 
     /// <summary>The colour a feature type is drawn in.</summary>
     public static Color Of(FeatureTypeDef type) => type.debugColor.a > 0f ? type.debugColor : NoColour;
+
+    /// <summary>The colour of a region's outline: its type's colour, opaque and lighter so it shows on its own fill.</summary>
+    public static Color OutlineOf(FeatureTypeDef type)
+    {
+        Color color = Color.Lerp(Of(type), Color.white, 0.35f);
+        color.a = 1f;
+        return color;
+    }
 }
