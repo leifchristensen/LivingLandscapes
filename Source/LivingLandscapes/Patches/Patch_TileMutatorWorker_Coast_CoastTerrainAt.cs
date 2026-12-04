@@ -6,9 +6,11 @@ using Verse;
 namespace LivingLandscapes.Patches;
 
 /// <summary>
-/// Land in the sea: where resistant rock stands as sea stacks (<see cref="MapComponent_Environment.PlannedStacks"/>), the coast
-/// mutator leaves the terrain the geology planned instead of painting sea or beach over it. Elsewhere the sea is shallow or deep
-/// by the depth of the sea floor.
+/// The coast mutator paints sea water and, beside it, a band of beach sand. Where the geology shaped this map's coast, that sand is
+/// never painted: the terrain the geology laid stays. So sand only appears where the geology's own rules put it, and proper beaches
+/// come later, from a shore process of their own. Land in the sea: where resistant rock stands as sea stacks
+/// (<see cref="MapComponent_Environment.PlannedStacks"/>), the mutator leaves the terrain the geology planned instead of painting sea
+/// over it. Elsewhere the sea is shallow or deep by the depth of the sea floor.
 /// </summary>
 [HarmonyPatch(typeof(TileMutatorWorker_Coast), "CoastTerrainAt")]
 public static class Patch_TileMutatorWorker_Coast_CoastTerrainAt
@@ -21,14 +23,15 @@ public static class Patch_TileMutatorWorker_Coast_CoastTerrainAt
         int i = map.cellIndices.CellToIndex(cell);
         if (__result == null)
             return;
-        // A sea stack, or a river crossing the beach (the coast paints sand, but the river's water runs there).
-        if ((environment.PlannedStacks?[i] ?? false) || (!__result.IsWater && (environment.PlannedRivers?.ChannelOf?[i] ?? -1) >= 0))
+        // Resistant rock the sea leaves standing: neither sea nor beach is painted over it.
+        if (environment.PlannedStacks?[i] ?? false)
         {
             __result = null;
             return;
         }
-        // Land the rivers built into the sea, and the sand band round it, is the geology's: no vanilla beach on a delta (plan risk 9).
-        if (!__result.IsWater && (environment.PlannedBuiltNear?[i] ?? false))
+        // The geology shaped this coast, so its dry land beside the sea is its own, not vanilla's beach sand. Where no sea level was
+        // planned (NaN), the geology did not shape the coast and vanilla keeps its sand.
+        if (!__result.IsWater && !float.IsNaN(environment.PlannedSeaLevel))
         {
             __result = null;
             return;
