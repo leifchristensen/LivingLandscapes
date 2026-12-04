@@ -7,8 +7,8 @@ namespace LivingLandscapes.Tests;
 /// <summary>
 /// The grain laws of the sediment model (#186): the fall velocity of a grain in still water (Ferguson and Church 2004), the
 /// half width of a plane mouth jet, and how the sideways length of a deposit scales with the fall velocity. Nothing in the game
-/// calls these yet; they are pinned here so a later step can move the equations out of the generators without changing them.
-/// The reference values are the published ones (Ferguson and Church's own worked examples and the two limits of their formula).
+/// calls these yet; they are pinned here so later steps of the grain model start from checked equations.
+/// The reference values are calculated from Ferguson and Church's formula and from its two limits.
 /// </summary>
 public class GrainLawsTests
 {
@@ -17,10 +17,10 @@ public class GrainLawsTests
         Math.Abs(value - reference) / Math.Abs(reference);
 
     [Theory]
-    [InlineData(0.016, 0.5861)]     // coarse sand, 16 mm: falls about half a metre per second
-    [InlineData(0.0005, 0.07105)]   // medium silt, 0.5 mm
-    [InlineData(0.00003, 0.0007844)] // clay, 30 micrometres: still settling after an hour
-    public void FallVelocity_MatchesPublishedValues(double grainDiameter, double expected)
+    [InlineData(0.016, 0.5861)]     // gravel, 16 mm: falls about half a metre per second
+    [InlineData(0.0005, 0.07105)]   // sand, 0.5 mm: about 7 cm per second
+    [InlineData(0.00003, 0.0007844)] // silt, 30 micrometres: under 1 mm per second
+    public void FallVelocity_MatchesReferenceValues(double grainDiameter, double expected)
     {
         double w = SedimentTransport.FallVelocity(grainDiameter);
         Assert.True(RelativeError(w, expected) < 0.001,
@@ -70,7 +70,7 @@ public class GrainLawsTests
     }
 
     [Theory]
-    [InlineData(4, 1, 2.0)] // a grain falling four times as fast is carried half as far sideways
+    [InlineData(4, 1, 2.0)] // a grain falling four times slower than the reference is carried twice as far
     [InlineData(1, 1, 1.0)]
     public void LateralLengthRatio_IsTheSquareRootOfTheFallVelocityRatio(double reference, double fallVelocity, double expected)
     {
