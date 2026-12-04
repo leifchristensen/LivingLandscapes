@@ -1163,3 +1163,38 @@ public class GrainLoadsTests
         Assert.True(GrainLoads.WorstDownstreamCoarsening(cells, grain, deposit, null, out _, s.minDepositShare, 0) > s.coarsenTolerance);
     }
 }
+
+/// <summary>
+/// Pins <see cref="Principles.SedimentTransport.ClassShareFloat"/>, extracted verbatim from the share line of
+/// GrainLoads.Excess (Sediment.Grains.cs:114, issue #262). The expected values are hand-computed from the same
+/// single-precision expression; any change to one must show up against the other.
+/// </summary>
+public class ClassShareFloatTests
+{
+    [Fact]
+    public void HandComputedShares()
+    {
+        // 0.25 * 3 / 6 = 0.125 of a usable capacity of 2 * 0.5 = 1 -> 0.125.
+        Assert.Equal(0.125f, Principles.SedimentTransport.ClassShareFloat(2f, 0.5f, 0.25f, 3f, 6f));
+        // A class as competent as the best one, carrying half the competence-weighted load (1 * 2 / 4), gets half the capacity.
+        Assert.Equal(0.5f, Principles.SedimentTransport.ClassShareFloat(1f, 1f, 1f, 2f, 4f), 6);
+        // No competence, no share; no load, no share.
+        Assert.Equal(0f, Principles.SedimentTransport.ClassShareFloat(1f, 1f, 0f, 2f, 4f));
+        Assert.Equal(0f, Principles.SedimentTransport.ClassShareFloat(1f, 1f, 0.5f, 0f, 4f));
+    }
+
+    [Fact]
+    public void MatchesTheOldExpressionBitForBit()
+    {
+        foreach (float capacity in new[] { 0f, 1f, 1.5f, 7.3f })
+            foreach (float best in new[] { 0f, 0.3f, 1f })
+                foreach (float competence in new[] { 0f, 0.05f, 0.5f, 1f })
+                    foreach (float load in new[] { 0f, 0.7f, 3f })
+                    {
+                        float sum = 0.4f;
+                        // The expression as it stood in GrainLoads.Excess before the extraction (Sediment.Grains.cs:114).
+                        float old = capacity * best * (competence * load / sum);
+                        Assert.Equal(old, Principles.SedimentTransport.ClassShareFloat(capacity, best, competence, load, sum));
+                    }
+    }
+}
