@@ -15,6 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\LivingLandscapes\Principles.cs" Link="Linked\Principles.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RankMath.cs" Link="Linked\RankMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Throughflow.cs" Link="Linked\Throughflow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\DeltaMath.cs" Link="Linked\DeltaMath.cs" />

@@ -146,7 +146,7 @@ public class StandAgeWorker : EnvironmentLayerWorker
     /// </summary>
     public static float Rotation(DisturbanceRegime regime, float rainfall, StandAgeExtension p)
     {
-        float Weather(float rain) => (1f - Mathf.Exp(-rain / p.fuelRainfall)) * Mathf.Exp(-rain / p.drynessRainfall);
+        float Weather(float rain) => (float)(1.0 / Principles.Succession.Rotation(1, rain, p.fuelRainfall, p.drynessRainfall, 1));
         float tile = Weather(Mathf.Max(rainfall, 1f)), typical = Weather(Mathf.Max(regime.rainfall, 1f));
         float scale = tile > 0f ? Mathf.Clamp(typical / tile, p.climateScale.min, p.climateScale.max) : p.climateScale.max;
         return regime.years * scale;

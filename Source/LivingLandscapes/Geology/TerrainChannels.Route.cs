@@ -147,7 +147,8 @@ public static partial class TerrainChannels
         {
             float over = depth - (h[j] - h[primary]);
             float slope = (h[c] - h[j]) / run;
-            return over > 0f && slope > 0f ? Mathf.Pow(over, 5f / 3f) * Mathf.Sqrt(slope) : 0f;
+            // P4 conveyance (Manning at unit roughness); returns 0 for depth <= 0 or slope <= 0, as the old inline check did.
+            return (float)Principles.FlowResistance.Conveyance(over, slope, 1);
         }
         float mainK = Conveyance(primary, Hydraulics.Step(c, primary, sizeX) == Vector2.zero ? 1f : new Vector2(primary % sizeX - cx, primary / sizeX - cz).magnitude);
         int best = -1;

@@ -244,6 +244,9 @@ public static class LandscapeGenerator
     public static float Relief;
     public static FeatureTypeDef PlainsFeature;
 
+    /// <summary>Where the feature regions of the map generated last lie.</summary>
+    public static PlannedRegions Regions { get; private set; }
+
     /// <summary>The erosion model's sediment ledger of the map generated last (the Delta report prints its closure).</summary>
     public static ErosionLedger LastLedger;
 
@@ -272,9 +275,14 @@ public static class LandscapeGenerator
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
         var plan = new FeaturePlan(map, world, water);
-        ConditionFields conditions = UpliftField(world, p, gx, gz, metresPerModelCell,
-            plan, (x, z) => new Vector2(((x - originX) * mapCellsPerModelCell - sizeX * 0.5f) / sizeX,
-                                        ((z - originZ) * mapCellsPerModelCell - sizeZ * 0.5f) / sizeX));
+        Vector2 MapPosition(int x, int z) => new Vector2((x - originX) * mapCellsPerModelCell, (z - originZ) * mapCellsPerModelCell);
+        ConditionFields conditions = UpliftField(world, p, gx, gz, metresPerModelCell, plan, (x, z) =>
+        {
+            Vector2 m = MapPosition(x, z);
+            return FeatureShapeMath.MapFraction(m.x, m.y, sizeX, sizeZ);
+        });
+        // Where each region lies, kept for the dev overlay and the test exports; the generator does not read it.
+        Regions = new PlannedRegions(plan, conditions, sizeX, sizeZ, gx, gz, MapPosition);
         // Rock beds, in map cells around the map's centre; heights in cells above the lowest ground.
         // A plains feature (butte, escarpment, bluffs) stands above or cuts below the tile's own relief.
         float relief = p.ReliefFor(world.Hilliness) + plan.ExtraRelief;
@@ -1069,7 +1077,10 @@ public static class LandscapeGenerator
 
         var rockK = new float[n];
         var creep = new float[n];
-        // Explicit diffusion is stable only below 0.25 per step.
+        // Explicit diffusion is stable only below 0.25 per step (HillslopeDiffusion.StabilityLimit, 0.25 x 0.96 = 0.24).
+        // Kept as float arithmetic on purpose: the terrain-evolution loop below is chaotic (routing comparisons flip on a
+        // 1-ulp height change), so evaluating this through double Principles (commit 0d69529) changed maps at fixed seeds.
+        // The law is HillslopeDiffusion.StabilityLimit; see issue #262.
         float maxCreepFactor = 0.24f / Mathf.Max(1e-6f, p.hillslopeDiffusion);
 
         int count = 0;
@@ -1329,6 +1340,9 @@ public static class LandscapeGenerator
                 // otherwise raise the cell toward its receiver, filling hollows with ground from nowhere.
                 if (r < 0 || h[c] <= h[r])
                     continue;
+                // Stream power (P2), the law of StreamPowerErosion.Incision and ImplicitStep, kept as float arithmetic on
+                // purpose: this loop runs hundreds of times and routes water by comparing heights, so a 1-ulp difference
+                // (double evaluation, commit 0d69529) flips routing and changes the map at fixed seeds. See issue #262.
                 float f = p.erodibility * rockK[c] * Mathf.Pow(area[c], p.areaExponent) / receiverDist[c];
                 float before = h[c];
                 h[c] = (h[c] + f * h[r]) / (1f + f);
@@ -1528,6 +1542,9 @@ public static class LandscapeGenerator
                 int i = z * gx + x;
                 if (outlet[i])
                     continue;
+                // Hillslope diffusion (soil creep, Culling 1960), the law of HillslopeDiffusion.Laplacian and Step, kept as
+                // float arithmetic on purpose: iterative + routing by height comparison, so double evaluation (commit
+                // 0d69529) changed maps at fixed seeds (ulp differences amplified). See issue #262.
                 float laplacian = h[i - 1] + h[i + 1] + h[i - gx] + h[i + gx] - 4f * h[i];
                 next[i] = h[i] + k * factor[i] * laplacian;
             }

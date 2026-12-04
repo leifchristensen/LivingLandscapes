@@ -15,7 +15,11 @@ namespace LivingLandscapes.Principles;
 //    parameters too, supplied by XML or settings. Only physical constants and literature-fitted constants are built in.
 //  - Lengths are in map metres and cells are one map metre unless a parameter says otherwise. Discharge is the model's
 //    relative discharge (map scale), not a real cubic metres per second, unless stated.
-//  - Nothing calls these yet. Replacing the duplicated copies in the generators is a separate, later step.
+//  - The game code calls these; a local copy of a law elsewhere is a bug. Calibration (floors on inputs, ceilings, unit
+//    conversions, regime nudges) stays at the call site.
+//  - These compute in double precision and callers cast to float, so a result can differ in the last digit from float
+//    arithmetic. A cell sitting exactly on a yes/no threshold (a hollow at the water table, a plant at its minimum fitness)
+//    can then flip. Accepted by the owner as rounding (issue #262).
 
 /// <summary>Small numeric helpers shared by the principles.</summary>
 internal static class PrincipleMath
@@ -572,8 +576,17 @@ internal static class DrainageNetwork
             if (o > top) { top = o; count = 1; }
             else if (o == top) count++;
         }
-        return top == 0 ? 1 : count >= 2 ? top + 1 : top;
+        return StrahlerOrder(top, count);
     }
+
+    /// <summary>
+    /// Strahler stream order from the running top: the highest order among the tributaries seen so far and how many of them
+    /// reach it. A headwater (no tributaries, top 0) is order 1; two tributaries of the top order raise it by one.
+    /// </summary>
+    /// <param name="topTributaryOrder">The highest order among the streams that join (0 for none).</param>
+    /// <param name="countAtTop">How many tributaries have that order.</param>
+    public static int StrahlerOrder(int topTributaryOrder, int countAtTop) =>
+        topTributaryOrder == 0 ? 1 : countAtTop >= 2 ? topTributaryOrder + 1 : topTributaryOrder;
 }
 
 // =====================================================================================================================

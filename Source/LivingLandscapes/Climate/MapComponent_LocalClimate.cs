@@ -154,9 +154,11 @@ public class MapComponent_LocalClimate : MapComponent
         var poolPart = new float[landform.Length];
         for (int i = 0; i < landform.Length; i++)
         {
-            heightPart[i] = -tuning.lapseRate * tuning.lapseScale * (landform[i] - mean);
-            sunPart[i] = tuning.sunWarming * (exposure[i] - meanExposure);
-            poolPart[i] = -tuning.poolCooling * Mathf.Clamp01((filled[i] - smooth[i]) / Mathf.Max(tuning.poolDepthFull, 0.01f));
+            // P23 local climate, stored at full strength: the day/calm/clear factors are applied later in OffsetAt.
+            heightPart[i] = (float)Principles.LocalClimate.LapseOffset(landform[i], mean, tuning.lapseRate, tuning.lapseScale);
+            sunPart[i] = (float)Principles.LocalClimate.SunOffset(1, tuning.sunWarming, exposure[i], meanExposure);
+            poolPart[i] = (float)Principles.LocalClimate.PoolOffset(1, 1, 1, tuning.poolCooling, filled[i] - smooth[i],
+                Mathf.Max(tuning.poolDepthFull, 0.01f));
         }
         height = heightPart;
         sun = sunPart;

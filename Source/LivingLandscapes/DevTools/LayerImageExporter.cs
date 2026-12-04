@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using LivingLandscapes.Environment;
 using LivingLandscapes.Geology;
@@ -43,9 +45,12 @@ public static class LayerImageExporter
             float[] opacity = style.opacityLayer != null && environment.TryGetGrid(style.opacityLayer, out EnvironmentGrid opacityGrid)
                 ? opacityGrid.ToArray()
                 : null;
-            Export(map, grid, style, path, markCliffs, opacity);
+            List<(float[] weights, Color color)> outlines = style.regionOutlines && environment.PlannedRegions is { } regions
+                ? regions.Outlined.Select(row => (regions.RelativeWeights(row), FeatureTypeColours.OutlineOf(row.region.type))).ToList()
+                : null;
+            Export(map, grid, style, path, markCliffs, opacity, outlines);
             if (GenCommandLine.CommandLineArgPassed("ll-export-raw"))
-                ExportRaw(grid, Path.Combine(Folder, $"{layer.defName}.f32"));
+                ExportRaw(grid.ToArray(), Path.Combine(Folder, $"{layer.defName}.f32"));
             summary.AppendLine($"{layer.defName}: min {grid.Min:F3} max {grid.Max:F3} {layer.unit} -> {path}");
         }
         // The land's relief without the water's depth: channel beds, scour holes and lake floors are left out (the test
@@ -64,20 +69,48 @@ public static class LayerImageExporter
             if (lo <= hi)
                 summary.AppendLine($"LL_Landform dry ground: min {lo:F3} max {hi:F3} m");
         }
+        summary.AppendLine($"layers hash: {LayersHash(map, environment)}");
         ExportTerrainMap(map, Path.Combine(Folder, "Map.png"));
         Invariants.Report(map, summary);
         GameplayReport.Append(map, summary);
         CliffReport.Append(map, summary);
+        FeatureRegionReport.Append(map, summary);
         File.WriteAllText(Path.Combine(Folder, "summary.txt"), summary.ToString());
         WriteLog();
         Log.Message($"[LivingLandscapes] Exported environment layers to {Folder}");
     }
 
     /// <summary>
-    /// Writes one layer. With <paramref name="markCliffs"/>, terrace cliffs (dark red) and steps (white) are drawn
-    /// over it, so their placement can be checked against the contours.
+    /// A short hash of what the map is made of: the natural and the terraced height, the surface water and every cell's
+    /// terrain. Two runs with the same hash made the same ground (the battery's compare reads this line).
     /// </summary>
-    private static void Export(Map map, EnvironmentGrid grid, OverlayProperties style, string path, bool markCliffs, float[] opacity = null)
+    private static string LayersHash(Map map, MapComponent_Environment environment)
+    {
+        var stream = new MemoryStream();
+        var writer = new BinaryWriter(stream);
+        foreach (EnvironmentLayerDef layer in new[] { EnvironmentLayerDefOf.LL_Landform, EnvironmentLayerDefOf.LL_Height, EnvironmentLayerDefOf.LL_SurfaceWater })
+        {
+            writer.Write(layer.defName);
+            if (!environment.TryGetGrid(layer, out EnvironmentGrid grid))
+                continue;
+            foreach (float v in grid.ToArray())
+                writer.Write(v);
+        }
+        for (int i = 0; i < map.cellIndices.NumGridCells; i++)
+            writer.Write(map.terrainGrid.TerrainAt(i)?.defName ?? "");
+        writer.Flush();
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        byte[] hash = sha.ComputeHash(stream.ToArray());
+        return System.BitConverter.ToString(hash, 0, 8).Replace("-", "").ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Writes one layer. With <paramref name="markCliffs"/>, terrace cliffs (dark red) and steps (white) are drawn
+    /// over it, so their placement can be checked against the contours. <paramref name="outlines"/> are feature
+    /// regions' relative weights and colours, whose half-strength lines are drawn over this layer.
+    /// </summary>
+    private static void Export(Map map, EnvironmentGrid grid, OverlayProperties style, string path, bool markCliffs, float[] opacity = null,
+        List<(float[] weights, Color color)> outlines = null)
     {
         int sizeX = map.Size.x;
         int sizeZ = map.Size.z;
@@ -85,14 +118,16 @@ public static class LayerImageExporter
         int height = sizeZ * PixelsPerCell;
         float[] values = grid.ToArray();
 
-        // Sample the field per pixel (bilinear between cell centres) so contours come out smooth.
+        // Sample the field per pixel (bilinear between cell centres) so contours come out smooth. Classes are not blended:
+        // a pixel takes its own cell's class, or a border would show classes the map does not have there.
         var sampled = new float[width * height];
         for (int py = 0; py < height; py++)
         {
             for (int px = 0; px < width; px++)
-                sampled[py * width + px] = Sample(values, sizeX, sizeZ, (px + 0.5f) / PixelsPerCell - 0.5f, (py + 0.5f) / PixelsPerCell - 0.5f);
+                sampled[py * width + px] = style.discrete
+                    ? values[CellIndicesUtility.CellToIndex(px / PixelsPerCell, py / PixelsPerCell, sizeX)]
+                    : Sample(values, sizeX, sizeZ, (px + 0.5f) / PixelsPerCell - 0.5f, (py + 0.5f) / PixelsPerCell - 0.5f);
         }
-
         var pixels = new Color[width * height];
         bool contours = style.contourInterval > 0f;
         for (int py = 0; py < height; py++)
@@ -122,6 +157,8 @@ public static class LayerImageExporter
             }
         }
 
+        if (outlines != null)
+            DrawOutlines(pixels, width, height, sizeX, sizeZ, outlines, style.contourColor);
         MarkStartSpot(map, pixels, width);
         var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
         texture.SetPixels(pixels);
@@ -131,12 +168,57 @@ public static class LayerImageExporter
     }
 
     /// <summary>
+    /// Feature regions' half-strength lines in their own colours over a dark edging, all edgings first so no region's
+    /// edging covers another's colour.
+    /// </summary>
+    private static void DrawOutlines(Color[] pixels, int width, int height, int sizeX, int sizeZ,
+        List<(float[] weights, Color color)> outlines, Color casing)
+    {
+        var crossings = new List<(List<int> pixels, Color color)>();
+        var sampled = new float[width * height];
+        foreach ((float[] weights, Color color) in outlines)
+        {
+            for (int py = 0; py < height; py++)
+            {
+                for (int px = 0; px < width; px++)
+                    sampled[py * width + px] = Sample(weights, sizeX, sizeZ, (px + 0.5f) / PixelsPerCell - 0.5f, (py + 0.5f) / PixelsPerCell - 0.5f);
+            }
+            var line = new List<int>();
+            for (int py = 0; py < height; py++)
+            {
+                for (int px = 0; px < width; px++)
+                {
+                    if (CrossesAt(sampled, width, height, px, py, FeatureShapeMath.HalfStrength))
+                        line.Add(py * width + px);
+                }
+            }
+            crossings.Add((line, color));
+        }
+
+        void Stamp(int at, int from, int to, Color color)
+        {
+            for (int dy = from; dy <= to; dy++)
+            {
+                for (int dx = from; dx <= to; dx++)
+                {
+                    int x = at % width + dx, y = at / width + dy;
+                    if (x >= 0 && y >= 0 && x < width && y < height)
+                        pixels[y * width + x] = new Color(color.r, color.g, color.b, 1f);
+                }
+            }
+        }
+        foreach ((List<int> line, _) in crossings)
+            line.ForEach(at => Stamp(at, -1, 2, casing));
+        foreach ((List<int> line, Color color) in crossings)
+            line.ForEach(at => Stamp(at, 0, 1, color));
+    }
+
+    /// <summary>
     /// Writes a layer's values as little-endian 32-bit floats, one per cell, x fastest then z (row 0 is the south edge),
     /// so tools can measure a field instead of reading colours. The map size is in summary.txt.
     /// </summary>
-    private static void ExportRaw(EnvironmentGrid grid, string path)
+    internal static void ExportRaw(float[] values, string path)
     {
-        float[] values = grid.ToArray();
         var bytes = new byte[values.Length * sizeof(float)];
         System.Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
         File.WriteAllBytes(path, bytes);
@@ -276,6 +358,14 @@ public static class LayerImageExporter
                 return Mathf.Max(north, band);
         }
         return int.MinValue;
+    }
+
+    /// <summary>Whether the line at <paramref name="level"/> passes between this pixel and its east or north neighbour.</summary>
+    private static bool CrossesAt(float[] sampled, int width, int height, int px, int py, float level)
+    {
+        bool above = sampled[py * width + px] >= level;
+        return (px + 1 < width && sampled[py * width + px + 1] >= level != above)
+            || (py + 1 < height && sampled[(py + 1) * width + px] >= level != above);
     }
 
     private static float Sample(float[] values, int sizeX, int sizeZ, float x, float z)

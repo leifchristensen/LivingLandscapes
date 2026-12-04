@@ -106,25 +106,27 @@ public class WetnessWorker : EnvironmentLayerWorker
         RiverSystem rivers = context.Map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
         float[] drainageHeight = Drainage.WithFloor(context).LineHeight(p.channelArea, rivers?.WaterLevel, rivers?.ChannelOf, out float[] lineArea, out bool[] lineWater);
 
-        float exponent = Mathf.Lerp(p.aridSharpening, 1f, p.ClimateOf(context.Map));
+        float climate = p.ClimateOf(context.Map);
         var wetness = new float[n];
         for (int i = 0; i < n; i++)
         {
             float area = Mathf.Pow(10f, drainage[i]);
             float tanSlope = slope[i] / cellSize;
-            float index = Mathf.Log(area / Mathf.Max(tanSlope, 0.01f));
+            float index = (float)Principles.TerrainWetness.WetnessIndex(area, tanSlope);
             float indexWet = Mathf.InverseLerp(p.wetnessIndexRange.min, p.wetnessIndexRange.max, index);
             float aboveDrainage = Mathf.Max(0f, height[i] - drainageHeight[i]);
-            float floodScale = p.heightAboveDrainageScale * (1f + p.floodGrowthPerDecade * Mathf.Max(0f, lineArea[i] - p.channelArea))
+            // lineArea/channelArea are log10 cells here; the law takes cells. The water regime nudges the result, not the law.
+            float floodScale = (float)Principles.TerrainWetness.FloodScale(p.heightAboveDrainageScale, p.floodGrowthPerDecade,
+                               Mathf.Pow(10f, lineArea[i]), Mathf.Pow(10f, p.channelArea))
                                * (rivers?.Regime?.floodplainScale ?? 1f);
-            float groundwater = Mathf.Exp(-aboveDrainage / floodScale);
+            float groundwater = (float)Principles.TerrainWetness.GroundwaterCloseness(aboveDrainage, floodScale);
             // Both predict how near the water table comes (P23): water gathering on the slope, or a drainage line close
             // below, and are weighed together. Where water stands on that line (a lake or river) its surface is the water
             // table, which saturates a gentle shore on its own; a steep bank drains.
             float topographic = p.wetnessIndexWeight * indexWet + (1f - p.wetnessIndexWeight) * groundwater;
             if (lineWater[i])
                 topographic = Mathf.Max(topographic, groundwater * Mathf.InverseLerp(p.pondingSlope.max, p.pondingSlope.min, slope[i]));
-            wetness[i] = Mathf.Pow(Mathf.Clamp01(topographic), exponent);
+            wetness[i] = (float)Principles.TerrainWetness.ClimateSharpened(topographic, climate, p.aridSharpening);
         }
 
         // Seeps: drainage lines the ground soaks up are wet by how close they come to running (saturated just below a
