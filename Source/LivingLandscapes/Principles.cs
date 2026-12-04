@@ -169,6 +169,10 @@ internal static class FlowResistance
         return Math.Pow(depth, 2.0 / 3.0) * Math.Sqrt(Math.Max(slope, minSlope)) / manningN;
     }
 
+    /// <summary>Bed drag coefficient that matches Manning's equation: Cf = g n^2 / d^(1/3).</summary>
+    public static double DragCoefficient(double depth, double manningN) =>
+        PhysicalConstants.Gravity * manningN * manningN / Math.Pow(depth, 1.0 / 3.0);
+
     /// <summary>Critical (shallow-wave) speed sqrt(g d), the most speed open-channel flow can have.</summary>
     /// <param name="depth">Flow depth d (m).</param>
     public static double CriticalSpeed(double depth) =>
@@ -264,6 +268,29 @@ internal static class FlowMomentum
     /// <param name="distance">Distance from the mouth x (m), at least b0.</param>
     public static double JetSpeed(double mouthSpeed, double mouthHalfWidth, double distance) =>
         distance <= mouthHalfWidth ? mouthSpeed : mouthSpeed * Math.Sqrt(mouthHalfWidth / distance);
+
+    /// <summary>
+    /// Speed after a step of channel, from the momentum balance u du/dx = g S - Cf u^2 / d: gravity pushes, the bed resists.
+    /// u^2 relaxes towards un^2 over the length d / (2 Cf). un is the uniform (Manning) speed g d S / Cf; on a flat un = 0 and
+    /// the speed decays as exp(-Cf x / d). Holds for constant depth, slope and drag over the step.
+    /// </summary>
+    public static double SpeedAfterStep(double speed, double uniformSpeed, double depth, double dragCoefficient, double step)
+    {
+        if (depth <= 0) return 0;
+        double target = uniformSpeed * uniformSpeed;
+        return Math.Sqrt(target + (speed * speed - target) * Math.Exp(-2 * dragCoefficient * step / depth));
+    }
+
+    /// <summary>
+    /// Water spreading into still water keeps its momentum flux while it drags more water along, so its speed falls as the
+    /// square root of old width over new width. A width that does not grow changes nothing.
+    /// </summary>
+    public static double SpreadingSpeed(double speed, double widthBefore, double widthAfter) =>
+        widthAfter <= widthBefore || widthBefore <= 0 ? speed : speed * Math.Sqrt(widthBefore / widthAfter);
+
+    /// <summary>Speed where flows join, conserving momentum along the joined way: sum(Q u) / sum(Q).</summary>
+    public static double JoinedSpeed(double momentumFluxSum, double dischargeSum) =>
+        dischargeSum <= 0 ? 0 : momentumFluxSum / dischargeSum;
 }
 
 /// <summary>
