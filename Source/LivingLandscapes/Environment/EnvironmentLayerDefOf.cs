@@ -15,6 +15,8 @@ public static class EnvironmentLayerDefOf
     public static EnvironmentLayerDef LL_SpillDepth;
     public static EnvironmentLayerDef LL_HeightAboveDrainage;
     public static EnvironmentLayerDef LL_Slope;
+    public static EnvironmentLayerDef LL_Erodibility;
+    public static EnvironmentLayerDef LL_Deposition;
     public static EnvironmentLayerDef LL_Aspect;
     public static EnvironmentLayerDef LL_Wetness;
     public static EnvironmentLayerDef LL_SurfaceWater;
