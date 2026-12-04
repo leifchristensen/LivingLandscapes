@@ -26,9 +26,9 @@ public static class Throughflow
         float convergence = Clamp01((drainageAreaLog10 - areaMin) / Math.Max(areaFull - areaMin, 1e-4f));
         float moving = Moving(gradient, movingGradient);
         // A cell carrying the flow is itself on a drainage line (its own height above it is zero), even where the layer's
-        // nearest mapped line is farther: height counts only for the share of the flow it does not carry.
-        float reach = (float)Math.Exp(-Math.Max(0f, heightAboveDrainage) * (1f - convergence) / Math.Max(reachHeight, 1e-4f));
-        return convergence * moving * reach;
+        // nearest mapped line is farther: height counts only for the share of the flow it does not carry. The 1e-4 floor on
+        // the reach height is this caller's calibration; Principles floors at 1e-9.
+        return (float)Principles.TerrainWetness.Throughflow(convergence, moving, heightAboveDrainage, Math.Max(reachHeight, 1e-4f));
     }
 
     /// <summary>M: 0 on level ground, 1 once the gradient reaches <paramref name="movingGradient"/>.</summary>
@@ -38,7 +38,8 @@ public static class Throughflow
     /// Stagnant saturation = wetness x (1 - M): wet ground the water does not move through (gleying, peat, marsh and mud).
     /// Wet ground on a grade is flowing water, which enriches instead (<see cref="Of"/>).
     /// </summary>
-    public static float Stagnation(float wetness, float gradient, float movingGradient) => wetness * (1f - Moving(gradient, movingGradient));
+    public static float Stagnation(float wetness, float gradient, float movingGradient) =>
+        (float)Principles.TerrainWetness.Stagnation(wetness, Moving(gradient, movingGradient));
 
     /// <summary>
     /// Channel profile: how far a cell's drainage area (log10) stands above the area around it (blurred), 0..1 over

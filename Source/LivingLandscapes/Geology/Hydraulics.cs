@@ -16,8 +16,8 @@ namespace LivingLandscapes.Geology;
 /// </remarks>
 public static class Hydraulics
 {
-    /// <summary>Gravity (m / s^2), for the critical speed sqrt(g d).</summary>
-    public const float Gravity = 9.81f;
+    /// <summary>Gravity (m / s^2), for the critical speed sqrt(g d); the value lives in <see cref="Principles.PhysicalConstants"/>.</summary>
+    public const float Gravity = (float)Principles.PhysicalConstants.Gravity;
 
     /// <summary>Cells downstream over which the transport slope is read (single D8 steps across filled flats are nearly zero).</summary>
     public const int TransportSteps = 5;
@@ -79,8 +79,8 @@ public static class Hydraulics
     /// </summary>
     public static float Speed(float depth, float slope, float manningN)
     {
-        float d = Mathf.Max(depth, 0.01f);
-        return Mathf.Min(Mathf.Pow(d, 2f / 3f) * Mathf.Sqrt(Mathf.Max(slope, 1e-6f)) / manningN, Mathf.Sqrt(Gravity * d));
+        // The 0.01 depth floor stays here: this wrapper promises a non-zero speed; Principles returns 0 at depth 0.
+        return (float)Principles.FlowResistance.Speed(Mathf.Max(depth, 0.01f), slope, manningN);
     }
 
     /// <summary>

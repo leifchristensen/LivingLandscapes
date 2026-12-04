@@ -299,7 +299,7 @@ public class MapComponent_Ecology : MapComponent
             return;
         float own = habitat.dominance * SizeStep(plant) / 4f;
         float others = CrowdingAt(habitat.stratum, map.cellIndices.CellToIndex(plant.Position)) - own;
-        if (others > 0f && Rand.Value < mortality * (1f - Mathf.Exp(-thinning.strength * others / Mathf.Max(own, 0.05f))))
+        if (others > 0f && Rand.Value < (float)Principles.Competition.ThinningMortality(mortality, thinning.strength, others, own))
         {
             thinned++;
             plant.Kill();
@@ -371,7 +371,7 @@ public class MapComponent_Ecology : MapComponent
         if (clusterKernels.TryGetValue(key, out Kernel kernel))
             return kernel;
         float s = key / 4f;
-        kernel = Build(Mathf.CeilToInt(PlantEcologyDef.Current.clusterReach * s), d2 => Mathf.Exp(-d2 / (2f * s * s)));
+        kernel = Build(Mathf.CeilToInt(PlantEcologyDef.Current.clusterReach * s), d2 => (float)Principles.PrincipleMath.Gaussian(Mathf.Sqrt(d2), s));
         clusterKernels[key] = kernel;
         return kernel;
     }
@@ -384,7 +384,7 @@ public class MapComponent_Ecology : MapComponent
         if (crowdingKernels.TryGetValue(key, out Kernel kernel))
             return kernel;
         float s = key.Item1 / 4f, weight = key.Item2 / 8f;
-        kernel = Build(Mathf.CeilToInt(PlantEcologyDef.Current.clusterReach * s), d2 => weight * Mathf.Exp(-d2 / (2f * s * s)));
+        kernel = Build(Mathf.CeilToInt(PlantEcologyDef.Current.clusterReach * s), d2 => weight * (float)Principles.PrincipleMath.Gaussian(Mathf.Sqrt(d2), s));
         crowdingKernels[key] = kernel;
         return kernel;
     }
@@ -455,7 +455,7 @@ public class MapComponent_Ecology : MapComponent
         // A sapling's crown blocks a share of light in proportion to its size.
         float radius = ShadeWorker.ShadeRadius(habitat), strength = habitat.shadeCast * PlantEcologyDef.Current.shadeCastScale * step / 4f;
         // Light reaches the ground through the gaps in the canopy: shade adds as -ln(transmittance), so it can be removed.
-        Kernel kernel = Build(Mathf.CeilToInt(radius * 2f), d2 => -Mathf.Log(1f - Mathf.Min(strength * Mathf.Exp(-d2 / (2f * radius * radius)), 0.95f)));
+        Kernel kernel = Build(Mathf.CeilToInt(radius * 2f), d2 => (float)Principles.LightTransmission.CrownLogAttenuation(strength, Mathf.Sqrt(d2), radius));
         Vector2 shift = ShadeWorker.ShadowShift(latitude, radius) * (PlantEcologyDef.Current.shadowShift / 0.5f);
         var result = (kernel, (Mathf.RoundToInt(shift.x), Mathf.RoundToInt(shift.y)));
         shadeKernels[(def, step)] = result;
@@ -737,7 +737,7 @@ public class MapComponent_Ecology : MapComponent
     {
         PlantEcologyDef tuning = PlantEcologyDef.Current;
         float d = tuning.directShare;
-        return d * Mathf.Exp(-Depth(shadeLog[index], tuning)) + (1f - d) * Mathf.Exp(-Depth(skyLog[index], tuning));
+        return (float)Principles.LightTransmission.GroundLight(d, Depth(shadeLog[index], tuning), Depth(skyLog[index], tuning));
     }
 
     /// <summary>A stacked optical depth under the leaf area ceiling (<see cref="PlantEcologyDef.canopyDepthMax"/>).</summary>
@@ -748,7 +748,7 @@ public class MapComponent_Ecology : MapComponent
     }
 
     /// <summary>The direct stream alone (dev metrics): the sun through the crowns on its path.</summary>
-    public float DirectLightAt(int index) => Mathf.Exp(-Depth(shadeLog[index], PlantEcologyDef.Current));
+    public float DirectLightAt(int index) => (float)Principles.LightTransmission.Transmittance(Depth(shadeLog[index], PlantEcologyDef.Current));
 
     /// <summary>Canopy transmittance for vanilla's glow: 1 where the ecology is off or not built yet.</summary>
     public static float TransmittanceAt(Map map, IntVec3 c)
@@ -801,7 +801,7 @@ public class MapComponent_Ecology : MapComponent
     }
 
     /// <summary>Stand maturity 0..1 at an age (years) for a canopy closure time tau: 1 - exp(-age / tau).</summary>
-    public static float Maturity(float age, float tau) => 1f - Mathf.Exp(-age / Mathf.Max(tau, 0.1f));
+    public static float Maturity(float age, float tau) => (float)Principles.Succession.Maturity(age, Mathf.Max(tau, 0.1f));
 
     /// <summary>Stand age in succession years on a cell (very old where the map has none).</summary>
     public float StandAge(int index) => standAge?.Age(index) ?? float.MaxValue;

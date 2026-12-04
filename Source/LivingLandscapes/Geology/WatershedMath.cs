@@ -124,7 +124,7 @@ public static class WatershedMath
         while (queue.Count > 0)
         {
             int t = queue.Dequeue();
-            order[t] = maxChild[t] == 0 ? 1 : (maxCount[t] >= 2 ? maxChild[t] + 1 : maxChild[t]);
+            order[t] = Principles.DrainageNetwork.StrahlerOrder(maxChild[t], maxCount[t]);
             int d = downstream[t];
             if (d < 0 || !inForest[d])
                 continue;

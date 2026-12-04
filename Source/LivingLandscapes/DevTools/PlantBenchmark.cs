@@ -684,7 +684,7 @@ public static class PlantBenchmark
                     for (int x = Mathf.Max(cx - reach, 0); x <= Mathf.Min(cx + reach, sizeX - 1); x++)
                     {
                         float d2 = (x - cx) * (x - cx) + (z - cz) * (z - cz);
-                        density[z * sizeX + x] += Mathf.Exp(-d2 / (2f * sigma * sigma));
+                        density[z * sizeX + x] += (float)Principles.PrincipleMath.Gaussian(Mathf.Sqrt(d2), sigma);
                         cells++;
                     }
                 }
@@ -702,7 +702,7 @@ public static class PlantBenchmark
             for (int dz = -reach; dz <= reach; dz++)
             {
                 for (int dx = -reach; dx <= reach; dx++)
-                    kernel[(dz + reach) * (2 * reach + 1) + dx + reach] = Mathf.Exp(-(dx * dx + dz * dz) / (2f * sigma * sigma));
+                    kernel[(dz + reach) * (2 * reach + 1) + dx + reach] = (float)Principles.PrincipleMath.Gaussian(Mathf.Sqrt(dx * dx + dz * dz), sigma);
             }
             var density = new float[n];
             const int footprints = 4000;
