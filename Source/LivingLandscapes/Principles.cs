@@ -57,6 +57,9 @@ internal static class PhysicalConstants
     /// <summary>Density of fresh water (kg / m^3).</summary>
     public const double WaterDensity = 1000.0;
 
+    /// <summary>Kinematic viscosity of water at about 20 C (m^2 / s).</summary>
+    public const double WaterKinematicViscosity = 1.0e-6;
+
     /// <summary>Density of quartz sediment grains (kg / m^3).</summary>
     public const double SedimentDensity = 2650.0;
 
@@ -910,6 +913,22 @@ internal static class SedimentTransport
         entryGrade * capacityPerPower * discharge * Math.Max(meanReachSlope, 0);
 
     /// <summary>
+    /// Fall velocity of a grain in still water (Ferguson and Church 2004, doi 10.1306/051204740933):
+    /// w = R g D^2 / (C1 v + sqrt(0.75 C2 R g D^3)), R = (rho_s - rho) / rho. Stokes' law for the finest grains, a constant
+    /// drag coefficient for coarse ones. C1 = 18 and C2 = 1.0 are the values for natural grains.
+    /// </summary>
+    /// <param name="grainDiameter">D (m).</param>
+    /// <returns>w_s (m / s); 0 for a diameter of 0 or less.</returns>
+    public static double FallVelocity(double grainDiameter, double c1 = 18, double c2 = 1.0)
+    {
+        if (grainDiameter <= 0) return 0;
+        double r = (PhysicalConstants.SedimentDensity - PhysicalConstants.WaterDensity) / PhysicalConstants.WaterDensity;
+        double rg = r * PhysicalConstants.Gravity;
+        return rg * grainDiameter * grainDiameter
+            / (c1 * PhysicalConstants.WaterKinematicViscosity + Math.Sqrt(0.75 * c2 * rg * grainDiameter * grainDiameter * grainDiameter));
+    }
+
+    /// <summary>
     /// Settling length of a grain class: the distance the water travels while the grain falls through the depth,
     /// ell = u d / w_s (Davy and Lague 2009).
     /// </summary>
@@ -944,6 +963,10 @@ internal static class SedimentTransport
     public static double Competence(double speed, double criticalSpeed, double steepness = 6) =>
         1 / (1 + Math.Exp(-steepness * (speed - criticalSpeed) / Math.Max(criticalSpeed, 0.05)));
 
+    /// <summary>Half width of a plane jet at a distance from its mouth: b = w / 2 + spread x.</summary>
+    public static double JetHalfWidth(double mouthWidth, double spreadRate, double distance) =>
+        mouthWidth / 2 + spreadRate * distance;
+
     /// <summary>
     /// Share of the carrying capacity one grain class gets: its competence-weighted part of the load (competence x load / sum) of
     /// the capacity the water can actually use, which is no more than its most competent class present can move (best x capacity)
@@ -971,9 +994,17 @@ internal static class SedimentTransport
         double spreadRate)
     {
         if (distanceAlong < 0) return 0;
-        double b = mouthWidth / 2 + spreadRate * distanceAlong;
+        double b = JetHalfWidth(mouthWidth, spreadRate, distanceAlong);
         return Math.Exp(-distanceAlong / Math.Max(settlingLength, 1e-9)) * PrincipleMath.Gaussian(distanceAcross, b);
     }
+
+    /// <summary>
+    /// How much farther (or less far) one grain is carried sideways over a floodplain than a reference grain. Mixing carries it
+    /// sideways while it falls (D c'' = w c / d), so the length is sqrt(D d / w) and the ratio of two grains is sqrt(w_ref / w).
+    /// Derived; not checked against a paper.
+    /// </summary>
+    public static double LateralLengthRatio(double referenceFallVelocity, double fallVelocity) =>
+        fallVelocity <= 0 ? double.PositiveInfinity : Math.Sqrt(referenceFallVelocity / fallVelocity);
 
     /// <summary>
     /// Mean grain index of the part that settles when the coarsest grains settle first: the kept part is enriched in coarse
