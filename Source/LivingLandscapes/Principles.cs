@@ -968,6 +968,20 @@ internal static class SedimentTransport
         mouthWidth / 2 + spreadRate * distance;
 
     /// <summary>
+    /// Share of the carrying capacity one grain class gets: its competence-weighted part of the load (competence x load / sum) of
+    /// the capacity the water can actually use, which is no more than its most competent class present can move (best x capacity)
+    /// - a load of gravel alone in slow water is carried by none of it. Single precision, the exact arithmetic of
+    /// <see cref="Geology.GrainLoads.Excess"/> (issue #262).
+    /// </summary>
+    /// <param name="capacity">C: the transport capacity shared among the classes (model units).</param>
+    /// <param name="best">The competence of the most competent class present, 0..1.</param>
+    /// <param name="competence">c: competence of this class, 0..1.</param>
+    /// <param name="load">L: load of this class (model units).</param>
+    /// <param name="sum">Sum of competence x load over the classes with load; must be &gt; 0 (guarded at the call).</param>
+    public static float ClassShareFloat(float capacity, float best, float competence, float load, float sum) =>
+        capacity * best * (competence * load / sum);
+
+    /// <summary>
     /// Density of a mouth jet's deposit: exp(-x / L) along the jet and a Gaussian across it, width b = w / 2 + spread x. A jet
     /// leaving a mouth into still water loses speed and drops its load in a lobe (mouth bar).
     /// </summary>

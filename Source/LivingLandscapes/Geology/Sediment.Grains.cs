@@ -111,7 +111,8 @@ public sealed class GrainLoads
         }
         for (int i = 0; i < k; i++)
         {
-            float share = sum > 0f && load[i] > 0f ? capacity * best * (Competence(i, u) * load[i] / sum) : 0f;
+            float share = sum > 0f && load[i] > 0f
+                ? Principles.SedimentTransport.ClassShareFloat(capacity, best, Competence(i, u), load[i], sum) : 0f;
             excess[i] = Mathf.Max(0f, load[i] - share);
         }
     }
