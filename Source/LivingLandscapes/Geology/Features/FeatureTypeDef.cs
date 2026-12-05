@@ -152,24 +152,31 @@ public class FeatureLink
     public LinkProfile profile = LinkProfile.Any;
 }
 
-/// <summary>The shared library of checks a feature type's criteria use (FEATURE-REGIONS.md 6.1).</summary>
+/// <summary>
+/// The generic measures of "did the ground come out the way the region intends" (<see cref="RegionExpectationMath"/>).
+/// Every region gets every measure that applies to its causes; a type's criteria list only the ones it opts out of.
+/// </summary>
 public enum CriterionCheck
 {
-    Continuity,
-    NeverRisingProfile,
-    ClosedBasin,
-    HardnessContrast,
-    CrossesOnWorldSide,
-    ForecastVersusResult,
-    Seam,
+    /// <summary>A region that raises the ground stands higher inside than around it, one that lowers it lies lower.</summary>
+    Uplift,
+
+    /// <summary>Where rock or uplift changes, the edge is steeper than the ground inside and around it.</summary>
+    RimSlope,
+
+    /// <summary>The world river runs inside the region that follows it.</summary>
+    PathShare,
+
+    /// <summary>The erosion model's uplift differs inside and outside as the region says (tools/check-battery.py).</summary>
+    Cause,
 }
 
-/// <summary>A check after the run, with its number; a miss fails the test battery, never the player's map. Run from phase 2.</summary>
+/// <summary>A measure a feature type opts out of. Pass limits are not set here but in tools/test-expectations.json.</summary>
 public class FeatureCriterion
 {
     public CriterionCheck check;
 
-    /// <summary>The criterion's number (cells a river may stray from its corridor, the largest rise allowed along a profile...).</summary>
+    /// <summary>Not used: limits live only in the test expectations. Setting one is a config error.</summary>
     public float limit;
 }
 
@@ -205,7 +212,10 @@ public class FeatureTypeDef : Def
     /// <summary>Per condition, what the type does inside its region. Combination belongs to the condition (<see cref="FeatureConditions.RuleOf"/>).</summary>
     public List<FeatureContribution> contributions = new List<FeatureContribution>();
 
+    /// <summary>The measures this type opts out of (<see cref="CriterionCheck"/>); empty: every measure that applies.</summary>
     public List<FeatureCriterion> criteria = new List<FeatureCriterion>();
+
+    public bool Measured(CriterionCheck check) => !criteria.Any(c => c.check == check);
 
     /// <summary>How many instances a chosen feature (<see cref="AnchorKind.PlainsChoice"/>) lays, each its own way; anchored types lay one per anchor.</summary>
     public IntRange count = new IntRange(1, 1);
@@ -253,8 +263,11 @@ public class FeatureTypeDef : Def
         }
         if (links.Count > 0)
             yield return "links are read by the plan graph, which arrives in phase 2 of FEATURE-REGIONS.md; they have no effect yet";
-        if (criteria.Count > 0)
-            yield return "criteria run as battery invariants from phase 2 of FEATURE-REGIONS.md; they are not checked yet";
+        foreach (FeatureCriterion c in criteria)
+        {
+            if (c.limit != 0f)
+                yield return $"criterion {c.check}: limit is not used here; limits live in tools/test-expectations.json";
+        }
     }
 
     private static Dictionary<TileMutatorDef, List<FeatureTypeDef>> byMutator;
