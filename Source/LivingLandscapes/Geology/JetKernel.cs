@@ -90,35 +90,28 @@ public static class JetKernel
         float sum = 0f;
         unlaid = 0f;
         for (int bin = 0; bin < steps; bin++)
-        {
             if (binSum[bin] == 0f)
-            {
                 unlaid += laid[bin];
-                continue;
-            }
-            for (int dz = -r; dz <= r; dz++)
+        for (int dz = -r; dz <= r; dz++)
+        {
+            for (int dx = -r; dx <= r; dx++)
             {
-                for (int dx = -r; dx <= r; dx++)
-                {
-                    int x = cx + dx, z = cz + dz;
-                    if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
-                        continue;
-                    float along = dx * axisX + dz * axisZ, side = dx * acrossX + dz * acrossZ;
-                    if (along < -0.5f)
-                        continue;
-                    int i = z * sizeX + x;
-                    if (natural[i] > level)
-                        continue;
-                    int b = Mathf.Max(Mathf.RoundToInt(along), 0);
-                    if (b != bin)
-                        continue;
-                    if (Mathf.Abs(side) > 3f * halfWidth[bin])
-                        continue;
-                    float g = (float)Principles.PrincipleMath.Gaussian(side, halfWidth[bin]);
-                    float weight = laid[bin] * g / binSum[bin];
-                    weights.Add((i, weight, bin));
-                    sum += weight;
-                }
+                int x = cx + dx, z = cz + dz;
+                if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
+                    continue;
+                float along = dx * axisX + dz * axisZ, side = dx * acrossX + dz * acrossZ;
+                if (along < -0.5f)
+                    continue;
+                int i = z * sizeX + x;
+                if (natural[i] > level)
+                    continue;
+                int bin = Mathf.Max(Mathf.RoundToInt(along), 0);
+                if (bin >= steps || Mathf.Abs(side) > 3f * halfWidth[bin])
+                    continue;
+                float g = (float)Principles.PrincipleMath.Gaussian(side, halfWidth[bin]);
+                float weight = laid[bin] * g / binSum[bin];
+                weights.Add((i, weight, bin));
+                sum += weight;
             }
         }
         return sum;
