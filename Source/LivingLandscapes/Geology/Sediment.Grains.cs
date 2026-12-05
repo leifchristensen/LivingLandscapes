@@ -30,6 +30,12 @@ public sealed class GrainLoads
     /// <summary>Per class, the budget units that left the map as washload (set by <see cref="Sediment.Spread"/>).</summary>
     public float[] WashloadByClass;
 
+    /// <summary>The Manning n the speeds were computed with (set by <see cref="Create"/>); the jet marches with it.</summary>
+    public float ManningN;
+
+    /// <summary>Per cell, the speed of the donor that fed this cell (null until <see cref="Deposits"/> fills it).</summary>
+    public float[] MouthSpeed, MouthDepth, MouthFlow;
+
     public GrainLoads(SedimentSettings p, float[] speed, float[] depth)
     {
         P = p;
@@ -50,7 +56,8 @@ public sealed class GrainLoads
         if (!p.grainClasses || p.grains == null || p.grains.Count == 0)
             return null;
         float[] speed = Hydraulics.Speeds(cells, receiver, secondary, filled, depth, width, sizeX, manningN, jetWidths);
-        return new GrainLoads(p, speed, depth);
+        var grains = new GrainLoads(p, speed, depth) { ManningN = manningN };
+        return grains;
     }
 
     /// <summary>
@@ -252,6 +259,9 @@ public static partial class Sediment
         bool[] sand, ConfluenceZones zones, int[] secondary, float[] secondaryShare, GrainLoads grains)
     {
         int n = filled.Length, k = grains.Count;
+        grains.MouthSpeed = new float[n];
+        grains.MouthDepth = new float[n];
+        grains.MouthFlow = new float[n];
         var load = new float[k][];
         grains.Deposit = new float[k][];
         for (int i = 0; i < k; i++)
@@ -369,6 +379,22 @@ public static partial class Sediment
             // (then the load stays on the main way, so none is lost).
             int second = secondary != null ? secondary[c] : -1;
             bool toSecond = second >= 0 && !walked[second];
+            // Remember how fast the river arrives at each still-water cell it feeds (the jet marches from this).
+            if (!still && baseLevel != null)
+            {
+                if (r >= 0 && baseLevel[r] && q > grains.MouthFlow[r])
+                {
+                    grains.MouthFlow[r] = q;
+                    grains.MouthSpeed[r] = grains.Speed[c];
+                    grains.MouthDepth[r] = grains.Depth[c];
+                }
+                if (toSecond && baseLevel[second] && q > grains.MouthFlow[second])
+                {
+                    grains.MouthFlow[second] = q;
+                    grains.MouthSpeed[second] = grains.Speed[c];
+                    grains.MouthDepth[second] = grains.Depth[c];
+                }
+            }
             for (int i = 0; i < k; i++)
             {
                 float carried = avail[i] - drop[i];
