@@ -235,6 +235,7 @@ public static partial class TerrainChannels
                 system.SeepWater[c] = Mathf.Clamp01(carried[c] * dischargeScale / Mathf.Max(seepCapacity[c], 1e-6f));
         }
         system.Channels = plans;
+        system.WorldEdgeSources = System.Linq.Enumerable.Range(0, n).Count(i => worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ));
         int springLake = SpringLake(natural, standing, inflow, worldSource, sizeX, sizeZ, p, system);
         // Base level: the sea, lakes and hollows the water stands in. Rivers drop their load there.
         var baseLevel = new bool[n];
