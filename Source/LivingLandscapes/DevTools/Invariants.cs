@@ -431,7 +431,7 @@ public static class Invariants
     /// <summary>
     /// Invariant 13: a world river is as wide on the map as its discharge planned it. Along its course, the water cells across
     /// the flow are counted from the map's terrain (<see cref="WorldWidthMath"/>); fails when more than
-    /// <see cref="ThreadsAllowed"/> of the course is a thread. Silent where the map has no world river course.
+    /// <see cref="ThreadsAllowed"/> of the course is a thread. Not run where the map has no world river course.
     /// </summary>
     private static void WorldRiverWidth(Map map, StringBuilder summary)
     {
@@ -453,7 +453,10 @@ public static class Invariants
                 threads++;
         }
         if (measured == 0)
+        {
+            summary.AppendLine("invariant 13 (world rivers keep their width): not run | no world river course of a measurable width on this map");
             return;
+        }
         float share = (float)threads / measured;
         summary.AppendLine($"invariant 13 (world rivers keep their width): {(share <= ThreadsAllowed ? "ok" : "FAIL")} | {share:P0} of {measured} course cells are under half their planned width " +
                            $"(allowed {ThreadsAllowed:P0}); mean planned {plannedSum / measured:F1}, mean water across {placedSum / measured:F1} cells");
