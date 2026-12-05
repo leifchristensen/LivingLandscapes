@@ -40,8 +40,7 @@ public static class JetKernel
                 int i = z * sizeX + x;
                 if (natural[i] > level)
                     continue;
-                float half = 0.5f * w + spreadRate * Mathf.Max(along, 0f);
-                float weight = Mathf.Exp(-Mathf.Max(along, 0f) / settle) * Mathf.Exp(-side * side / (2f * half * half));
+                float weight = (float)Principles.SedimentTransport.JetDeposit(Mathf.Max(along, 0f), side, w, settle, spreadRate);
                 if (weight < MinWeight)
                     continue;
                 weights.Add((i, weight, Mathf.Max(along, 0f)));

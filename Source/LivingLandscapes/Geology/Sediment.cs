@@ -297,7 +297,7 @@ public static partial class Sediment
         {
             float thickness = amount * weight / sum;
             alluvium[i] += thickness;
-            grainSum[i] += thickness * (classGrain >= 0f ? classGrain : grain * Mathf.Exp(-along / settle));
+            grainSum[i] += thickness * (classGrain >= 0f ? classGrain : (float)Principles.SedimentTransport.DownstreamFining(grain, along, 1.0 / settle));
         }
         return true;
     }
@@ -366,7 +366,7 @@ public static partial class Sediment
             int x = i % sizeX - cx, z = i / sizeX - cz;
             float lean = d > 0f ? Mathf.Max(0f, Vector2.Dot(inner, new Vector2(x, z)) / d) : 0f;
             float fining = Mathf.Max(p.finingWidths * w * (1f + p.bendBias * lean), 0.5f);
-            grainSum[i] += thickness * grain * Mathf.Exp(-d / fining);
+            grainSum[i] += thickness * (float)Principles.SedimentTransport.DownstreamFining(grain, d, 1.0 / fining);
         }
         return true;
     }
