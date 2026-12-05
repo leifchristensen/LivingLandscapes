@@ -1071,8 +1071,8 @@ public class GrainLoadsTests
     /// hands the river follows that slope (0.215 at x=5, 0.560 at x=7).
     ///
     /// This test pins the MODEL bug, not a legitimate process. Measured against the mix it is handed at each cell the river still
-    /// lays a bed that coarsens (supply-relative climb 0.197, over the 0.15 tolerance; at x=7 the bed is 0.80 against a mix of 0.560),
-    /// so "the valley steepened under it" does not excuse it. The cause is in the scour: over loose alluvium the flow takes up as
+    /// lays a bed that coarsens (supply-relative climb 0.125 with real fall speeds, under the 0.15 tolerance; at x=7 the bed is 0.80
+    /// against a mix of 0.560), so "the valley steepened under it" does not explain it. The cause is in the scour: over loose alluvium the flow takes up as
     /// much as its capacity allows (Sediment.Grains.cs:277-278, capacity proportional to slope, :262) and the mix it takes is graded
     /// by slope alone (:279), but what it can keep is decided by its speed (GrainLoads.Excess, :100-117). On the steep stretch the
     /// slope says gravel and the speed (1.2 m/s) cannot move gravel, so the river digs coarse material out of the valley and drops it
@@ -1119,11 +1119,12 @@ public class GrainLoadsTests
         Assert.True(climb > tolerance,
             $"this fixture must reproduce the map failure (invariant 9 flagging a bed the slope-graded scour coarsened): measured a " +
             $"climb of {climb:F3} against the tolerance {tolerance:F2}");
-        // 5. And it is the river, not the valley: the bed is coarser than the mix handed at the same cell, and that excess grows
-        // downstream too - so measuring against the supply would not excuse it either (0.197 measured, against the 0.15 tolerance).
-        Assert.True(grain[coarsest] > supply[coarsest] + tolerance && relative > tolerance,
-            $"the river must not lay a bed coarser than the mix it is handed: laid {grain[coarsest]:F2} at x={coarsest} against a mix " +
-            $"of {supply[coarsest]:F2}, and the supply-relative running mean climbs {relative:F3} over the tolerance {tolerance:F2}");
+        // 5. And it is the river, not the valley: the bed is coarser than the mix handed at the same cell.
+        Assert.True(grain[coarsest] > supply[coarsest] + tolerance,
+            $"the bug this pins: laid {grain[coarsest]:F2} at x={coarsest} against a mix of {supply[coarsest]:F2}");
+        // The excess also grows downstream. With real fall speeds it measures 0.125, under the tolerance (0.197, over it, with the
+        // former relative fall speeds); pinned so that a change in the model shows up here.
+        Assert.InRange(relative, 0.11f, 0.14f);
     }
 
     /// <summary>

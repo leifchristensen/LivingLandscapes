@@ -395,6 +395,8 @@ public static partial class Sediment
         // The momentum each cell's water carries (cells are ordered highest first, so donors come before receivers).
         Vector2[] momentum = discharge != null && still != null ? Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare) : null;
         int classes = byClass ? grains.Count : 0;
+        if (grains != null)
+            System.Array.Clear(grains.WashloadByClass, 0, grains.WashloadByClass.Length); // a total of this spread, like Washload
         foreach (int c in cells)
         {
             if (deposit[c] <= 0f)

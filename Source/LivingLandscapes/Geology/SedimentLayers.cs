@@ -40,10 +40,12 @@ public static partial class Sediment
             for (int k = 0; k < grains.Count; k++)
             {
                 float supplied = grains.Supplied[k];
-                float pct = supplied > 0f ? 100f * grains.Deposited[k] / supplied : 0f;
-                float exitPct = supplied > 0f ? 100f * grains.Exits[k] / supplied : 0f;
-                float washPct = supplied > 0f ? 100f * grains.WashloadByClass[k] / supplied : 0f;
-                parts.Add($"{p.grains[k].name}: supplied {supplied:0} (100%), deposited {grains.Deposited[k]:0} ({pct:0.0}%), exits {grains.Exits[k]:0} ({exitPct:0.0}%), washload {grains.WashloadByClass[k]:0} ({washPct:0.0}%)");
+                float percent = supplied > 0f ? 100f / supplied : 0f;
+                // Deposited is what the channel dropped; the spread then carries the washload part of it off the map, so the three
+                // shares below add up to the supply.
+                float wash = grains.WashloadByClass[k], settled = grains.Deposited[k] - wash, exits = grains.Exits[k];
+                parts.Add($"{p.grains[k].name}: supplied {supplied:0}, settled on the map {settled:0} ({settled * percent:0.0}%), " +
+                          $"washed off the map {wash:0} ({wash * percent:0.0}%), left at channel ends {exits:0} ({exits * percent:0.0}%)");
             }
             classLine = ", classes: " + string.Join("; ", parts);
         }
