@@ -74,4 +74,17 @@ public class RegionExpectationMathTests
         Assert.InRange(share, 0.49f, 0.51f);
         Assert.True(float.IsNaN(RegionExpectationMath.PathShare(Enumerable.Empty<IReadOnlyList<Vector2>>(), _ => 1f, 101, 11)));
     }
+
+    [Fact]
+    public void PathShareCountsEveryLegAndASharedLegOnce()
+    {
+        // Two rivers meet at (50, 50) and share the leg east to the exit. The region covers the eastern half: the shared
+        // leg (50 cells) is inside, the two arms (50 cells each) are not.
+        var meeting = new Vector2(50f, 50f);
+        var exit = new Vector2(100f, 50f);
+        var west = new List<Vector2> { new Vector2(0f, 50f), meeting, exit };
+        var north = new List<Vector2> { new Vector2(50f, 100f), meeting, exit };
+        float share = RegionExpectationMath.PathShare(new[] { west, north }, v => v.x > 50f ? 1f : 0f, 101, 101);
+        Assert.InRange(share, 0.32f, 0.35f);
+    }
 }

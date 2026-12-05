@@ -122,12 +122,14 @@ public static class FeatureRegionReport
             }
             if (type.shape.placement == Placement.AlongWorldRivers && type.Measured(CriterionCheck.PathShare))
             {
-                // The world river as built on the map, not the planned line: what the player sees.
-                var courses = environment.PlannedRivers?.Channels.Where(c => c.WorldRiver).Select(c => (IReadOnlyList<Vector2>)c.Main)
-                              ?? Enumerable.Empty<IReadOnlyList<Vector2>>();
+                // Every leg of every world river, from each entry to the exit: the course the map's drainage is bound to. Not
+                // the built channel flagged WorldRiver, which can turn up a rain-fed side stream at a junction. If the drainage
+                // is ever not bound to this course, measure the built river instead.
+                IEnumerable<IReadOnlyList<Vector2>> courses = environment.PlannedWorldCourses
+                                                              ?? Enumerable.Empty<IReadOnlyList<Vector2>>();
                 float share = RegionExpectationMath.PathShare(courses,
                     v => group.Max(r => regions.RelativeWeightAt(r, v)), sizeX, sizeZ);
-                Line(summary, name, "pathShare", share, "share of the world river on the map inside the half-strength edge");
+                Line(summary, name, "pathShare", share, "share of the world rivers' courses on the map, every leg, inside the half-strength edge");
             }
             // The cause itself is checked outside the game, from the erosion model's exported uplift.
             if (intended != 0 && type.Measured(CriterionCheck.Cause))

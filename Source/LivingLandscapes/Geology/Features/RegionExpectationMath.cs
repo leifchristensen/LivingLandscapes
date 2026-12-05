@@ -102,15 +102,19 @@ public static class RegionExpectationMath
 
     /// <summary>
     /// The share of a river's length on the map that lies inside the half-strength edge: <paramref name="weightAt"/> gives
-    /// the relative weight at a map position. Parts of a course beyond the map are left out; NaN if none is on the map.
+    /// the relative weight at a map position. A leg that several courses share (rivers below their meeting) counts once.
+    /// Parts of a course beyond the map are left out; NaN if none is on the map.
     /// </summary>
     public static float PathShare(IEnumerable<IReadOnlyList<Vector2>> courses, Func<Vector2, float> weightAt, int sizeX, int sizeZ)
     {
         int total = 0, inside = 0;
+        var counted = new HashSet<(Vector2, Vector2)>();
         foreach (IReadOnlyList<Vector2> course in courses)
         {
             for (int k = 1; k < course.Count; k++)
             {
+                if (!counted.Add((course[k - 1], course[k])))
+                    continue;
                 // Equal steps of at most one cell, each judged at its middle, so every length counts alike.
                 int steps = Math.Max(1, (int)Math.Ceiling((course[k] - course[k - 1]).magnitude));
                 for (int s = 0; s < steps; s++)

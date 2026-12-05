@@ -89,6 +89,12 @@ public class MapComponent_Environment : MapComponent
     public Geology.PlannedRegions PlannedRegions { get; set; }
 
     /// <summary>
+    /// The world rivers' courses of the same generation (<see cref="Geology.LandscapeGenerator.WorldCourses"/>), for the
+    /// test exports; empty without a world river. Not saved.
+    /// </summary>
+    public List<List<UnityEngine.Vector2>> PlannedWorldCourses { get; set; }
+
+    /// <summary>
     /// Ground the geology places itself (water, marsh, mud) per cell, from the ground rules; applied when vanilla picks
     /// terrain. Not saved.
     /// </summary>
