@@ -123,7 +123,7 @@ public sealed class GrainLoads
     /// 0, which <see cref="Settled"/> divides by.
     /// </summary>
     public float Length(int k, float u, float d) =>
-        Mathf.Clamp(P.settlingCompression * Mathf.Max(u, P.uMin) * Mathf.Max(d, P.dMin) / P.grains[k].fallSpeed, P.ellMin, P.ellMax);
+        Mathf.Clamp((float)Principles.SedimentTransport.SettlingLength(Mathf.Max(u, P.uMin), Mathf.Max(d, P.dMin), P.grains[k].fallSpeed / P.settlingCompression), P.ellMin, P.ellMax);
 
     /// <summary>The share of a class's excess that settles over a step of <paramref name="dx"/> cells: the common <c>settleShare</c> (S3a) or 1 - exp(-dx / ell) (S3b).</summary>
     public float Settled(int k, float u, float d, float dx) =>
