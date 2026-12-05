@@ -96,7 +96,7 @@ public class GrainLoadsTests
             var one = new SedimentSettings
             {
                 grainClasses = true,
-                grains = new List<GrainClass> { new GrainClass { name = "mixed", index = 0.5f, fallSpeed = 1f, criticalSpeed = 0f } },
+                grains = new List<GrainClass> { new GrainClass { name = "mixed", index = 0.5f, diameter = 0.5f, criticalSpeed = 0f } },
             };
             channel.Deposits(one, channel.Grains(one), out float[] deposit, out _, out float total, out float atBase, out float eroded, out float exits);
             Assert.Equal(depositOld, deposit);
@@ -146,20 +146,25 @@ public class GrainLoadsTests
     }
 
     [Fact]
-    public void SettlingLengthsOrderByFallSpeedAndSandIsTheOldFourPercent()
+    public void SettlingLengthsOrderByFallSpeedAndMatchTheLaw()
     {
         var p = Classes(settling: true);
         var grains = new GrainLoads(p, new float[1], new float[1]);
         Assert.True(grains.Length(0, 1f, 1f) < grains.Length(1, 1f, 1f));
         Assert.True(grains.Length(1, 1f, 1f) < grains.Length(2, 1f, 1f));
-        // Sand at u d = 1 settles 4% of its excess over one cell, as settleShare did.
-        Assert.Equal(p.settleShare, grains.Settled(1, 1f, 1f, 1f), 3);
+        // The law's numbers at u = d = 1 (within 0.5%): gravel 1.71, sand 14.07, fines 1275 cells.
+        Assert.True(Math.Abs(grains.Length(0, 1f, 1f) - 1.71f) / 1.71f < 0.005f, $"gravel {grains.Length(0, 1f, 1f)}");
+        Assert.True(Math.Abs(grains.Length(1, 1f, 1f) - 14.07f) / 14.07f < 0.005f, $"sand {grains.Length(1, 1f, 1f)}");
+        Assert.True(Math.Abs(grains.Length(2, 1f, 1f) - 1275f) / 1275f < 0.005f, $"fines {grains.Length(2, 1f, 1f)}");
+        // Sand at u d = 1 settles 1 - exp(-1 / 14.07) of its excess over one cell (the law's number).
+        Assert.Equal(1f - Mathf.Exp(-1f / 14.07f), grains.Settled(1, 1f, 1f, 1f), 3);
         // Faster and deeper water carries a grain farther before it settles.
         Assert.True(grains.Length(1, 2f, 1f) > grains.Length(1, 1f, 1f));
         Assert.True(grains.Length(1, 1f, 2f) > grains.Length(1, 1f, 1f));
-        // The length is clamped, so a dry or torrential cell cannot give zero or infinity.
+        // The length is clamped below, so a dry cell cannot give zero; a torrential cell gives a finite, large length.
         Assert.Equal(p.ellMin, grains.Length(0, 0f, 0f), 3);
-        Assert.Equal(p.ellMax, grains.Length(2, 100f, 100f), 3);
+        Assert.True(grains.Length(2, 100f, 100f) > grains.Length(2, 1f, 1f));
+        Assert.False(float.IsInfinity(grains.Length(2, 100f, 100f)));
     }
 
     /// <summary>
@@ -190,7 +195,7 @@ public class GrainLoadsTests
             float still = grains.Length(k, 0f, 0f);
             Assert.False(float.IsNaN(still) || float.IsInfinity(still), $"class {k}: settling length in standing water is {still}");
             Assert.True(still > 0f, $"class {k}: settling length in standing water is {still}, not above 0");
-            Assert.Equal(p.settlingCompression * p.uMin * p.dMin / p.grains[k].fallSpeed, still, 6);
+            Assert.Equal(p.settlingCompression * (float)Principles.SedimentTransport.SettlingLength(p.uMin, p.dMin, p.grains[k].FallSpeed), still, 6);
             float settled = grains.Settled(k, 0f, 0f, 1f);
             Assert.False(float.IsNaN(settled) || float.IsInfinity(settled), $"class {k}: share settling in standing water is {settled}");
             Assert.Equal(1f - Mathf.Exp(-1f / still), settled, 6);
@@ -202,8 +207,8 @@ public class GrainLoadsTests
         var soft = Classes();
         soft.grains = new List<GrainClass>
         {
-            new GrainClass { name = "dust", index = 0.1f, fallSpeed = 0.25f, criticalSpeed = 0f },
-            new GrainClass { name = "sand", index = 0.42f, fallSpeed = 1f, criticalSpeed = 0.4f },
+            new GrainClass { name = "dust", index = 0.1f, diameter = 0.03f, criticalSpeed = 0f },
+            new GrainClass { name = "sand", index = 0.42f, diameter = 0.5f, criticalSpeed = 0.4f },
         };
         var dust = new GrainLoads(soft, new float[1], new float[1]);
         float dustStill = dust.Competence(0, 0f);
@@ -494,7 +499,7 @@ public class GrainLoadsTests
             AssertClose(grains.Supplied[k], t.Offered / ledger.Kappa, $"{cls}: offered vs supplied");
             AssertClose(grains.Supplied[k], (t.Laid + t.Washload) / ledger.Kappa, $"{cls}: map + washload vs supplied");
             AssertClose(only.Washload, t.Washload / ledger.Kappa, $"{cls}: grains washload vs ledger washload");
-            float fullReach = p.jetSettleWidths * 2f * grains.ReferenceFall / p.grains[k].fallSpeed * p.jetReachLengths;
+            float fullReach = p.jetSettleWidths * 2f * grains.ReferenceFall / p.grains[k].FallSpeed * p.jetReachLengths;
             Assert.True((fullReach > p.jetMaxReach) == (t.Washload > 0f),
                 $"{cls}: reach {fullReach} vs jetMaxReach {p.jetMaxReach}, washload {t.Washload}");
             AssertThinsAlongAxis(alluvium, Mouth, cls);
@@ -576,15 +581,15 @@ public class GrainLoadsTests
     /// - jetSettleWidths (5): Sediment.cs:269 (a mouth jet settles its load over this many channel widths), Sediment.cs:436
     ///   (a class's jet reach scales the settling length by the reference fall speed over its own).
     /// - jetReachLengths (3): Sediment.cs:269 and :437 (the jet reaches this many settling lengths).
-    /// - settlingCompression (24.5), ellMin (1), ellMax (400): Sediment.Grains.cs:126, the per-class settling length
-    ///   Length = Clamp(settlingCompression x max(u,uMin) x max(d,dMin) / fallSpeed, ellMin, ellMax) cells.
+    /// - settlingCompression (1), ellMin (1): Sediment.Grains.cs, the per-class settling length
+    ///   Length = Max(settlingCompression x SettlingLength(max(u,uMin), max(d,dMin), FallSpeed), ellMin) cells.
     /// - uMin (0.05 m/s), dMin (0.05 m): the still-water floors in that same length (Sediment.Grains.cs:126) and, for uMin, the
     ///   floor under a class's critical speed where it sets the width of the competence logistic (Sediment.Grains.cs:92). Named
     ///   settings since the still-water-floor step (#186); before that the same two literals sat inline in those expressions.
     /// - competenceSharpness (6): the steepness of the logistic that switches a class on around its critical speed
     ///   (Sediment.Grains.cs:92).
     /// - jetMaxReach (60): Sediment.cs:438 caps the jet at this many cells; what would settle beyond leaves as washload (:439-444).
-    /// - the grain table (index / fallSpeed / criticalSpeed): Sediment.cs:105-107, the classes the load is split into.
+    /// - the grain table (index / diameter / criticalSpeed): Sediment.cs, the classes the load is split into.
     /// - mean grain index of a deposit: written at Sediment.cs:231 (lumped path) and Sediment.Grains.cs:303 (per class); read by
     ///   the jet and floodplain spread (Sediment.cs:408/411/446/453) into DepositLedger.cs:105 (grainSize = Clamp01(grainSum/raw)),
     ///   stored as the layer's GrainSize (SedimentLayers.cs:20), published as LL_GrainSize (SedimentWorkers.cs:20-28), which the
@@ -601,9 +606,8 @@ public class GrainLoadsTests
         Assert.Equal(0.04f, p.settleShare, 6);
         Assert.Equal(5f, p.jetSettleWidths, 6);
         Assert.Equal(3f, p.jetReachLengths, 6);
-        Assert.Equal(24.5f, p.settlingCompression, 6);
+        Assert.Equal(1f, p.settlingCompression, 6);
         Assert.Equal(1f, p.ellMin, 6);
-        Assert.Equal(400f, p.ellMax, 6);
         Assert.Equal(6f, p.competenceSharpness, 6);
         Assert.Equal(0.05f, p.uMin, 6);   // m/s
         Assert.Equal(0.05f, p.dMin, 6);   // m
@@ -612,15 +616,15 @@ public class GrainLoadsTests
         Assert.Equal(3, p.grains.Count);
         Assert.Equal("gravel", p.grains[0].name);
         Assert.Equal(0.8f, p.grains[0].index, 6);
-        Assert.Equal(4f, p.grains[0].fallSpeed, 6);
+        Assert.Equal(16f, p.grains[0].diameter, 6);
         Assert.Equal(0.9f, p.grains[0].criticalSpeed, 6);
         Assert.Equal("sand", p.grains[1].name);
         Assert.Equal(0.42f, p.grains[1].index, 6);
-        Assert.Equal(1f, p.grains[1].fallSpeed, 6);
+        Assert.Equal(0.5f, p.grains[1].diameter, 6);
         Assert.Equal(0.4f, p.grains[1].criticalSpeed, 6);
         Assert.Equal("fines", p.grains[2].name);
         Assert.Equal(0.15f, p.grains[2].index, 6);
-        Assert.Equal(0.25f, p.grains[2].fallSpeed, 6);
+        Assert.Equal(0.03f, p.grains[2].diameter, 6);
         Assert.Equal(0.1f, p.grains[2].criticalSpeed, 6);
 
         var rules = new FloorSeepageRules();

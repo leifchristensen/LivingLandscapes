@@ -27,17 +27,21 @@ public sealed class GrainLoads
     /// <summary>Budget units that left the map as washload (set by <see cref="Sediment.Spread"/>: the part of a class that would settle beyond the jet's reach).</summary>
     public float Washload;
 
+    /// <summary>Per class, the budget units that left the map as washload (set by <see cref="Sediment.Spread"/>).</summary>
+    public float[] WashloadByClass;
+
     public GrainLoads(SedimentSettings p, float[] speed, float[] depth)
     {
         P = p;
         Speed = speed;
         Depth = depth;
+        WashloadByClass = new float[P.grains.Count];
     }
 
     public int Count => P.grains.Count;
 
     /// <summary>Reference fall speed: the middle row of the table (sand), the grain the settling constants are calibrated on.</summary>
-    public float ReferenceFall => P.grains[P.grains.Count / 2].fallSpeed;
+    public float ReferenceFall => P.grains[P.grains.Count / 2].FallSpeed;
 
     /// <summary>Null when the grain loads are off.</summary>
     public static GrainLoads Create(SedimentSettings p, float manningN, float jetWidths, List<int> cells, int[] receiver, int[] secondary, float[] filled,
@@ -124,7 +128,7 @@ public sealed class GrainLoads
     /// 0, which <see cref="Settled"/> divides by.
     /// </summary>
     public float Length(int k, float u, float d) =>
-        Mathf.Clamp(P.settlingCompression * Mathf.Max(u, P.uMin) * Mathf.Max(d, P.dMin) / P.grains[k].fallSpeed, P.ellMin, P.ellMax);
+        Mathf.Max(P.settlingCompression * (float)Principles.SedimentTransport.SettlingLength(Mathf.Max(u, P.uMin), Mathf.Max(d, P.dMin), P.grains[k].FallSpeed), P.ellMin);
 
     /// <summary>The share of a class's excess that settles over a step of <paramref name="dx"/> cells: the common <c>settleShare</c> (S3a) or 1 - exp(-dx / ell) (S3b).</summary>
     public float Settled(int k, float u, float d, float dx) =>
