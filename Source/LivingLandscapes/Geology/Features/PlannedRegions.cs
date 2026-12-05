@@ -44,6 +44,9 @@ public class PlannedRegions
 
     public bool SelfCheckOk => SelfCheckDiff <= SelfCheckTolerance;
 
+    /// <summary>The generator blended river deposits into the exported erodibility on this map (loose ground, issue #186).</summary>
+    public bool LooseGroundOn { get; set; }
+
     /// <param name="conditions">The conditions the plan laid on the erosion model's grid, with each region's weights.</param>
     /// <param name="mapPosition">The map position (cells, not rounded) of a model cell.</param>
     public PlannedRegions(FeaturePlan plan, ConditionFields conditions, int sizeX, int sizeZ, int gx, int gz,
@@ -121,6 +124,10 @@ public class PlannedRegions
 
     /// <summary>The regions whose outlines the overlay draws: the one shown alone, or all of them.</summary>
     public IEnumerable<PlannedRegion> Outlined => Shown != null ? new[] { Shown } : (IEnumerable<PlannedRegion>)table;
+
+    /// <summary>One region's relative weight at a map position in cells (not rounded).</summary>
+    public float RelativeWeightAt(PlannedRegion row, Vector2 at) =>
+        FeatureShapeMath.RelativeWeight(plan.WeightAtMapCell(row.region, at.x, at.y, sizeX, sizeZ), row.peak);
 
     /// <summary>One region's relative weight per map cell (x fastest), whether or not another region dominates there.</summary>
     public float[] RelativeWeights(PlannedRegion row)

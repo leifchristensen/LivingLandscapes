@@ -32,8 +32,14 @@ public class FeaturePlan
     /// <summary>The plains feature this map got, or null.</summary>
     public FeatureTypeDef PlainsFeature { get; }
 
-    /// <summary>Metres the features add to the map's relief (0 without any).</summary>
+    /// <summary>Metres the features add to the map's relief (0 without any, and with <see cref="FeatureSwitches.On"/> off).</summary>
     public float ExtraRelief { get; }
+
+    /// <summary>
+    /// Metres the planned features would add, whether or not they act. The rock beds are built for this height, so a
+    /// test switch that turns a feature off leaves the beds, and every random number drawn after them, as they were.
+    /// </summary>
+    public float PlannedExtraRelief { get; }
 
     public IReadOnlyList<FeatureRegion> Regions => regions;
 
@@ -74,10 +80,19 @@ public class FeaturePlan
             }
         }
         // Low country gets its rock from one plains feature: remnant hills, an escarpment or river bluffs.
-        PlainsFeature = ChoosePlains(all, facts);
-        if (PlainsFeature != null)
-            extraRelief += Lay(PlainsFeature, world, map);
-        ExtraRelief = extraRelief;
+        FeatureTypeDef plains = ChoosePlains(all, facts, out bool discard);
+        float plainsRelief = 0f;
+        if (plains != null)
+        {
+            int first = regions.Count;
+            plainsRelief = Lay(plains, world, map);
+            // -ll-plains=off: laid and then thrown away, so the same random numbers are drawn as with it.
+            if (discard)
+                regions.RemoveRange(first, regions.Count - first);
+        }
+        PlannedExtraRelief = extraRelief + plainsRelief;
+        PlainsFeature = discard || !FeatureSwitches.On ? null : plains;
+        ExtraRelief = FeatureSwitches.On ? extraRelief + (discard ? 0f : plainsRelief) : 0f;
     }
 
     public bool Any => regions.Count > 0;
@@ -89,7 +104,7 @@ public class FeaturePlan
         hasCoast = world.SeaDirection != Vector2.zero,
         hasSlope = world.Downhill != Vector2.zero,
         hilliness = world.Hilliness.ToString(),
-        rocks = Find.World.NaturalRockTypesIn(map.Tile).Select(r => (r.defName, RockProperties.Of(r).solubility)).ToList(),
+        rocks = FeatureSwitches.RocksOf(map).Select(r => (r.defName, RockProperties.Of(r).solubility)).ToList(),
     };
 
     /// <summary>Whether an anchored type's requirements hold; if not, the log says why and the feature is not formed.</summary>
@@ -102,14 +117,30 @@ public class FeaturePlan
         return false;
     }
 
-    /// <summary>The plains feature for a map, drawn by weight among those whose requirements hold; null if none does.</summary>
-    private static FeatureTypeDef ChoosePlains(List<FeatureTypeDef> all, WorldFacts facts)
+    /// <summary>
+    /// The plains feature for a map, drawn by weight among those whose requirements hold; null if none does. Test runs:
+    /// "-ll-plains=off" asks for it to be thrown away (<paramref name="discard"/>) and "-ll-plains=&lt;defName&gt;" picks
+    /// that one instead, if its requirements hold. Both still draw by weight, so no later random number moves.
+    /// </summary>
+    private static FeatureTypeDef ChoosePlains(List<FeatureTypeDef> all, WorldFacts facts, out bool discard)
     {
-        // Test runs: -ll-plains=off compares against the map without a plains feature.
-        if (GenCommandLine.TryGetCommandLineArg("ll-plains", out string mode) && mode == "off")
-            return null;
         List<FeatureTypeDef> fitting = all.Where(d => d.anchor.kind == AnchorKind.PlainsChoice && FeatureRequirements.Unmet(d.requirements, facts).Count == 0).ToList();
-        return fitting.Count == 0 ? null : fitting.RandomElementByWeight(d => d.anchor.weight);
+        FeatureTypeDef drawn = fitting.Count == 0 ? null : fitting.RandomElementByWeight(d => d.anchor.weight);
+        discard = false;
+        if (!GenCommandLine.TryGetCommandLineArg("ll-plains", out string mode))
+            return drawn;
+        if (mode == "off")
+        {
+            discard = true;
+            return drawn;
+        }
+        FeatureTypeDef forced = all.Find(d => d.anchor.kind == AnchorKind.PlainsChoice && d.defName == mode);
+        if (forced == null)
+        {
+            Log.Error($"[LivingLandscapes] -ll-plains: no plains feature named {mode}.");
+            return drawn;
+        }
+        return Formed(forced, facts, "-ll-plains") ? forced : null;
     }
 
     /// <summary>Lays a type's regions on this map; returns the metres it adds to the relief.</summary>
@@ -264,7 +295,8 @@ public class FeaturePlan
             }
         }
         fields.regionWeights = weights;
-        for (int r = 0; r < regions.Count; r++)
+        // -ll-features=off: the regions are planned and weighed, and change nothing.
+        for (int r = 0; FeatureSwitches.On && r < regions.Count; r++)
         {
             float[] w = weights[r];
             foreach (FeatureContribution c in regions[r].contributions)
