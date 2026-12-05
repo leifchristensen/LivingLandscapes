@@ -235,6 +235,7 @@ public static partial class TerrainChannels
                 system.SeepWater[c] = Mathf.Clamp01(carried[c] * dischargeScale / Mathf.Max(seepCapacity[c], 1e-6f));
         }
         system.Channels = plans;
+        RecordWorldCourseWidths(worldCourse, width, moving, sizeX, system);
         int springLake = SpringLake(natural, standing, inflow, worldSource, sizeX, sizeZ, p, system);
         // Base level: the sea, lakes and hollows the water stands in. Rivers drop their load there.
         var baseLevel = new bool[n];
@@ -322,6 +323,23 @@ public static partial class TerrainChannels
                         $"shape: {DeltaShape(Coastline.LastBuilt, Coastline.OriginalWater, height, seaLevel, sizeX, sizeZ, shapeMouth, shapeMouth >= 0 ? depth[shapeMouth] : 0f, mouth.SeaDirection, LandscapeGenerator.LastLedger)}");
         }
         return system;
+    }
+
+    /// <summary>The planned width along the world rivers' courses, for the placed-width invariant (13); still water and hollows left to lakes are not river reaches.</summary>
+    private static void RecordWorldCourseWidths(WorldCourse worldCourse, float[] width, bool[] moving, int sizeX, RiverSystem system)
+    {
+        foreach (IReadOnlyList<int> leg in worldCourse.Legs)
+        {
+            for (int k = 0; k < leg.Count; k++)
+            {
+                int c = leg[k], a = leg[Mathf.Max(0, k - 3)], b = leg[Mathf.Min(leg.Count - 1, k + 3)];
+                if (!moving[c] || system.HandedToLake[c] || system.Still[c])
+                    continue;
+                // The direction over a few cells: single steps of a straight diagonal line zigzag.
+                Vector2 along = new Vector2(b % sizeX - a % sizeX, b / sizeX - a / sizeX).normalized;
+                system.WorldCourseWidths.Add((c, width[c], new Vector2(-along.y, along.x)));
+            }
+        }
     }
 
     /// <summary>The main donor of each channel cell: the channel cell upstream whose steepest descent brings the most water (-1 if none).</summary>
