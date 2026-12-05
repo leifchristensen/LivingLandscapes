@@ -49,4 +49,78 @@ public static class JetKernel
         }
         return sum;
     }
+
+    /// <summary>
+    /// Spreads a jet profile over map cells: the same box loop and along/side arithmetic as <see cref="Weights"/>, but the
+    /// deposit is laid out in <paramref name="steps"/> bins along the axis (bin = round(along)), each bin carrying
+    /// <paramref name="laid"/>[bin] of the total, spread across the bin's cells by a Gaussian of half-width
+    /// <paramref name="halfWidth"/>[bin]. No MinWeight cut: nothing may be lost. Returns the sum of the weights;
+    /// <paramref name="unlaid"/> is the share of <paramref name="laid"/> in bins with no cell (off the map, blocked, or
+    /// beyond the Gaussian cut).
+    /// </summary>
+    public static float ProfileWeights(int c, float axisX, float axisZ, float level, float[] natural, int sizeX, int sizeZ,
+        float[] laid, float[] halfWidth, int steps, List<(int cell, float weight, float d)> weights, out float unlaid)
+    {
+        float acrossX = -axisZ, acrossZ = axisX;
+        int cx = c % sizeX, cz = c / sizeX;
+        int r = Mathf.CeilToInt(Mathf.Max(steps, 3f * halfWidth[steps - 1]));
+        weights.Clear();
+        float[] binSum = new float[steps];
+        for (int dz = -r; dz <= r; dz++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                int x = cx + dx, z = cz + dz;
+                if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
+                    continue;
+                float along = dx * axisX + dz * axisZ, side = dx * acrossX + dz * acrossZ;
+                if (along < -0.5f)
+                    continue;
+                int i = z * sizeX + x;
+                if (natural[i] > level)
+                    continue;
+                int bin = Mathf.Max(Mathf.RoundToInt(along), 0);
+                if (bin >= steps)
+                    continue;
+                if (Mathf.Abs(side) > 3f * halfWidth[bin])
+                    continue;
+                binSum[bin] += (float)Principles.PrincipleMath.Gaussian(side, halfWidth[bin]);
+            }
+        }
+        float sum = 0f;
+        unlaid = 0f;
+        for (int bin = 0; bin < steps; bin++)
+        {
+            if (binSum[bin] == 0f)
+            {
+                unlaid += laid[bin];
+                continue;
+            }
+            for (int dz = -r; dz <= r; dz++)
+            {
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    int x = cx + dx, z = cz + dz;
+                    if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
+                        continue;
+                    float along = dx * axisX + dz * axisZ, side = dx * acrossX + dz * acrossZ;
+                    if (along < -0.5f)
+                        continue;
+                    int i = z * sizeX + x;
+                    if (natural[i] > level)
+                        continue;
+                    int b = Mathf.Max(Mathf.RoundToInt(along), 0);
+                    if (b != bin)
+                        continue;
+                    if (Mathf.Abs(side) > 3f * halfWidth[bin])
+                        continue;
+                    float g = (float)Principles.PrincipleMath.Gaussian(side, halfWidth[bin]);
+                    float weight = laid[bin] * g / binSum[bin];
+                    weights.Add((i, weight, bin));
+                    sum += weight;
+                }
+            }
+        }
+        return sum;
+    }
 }
