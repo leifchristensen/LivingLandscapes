@@ -297,7 +297,7 @@ public static partial class Sediment
         {
             float thickness = amount * weight / sum;
             alluvium[i] += thickness;
-            grainSum[i] += thickness * (classGrain >= 0f ? classGrain : grain * Mathf.Exp(-along / settle));
+            grainSum[i] += thickness * (classGrain >= 0f ? classGrain : (float)Principles.SedimentTransport.DownstreamFining(grain, along, 1.0 / settle));
         }
         return true;
     }
