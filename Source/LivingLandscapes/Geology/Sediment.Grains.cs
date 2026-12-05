@@ -127,7 +127,7 @@ public sealed class GrainLoads
 
     /// <summary>The share of a class's excess that settles over a step of <paramref name="dx"/> cells: the common <c>settleShare</c> (S3a) or 1 - exp(-dx / ell) (S3b).</summary>
     public float Settled(int k, float u, float d, float dx) =>
-        P.settlingLength ? 1f - Mathf.Exp(-dx / Length(k, u, d)) : P.settleShare;
+        P.settlingLength ? (float)Principles.SedimentTransport.Settled(1.0, 0.0, dx, Length(k, u, d)) : P.settleShare;
 
     /// <summary>
     /// The mix of a river entering the map: the supply's mix weighted by what the entry's speed can carry (a graded river carries the
