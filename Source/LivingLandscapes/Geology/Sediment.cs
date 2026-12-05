@@ -97,23 +97,23 @@ public class SedimentSettings
 
     /// <summary>
     /// The grain table, coarsest first (the middle row is the reference grain: sand). <c>index</c> is the grain size the layers report
-    /// for a pure class (inside the ground-rule bands 0.5 and 0.33), <c>fallSpeed</c> the fall velocity relative to sand, and
-    /// <c>criticalSpeed</c> the flow speed (m/s) at which the class starts to move (Hjulstrom/Shields).
+    /// for a pure class (inside the ground-rule bands 0.5 and 0.33), <c>diameter</c> the grain diameter in millimetres (the fall
+    /// speed comes from the shared law, <see cref="GrainClass.FallSpeed"/>), and <c>criticalSpeed</c> the flow speed (m/s) at which
+    /// the class starts to move (Hjulstrom/Shields).
     /// </summary>
     public System.Collections.Generic.List<GrainClass> grains = new System.Collections.Generic.List<GrainClass>
     {
-        new GrainClass { name = "gravel", index = 0.8f, fallSpeed = 4f, criticalSpeed = 0.9f },
-        new GrainClass { name = "sand", index = 0.42f, fallSpeed = 1f, criticalSpeed = 0.4f },
-        new GrainClass { name = "fines", index = 0.15f, fallSpeed = 0.25f, criticalSpeed = 0.1f },
+        new GrainClass { name = "gravel", index = 0.8f, diameter = 16f, criticalSpeed = 0.9f },
+        new GrainClass { name = "sand", index = 0.42f, diameter = 0.5f, criticalSpeed = 0.4f },
+        new GrainClass { name = "fines", index = 0.15f, diameter = 0.03f, criticalSpeed = 0.1f },
     };
 
     /// <summary>
-    /// Cells of settling length per unit of u d / w_s (m^2/s over relative fall speed): 1 / settleShare, so sand in water with u d = 1
-    /// settles 4% of its excess per cell as before. Clamped to [<see cref="ellMin"/>, <see cref="ellMax"/>] cells.
+    /// Multiplier on the physical settling length (one tile = one metre, owner decision 2026-12-04): the length is
+    /// settlingCompression x u d / w_s cells, so 1 is true metres. Clamped below by <see cref="ellMin"/> cells.
     /// </summary>
-    public float settlingCompression = 24.5f;
+    public float settlingCompression = 1f;
     public float ellMin = 1f;
-    public float ellMax = 400f;
 
     /// <summary>
     /// Floor on any speed (m/s) the grain model reads: the water speed in the settling length (GrainLoads.Length), and a class's
@@ -165,7 +165,10 @@ public class GrainClass
 {
     public string name;
     public float index;
-    public float fallSpeed;
+    public float diameter;
+
+    /// <summary>Fall velocity (m/s) of this class in still water, from the shared law (Ferguson and Church 2004).</summary>
+    public float FallSpeed => (float)Principles.SedimentTransport.FallVelocity(diameter / 1000.0);
     public float criticalSpeed;
 }
 
@@ -392,6 +395,8 @@ public static partial class Sediment
         // The momentum each cell's water carries (cells are ordered highest first, so donors come before receivers).
         Vector2[] momentum = discharge != null && still != null ? Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare) : null;
         int classes = byClass ? grains.Count : 0;
+        if (grains != null)
+            System.Array.Clear(grains.WashloadByClass, 0, grains.WashloadByClass.Length); // a total of this spread, like Washload
         foreach (int c in cells)
         {
             if (deposit[c] <= 0f)
@@ -431,13 +436,14 @@ public static partial class Sediment
                     if (p.jetClasses)
                     {
                         // The jet settles each class over its own length (sand = the old jet); what would settle beyond the reach leaves.
-                        settle = p.jetSettleWidths * w * grains.ReferenceFall / g.fallSpeed;
+                        settle = p.jetSettleWidths * w * grains.ReferenceFall / g.FallSpeed;
                         float full = settle * p.jetReachLengths;
                         reach = Mathf.Min(full, p.jetMaxReach);
                         if (reach < full)
                         {
                             float leaves = amount * Mathf.Exp(-reach / settle);
                             washload += leaves;
+                            grains.WashloadByClass[k] += leaves;
                             laid = amount - leaves;
                         }
                     }
@@ -447,7 +453,7 @@ public static partial class Sediment
                 }
                 else
                 {
-                    float lateral = p.settlingLength ? Mathf.Sqrt(grains.ReferenceFall / g.fallSpeed) : 1f;
+                    float lateral = p.settlingLength ? (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed) : 1f;
                     if (!Floodplain(c, amount, depositGrain[c], width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index, lateral))
                         unplaced += amount;
                 }
