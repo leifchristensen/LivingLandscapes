@@ -436,7 +436,7 @@ public static partial class Sediment
                         reach = Mathf.Min(full, p.jetMaxReach);
                         if (reach < full)
                         {
-                            float leaves = (float)Principles.SedimentTransport.DownstreamFining(amount, reach, 1.0 / settle);
+                            float leaves = amount * Mathf.Exp(-reach / settle);
                             washload += leaves;
                             laid = amount - leaves;
                         }
