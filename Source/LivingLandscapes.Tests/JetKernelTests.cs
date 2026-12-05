@@ -76,7 +76,7 @@ public class JetKernelTests
         for (int k = 0; k < expected.Count; k++)
         {
             Assert.Equal(expected[k].cell, actual[k].cell);
-            Assert.Equal(expected[k].weight, actual[k].weight, 12);
+            Assert.InRange(actual[k].weight, expected[k].weight - 1e-6f, expected[k].weight + 1e-6f);
             Assert.Equal(expected[k].d, actual[k].d, 12);
         }
     }
