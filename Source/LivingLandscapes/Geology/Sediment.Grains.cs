@@ -346,8 +346,12 @@ public static partial class Sediment
             {
                 // Below a junction the flow splits across the channel: the slow side (share a) at (u_slow / u)^2 of the capacity
                 // and the fast side at 1 / (1 - a); each side is shared among the classes it can move, at its own speed.
+                // The fast side's speed follows conservation of water (owner, 2026-12-04): the same discharge through the
+                // narrowed width (1 - a) runs 1 / (1 - a) faster in full (shared law, channel width 1, the fast side kept at
+                // least 5% of it; a is at most 1 - 1/w3 here, so the floor is a safety guard only).
                 float slowCap = zones.SlowCapacityAt != null ? zones.SlowCapacityAt[c] : zones.SlowCapacity;
-                float uSlow = u * Mathf.Sqrt(Mathf.Max(slowCap, 0f)), uFast = u * Mathf.Sqrt(1f / (1f - a));
+                float uSlow = u * Mathf.Sqrt(Mathf.Max(slowCap, 0f));
+                float uFast = u * (float)Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05);
                 for (int i = 0; i < k; i++)
                 {
                     slowLoad[i] = a * avail[i];
