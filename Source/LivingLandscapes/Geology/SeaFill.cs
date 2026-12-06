@@ -42,10 +42,10 @@ public static class SeaFill
     {
         if (delivered <= 0.0)
             return 0.0;
-        double qw = waveCapacityPerWidth * Math.Max(frontWidth, mouthWidth);
-        if (qw <= 0.0)
-            return delivered;
-        return delivered * (1.0 - Math.Exp(-delivered / qw));
+        // Wave energy 1: the per-width capacity already holds the exposure (k x 1.0 x W = k x W exactly). RetainedLoad keeps
+        // everything when qw <= 0, as before.
+        double qw = Principles.MouthAndShore.WaveCapacity(waveCapacityPerWidth, 1.0, Math.Max(frontWidth, mouthWidth));
+        return Principles.MouthAndShore.RetainedLoad(delivered, qw);
     }
 
     /// <summary>
