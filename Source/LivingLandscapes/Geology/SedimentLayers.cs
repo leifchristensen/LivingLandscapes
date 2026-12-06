@@ -33,6 +33,9 @@ public static partial class Sediment
             }
             thickest = Mathf.Max(thickest, a);
         }
+        system.SiltyCells = silty;
+        system.MidGrainCells = mid;
+        system.CoarseGrainCells = coarse;
         string classLine = "";
         if (grains != null)
         {

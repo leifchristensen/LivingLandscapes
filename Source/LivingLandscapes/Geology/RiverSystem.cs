@@ -105,6 +105,18 @@ public class RiverSystem
     /// <summary>Of those raised cells, the ones still standing water when the passes end: the rest filled up to marsh or ground.</summary>
     public int AccommodationStillStanding;
 
+    /// <summary>
+    /// Alluvium cells thicker than 0.05 m by the grain index of their deposit (below 0.33, 0.33 to 0.5, above 0.5), as the
+    /// sediment layers counted them; for the water-energy report (#275).
+    /// </summary>
+    public int SiltyCells, MidGrainCells, CoarseGrainCells;
+
+    /// <summary>
+    /// Water-energy report lines (WATER-ENERGY.md section 11, #275): measured during generation, printed in the export summary.
+    /// Reporting only: nothing reads them back into the map.
+    /// </summary>
+    public List<string> WaterEnergyReport = new List<string>();
+
 
     public RiverPlan WorldRiver => Channels.Find(c => c.WorldRiver);
 }

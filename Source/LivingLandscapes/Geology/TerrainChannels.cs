@@ -92,6 +92,7 @@ public static partial class TerrainChannels
         float[] power = null, deposition = null, sinuosity = null, valley = null;
         int carvedMeanders = 0, oxbows = 0, infilled = 0, impactCuts = 0, impactCells = 0;
         var gouged = new float[n];
+        var impactTally = new ImpactTally();
         // On a tile the world gives no river, the map's own discharge is scaled to the tile's world flow (below a creek),
         // keeping every channel's share, so streams still visibly add up where they join.
         string ownWater = "";
@@ -166,7 +167,7 @@ public static partial class TerrainChannels
             if (pass < passes - 1 && p.impact.enabled)
             {
                 int cuts = Impact(cells, height, filled, receiver, main, secondary, secondaryShare, discharge, width, depth, moving, rockStrength, sand,
-                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out int cutCells);
+                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out int cutCells, impactTally);
                 if (cuts > 0)
                 {
                     receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
@@ -277,6 +278,9 @@ public static partial class TerrainChannels
         // The final layers are rebuilt from the final network at the ledger's kappa; the bars' height then reads that deposit.
         string sedimentSummary = Sediment.Layers(cells, receiver, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p.sediment, ledger, system,
             deposited, atBase, eroded, discharge, baseLevel, zones, null, null, grains);
+        // Water-energy report lines (#275, TerrainChannels.Report.cs): read-only, for the export summary.
+        system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
+            inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system);
         system.Junctions = Confluences.Audit(zones, cells, receiver, width, moving, deposit, sizeX);
         int bars = Bars(height, cells, width, depth, moving, deposit, deposition, system.Alluvium, direction, sizeX, sizeZ, p, system, out int islands, zones);
         // Report (TerrainChannels.Report.cs and the log lines below).
