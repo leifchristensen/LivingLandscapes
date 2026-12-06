@@ -1425,6 +1425,22 @@ internal static class SedimentBudget
     public static double Room(double level, double bedHeight, double minDepth, double tolerance) =>
         Math.Max(0, level - bedHeight - (minDepth + tolerance));
 
+    /// <summary>
+    /// Float twin of <see cref="Room"/> for the terrain core: level - bed - (minDepth + tolerance) with each step rounded to float, as
+    /// the standing-water room always was, and the floor taken as <c>0 &gt; d ? 0 : d</c>, Unity's Mathf.Max comparison. The double law
+    /// rounds once instead of three times and differs in the last digit for some inputs (#262). Keep this twin and <see cref="Room"/>
+    /// in step: a change to one is a change to both.
+    /// </summary>
+    /// <param name="level">L: water level (m).</param>
+    /// <param name="bedHeight">Height of the bed (m).</param>
+    /// <param name="minDepth">Water depth kept over the bed (m).</param>
+    /// <param name="tolerance">Tolerance below which no room is counted (m).</param>
+    public static float RoomFloat(float level, float bedHeight, float minDepth, float tolerance)
+    {
+        float d = level - bedHeight - (minDepth + tolerance);
+        return 0f > d ? 0f : d;
+    }
+
     /// <summary>Rise of the bed in a step: the smaller of the share of the alluvium that settles and the room available.</summary>
     /// <param name="alluvium">Thickness of deposit supplied (m).</param>
     /// <param name="aggradationShare">Share of the supplied deposit that raises the bed in one pass (0.6).</param>
@@ -1489,6 +1505,27 @@ internal static class BaseLevelHistory
             ? shelfDepth * distanceOffshore / Math.Max(shelfWidth, 1e-9)
             : shelfDepth + slopeGradient * (distanceOffshore - shelfWidth);
         return Math.Min(maxDepth, d);
+    }
+
+    /// <summary>
+    /// Float twin of <see cref="SeaFloorDepth"/> for the terrain core: the same profile with the old float arithmetic of the sea
+    /// floor (shelfDepth x distance / shelfWidth on the shelf, shelfDepth + slopeGradient x (distance - shelfWidth) beyond it), each
+    /// step rounded to float, and the cap taken as <c>maxDepth &lt; d ? maxDepth : d</c>, Unity's Mathf.Min comparison. The double
+    /// law differs in the last digit for some inputs (#262). Keep this twin and <see cref="SeaFloorDepth"/> in step: a change to one
+    /// is a change to both. Unlike the double law it has no shelf-width guard; the caller must pass a shelf width above 0.
+    /// </summary>
+    /// <param name="distanceOffshore">Distance from the shore (cells).</param>
+    /// <param name="shelfWidth">Width of the shelf (cells); the caller floors it (the sea floor passes at least 1).</param>
+    /// <param name="shelfDepth">Depth at the shelf edge (m).</param>
+    /// <param name="slopeGradient">Grade of the continental slope beyond the edge.</param>
+    /// <param name="maxDepth">Deepest water drawn (m).</param>
+    public static float SeaFloorDepthFloat(float distanceOffshore, float shelfWidth, float shelfDepth, float slopeGradient,
+        float maxDepth)
+    {
+        float d = distanceOffshore <= shelfWidth
+            ? shelfDepth * distanceOffshore / shelfWidth
+            : shelfDepth + slopeGradient * (distanceOffshore - shelfWidth);
+        return maxDepth < d ? maxDepth : d;
     }
 }
 

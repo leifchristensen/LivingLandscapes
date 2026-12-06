@@ -75,7 +75,7 @@ public static class DeltaMath
     /// </summary>
     public static WaveResult WaveRegime(double riverFlux, double waveFlux)
     {
-        double r = waveFlux <= 0.0 ? double.PositiveInfinity : riverFlux / waveFlux;
+        double r = Principles.MouthAndShore.RegimeRatio(riverFlux, waveFlux);
         Regime regime = r < 1.0 ? Regime.NoDelta : r < 3.0 ? Regime.WaveInfluenced : Regime.RiverDominated;
         return new WaveResult(r, regime);
     }
@@ -83,6 +83,8 @@ public static class DeltaMath
     /// <summary>E6, room: how far a bed can still rise before it reaches the water level, max(0, level - bed).</summary>
     public static float Room(float level, float bed)
     {
-        return Math.Max(0f, level - bed);
+        // No depth kept over the bed and no tolerance. One float subtraction done in double and rounded once to float is the
+        // float result (double carries more than twice float's digits), so this is bit-identical to the old float line.
+        return (float)Principles.SedimentBudget.Room(level, bed, 0.0, 0.0);
     }
 }

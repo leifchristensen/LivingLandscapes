@@ -32,7 +32,7 @@ public static class SeaFill
     public const double NegligibleLoad = 1e-12;
 
     /// <summary>Room (metres) a cell has between its bed and sea level L: max(0, L - bed).</summary>
-    public static double Room(double level, double bed) => Math.Max(0.0, level - bed);
+    public static double Room(double level, double bed) => Principles.SedimentBudget.Room(level, bed, 0.0, 0.0);
 
     /// <summary>
     /// The share of the delivered load the mouth keeps (stand-in rule R27): Q_r = Q_s (1 - exp(-Q_s / Q_w)) with Q_w = waveCapacity x
@@ -42,10 +42,10 @@ public static class SeaFill
     {
         if (delivered <= 0.0)
             return 0.0;
-        double qw = waveCapacityPerWidth * Math.Max(frontWidth, mouthWidth);
-        if (qw <= 0.0)
-            return delivered;
-        return delivered * (1.0 - Math.Exp(-delivered / qw));
+        // Wave energy 1: the per-width capacity already holds the exposure (k x 1.0 x W = k x W exactly). RetainedLoad keeps
+        // everything when qw <= 0, as before.
+        double qw = Principles.MouthAndShore.WaveCapacity(waveCapacityPerWidth, 1.0, Math.Max(frontWidth, mouthWidth));
+        return Principles.MouthAndShore.RetainedLoad(delivered, qw);
     }
 
     /// <summary>

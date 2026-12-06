@@ -132,9 +132,10 @@ public sealed class DepositLedger
         {
             if (alluvium[i] <= 0f)
                 continue;
-            rise[i] = alluvium[i] * share;
-            if (room != null)
-                rise[i] = Mathf.Min(rise[i], room[i]);
+            // Shared law: min(share x alluvium, room). The product of two floats is exact in double and rounding is monotonic, so the
+            // rounded result equals the old float product capped with Mathf.Min (only a NaN alluvium, never seen on a valid map,
+            // would come out NaN instead of the room).
+            rise[i] = (float)Principles.SedimentBudget.Aggradation(alluvium[i], share, room != null ? room[i] : float.PositiveInfinity);
             Aggraded[i] += rise[i];
             volume += rise[i];
         }
