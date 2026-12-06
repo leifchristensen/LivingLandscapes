@@ -18,6 +18,16 @@ public static class AggradationDiagnosis
     /// standing water (bed fills under the water, the water surface is not raised with it), how far the patch's water surface moved,
     /// and the grain classes of the deposit the pass's sediment walk dropped in the patch; then the lowest ground on the patch's rim
     /// against its lowest bed (how deep a bowl it was) at each snapshot.
+    /// How to read it (measurement caveats, review of grain order 4):
+    /// - "water" and "moving water beside" are the depression-filled routing surface (<see cref="AggradationTrace.Water"/>), not
+    ///   the water level: on a flowing cell that surface is about one flow depth below the water level, so a lake level with its
+    ///   river reads as standing above it by about that depth.
+    /// - "moving water beside" pairs each snapshot with a pass's moving mask: snapshot s (after pass s) with pass s's mask, and the
+    ///   before-the-passes snapshot with pass 1's mask, so the before value is not an independent measurement.
+    /// - "water moved" is snapshot to snapshot and includes the pass's Impact cuts and refill as well as its aggradation; "rise"
+    ///   is aggradation only.
+    /// - The gravel/sand/fines split is the walk's raw drop (<see cref="AggradationTrace.ClassDeposit"/>): on cells the pass
+    ///   treated as standing none of it was laid, and alluvium spread in from moving neighbours is not counted.
     /// </summary>
     public static string History(System.Func<int, bool> member, AggradationTrace t, int sizeX, int sizeZ, IList<GrainClass> classes)
     {

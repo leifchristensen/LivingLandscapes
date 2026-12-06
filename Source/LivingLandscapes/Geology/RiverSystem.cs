@@ -151,7 +151,9 @@ public sealed class AggradationTrace
     /// <summary>Per pass: cells treated as standing water (bed fills under the water) and cells of moving water.</summary>
     public readonly List<bool[]> Standing = new List<bool[]>(), Moving = new List<bool[]>();
 
-    /// <summary>Per pass: [class][cell] deposit of the pass's sediment walk in the budget's units (null when the grain loads are off).</summary>
+    /// <summary>Per pass: [class][cell] deposit of the pass's sediment walk in the budget's units (null when the grain loads are off).
+    /// This is the walk's raw drop, before Aggrade sets the deposit to zero on cells that are not moving water and before Spread:
+    /// on standing water none of it is laid, and the alluvium spread in from moving neighbours is not recorded here.</summary>
     public readonly List<float[][]> ClassDeposit = new List<float[][]>();
 
     public int Passes => Rise.Count;

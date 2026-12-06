@@ -50,7 +50,9 @@ public sealed class GrainLoads
     public float[] Slope, PickedUp, CarriedIn;
 
     /// <summary>Measurement only (#186): per cell, how many walked cells hand their load to it (main or second way); more than
-    /// one is a junction of the routing network.</summary>
+    /// one is a junction of the routing network. Any walked network cell counts, so a one-cell side rill counts as a donor. The
+    /// main-way receiver is counted even when it was already walked (routing changed after a split): that load is added to a cell
+    /// the walk has passed and is never carried on, a sediment loss on the main route that predates this record (#186).</summary>
     public int[] Donors;
 
     /// <summary>Measurement only (#186): the cells the last deposit walk visited (network cells).</summary>

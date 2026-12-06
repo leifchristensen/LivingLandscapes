@@ -400,6 +400,32 @@ public class GrainLoadsTests
     }
 
     /// <summary>
+    /// #186 grain order 4 (measurement only): at a confluence the walk's record names the junction. The join cell has two donors,
+    /// each way below the split has one, the two source cells have none, and the load carried into the join is what the two
+    /// rivers picked up and carried in minus what they dropped on the way.
+    /// </summary>
+    [Fact]
+    public void TheWalkRecordsTwoDonorsAtAJunction()
+    {
+        GrainLoads grains = TwoRiversJoinAndSplit(0.3f);
+        Assert.Equal(0, grains.Donors[0]);
+        Assert.Equal(0, grains.Donors[1]);
+        Assert.Equal(2, grains.Donors[2]);
+        Assert.Equal(1, grains.Donors[3]);
+        Assert.Equal(1, grains.Donors[4]);
+        float Dropped(int c)
+        {
+            float d = 0f;
+            for (int k = 0; k < grains.Count; k++)
+                d += grains.Deposit[k][c];
+            return d;
+        }
+        float arriving = grains.PickedUp[0] + grains.CarriedIn[0] - Dropped(0) + grains.PickedUp[1] + grains.CarriedIn[1] - Dropped(1);
+        Assert.True(grains.PickedUp[0] > 0f && grains.PickedUp[1] > 0f, "both rivers pick up load");
+        AssertClose(arriving, grains.CarriedIn[2], "the load carried into the junction is the two rivers' loads");
+    }
+
+    /// <summary>
     /// C4 (#186): where the water divides, the load divides with it by the same share (the routing's <c>secondaryShare</c>, the rule
     /// of #118): the second way takes exactly that share of every class, no more of the fines than of the gravel.
     /// </summary>

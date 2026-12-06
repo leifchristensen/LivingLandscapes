@@ -75,7 +75,10 @@ public static partial class TerrainChannels
         accom.Observe(rises, stillNow, standing);
         if (trace != null)
         {
-            // Measurement only (#186 grain order 4): copies of what this pass laid, for the invariant 2 diagnosis.
+            // Measurement only (#186 grain order 4): copies of this pass's rise, standing and moving masks, for the invariant 2
+            // diagnosis. The per-class deposit is the sediment walk's raw drop (grains.Deposit), taken before the loop above set
+            // deposit to zero on cells that are not moving water and before Spread: on standing water none of that drop is laid,
+            // and the alluvium Spread carries in from moving neighbours is not in it.
             trace.Rise.Add((float[])rises.Clone());
             trace.Standing.Add((bool[])stillNow.Clone());
             trace.Moving.Add((bool[])moving.Clone());

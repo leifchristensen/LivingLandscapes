@@ -296,6 +296,19 @@ public static class Invariants
     /// spread alluvium's grain index and thickness (cm) that invariant 9 walks. Then the same means above the peak and from the
     /// peak down, so it can be read whether the climb follows the slope and the local pick-up, the order the classes settle,
     /// or a tributary.
+    /// What the columns measure (review of grain order 4):
+    /// - The deposit columns and the gravel share are the final walk's raw drop per class (<see cref="GrainLoads.Deposit"/>),
+    ///   before the feedback zeroes it on cells that are not moving water and before Spread; the layer grain and alluvium at the
+    ///   end of each row are after both, and they are what invariant 9 walks. The two can disagree: a climb in the layer grain
+    ///   with no matching drop was made by Spread or by an earlier pass, not by this walk.
+    /// - "picked up here" includes the load of a river entering from the world map and gouged ground, so at an entry cell
+    ///   imported load reads as local pick-up.
+    /// - "donors" counts every walked network cell that hands its load on, so a one-cell side rill counts as a tributary.
+    /// - "(junction of the walk)" marks invariant 9's own junction cell: the cell nearest the mouth of a channel that joins this
+    ///   one in the channel plans (<see cref="RiverPlan.Parent"/>), where the running mean restarts. It is not the sediment walk's
+    ///   junction; that is donors of 2 or more.
+    /// - The status word in the line (FAIL or ok) repeats invariant 9's verdict for this channel; run-parallel's results table
+    ///   picks up any line containing FAIL, so a failing grain map shows this line there as well as the invariant 9 line.
     /// </summary>
     private static string PeakTable(RiverSystem rivers, List<int> cells, int at, bool[] inflow, int sizeX)
     {
