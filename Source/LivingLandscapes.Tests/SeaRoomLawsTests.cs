@@ -78,4 +78,20 @@ public class SeaRoomLawsTests
         // The double law rounds once instead of three times, which is why the game calls the twin.
         Assert.True(doubleDiffers > 0);
     }
+
+    [Fact]
+    public void Aggradation_MatchesTheOldFloatRaiseBitForBit()
+    {
+        var r = new System.Random(173);
+        for (int i = 0; i < 200_000; i++)
+        {
+            float alluvium = LogUniform(r, 1e-7f, 50f);
+            float share = i % 2 == 0 ? 0.6f : (float)r.NextDouble();
+            float p = alluvium * share;
+            float room = i % 5 == 0 ? float.PositiveInfinity : i % 7 == 0 ? p : LogUniform(r, 1e-7f, 50f);
+            float old = Mathf.Min(alluvium * share, room);
+            float shared = (float)SedimentBudget.Aggradation(alluvium, share, room);
+            Assert.Equal(BitConverter.SingleToInt32Bits(old), BitConverter.SingleToInt32Bits(shared));
+        }
+    }
 }
