@@ -1240,6 +1240,19 @@ internal static class SedimentTransport
     public static double Competence(double speed, double criticalSpeed, double steepness = 6, double minCriticalSpeed = 0.05) =>
         1 / (1 + Math.Exp(-steepness * (speed - criticalSpeed) / Math.Max(criticalSpeed, minCriticalSpeed)));
 
+    /// <summary>
+    /// Float twin of <see cref="Competence"/> for the terrain core: the exponent formed in float and the logistic taken in float
+    /// around one double exp, the arithmetic of the per-class sediment budget (Mathf.Exp). The double law differs in the last
+    /// digit for about a third of inputs, which would change how the capacity is shared among gravel, sand and fines (#262).
+    /// </summary>
+    /// <param name="speed">u: flow speed (m / s).</param>
+    /// <param name="criticalSpeed">u_c: speed that starts to move the grain.</param>
+    /// <param name="steepness">How sharp the step is (the game passes its setting, 6 by default).</param>
+    /// <param name="minCriticalSpeed">Floor on u_c in the divisor (the game passes its setting uMin, 0.05 by default).</param>
+    /// <remarks>The floor is taken as <c>u_c &gt; floor ? u_c : floor</c>, Unity's Mathf.Max comparison.</remarks>
+    public static float CompetenceFloat(float speed, float criticalSpeed, float steepness = 6f, float minCriticalSpeed = 0.05f) =>
+        1f / (1f + (float)Math.Exp(-steepness * (speed - criticalSpeed) / (criticalSpeed > minCriticalSpeed ? criticalSpeed : minCriticalSpeed)));
+
     /// <summary>Half width of a plane jet at a distance from its mouth: b = w / 2 + spread x.</summary>
     public static double JetHalfWidth(double mouthWidth, double spreadRate, double distance) =>
         mouthWidth / 2 + spreadRate * distance;

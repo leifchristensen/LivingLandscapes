@@ -175,6 +175,21 @@ public class SedimentSupplyLawsTests
     }
 
     [Fact]
+    public void CompetenceFloat_MatchesTheOldFloatLineBitForBit()
+    {
+        var settings = new Geology.SedimentSettings();
+        var r = new System.Random(7);
+        for (int i = 0; i < 200_000; i++)
+        {
+            float u = (float)(r.NextDouble() * 4), uc = i % 9 == 0 ? 0f : (float)(r.NextDouble() * 1.2);
+            float s = settings.competenceSharpness, floor = settings.uMin;
+            float old = 1f / (1f + Mathf.Exp(-s * (u - uc) / Mathf.Max(uc, floor)));
+            Assert.Equal(old, SedimentTransport.CompetenceFloat(u, uc, s, floor));
+        }
+        Assert.Equal(SedimentTransport.Competence(0.6, 0.4), SedimentTransport.CompetenceFloat(0.6f, 0.4f), 6);
+    }
+
+    [Fact]
     public void SupplyGrainFloat_AgreesWithTheDoubleLaw()
     {
         foreach (float slope in new[] { 0f, 0.01f, 0.075f, 0.15f, 0.4f })

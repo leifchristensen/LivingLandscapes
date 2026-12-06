@@ -106,7 +106,7 @@ public sealed class GrainLoads
         if (Count == 1)
             return 1f;
         float uc = P.grains[k].criticalSpeed;
-        return 1f / (1f + Mathf.Exp(-P.competenceSharpness * (u - uc) / Mathf.Max(uc, P.uMin)));
+        return Principles.SedimentTransport.CompetenceFloat(u, uc, P.competenceSharpness, P.uMin);
     }
 
     /// <summary>
