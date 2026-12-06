@@ -32,7 +32,7 @@ public static class SeaFill
     public const double NegligibleLoad = 1e-12;
 
     /// <summary>Room (metres) a cell has between its bed and sea level L: max(0, L - bed).</summary>
-    public static double Room(double level, double bed) => Math.Max(0.0, level - bed);
+    public static double Room(double level, double bed) => Principles.SedimentBudget.Room(level, bed, 0.0, 0.0);
 
     /// <summary>
     /// The share of the delivered load the mouth keeps (stand-in rule R27): Q_r = Q_s (1 - exp(-Q_s / Q_w)) with Q_w = waveCapacity x
