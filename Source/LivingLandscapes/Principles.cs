@@ -98,6 +98,28 @@ internal static class HydraulicGeometry
         return q <= 0 ? 0 : widthPerSqrtDischarge * Math.Pow(q, WidthExponent);
     }
 
+    /// <summary>
+    /// The discharge a channel of this width carries: the inverse of <see cref="Width"/> without bed losses,
+    /// Q = (width / widthPerSqrtDischarge)^(1 / <see cref="WidthExponent"/>). Used where a width is given (a world river's
+    /// width class, a seep's capacity) and the routing needs its discharge.
+    /// </summary>
+    /// <param name="width">Channel width (m).</param>
+    /// <param name="widthPerSqrtDischarge">Calibration: width in metres for a discharge of 1.</param>
+    /// <returns>Discharge Q in model units.</returns>
+    public static double DischargeForWidth(double width, double widthPerSqrtDischarge) =>
+        Math.Pow(width / widthPerSqrtDischarge, 1.0 / WidthExponent);
+
+    /// <summary>
+    /// Float twin of <see cref="DischargeForWidth"/> for the terrain core: the width is divided in float before the power, as
+    /// the map code always did. Dividing in double gives a different last digit about half the time, which moves map
+    /// cells (#262).
+    /// </summary>
+    /// <param name="width">Channel width (m).</param>
+    /// <param name="widthPerSqrtDischarge">Calibration: width in metres for a discharge of 1.</param>
+    /// <returns>Discharge Q in model units.</returns>
+    public static float DischargeForWidthFloat(float width, float widthPerSqrtDischarge) =>
+        (float)Math.Pow(width / widthPerSqrtDischarge, 1.0 / WidthExponent);
+
     /// <summary>Channel depth for a discharge: depth = coefficient x Q^exponent.</summary>
     /// <param name="discharge">Q, the routed discharge (model units).</param>
     /// <param name="depthCoefficient">Calibration: depth in metres for a discharge of 1 (0.045 in the current code).</param>

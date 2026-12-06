@@ -267,7 +267,7 @@ public static partial class TerrainChannels
 
     /// <summary>The discharge that gives a world river of this vanilla width its width on the map.</summary>
     private static float DischargeFor(float vanillaWidth, SimpleCurve worldRiverWidth, TerrainChannelSettings p) =>
-        Mathf.Pow(worldRiverWidth.Evaluate(vanillaWidth) / p.widthPerSqrtDischarge, 2f);
+        Principles.HydraulicGeometry.DischargeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), p.widthPerSqrtDischarge);
 
     /// <summary>
     /// Scale for the map's own discharge on a tile without a world river: its largest channel (routed without losses)
@@ -278,7 +278,7 @@ public static partial class TerrainChannels
         float mapSpread, int sizeX, int sizeZ, TerrainChannelSettings p, SimpleCurve worldRiverWidth, float worldFlow, float loss, float[] runoffAt,
         float lakeShare, out string summary)
     {
-        float widthTarget = Mathf.Pow(p.maxWidthWithoutWorldRiver / p.widthPerSqrtDischarge, 2f);
+        float widthTarget = Principles.HydraulicGeometry.DischargeForWidthFloat(p.maxWidthWithoutWorldRiver, p.widthPerSqrtDischarge);
         summary = "";
         RiverDef creek = WorldFlow.Creek();
         // Where rain beats evaporation (an infinite lake share) the water leaves the map whatever the coarse world flow says (#141).

@@ -64,7 +64,7 @@ public static partial class TerrainChannels
         System.Array.Sort(sorted);
         float reference = Mathf.Max(sorted[sorted.Length / 2], 1e-4f);
         // Discharge a seep carries at the median slope: what would fill a channel seepCapacityWidth cells wide.
-        float seepAtReference = Mathf.Pow(p.seepCapacityWidth / p.widthPerSqrtDischarge, 2f);
+        float seepAtReference = Principles.HydraulicGeometry.DischargeForWidthFloat(p.seepCapacityWidth, p.widthPerSqrtDischarge);
 
         var bankAmplitude = new float[natural.Length];
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
