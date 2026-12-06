@@ -305,7 +305,8 @@ public static partial class Sediment
             float entry = 0f;
             if (inflow[c] > 0f && !still)
             {
-                entry = p.entryGrade * p.capacityPerPower * inflow[c] * dischargeScale * Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel);
+                entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale,
+                    Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel), p.entryGrade);
                 supply += entry;
             }
             if (gouged != null)
