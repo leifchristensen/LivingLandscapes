@@ -237,6 +237,7 @@ public static partial class TerrainChannels
         }
         system.Channels = plans;
         RecordWorldCourseWidths(worldCourse, width, moving, sizeX, system);
+        system.WorldEdgeSources = System.Linq.Enumerable.Range(0, n).Count(i => worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ));
         int springLake = SpringLake(natural, standing, inflow, worldSource, sizeX, sizeZ, p, system);
         // Base level: the sea, lakes and hollows the water stands in. Rivers drop their load there.
         var baseLevel = new bool[n];

@@ -597,7 +597,8 @@ public static class Invariants
     /// <summary>
     /// Invariant 11 (#235): every world river passes through the map. It enters on the side of the map the world map shows it
     /// coming from, and the river that leaves leaves on the side vanilla's world map gives it, at the map edge or in the sea;
-    /// it never ends inside the map. Unlike invariant 7 this also covers a tile with a single world river.
+    /// it never ends inside the map. No river comes in twice (<see cref="RiverSystem.WorldEdgeSources"/>).
+    /// Unlike invariant 7 this also covers a tile with a single world river.
     /// "Side" is the direction from the map centre (dot product with the world's heading at least <see cref="SideDot"/>).
     /// </summary>
     private static void WorldRiversPassThrough(Map map, StringBuilder summary)
@@ -644,6 +645,10 @@ public static class Invariants
         }
         if (exits + entries == 0)
             return;
+        // Each world river comes in once: no more places bringing world water in across the edge than the world map has rivers.
+        int worldRivers = world.RiverInflows.Count;
+        if (rivers.WorldEdgeSources > worldRivers)
+            bad.Append($" {rivers.WorldEdgeSources} places bring world river water in across the edge, the world map has {worldRivers} rivers coming in;");
         summary.AppendLine($"invariant 11 (world rivers pass through the map): {(bad.Length == 0 ? "ok" : "FAIL")} | {exitsOk} of {exits} world rivers leave at the edge or the sea on vanilla's side, " +
                            $"{entriesOk} of {entries} enter on a side the world map brings a river from" + (bad.Length > 0 ? $"; {bad}" : ""));
     }
