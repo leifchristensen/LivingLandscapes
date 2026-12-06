@@ -74,7 +74,8 @@ public static class Confluences
             if (push[r] == Vector2.zero || discharge[r] <= 0f)
                 continue;
             float f = Mathf.Min(push[r].magnitude / discharge[r], 1f);
-            float theta = p.angleRange.ClampToRange(Mathf.Asin(Mathf.Clamp01(f / Mathf.Max(share, 1e-6f))) * Mathf.Rad2Deg);
+            // Junction angle from the push; the float twin keeps the old float arithmetic (#262 rounding).
+            float theta = Principles.ConfluenceHydraulics.JunctionAngleDegreesFloat(f, Mathf.Max(share, 1e-6f), p.angleRange.min, p.angleRange.max);
             float strength = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.minPush, p.fullPush, f));
             if (strength <= 0.01f)
                 continue;

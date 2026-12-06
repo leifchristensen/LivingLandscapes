@@ -610,12 +610,32 @@ internal static class ConfluenceHydraulics
     /// </summary>
     /// <param name="sidewaysPush">Magnitude of the tributary's momentum across the main stream (discharge-weighted).</param>
     /// <param name="tributaryMomentum">Tributary share of the discharge times the speed.</param>
-    /// <returns>The junction angle in degrees, 15 to 165.</returns>
-    public static double JunctionAngleDegrees(double sidewaysPush, double tributaryMomentum)
+    /// <param name="minDegrees">Smallest angle returned (15: near 0 the channels merge side by side).</param>
+    /// <param name="maxDegrees">Largest angle returned (165: near 180 they meet head on).</param>
+    /// <returns>The junction angle in degrees, minDegrees to maxDegrees (15 to 165 by default).</returns>
+    public static double JunctionAngleDegrees(double sidewaysPush, double tributaryMomentum, double minDegrees = 15, double maxDegrees = 165)
     {
         if (tributaryMomentum <= 0) return 90;
         double s = Math.Max(-1, Math.Min(1, sidewaysPush / tributaryMomentum));
-        return Math.Max(15, Math.Min(165, Math.Asin(s) * 180.0 / Math.PI));
+        return Math.Max(minDegrees, Math.Min(maxDegrees, Math.Asin(s) * 180.0 / Math.PI));
+    }
+
+    /// <summary>
+    /// Float twin of <see cref="JunctionAngleDegrees"/> for the terrain core: the ratio, arcsine and conversion to degrees in
+    /// float as the junction code always did (arcsine rounded to float, then times the float degrees-per-radian). The double
+    /// law converts in double and can give a different last digit, which moves the scour hole and so map cells (#262).
+    /// </summary>
+    /// <param name="sidewaysPush">Magnitude of the tributary's momentum across the main stream (discharge-weighted).</param>
+    /// <param name="tributaryMomentum">Tributary share of the discharge times the speed.</param>
+    /// <param name="minDegrees">Smallest angle returned (15 by default).</param>
+    /// <param name="maxDegrees">Largest angle returned (165 by default).</param>
+    /// <returns>The junction angle in degrees, minDegrees to maxDegrees.</returns>
+    public static float JunctionAngleDegreesFloat(float sidewaysPush, float tributaryMomentum, float minDegrees = 15f, float maxDegrees = 165f)
+    {
+        if (tributaryMomentum <= 0f) return 90f;
+        float s = Math.Max(-1f, Math.Min(1f, sidewaysPush / tributaryMomentum));
+        float degrees = (float)Math.Asin(s) * (float)(180.0 / Math.PI);
+        return degrees < minDegrees ? minDegrees : degrees > maxDegrees ? maxDegrees : degrees;
     }
 
     /// <summary>
