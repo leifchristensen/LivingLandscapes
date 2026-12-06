@@ -116,7 +116,7 @@ public static partial class TerrainChannels
             int ax = Mathf.Clamp((int)ahead.x, 0, sizeX - 1), az = Mathf.Clamp((int)ahead.y, 0, sizeZ - 1);
             float strength = rockStrength != null ? rockStrength[az * sizeX + ax] : 0.5f;
             float resistance = sand != null && sand[az * sizeX + ax] ? p.sandResistance
-                : p.soilResistance * Mathf.Pow(p.rockResistance / p.soilResistance, Mathf.Clamp01(strength));
+                : (float)Principles.BankStress.MaterialResistance(p.soilResistance, p.rockResistance, strength);
             turned++;
             strongest = Mathf.Max(strongest, stress / resistance);
             fastest = Mathf.Max(fastest, speed);
