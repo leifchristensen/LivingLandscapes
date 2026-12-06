@@ -83,6 +83,22 @@ public class SedimentSupplyLawsTests
     }
 
     [Fact]
+    public void StreamPowerCapacity_AtTheShippedCoefficientMatchesTheOldFloatLine()
+    {
+        // capacityPerPower is 1 in the shipped settings: 1 x q is exact, and q x S is exact in double, so the double law rounded
+        // to float is the old float product exactly.
+        var r = new System.Random(2);
+        float k = new Geology.SedimentSettings().capacityPerPower;
+        Assert.Equal(1f, k);
+        for (int i = 0; i < 200_000; i++)
+        {
+            float q = LogUniform(r, 1e-4f, 1e5f);
+            float slope = i % 20 == 0 ? 0f : LogUniform(r, 1e-6f, 3f);
+            Assert.Equal(k * q * slope, (float)SedimentTransport.StreamPowerCapacity(k, q, slope));
+        }
+    }
+
+    [Fact]
     public void SupplyGrainFloat_AgreesWithTheDoubleLaw()
     {
         foreach (float slope in new[] { 0f, 0.01f, 0.075f, 0.15f, 0.4f })
