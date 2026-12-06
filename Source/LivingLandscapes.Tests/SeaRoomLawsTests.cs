@@ -29,7 +29,8 @@ public class SeaRoomLawsTests
             float old = cells <= shelf
                 ? shelfDepth * cells / shelf
                 : Mathf.Min(maxDepth, shelfDepth + slope * (cells - shelf));
-            Assert.Equal(old, BaseLevelHistory.SeaFloorDepthFloat(cells, shelf, shelfDepth, slope, maxDepth));
+            Assert.Equal(BitConverter.SingleToInt32Bits(old),
+                BitConverter.SingleToInt32Bits(BaseLevelHistory.SeaFloorDepthFloat(cells, shelf, shelfDepth, slope, maxDepth)));
         }
     }
 

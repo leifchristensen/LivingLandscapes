@@ -1428,7 +1428,8 @@ internal static class SedimentBudget
     /// <summary>
     /// Float twin of <see cref="Room"/> for the terrain core: level - bed - (minDepth + tolerance) with each step rounded to float, as
     /// the standing-water room always was, and the floor taken as <c>0 &gt; d ? 0 : d</c>, Unity's Mathf.Max comparison. The double law
-    /// rounds once instead of three times and differs in the last digit for some inputs (#262).
+    /// rounds once instead of three times and differs in the last digit for some inputs (#262). Keep this twin and <see cref="Room"/>
+    /// in step: a change to one is a change to both.
     /// </summary>
     /// <param name="level">L: water level (m).</param>
     /// <param name="bedHeight">Height of the bed (m).</param>
@@ -1510,7 +1511,8 @@ internal static class BaseLevelHistory
     /// Float twin of <see cref="SeaFloorDepth"/> for the terrain core: the same profile with the old float arithmetic of the sea
     /// floor (shelfDepth x distance / shelfWidth on the shelf, shelfDepth + slopeGradient x (distance - shelfWidth) beyond it), each
     /// step rounded to float, and the cap taken as <c>maxDepth &lt; d ? maxDepth : d</c>, Unity's Mathf.Min comparison. The double
-    /// law differs in the last digit for some inputs (#262).
+    /// law differs in the last digit for some inputs (#262). Keep this twin and <see cref="SeaFloorDepth"/> in step: a change to one
+    /// is a change to both. Unlike the double law it has no shelf-width guard; the caller must pass a shelf width above 0.
     /// </summary>
     /// <param name="distanceOffshore">Distance from the shore (cells).</param>
     /// <param name="shelfWidth">Width of the shelf (cells); the caller floors it (the sea floor passes at least 1).</param>
