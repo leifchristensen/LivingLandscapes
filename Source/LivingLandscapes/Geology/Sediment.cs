@@ -191,7 +191,7 @@ public static partial class Sediment
     /// grain of what it moves, so the same number is reused for the deposited grain and the supply delivered to the sea).
     /// </summary>
     public static float SupplyGrain(float slope, float rock, float coarseSlope) =>
-        Mathf.Clamp01(Mathf.Lerp(0.2f, 1f, slope / Mathf.Max(coarseSlope, 1e-4f)) * Mathf.Lerp(0.7f, 1f, rock));
+        Principles.SedimentTransport.SupplyGrainFloat(slope, coarseSlope, rock, 1e-4f);
 
     /// <summary>
     /// The load and capacity walk down the network: what each channel cell deposits, and its grain size. The load is conserved:
@@ -228,11 +228,12 @@ public static partial class Sediment
             float q = discharge[c] * dischargeScale;
             float slope = Hydraulics.ReachSlope(c, receiver, filled, sizeX);
             bool still = baseLevel != null && baseLevel[c];
-            float capacity = still ? 0f : p.capacityPerPower * q * slope;
+            float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, q, slope);
             float rock = rockStrength != null ? rockStrength[c] : 0.5f;
-            float supply = p.erosionPerPower * (1f - rock) * q * slope;
+            float supply = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
             if (inflow[c] > 0f && !still)
-                supply += p.entryGrade * p.capacityPerPower * inflow[c] * dischargeScale * Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel);
+                supply += (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale,
+                    Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel), p.entryGrade);
             if (gouged != null)
                 supply += gouged[c];
             if (sand != null && sand[c] && !still)
@@ -253,10 +254,13 @@ public static partial class Sediment
             {
                 // The coarsest settles first: a slight excess drops gravel, losing all the power drops everything.
                 float share = dropped / Mathf.Max(available, 1e-6f);
-                float dropGrain = Mathf.Lerp(1f, grain, share);
+                float dropGrain = Principles.SedimentTransport.CoarsestFirstKeptGrainFloat(grain, Mathf.Min(share, 1f));
                 deposit[c] = dropped;
                 depositGrain[c] = Mathf.Clamp01(dropGrain);
-                grain = available - dropped > 1e-6f ? Mathf.Clamp01((grain * available - dropGrain * dropped) / (available - dropped)) : grain;
+                // Only the mixed mean is clamped; with almost nothing left the grain stays as it was, unclamped, as before.
+                grain = available - dropped > 1e-6f
+                    ? Mathf.Clamp01(Principles.SedimentTransport.RemainingGrainFloat(grain, available, dropGrain, dropped, 1e-6f))
+                    : grain;
                 total += dropped;
                 if (still)
                     atBase += dropped;
@@ -349,7 +353,7 @@ public static partial class Sediment
                 if (d > reach || natural[i] > level)
                     continue;
                 float lean = d > 0f ? Vector2.Dot(inner, new Vector2(dx, dz)) / d : 0f;
-                float weight = Mathf.Exp(-d * d / (2f * sigma * sigma)) * Mathf.Max(0.1f, 1f + p.bendBias * lean);
+                float weight = Principles.PrincipleMath.GaussianFloat(d, sigma) * Mathf.Max(0.1f, 1f + p.bendBias * lean);
                 weights.Add((i, weight, d));
                 sum += weight;
             }

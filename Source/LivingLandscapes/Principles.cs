@@ -46,6 +46,25 @@ internal static class PrincipleMath
 
     /// <summary>Value squared.</summary>
     public static double Sq(double v) => v * v;
+
+    /// <summary>
+    /// Float twin of <see cref="Clamp01"/> for the terrain core's float twins: the same comparisons as Unity's Mathf.Clamp01.
+    /// </summary>
+    public static float Clamp01Float(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+
+    /// <summary>
+    /// Clamped float interpolation for the terrain core's float twins: a + (b - a) x clamp01(t), the arithmetic of Unity's
+    /// Mathf.Lerp (unlike <see cref="Lerp"/>, t is clamped to 0..1).
+    /// </summary>
+    public static float LerpClampedFloat(float a, float b, float t) => a + (b - a) * Clamp01Float(t);
+
+    /// <summary>
+    /// Float twin of <see cref="Gaussian"/> for the terrain core: the exponent -d^2 / (2 sigma^2) formed in float and one double
+    /// exp (Unity's Mathf.Exp), as the floodplain spread always did. The double law differs in the last digit for about a
+    /// quarter of inputs (#262).
+    /// </summary>
+    public static float GaussianFloat(float distance, float sigma) =>
+        sigma <= 0f ? (distance == 0f ? 1f : 0f) : (float)Math.Exp(-distance * distance / (2f * sigma * sigma));
 }
 
 /// <summary>Physical constants the principles share.</summary>
@@ -1127,6 +1146,18 @@ internal static class SedimentTransport
         erosionPerPower * (1 - rockStrength) * discharge * Math.Max(slope, 0);
 
     /// <summary>
+    /// Float twin of <see cref="Supply"/> for the terrain core: the product taken left to right in float, each step rounded as the
+    /// sediment budget always did. The double law rounds once at the end and differs in the last digit for about a third of
+    /// inputs, which would change the load every river carries (#262).
+    /// </summary>
+    /// <param name="erosionPerPower">Calibration: sediment supplied per unit of stream power (0.08 in the shipped settings).</param>
+    /// <param name="rockStrength">Rock strength 0..1.</param>
+    /// <param name="discharge">Q.</param>
+    /// <param name="slope">S (the game's reach slope is never negative, so the floor at 0 never applies there).</param>
+    public static float SupplyFloat(float erosionPerPower, float rockStrength, float discharge, float slope) =>
+        erosionPerPower * (1f - rockStrength) * discharge * Math.Max(slope, 0f);
+
+    /// <summary>
     /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: the capacity of the mean slope
     /// of the reach below (a Lane and Mackin graded river).
     /// </summary>
@@ -1212,8 +1243,23 @@ internal static class SedimentTransport
     /// <param name="speed">u: flow speed (m / s).</param>
     /// <param name="criticalSpeed">u_c: speed that starts to move the grain (gravel about 0.9, sand 0.4, fines 0.1 in the code).</param>
     /// <param name="steepness">How sharp the step is (6 in the code).</param>
-    public static double Competence(double speed, double criticalSpeed, double steepness = 6) =>
-        1 / (1 + Math.Exp(-steepness * (speed - criticalSpeed) / Math.Max(criticalSpeed, 0.05)));
+    /// <param name="minCriticalSpeed">Floor on u_c in the divisor, so a class that starts moving at no speed cannot divide by
+    /// zero (0.05 m / s; the game passes its setting uMin, 0.05 by default).</param>
+    public static double Competence(double speed, double criticalSpeed, double steepness = 6, double minCriticalSpeed = 0.05) =>
+        1 / (1 + Math.Exp(-steepness * (speed - criticalSpeed) / Math.Max(criticalSpeed, minCriticalSpeed)));
+
+    /// <summary>
+    /// Float twin of <see cref="Competence"/> for the terrain core: the exponent formed in float and the logistic taken in float
+    /// around one double exp, the arithmetic of the per-class sediment budget (Mathf.Exp). The double law differs in the last
+    /// digit for about a third of inputs, which would change how the capacity is shared among gravel, sand and fines (#262).
+    /// </summary>
+    /// <param name="speed">u: flow speed (m / s).</param>
+    /// <param name="criticalSpeed">u_c: speed that starts to move the grain.</param>
+    /// <param name="steepness">How sharp the step is (the game passes its setting, 6 by default).</param>
+    /// <param name="minCriticalSpeed">Floor on u_c in the divisor (the game passes its setting uMin, 0.05 by default).</param>
+    /// <remarks>The floor is taken as <c>u_c &gt; floor ? u_c : floor</c>, Unity's Mathf.Max comparison.</remarks>
+    public static float CompetenceFloat(float speed, float criticalSpeed, float steepness = 6f, float minCriticalSpeed = 0.05f) =>
+        1f / (1f + (float)Math.Exp(-steepness * (speed - criticalSpeed) / (criticalSpeed > minCriticalSpeed ? criticalSpeed : minCriticalSpeed)));
 
     /// <summary>Half width of a plane jet at a distance from its mouth: b = w / 2 + spread x.</summary>
     public static double JetHalfWidth(double mouthWidth, double spreadRate, double distance) =>
@@ -1268,14 +1314,38 @@ internal static class SedimentTransport
         PrincipleMath.Lerp(1, meanGrain, keptShare);
 
     /// <summary>
+    /// Float twin of <see cref="CoarsestFirstKeptGrain"/> for the terrain core: 1 + (g - 1) x share in float, the arithmetic of
+    /// Unity's Mathf.Lerp that the sediment budget used. The double law differs in the last digit for about a fifth of inputs (#262).
+    /// </summary>
+    /// <param name="meanGrain">g: mean grain index of the load (1 coarse, 0 fine).</param>
+    /// <param name="keptShare">Share of the load that settles (clamped to 0..1, as Mathf.Lerp did).</param>
+    public static float CoarsestFirstKeptGrainFloat(float meanGrain, float keptShare) =>
+        PrincipleMath.LerpClampedFloat(1f, meanGrain, keptShare);
+
+    /// <summary>
     /// Mean grain of the load that moves on, given the load, the kept load and the kept grain (mass-weighted).
     /// </summary>
     /// <param name="meanGrain">g of the incoming load.</param>
     /// <param name="load">Incoming load.</param>
     /// <param name="keptGrain">g of the kept part, from <see cref="CoarsestFirstKeptGrain"/>.</param>
     /// <param name="kept">Load that settled.</param>
-    public static double RemainingGrain(double meanGrain, double load, double keptGrain, double kept) =>
-        load - kept <= 1e-12 ? meanGrain : (meanGrain * load - keptGrain * kept) / (load - kept);
+    /// <param name="negligible">Remaining load at or below which the grain is left as it was (nothing meaningful moves on);
+    /// 1e-12 by default, the game passes 1e-6.</param>
+    public static double RemainingGrain(double meanGrain, double load, double keptGrain, double kept, double negligible = 1e-12) =>
+        load - kept <= negligible ? meanGrain : (meanGrain * load - keptGrain * kept) / (load - kept);
+
+    /// <summary>
+    /// Float twin of <see cref="RemainingGrain"/> for the terrain core: the mass-weighted mean formed in float, as the sediment
+    /// budget always did. The double law differs in the last digit for about a third of inputs (#262).
+    /// </summary>
+    /// <param name="meanGrain">g of the incoming load.</param>
+    /// <param name="load">Incoming load.</param>
+    /// <param name="keptGrain">g of the kept part, from <see cref="CoarsestFirstKeptGrainFloat"/>.</param>
+    /// <param name="kept">Load that settled.</param>
+    /// <param name="negligible">Remaining load at or below which the grain is left as it was (the game passes 1e-6).</param>
+    /// <remarks>The test is written <c>load - kept &gt; negligible</c> as the old code wrote it, so a NaN load keeps the grain.</remarks>
+    public static float RemainingGrainFloat(float meanGrain, float load, float keptGrain, float kept, float negligible = 1e-12f) =>
+        load - kept > negligible ? (meanGrain * load - keptGrain * kept) / (load - kept) : meanGrain;
 
     /// <summary>
     /// Downstream fining (Sternberg 1875): grain size falls exponentially with distance, d = d0 exp(-a x), from abrasion and selective deposition.
@@ -1293,9 +1363,24 @@ internal static class SedimentTransport
     /// <param name="slope">Local slope (m / m).</param>
     /// <param name="coarseSlope">Slope giving the coarsest supply (0.15).</param>
     /// <param name="rockStrength">Rock strength 0..1.</param>
-    public static double SupplyGrain(double slope, double coarseSlope, double rockStrength) =>
-        PrincipleMath.Clamp01(PrincipleMath.Lerp(0.2, 1, Math.Min(1, slope / Math.Max(coarseSlope, 1e-9)))
+    /// <param name="minCoarseSlope">Floor on <paramref name="coarseSlope"/> in the divisor (1e-9 by default; the game passes 1e-4).</param>
+    public static double SupplyGrain(double slope, double coarseSlope, double rockStrength, double minCoarseSlope = 1e-9) =>
+        PrincipleMath.Clamp01(PrincipleMath.Lerp(0.2, 1, PrincipleMath.Clamp01(slope / Math.Max(coarseSlope, minCoarseSlope)))
             * PrincipleMath.Lerp(0.7, 1, rockStrength));
+
+    /// <summary>
+    /// Float twin of <see cref="SupplyGrain"/> for the terrain core: the same law in float, with 0.2 and 0.7 rounded to float and
+    /// each step rounded as the sediment budget always did. The double law rounds once at the end and differs in the last digit
+    /// for about a quarter of inputs, which would change the grain carried down every river (#262).
+    /// </summary>
+    /// <param name="slope">Local slope (m / m).</param>
+    /// <param name="coarseSlope">Slope giving the coarsest supply (0.15).</param>
+    /// <param name="rockStrength">Rock strength 0..1 (clamped to 0..1, as Unity's Mathf.Lerp did).</param>
+    /// <param name="minCoarseSlope">Floor on <paramref name="coarseSlope"/> in the divisor (the game passes 1e-4).</param>
+    /// <remarks>The floor is taken as <c>coarseSlope &gt; floor ? coarseSlope : floor</c>, Unity's Mathf.Max comparison.</remarks>
+    public static float SupplyGrainFloat(float slope, float coarseSlope, float rockStrength, float minCoarseSlope = 1e-9f) =>
+        PrincipleMath.Clamp01Float(PrincipleMath.LerpClampedFloat(0.2f, 1f, slope / (coarseSlope > minCoarseSlope ? coarseSlope : minCoarseSlope))
+            * PrincipleMath.LerpClampedFloat(0.7f, 1f, rockStrength));
 
     /// <summary>
     /// Floodplain deposit spread: a Gaussian away from the channel, sigma = reach / 2, reach a few channel widths; overbank

@@ -106,7 +106,7 @@ public sealed class GrainLoads
         if (Count == 1)
             return 1f;
         float uc = P.grains[k].criticalSpeed;
-        return 1f / (1f + Mathf.Exp(-P.competenceSharpness * (u - uc) / Mathf.Max(uc, P.uMin)));
+        return Principles.SedimentTransport.CompetenceFloat(u, uc, P.competenceSharpness, P.uMin);
     }
 
     /// <summary>
@@ -299,13 +299,14 @@ public static partial class Sediment
             float q = discharge[c] * dischargeScale;
             float slope = Hydraulics.ReachSlope(c, receiver, filled, sizeX);
             bool still = baseLevel != null && baseLevel[c];
-            float capacity = still ? 0f : p.capacityPerPower * q * slope;
+            float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, q, slope);
             float rock = rockStrength != null ? rockStrength[c] : 0.5f;
-            float supply = p.erosionPerPower * (1f - rock) * q * slope;
+            float supply = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
             float entry = 0f;
             if (inflow[c] > 0f && !still)
             {
-                entry = p.entryGrade * p.capacityPerPower * inflow[c] * dischargeScale * Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel);
+                entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale,
+                    Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel), p.entryGrade);
                 supply += entry;
             }
             if (gouged != null)
@@ -316,7 +317,7 @@ public static partial class Sediment
             // Loose sand is limited only by transport: the flow takes up as much as it can carry (the same rule, on the total).
             if (sand != null && sand[c] && !still)
                 supply = Mathf.Max(supply, capacity - loadHere);
-            float grainSupply = Mathf.Clamp01(Mathf.Lerp(0.2f, 1f, slope / Mathf.Max(p.coarseSlope, 1e-4f)) * Mathf.Lerp(0.7f, 1f, rock));
+            float grainSupply = Principles.SedimentTransport.SupplyGrainFloat(slope, p.coarseSlope, rock, 1e-4f);
             grains.Mix(grainSupply, mix);
             // S3c: a river entering the map brings the classes its speed can carry; everything else arrives with the supply's mix.
             bool entryByCompetence = entry > 0f && p.jetClasses;
