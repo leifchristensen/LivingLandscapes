@@ -344,8 +344,10 @@ public static partial class Sediment
             }
             else if (a > 0f)
             {
-                // Below a junction the flow splits across the channel: the slow side (share a) at (u_slow / u)^2 of the capacity
-                // and the fast side at 1 / (1 - a); each side is shared among the classes it can move, at its own speed.
+                // Below a junction the flow splits across the channel: the slow side (share a) gets (u_slow / u)^2 of the
+                // capacity and the fast side gets the capacity times 1 / (1 - a); each side is shared among the classes it can
+                // move, at its own speed. The fast side's capacity factor matched the old square-root speed; it was left as it
+                // is (and without a floor) when the speed below became the full 1 / (1 - a) - an open question for the owner.
                 // The fast side's speed follows conservation of water (owner, 2026-12-04): the same discharge through the
                 // narrowed width (1 - a) runs 1 / (1 - a) faster in full (shared law, channel width 1, the fast side kept at
                 // least 5% of it; a is at most 1 - 1/w3 here, so the floor is a safety guard only).
