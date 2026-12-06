@@ -127,7 +127,7 @@ public static partial class TerrainChannels
             // low sand) rather than a straight line, inside the cone the flow can turn into (no wider than half the turn the
             // ground forced, nor than its bend radius allows) and off the way it already takes.
             float reach = p.maxGougeWidths * Mathf.Max(width[c], 1f);
-            float budget = p.cutBudget * Mathf.Max(width[c], 1f) * (stress / resistance - 1f), bed = filled[c] - depth[c];
+            float budget = (float)Principles.BankStress.ErosionRate(stress, resistance, p.cutBudget * Mathf.Max(width[c], 1f) / resistance), bed = filled[c] - depth[c];
             float cone = Mathf.Cos(Mathf.Min(phi * 0.5f, Mathf.PI / 4f + momentumCells / (bendRadiusWidths * Mathf.Max(width[c], 1f))));
             if (!CheapestCut(c, momentum, cone, reach, budget, bed, height, filled, receiver, isOutlet, sizeX, sizeZ, path))
             {
