@@ -112,7 +112,8 @@ public static class Confluences
                     zones.SlowCapacityAt[k] = slowCapacity;
                 }
                 // The scour hole: deepest at the junction, easing back to the mean depth over one joined width.
-                zones.Scour[k] = Mathf.Max(zones.Scour[k], 1f + (scour - 1f) * Mathf.Exp(-d / w3));
+                // Distance in joined widths divided in float at the call, zone length 1: bit-identical to the old float exp (#262).
+                zones.Scour[k] = Mathf.Max(zones.Scour[k], 1f + (scour - 1f) * (float)Principles.ConfluenceHydraulics.Recovery(d / w3, 1.0));
                 int next = receiver[k];
                 if (next < 0)
                     break;

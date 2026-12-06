@@ -65,6 +65,15 @@ public class JunctionLawsTests
         Assert.Equal(4f, ConfluenceHydraulics.ScourDepthRatioFloat(165f, 4f));
     }
 
+    [Fact]
+    public void Recovery_OfFloatDistanceInWidths_MatchesTheOldFloatExpBitForBit()
+    {
+        // The junction code wrote Mathf.Exp(-d / w3) (float division, then exp rounded to float).
+        foreach (float w3 in new[] { 1f, 1.7f, 3f, 6.25f, 13.3f })
+            for (float d = 0f; d < 40f; d += 0.41f)
+                Assert.Equal((float)Math.Exp(-d / w3), (float)ConfluenceHydraulics.Recovery(d / w3, 1.0));
+    }
+
     private static double JunctionAngleDegrees_Original(double sidewaysPush, double tributaryMomentum)
     {
         if (tributaryMomentum <= 0) return 90;
