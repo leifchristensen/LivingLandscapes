@@ -66,7 +66,7 @@ public static class DeltaMath
     /// <summary>E7, mouth bar: true when the basin is shallower than <paramref name="rho"/> channel depths, so the jet's slowing raises a bar.</summary>
     public static bool BarForms(float basinDepth, float channelDepth, float rho)
     {
-        return basinDepth < rho * channelDepth;
+        return Principles.MouthAndShore.MouthBarForms(basinDepth, channelDepth, rho);
     }
 
     /// <summary>
