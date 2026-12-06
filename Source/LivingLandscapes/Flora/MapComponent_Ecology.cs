@@ -475,7 +475,7 @@ public class MapComponent_Ecology : MapComponent
         var weights = new float[2 * blur + 1];
         float sum = 0f;
         for (int d = -blur; d <= blur; d++)
-            sum += weights[d + blur] = Mathf.Exp(-d * d / (2f * r * r));
+            sum += weights[d + blur] = Principles.PrincipleMath.GaussianFloat(d, r);
         for (int d = 0; d < weights.Length; d++)
             weights[d] /= sum;
         // Separable: blur the rows, then the columns.

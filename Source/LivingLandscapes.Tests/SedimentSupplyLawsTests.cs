@@ -207,6 +207,15 @@ public class SedimentSupplyLawsTests
     }
 
     [Fact]
+    public void GaussianFloat_MatchesTheOldSkyViewBlurBitForBit()
+    {
+        // The flora sky-view blur weighed whole-cell offsets d (an int) with Mathf.Exp(-d * d / (2f * r * r)).
+        foreach (float r in new[] { 0.5f, 1f, 2.2f, 3f, 7.5f })
+            for (int d = -40; d <= 40; d++)
+                Assert.Equal(Mathf.Exp(-d * d / (2f * r * r)), PrincipleMath.GaussianFloat(d, r));
+    }
+
+    [Fact]
     public void SupplyGrainFloat_AgreesWithTheDoubleLaw()
     {
         foreach (float slope in new[] { 0f, 0.01f, 0.075f, 0.15f, 0.4f })
