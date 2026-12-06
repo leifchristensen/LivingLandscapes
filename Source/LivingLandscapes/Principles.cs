@@ -306,10 +306,16 @@ internal static class FlowMomentum
     /// <param name="width">Channel width (cells).</param>
     /// <param name="maxHalfAngle">Cap on the half-angle (radians); 3 pi / 4 for routing, half the turn angle for impact.</param>
     /// <returns>Cone half-angle in radians.</returns>
+    /// <remarks>
+    /// The bend radius is floored at 1e-6 cells, as in the double law; the old inline code had no floor, but with the shipped
+    /// settings (bend radius 2.5 widths, width at least 1) the floor never applies. The cap is taken as
+    /// <c>cap &lt; sum ? cap : sum</c>, the same comparison Unity's Mathf.Min made, so even a NaN cap behaves as before.
+    /// </remarks>
     public static float ConeHalfAngleFloat(float momentumCells, float bendRadiusWidths, float width, float maxHalfAngle)
     {
         float radius = Math.Max(bendRadiusWidths * width, 1e-6f);
-        return Math.Min(maxHalfAngle, (float)Math.PI / 4f + momentumCells / radius);
+        float sum = (float)Math.PI / 4f + momentumCells / radius;
+        return maxHalfAngle < sum ? maxHalfAngle : sum;
     }
 
     /// <summary>Magnitude of the momentum change when a flow of momentum p turns through an angle: 2 p sin(angle / 2).</summary>
@@ -597,15 +603,18 @@ internal static class ConfluenceHydraulics
     /// ratioPerDegree x theta in float as the junction code always did. The double law rounds once at the end and can give
     /// a different last digit, which changes the scour hole's depth and so map cells (#262).
     /// </summary>
-    /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped 15 to 165.</param>
+    /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped minDegrees to maxDegrees.</param>
     /// <param name="maxRatio">Cap on the ratio (positive infinity for none).</param>
     /// <param name="baseRatio">Ratio at a zero angle (2.24, Ashmore and Parker 1983).</param>
     /// <param name="ratioPerDegree">Growth of the ratio per degree of junction angle (0.031, Ashmore and Parker 1983).</param>
-    public static float ScourDepthRatioFloat(float junctionAngleDegrees, float maxRatio, float baseRatio = 2.24f, float ratioPerDegree = 0.031f)
+    /// <param name="minDegrees">Smallest angle used (15 by default; the caller passes the same range it gave the junction angle).</param>
+    /// <param name="maxDegrees">Largest angle used (165 by default).</param>
+    public static float ScourDepthRatioFloat(float junctionAngleDegrees, float maxRatio, float baseRatio = 2.24f, float ratioPerDegree = 0.031f,
+        float minDegrees = 15f, float maxDegrees = 165f)
     {
-        float theta = junctionAngleDegrees < 15f ? 15f : junctionAngleDegrees > 165f ? 165f : junctionAngleDegrees;
+        float theta = junctionAngleDegrees < minDegrees ? minDegrees : junctionAngleDegrees > maxDegrees ? maxDegrees : junctionAngleDegrees;
         float ratio = baseRatio + ratioPerDegree * theta;
-        return ratio < maxRatio ? ratio : maxRatio;
+        return Math.Min(ratio, maxRatio);   // Math.Min keeps a NaN ratio NaN, as the old inline sum did
     }
 
     /// <summary>

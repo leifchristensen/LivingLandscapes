@@ -99,7 +99,9 @@ public static class Confluences
             float slow = Mathf.Min(p.separationWidth * strength, Mathf.Max(0f, 1f - 1f / w3));
             float length = Mathf.Max(1f, p.separationLength * w3 * strength);
             // Scour depth ratio at full strength (Ashmore and Parker); the float twin keeps the old float sum (#262 rounding).
-            float ratio = Principles.ConfluenceHydraulics.ScourDepthRatioFloat(theta, float.PositiveInfinity, p.scourBase, p.scourPerDegree);
+            // It limits the angle to the same angleRange setting as the junction angle above, so a wider range in XML reaches both.
+            float ratio = Principles.ConfluenceHydraulics.ScourDepthRatioFloat(theta, float.PositiveInfinity, p.scourBase, p.scourPerDegree,
+                p.angleRange.min, p.angleRange.max);
             float scour = Mathf.Min(p.maxScour, 1f + strength * (ratio - 1f));
             float d = 0f;
             for (int k = r; k >= 0 && d <= length && (excluded == null || !excluded[k]); k = receiver[k])
@@ -112,8 +114,10 @@ public static class Confluences
                     zones.SlowCapacityAt[k] = slowCapacity;
                 }
                 // The scour hole: deepest at the junction, easing back to the mean depth over one joined width.
-                // Distance in joined widths divided in float at the call, zone length 1: bit-identical to the old float exp (#262).
-                zones.Scour[k] = Mathf.Max(zones.Scour[k], 1f + (scour - 1f) * (float)Principles.ConfluenceHydraulics.Recovery(d / w3, 1.0));
+                // The distance is measured in joined widths, divided in float here so the recovery is bit-identical to the old
+                // float exp (#262); the zone length is therefore one width.
+                float widthsDown = d / w3;
+                zones.Scour[k] = Mathf.Max(zones.Scour[k], 1f + (scour - 1f) * (float)Principles.ConfluenceHydraulics.Recovery(widthsDown, 1.0));
                 int next = receiver[k];
                 if (next < 0)
                     break;
