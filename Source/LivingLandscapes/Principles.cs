@@ -1314,6 +1314,19 @@ internal static class SedimentTransport
         load - kept <= negligible ? meanGrain : (meanGrain * load - keptGrain * kept) / (load - kept);
 
     /// <summary>
+    /// Float twin of <see cref="RemainingGrain"/> for the terrain core: the mass-weighted mean formed in float, as the sediment
+    /// budget always did. The double law differs in the last digit for about a third of inputs (#262).
+    /// </summary>
+    /// <param name="meanGrain">g of the incoming load.</param>
+    /// <param name="load">Incoming load.</param>
+    /// <param name="keptGrain">g of the kept part, from <see cref="CoarsestFirstKeptGrainFloat"/>.</param>
+    /// <param name="kept">Load that settled.</param>
+    /// <param name="negligible">Remaining load at or below which the grain is left as it was (the game passes 1e-6).</param>
+    /// <remarks>The test is written <c>load - kept &gt; negligible</c> as the old code wrote it, so a NaN load keeps the grain.</remarks>
+    public static float RemainingGrainFloat(float meanGrain, float load, float keptGrain, float kept, float negligible = 1e-12f) =>
+        load - kept > negligible ? (meanGrain * load - keptGrain * kept) / (load - kept) : meanGrain;
+
+    /// <summary>
     /// Downstream fining (Sternberg 1875): grain size falls exponentially with distance, d = d0 exp(-a x), from abrasion and selective deposition.
     /// </summary>
     /// <param name="sourceGrainSize">d0: grain size at the source.</param>

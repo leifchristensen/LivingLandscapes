@@ -151,6 +151,30 @@ public class SedimentSupplyLawsTests
     }
 
     [Fact]
+    public void RemainingGrainFloat_MatchesTheOldFloatLineBitForBit()
+    {
+        var r = new System.Random(6);
+        for (int i = 0; i < 200_000; i++)
+        {
+            float grain = (float)r.NextDouble();
+            float available = LogUniform(r, 1e-7f, 1e4f);
+            float share = i % 10 == 0 ? 1f : (float)r.NextDouble();
+            float dropped = available * share;
+            float kept = Mathf.Lerp(1f, grain, share);
+            float old = available - dropped > 1e-6f ? Mathf.Clamp01((grain * available - kept * dropped) / (available - dropped)) : grain;
+            float now = available - dropped > 1e-6f
+                ? Mathf.Clamp01(SedimentTransport.RemainingGrainFloat(grain, available, kept, dropped, 1e-6f))
+                : grain;
+            Assert.Equal(old, now);
+            if (available - dropped > 1e-6f)
+                Assert.Equal((grain * available - kept * dropped) / (available - dropped), SedimentTransport.RemainingGrainFloat(grain, available, kept, dropped, 1e-6f));
+            else
+                Assert.Equal(grain, SedimentTransport.RemainingGrainFloat(grain, available, kept, dropped, 1e-6f));
+        }
+        Assert.Equal(SedimentTransport.RemainingGrain(0.4, 2, 0.9, 0.5), SedimentTransport.RemainingGrainFloat(0.4f, 2f, 0.9f, 0.5f), 6);
+    }
+
+    [Fact]
     public void SupplyGrainFloat_AgreesWithTheDoubleLaw()
     {
         foreach (float slope in new[] { 0f, 0.01f, 0.075f, 0.15f, 0.4f })

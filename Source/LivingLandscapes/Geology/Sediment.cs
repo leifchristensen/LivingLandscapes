@@ -257,7 +257,10 @@ public static partial class Sediment
                 float dropGrain = Principles.SedimentTransport.CoarsestFirstKeptGrainFloat(grain, Mathf.Min(share, 1f));
                 deposit[c] = dropped;
                 depositGrain[c] = Mathf.Clamp01(dropGrain);
-                grain = available - dropped > 1e-6f ? Mathf.Clamp01((grain * available - dropGrain * dropped) / (available - dropped)) : grain;
+                // Only the mixed mean is clamped; with almost nothing left the grain stays as it was, unclamped, as before.
+                grain = available - dropped > 1e-6f
+                    ? Mathf.Clamp01(Principles.SedimentTransport.RemainingGrainFloat(grain, available, dropGrain, dropped, 1e-6f))
+                    : grain;
                 total += dropped;
                 if (still)
                     atBase += dropped;
