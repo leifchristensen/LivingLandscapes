@@ -294,6 +294,98 @@ internal static class FlowMomentum
 }
 
 /// <summary>
+/// Water energy (issue 275, one account of water energy and momentum): what a turn costs the water in speed, the slope that
+/// the water's own speed spends (so slowed water carries less and fast water more), how the grains' fall against turbulence
+/// sets how a river arrives loaded, and the share of a wide place the current does not fill. Speed and direction together are
+/// the water's velocity; these laws change the speed, the direction comes from the flow field. Design: Docs/WATER-ENERGY.md.
+/// </summary>
+internal static class FlowEnergy
+{
+    // Malone and Parr (2008), Kansas DOT K-TRAN KU-05-5, equation 3.8: K = 2 (m t^2 + n t + o) Fr^2 + 2 (p t^2 + q t + r),
+    // t the bend angle in degrees, measured for abrupt bends of 30 to 90.5 degrees in subcritical rectangular channels.
+    private const double M = -3.0702e-5, N = -3.0310e-4, O = -2.0139e-2, P = 8.2164e-6, Q = 6.0159e-3, R = -1.2229e-1;
+    private const double MinMeasuredAngle = 30, MaxMeasuredAngle = 90.5, MaxFroude = 0.9;
+
+    private static double MeasuredLoss(double degrees, double froudeSquared) =>
+        2 * (M * degrees * degrees + N * degrees + O) * froudeSquared + 2 * (P * degrees * degrees + Q * degrees + R);
+
+    /// <summary>
+    /// Head loss coefficient K of an abrupt bend (h = K V^2 / 2g, V and the Froude number taken downstream of the bend).
+    /// Below 30 degrees it falls linearly to zero, above 90.5 it holds the 90.5 value, the Froude number is held to 0 to 0.9
+    /// and K is never negative: choices outside the measured range.
+    /// </summary>
+    /// <param name="turnAngle">Angle the flow turns through (radians); the sign is ignored.</param>
+    /// <param name="froude">Fr: Froude number downstream of the bend.</param>
+    public static double TurnLossCoefficient(double turnAngle, double froude)
+    {
+        double degrees = Math.Abs(turnAngle) * 180 / Math.PI;
+        if (degrees <= 0) return 0;
+        double fr = Math.Clamp(froude, 0, MaxFroude);
+        double k = degrees >= MinMeasuredAngle
+            ? MeasuredLoss(Math.Min(degrees, MaxMeasuredAngle), fr * fr)
+            : MeasuredLoss(MinMeasuredAngle, fr * fr) * degrees / MinMeasuredAngle;
+        return Math.Max(0, k);
+    }
+
+    /// <summary>Speed after a turn from energy: u_before^2 = (1 + K) u_after^2, so u_after = u_before / sqrt(1 + K).</summary>
+    /// <param name="speed">u: speed before the turn (m / s).</param>
+    /// <param name="lossCoefficient">K: from <see cref="TurnLossCoefficient"/>, at least 0.</param>
+    public static double SpeedAfterTurn(double speed, double lossCoefficient) =>
+        speed / Math.Sqrt(1 + Math.Max(0, lossCoefficient));
+
+    /// <summary>
+    /// Speed after a turn with the Froude number taken downstream, found by three repeats starting from the incoming speed.
+    /// Never faster than the incoming speed.
+    /// </summary>
+    /// <param name="speed">u: speed before the turn (m / s).</param>
+    /// <param name="depth">d: flow depth (m).</param>
+    /// <param name="turnAngle">Angle the flow turns through (radians).</param>
+    public static double SpeedLeavingTurn(double speed, double depth, double turnAngle)
+    {
+        double after = speed;
+        for (int i = 0; i < 3; i++)
+            after = SpeedAfterTurn(speed, TurnLossCoefficient(turnAngle, FlowResistance.Froude(after, depth)));
+        return Math.Min(after, speed);
+    }
+
+    /// <summary>Friction slope Sf = n^2 u^2 / d^(4/3) (m / m): the slope a flow of this speed spends (Manning turned round); 0 for depth 0.</summary>
+    public static double FrictionSlope(double speed, double depth, double manningN) =>
+        depth <= 0 ? 0 : manningN * manningN * speed * speed / Math.Pow(depth, 4.0 / 3.0);
+
+    /// <summary>
+    /// Slope that sets how much a flow carries: Se = Sf(u) x max(1, S / Sf(u_uniform)). Steady flow gives Se = S. Slowed water
+    /// has Se below S and drops load; fast water arriving from a steeper reach has Se above S and holds it. The max term keeps
+    /// steep reaches, where the speed is capped at the critical speed, from losing capacity (a registered stand-in).
+    /// </summary>
+    /// <param name="speed">u: speed of the water here (m / s).</param>
+    /// <param name="uniformSpeed">u_uniform: the speed the reach's own slope and depth give (m / s).</param>
+    /// <param name="bedSlope">S: slope of the reach (m / m).</param>
+    /// <param name="depth">d: flow depth (m).</param>
+    /// <param name="manningN">Roughness n.</param>
+    public static double TransportSlope(double speed, double uniformSpeed, double bedSlope, double depth, double manningN)
+    {
+        double sf = FrictionSlope(speed, depth, manningN);
+        double sfUniform = FrictionSlope(uniformSpeed, depth, manningN);
+        return sf * (sfUniform > 0 ? Math.Max(1, bedSlope / sfUniform) : 1);
+    }
+
+    /// <summary>Shear speed u* = sqrt(Cf) u (m / s).</summary>
+    public static double ShearSpeed(double speed, double dragCoefficient) =>
+        Math.Sqrt(Math.Max(0, dragCoefficient)) * Math.Max(0, speed);
+
+    /// <summary>
+    /// Share of a wide place the current does not fill, 1 - 2 b(x) / w, with b the half width of a jet leaving the narrow
+    /// place (<see cref="SedimentTransport.JetHalfWidth"/>); 0 where the jet has filled it. Slack water holds that share.
+    /// </summary>
+    /// <param name="narrowWidth">Width of the channel the water comes from (m).</param>
+    /// <param name="widthHere">Width of the wide place (m).</param>
+    /// <param name="distance">x: distance since the widening began (m).</param>
+    /// <param name="spreadRate">Jet spread per metre (0.12 in the code).</param>
+    public static double EddyShare(double narrowWidth, double widthHere, double distance, double spreadRate) =>
+        widthHere <= 0 ? 0 : Math.Clamp(1 - 2 * SedimentTransport.JetHalfWidth(narrowWidth, spreadRate, distance) / widthHere, 0, 1);
+}
+
+/// <summary>
 /// Deflect or erode: excess stress on a bank (P6, with the material thresholds of P8). Water turned by a bank pushes on it with
 /// a stress proportional to the water's density and the square of its speed, larger the more it is turned. Below the bank
 /// material's critical stress the water is deflected and the bank stands; above it the bank erodes at a rate proportional to
@@ -964,6 +1056,33 @@ internal static class SedimentTransport
     /// <param name="fallVelocity">w_s: fall velocity of the grain in still water (m / s); 0 for washload that never settles.</param>
     public static double SettlingLength(double speed, double depth, double fallVelocity) =>
         fallVelocity <= 0 ? double.PositiveInfinity : speed * depth / fallVelocity;
+
+    /// <summary>
+    /// Rouse number P = w_s / (0.41 u*): fall velocity against the turbulence that holds grains up. Large: rolls on the bed;
+    /// small: stays suspended. Infinite where there is no shear.
+    /// </summary>
+    /// <param name="fallVelocity">w_s: fall velocity (m / s).</param>
+    /// <param name="shearSpeed">u*: shear speed (m / s), see <see cref="FlowEnergy.ShearSpeed"/>.</param>
+    public static double RouseNumber(double fallVelocity, double shearSpeed) =>
+        shearSpeed <= 0 ? double.PositiveInfinity : fallVelocity / (0.41 * shearSpeed);
+
+    /// <summary>Share of a grain class carried in suspension: 0 at Rouse 2.5 and above (bed load), 1 at 0.8 and below, linear between.</summary>
+    public static double SuspendedShare(double rouse) => Math.Clamp((2.5 - rouse) / (2.5 - 0.8), 0, 1);
+
+    /// <summary>
+    /// How loaded a class arrives: bed load adjusts to the local water within metres (grade 1), suspended load keeps what the
+    /// land upstream loaded it with: 1 + (grade - 1) s.
+    /// </summary>
+    /// <param name="grade">Upstream loading against balance (1 = in balance).</param>
+    /// <param name="suspendedShare">s: from <see cref="SuspendedShare"/>.</param>
+    public static double ClassEntryGrade(double grade, double suspendedShare) => 1 + (grade - 1) * suspendedShare;
+
+    /// <summary>Share of a class that settles over an area: 1 - exp(-w A / Q), the settling law written for ground (A in m^2, Q in m^3/s).</summary>
+    public static double OverbankSettledShare(double fallVelocity, double area, double discharge)
+    {
+        if (fallVelocity <= 0 || area <= 0) return 0;
+        return discharge <= 0 ? 1 : 1 - Math.Exp(-fallVelocity * area / discharge);
+    }
 
     /// <summary>
     /// Load deposited over a step: D = (L - C)+ x (1 - exp(-dx / ell)), the part of the load above capacity that settles

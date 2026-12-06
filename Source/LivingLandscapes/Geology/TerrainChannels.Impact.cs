@@ -61,8 +61,6 @@ public class ImpactSettings
 /// </summary>
 public static partial class TerrainChannels
 {
-    private const float WaterDensity = 1000f;
-
     /// <summary>
     /// The junction momentum S5's zones read (<see cref="Hydraulics.JoinPush"/>): the same push that tilts the stem in Impact, found
     /// from the network as it stands.
@@ -113,12 +111,12 @@ public static partial class TerrainChannels
             if (turn > cosMinTurn)
                 continue;
             float phi = Mathf.Acos(Mathf.Clamp(turn, -1f, 1f));
-            float stress = p.impactShear * WaterDensity * speed * speed * Mathf.Sin(phi * 0.5f);
+            float stress = (float)Principles.BankStress.ImpactStress(speed, phi, p.impactShear);
             Vector2 ahead = At(c) + momentum;
             int ax = Mathf.Clamp((int)ahead.x, 0, sizeX - 1), az = Mathf.Clamp((int)ahead.y, 0, sizeZ - 1);
             float strength = rockStrength != null ? rockStrength[az * sizeX + ax] : 0.5f;
             float resistance = sand != null && sand[az * sizeX + ax] ? p.sandResistance
-                : p.soilResistance * Mathf.Pow(p.rockResistance / p.soilResistance, Mathf.Clamp01(strength));
+                : (float)Principles.BankStress.MaterialResistance(p.soilResistance, p.rockResistance, strength);
             turned++;
             strongest = Mathf.Max(strongest, stress / resistance);
             fastest = Mathf.Max(fastest, speed);
@@ -129,7 +127,7 @@ public static partial class TerrainChannels
             // low sand) rather than a straight line, inside the cone the flow can turn into (no wider than half the turn the
             // ground forced, nor than its bend radius allows) and off the way it already takes.
             float reach = p.maxGougeWidths * Mathf.Max(width[c], 1f);
-            float budget = p.cutBudget * Mathf.Max(width[c], 1f) * (stress / resistance - 1f), bed = filled[c] - depth[c];
+            float budget = (float)Principles.BankStress.ErosionRate(stress, resistance, p.cutBudget * Mathf.Max(width[c], 1f) / resistance), bed = filled[c] - depth[c];
             float cone = Mathf.Cos(Mathf.Min(phi * 0.5f, Mathf.PI / 4f + momentumCells / (bendRadiusWidths * Mathf.Max(width[c], 1f))));
             if (!CheapestCut(c, momentum, cone, reach, budget, bed, height, filled, receiver, isOutlet, sizeX, sizeZ, path))
             {

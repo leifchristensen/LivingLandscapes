@@ -30,6 +30,31 @@ public class RiverEntryRulesTests
     public void JoinsFollowsParentsToTheWorldRiver(int channel, bool joins) =>
         Assert.Equal(joins, RiverEntryRules.Joins(channel, Parent, World, Inside));
 
+    [Theory]
+    [InlineData(false, 3, true)]
+    [InlineData(true, 2, true)]
+    [InlineData(true, 3, false)]   // the junction cell a side stream ends on belongs to the channel it joins
+    [InlineData(false, 9, false)]
+    public void ACourseHoldsOnlyItsOwnCells(bool joins, int cell, bool holds) =>
+        Assert.Equal(holds, RiverEntryRules.OwnCourseHolds(new[] { 1, 2, 3 }, joins, cell));
+
+    [Fact]
+    public void EachWorldInflowComesInOnce()
+    {
+        var taken = new bool[1];
+        Assert.Equal(0, RiverEntryRules.ClaimInflow(new[] { 0.97f }, taken, 0.5f));
+        Assert.Equal(-1, RiverEntryRules.ClaimInflow(new[] { 0.99f }, taken, 0.5f));
+    }
+
+    [Fact]
+    public void SecondCourseTakesTheOtherInflowIfItsSideAgrees()
+    {
+        var taken = new bool[2];
+        Assert.Equal(1, RiverEntryRules.ClaimInflow(new[] { 0.7f, 0.9f }, taken, 0.5f));
+        Assert.Equal(0, RiverEntryRules.ClaimInflow(new[] { 0.7f, 0.9f }, taken, 0.5f));
+        Assert.Equal(-1, RiverEntryRules.ClaimInflow(new[] { 0.2f }, new bool[1], 0.5f));
+    }
+
     [Fact]
     public void ParentLoopDoesNotJoinOrHang() =>
         Assert.False(RiverEntryRules.Joins(0, new[] { 1, 0 }, new[] { false, false }, new[] { true, true }));

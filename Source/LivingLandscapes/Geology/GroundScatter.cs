@@ -141,7 +141,7 @@ public static class GroundScatter
             if (edifice != null && edifice.def.building?.isNaturalRock == true && edifice.def.building.mineableThing != null)
                 return edifice.def;
         }
-        foreach (ThingDef rock in Find.World.NaturalRockTypesIn(map.Tile))
+        foreach (ThingDef rock in FeatureSwitches.RocksOf(map))
             return rock;
         return null;
     }

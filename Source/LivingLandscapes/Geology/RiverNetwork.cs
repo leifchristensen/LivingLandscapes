@@ -154,7 +154,7 @@ public static class RiverNetwork
             bool entersHere = false;
             foreach ((int cell, float width) in entries)
             {
-                if (course.Contains(cell))
+                if (RiverEntryRules.OwnCourseHolds(course, parents[k] >= 0, cell))
                 {
                     channel.VanillaWidth = Mathf.Max(channel.VanillaWidth, width);
                     entersHere |= course[0] == cell;

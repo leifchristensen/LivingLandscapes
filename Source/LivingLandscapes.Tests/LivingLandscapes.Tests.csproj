@@ -30,6 +30,7 @@
     <Compile Include="..\LivingLandscapes\Geology\RegionalSlopeMath.cs" Link="Linked\RegionalSlopeMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverEntryRules.cs" Link="Linked\RiverEntryRules.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBed.cs" Link="Linked\RiverBed.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\WorldWidthMath.cs" Link="Linked\WorldWidthMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\CoastMath.cs" Link="Linked\CoastMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\FedBasinRules.cs" Link="Linked\FedBasinRules.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Standing.cs" Link="Linked\Standing.cs" />
@@ -50,6 +51,7 @@
     <Compile Include="..\LivingLandscapes\Geology\Features\FeatureConditions.cs" Link="Linked\FeatureConditions.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\TimeWindow.cs" Link="Linked\TimeWindow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\FeatureShapeMath.cs" Link="Linked\FeatureShapeMath.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\Features\RegionExpectationMath.cs" Link="Linked\RegionExpectationMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\ConditionCombine.cs" Link="Linked\ConditionCombine.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\FeatureRequirements.cs" Link="Linked\FeatureRequirements.cs" />
     <Compile Include="..\LivingLandscapes\Flora\ShadeRadiusRules.cs" Link="Linked\ShadeRadiusRules.cs" />

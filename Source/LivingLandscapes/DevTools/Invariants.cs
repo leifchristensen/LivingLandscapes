@@ -45,6 +45,7 @@ public static class Invariants
         Lakes(map, landform.ToArray(), sizeX, sizeZ, summary);
         JunctionsHold(map, summary);
         RockIslandsInRivers(map, summary);
+        WorldRiverWidth(map, summary);
         Accommodation(map, summary);
         TerrainInvariants.Report(map, landform.ToArray(), water?.ToArray(), summary);
     }
@@ -424,6 +425,43 @@ public static class Invariants
                            $"({entering} planned as channels)" + (lost.Length > 0 ? $"; not joining:{lost}" : "") + unplanned);
     }
 
+    /// <summary>The share of a world river's course that may be a thread (local pinches: islands, bars).</summary>
+    private const float ThreadsAllowed = 0.2f;
+
+    /// <summary>
+    /// Invariant 13: a world river is as wide on the map as its discharge planned it. Along its course, the water cells across
+    /// the flow are counted from the map's terrain (<see cref="WorldWidthMath"/>); fails when more than
+    /// <see cref="ThreadsAllowed"/> of the course is a thread. Not run where the map has no world river course.
+    /// </summary>
+    private static void WorldRiverWidth(Map map, StringBuilder summary)
+    {
+        RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
+        if (rivers == null)
+            return;
+        int sizeX = map.Size.x, sizeZ = map.Size.z, measured = 0, threads = 0;
+        float plannedSum = 0f, placedSum = 0f;
+        foreach ((int cell, float planned, Vector2 across) in rivers.WorldCourseWidths)
+        {
+            if (planned < WorldWidthMath.MinPlanned)
+                continue;
+            int placed = WorldWidthMath.WetAcross(cell % sizeX, cell / sizeX, across.x, across.y, planned, sizeX, sizeZ,
+                i => map.terrainGrid.TerrainAt(i).IsWater);
+            measured++;
+            plannedSum += planned;
+            placedSum += placed;
+            if (WorldWidthMath.IsThread(placed, planned))
+                threads++;
+        }
+        if (measured == 0)
+        {
+            summary.AppendLine("invariant 13 (world rivers keep their width): not run | no world river course of a measurable width on this map");
+            return;
+        }
+        float share = (float)threads / measured;
+        summary.AppendLine($"invariant 13 (world rivers keep their width): {(share <= ThreadsAllowed ? "ok" : "FAIL")} | {share:P0} of {measured} course cells are under half their planned width " +
+                           $"(allowed {ThreadsAllowed:P0}); mean planned {plannedSum / measured:F1}, mean water across {placedSum / measured:F1} cells");
+    }
+
     /// <summary>Rock strength (0..1, <see cref="EnvironmentLayerDefOf.LL_RockStrength"/>) from which an island counts as hard rock.</summary>
     private const float HardRock = 0.7f;
     private const int IslandMinCells = 4, IslandMaxCells = 4000;
@@ -559,7 +597,8 @@ public static class Invariants
     /// <summary>
     /// Invariant 11 (#235): every world river passes through the map. It enters on the side of the map the world map shows it
     /// coming from, and the river that leaves leaves on the side vanilla's world map gives it, at the map edge or in the sea;
-    /// it never ends inside the map. Unlike invariant 7 this also covers a tile with a single world river.
+    /// it never ends inside the map. No river comes in twice (<see cref="RiverSystem.WorldEdgeSources"/>).
+    /// Unlike invariant 7 this also covers a tile with a single world river.
     /// "Side" is the direction from the map centre (dot product with the world's heading at least <see cref="SideDot"/>).
     /// </summary>
     private static void WorldRiversPassThrough(Map map, StringBuilder summary)
@@ -606,6 +645,10 @@ public static class Invariants
         }
         if (exits + entries == 0)
             return;
+        // Each world river comes in once: no more places bringing world water in across the edge than the world map has rivers.
+        int worldRivers = world.RiverInflows.Count;
+        if (rivers.WorldEdgeSources > worldRivers)
+            bad.Append($" {rivers.WorldEdgeSources} places bring world river water in across the edge, the world map has {worldRivers} rivers coming in;");
         summary.AppendLine($"invariant 11 (world rivers pass through the map): {(bad.Length == 0 ? "ok" : "FAIL")} | {exitsOk} of {exits} world rivers leave at the edge or the sea on vanilla's side, " +
                            $"{entriesOk} of {entries} enter on a side the world map brings a river from" + (bad.Length > 0 ? $"; {bad}" : ""));
     }

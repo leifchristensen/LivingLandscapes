@@ -69,12 +69,7 @@ public static partial class TerrainChannels
         {
             float[] fed = inflow;
             // A hollow a world river's course runs through is fed by water from beyond the map: it is no closed basin (as in the model).
-            var onCourse = new bool[n];
-            foreach (IReadOnlyList<int> leg in worldCourse.Legs)
-            {
-                foreach (int c in leg)
-                    onCourse[c] = true;
-            }
+            bool[] onCourse = worldCourse.Cells(n);
             int closed = Outlets.CloseBasins(ground, baseLevel, GridMath.FlowAccumulationMfd(filled, sizeX, sizeZ), receiver, lakeShare, sizeX, sizeZ,
                 i => fed[i] > 0f || onCourse[i], sink);
             Log.Message($"[LivingLandscapes] Map closed basins (#99): {closed} keep their water.");
@@ -126,6 +121,18 @@ public static partial class TerrainChannels
 
         /// <summary>The cell each course cell drains to (-1: not on a course, or the last cell).</summary>
         public readonly int[] Receivers;
+
+        /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
+        public bool[] Cells(int cellCount)
+        {
+            var on = new bool[cellCount];
+            foreach (IReadOnlyList<int> leg in Legs)
+            {
+                foreach (int c in leg)
+                    on[c] = true;
+            }
+            return on;
+        }
 
         public WorldCourse(List<IReadOnlyList<int>> legs, int cellCount)
         {
@@ -356,7 +363,8 @@ public static partial class TerrainChannels
         bool worldEnters = false;
         // Which of the world's inflows a course already brings in: each world river enters once, with its own water.
         var entered = new bool[worldInflows?.Count ?? 0];
-        foreach (ChannelCourse course in courses ?? new List<ChannelCourse>())
+        // Largest first, so the world river's own course takes its inflow before any smaller one on the same side.
+        foreach (ChannelCourse course in (courses ?? new List<ChannelCourse>()).OrderByDescending(c => c.EntryArea))
         {
             vanillaWidth = Mathf.Max(vanillaWidth, course.VanillaWidth);
             if (course.EntryArea <= 0f)
@@ -368,7 +376,8 @@ public static partial class TerrainChannels
             // erosion model's cells are coarser than the map's, so its first point inside can lie a cell or two in from the edge.
             Vector2 entryPoint = EntryPoint(course.Points, first, sizeX, sizeZ);
             int cell = RiverGrid.Index(entryPoint, sizeX, sizeZ);
-            if (course.VanillaWidth > 0f)
+            bool world = course.VanillaWidth > 0f;
+            if (world)
             {
                 // At a headwater the world river does not come from beyond the map: it rises here.
                 if (!riverEnters)
@@ -383,6 +392,16 @@ public static partial class TerrainChannels
                                 $"[{string.Join(", ", worldInflows.Select(f => $"({f.From.x:F2}, {f.From.y:F2})"))}]; not used as an entry.");
                     continue;
                 }
+                // The course brings in the inflow on the side it enters from. One already brought in does not come in again: with
+                // none left for it, the course is an ordinary stream.
+                if (entered.Length > 0)
+                {
+                    Vector2 side = (entryPoint - riverCentre).normalized;
+                    world = RiverEntryRules.ClaimInflow(worldInflows.Select(f => Vector2.Dot(side, f.From)).ToArray(), entered, p.entryAgreement) >= 0;
+                }
+            }
+            if (world)
+            {
                 // A world river that meets the sea on entering has reached its base level: nothing to bring over land.
                 bool atSea = sea != null && sea[cell];
                 if (atSea)
@@ -391,18 +410,6 @@ public static partial class TerrainChannels
                 {
                     inflow[cell] += DischargeFor(course.VanillaWidth);
                     worldSource[cell] = worldEnters = true;
-                }
-                if (entered.Length > 0)
-                {
-                    // The course brings in the inflow on the side it enters from.
-                    Vector2 side = (entryPoint - riverCentre).normalized;
-                    int closest = 0;
-                    for (int k = 1; k < entered.Length; k++)
-                    {
-                        if (Vector2.Dot(side, worldInflows[k].From) > Vector2.Dot(side, worldInflows[closest].From))
-                            closest = k;
-                    }
-                    entered[closest] = true;
                 }
             }
             else

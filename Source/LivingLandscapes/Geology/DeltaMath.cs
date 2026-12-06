@@ -48,7 +48,7 @@ public static class DeltaMath
     public static float BackwaterLength(float depth, float slope, float cap, float sMin, out bool capped)
     {
         float s = float.IsNaN(slope) || slope <= 0f ? sMin : Math.Max(slope, sMin);
-        float length = depth <= 0f || float.IsNaN(depth) ? 0f : depth / s;
+        float length = depth <= 0f || float.IsNaN(depth) ? 0f : (float)Principles.Backwater.Length(depth, s, sMin);
         float limit = float.IsNaN(cap) ? float.PositiveInfinity : Math.Max(cap, 0f);
         capped = length > limit;
         return capped ? limit : length;
@@ -60,13 +60,13 @@ public static class DeltaMath
     /// </summary>
     public static float Superelevation(float bed, float depth, float lateralGround)
     {
-        return depth <= 0f || float.IsNaN(depth) ? 0f : (bed + depth - lateralGround) / depth;
+        return depth <= 0f || float.IsNaN(depth) ? 0f : (float)Principles.Backwater.Superelevation(bed, depth, lateralGround);
     }
 
     /// <summary>E7, mouth bar: true when the basin is shallower than <paramref name="rho"/> channel depths, so the jet's slowing raises a bar.</summary>
     public static bool BarForms(float basinDepth, float channelDepth, float rho)
     {
-        return basinDepth < rho * channelDepth;
+        return Principles.MouthAndShore.MouthBarForms(basinDepth, channelDepth, rho);
     }
 
     /// <summary>

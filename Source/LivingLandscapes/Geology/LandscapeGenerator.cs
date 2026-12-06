@@ -289,8 +289,10 @@ public static class LandscapeGenerator
         Relief = relief;
         PlainsFeature = plan.PlainsFeature;
         float reliefCells = relief / p.cellSize;
+        // Beds are built for the height the plan asked for, also when a test switch keeps a feature from acting.
+        float bedReliefCells = (p.ReliefFor(world.Hilliness) + plan.PlannedExtraRelief) / p.cellSize;
         float extent = Mathf.Max(gx, gz) * mapCellsPerModelCell * 0.75f;
-        strata = new RockStrata(p.strata, Find.World.NaturalRockTypesIn(map.Tile).ToList(), new Vector2(sizeX * 0.5f, sizeZ * 0.5f), extent, reliefCells,
+        strata = new RockStrata(p.strata, FeatureSwitches.RocksOf(map), new Vector2(sizeX * 0.5f, sizeZ * 0.5f), extent, bedReliefCells,
             world.Hilliness);
         var sites = new RockStrata.Site[gx * gz];
         for (int z = 0; z < gz; z++)
@@ -497,7 +499,11 @@ public static class LandscapeGenerator
         // Dev: -ll-tilt=<scale> scales the regional tilt (0 turns it off) to test what it does to the map.
         float tiltScale = GenCommandLine.TryGetCommandLineArg("ll-tilt", out string tiltArg)
             ? float.Parse(tiltArg, System.Globalization.CultureInfo.InvariantCulture) : 1f;
-        var micro = new Perlin(p.cellSize / p.microWavelength, 2.0, 0.5, 3, Rand.Int, QualityMode.Medium);
+        int microSeed = Rand.Int;
+        var micro = new Perlin(p.cellSize / p.microWavelength, 2.0, 0.5, 3, microSeed, QualityMode.Medium);
+        // Same seed with and without a region switch: these must not differ (check-battery.py --regions compares them).
+        ErosionGridExport.Note($"base noise: background {Fingerprint(conditions.background)}, rock {strata.BedCount} beds dipping {strata.DipDegrees:R}, micro seed {microSeed}");
+        Regions.LooseGroundOn = p.erosionKeeps.looseGround;
         var centre = new Vector2(sizeX * 0.5f, sizeZ * 0.5f);
         var result = new float[sizeX * sizeZ];
         var smooth = new float[sizeX * sizeZ];
@@ -661,6 +667,15 @@ public static class LandscapeGenerator
                 textured[i] = spill[i];
         }
         return inLandformBasin.Count(b => !b);
+    }
+
+    /// <summary>A short hash of a field's exact values, for the test exports.</summary>
+    private static string Fingerprint(float[] values)
+    {
+        var bytes = new byte[values.Length * sizeof(float)];
+        System.Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        return System.BitConverter.ToString(sha.ComputeHash(bytes), 0, 8).Replace("-", "").ToLowerInvariant();
     }
 
     /// <summary>
