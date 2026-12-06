@@ -48,7 +48,7 @@ public static class DeltaMath
     public static float BackwaterLength(float depth, float slope, float cap, float sMin, out bool capped)
     {
         float s = float.IsNaN(slope) || slope <= 0f ? sMin : Math.Max(slope, sMin);
-        float length = depth <= 0f || float.IsNaN(depth) ? 0f : depth / s;
+        float length = depth <= 0f || float.IsNaN(depth) ? 0f : (float)Principles.Backwater.Length(depth, s, sMin);
         float limit = float.IsNaN(cap) ? float.PositiveInfinity : Math.Max(cap, 0f);
         capped = length > limit;
         return capped ? limit : length;
