@@ -46,6 +46,17 @@ internal static class PrincipleMath
 
     /// <summary>Value squared.</summary>
     public static double Sq(double v) => v * v;
+
+    /// <summary>
+    /// Float twin of <see cref="Clamp01"/> for the terrain core's float twins: the same comparisons as Unity's Mathf.Clamp01.
+    /// </summary>
+    public static float Clamp01Float(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+
+    /// <summary>
+    /// Clamped float interpolation for the terrain core's float twins: a + (b - a) x clamp01(t), the arithmetic of Unity's
+    /// Mathf.Lerp (unlike <see cref="Lerp"/>, t is clamped to 0..1).
+    /// </summary>
+    public static float LerpClampedFloat(float a, float b, float t) => a + (b - a) * Clamp01Float(t);
 }
 
 /// <summary>Physical constants the principles share.</summary>
@@ -1301,6 +1312,20 @@ internal static class SedimentTransport
     public static double SupplyGrain(double slope, double coarseSlope, double rockStrength, double minCoarseSlope = 1e-9) =>
         PrincipleMath.Clamp01(PrincipleMath.Lerp(0.2, 1, PrincipleMath.Clamp01(slope / Math.Max(coarseSlope, minCoarseSlope)))
             * PrincipleMath.Lerp(0.7, 1, rockStrength));
+
+    /// <summary>
+    /// Float twin of <see cref="SupplyGrain"/> for the terrain core: the same law in float, with 0.2 and 0.7 rounded to float and
+    /// each step rounded as the sediment budget always did. The double law rounds once at the end and differs in the last digit
+    /// for about a quarter of inputs, which would change the grain carried down every river (#262).
+    /// </summary>
+    /// <param name="slope">Local slope (m / m).</param>
+    /// <param name="coarseSlope">Slope giving the coarsest supply (0.15).</param>
+    /// <param name="rockStrength">Rock strength 0..1 (clamped to 0..1, as Unity's Mathf.Lerp did).</param>
+    /// <param name="minCoarseSlope">Floor on <paramref name="coarseSlope"/> in the divisor (the game passes 1e-4).</param>
+    /// <remarks>The floor is taken as <c>coarseSlope &gt; floor ? coarseSlope : floor</c>, Unity's Mathf.Max comparison.</remarks>
+    public static float SupplyGrainFloat(float slope, float coarseSlope, float rockStrength, float minCoarseSlope = 1e-9f) =>
+        PrincipleMath.Clamp01Float(PrincipleMath.LerpClampedFloat(0.2f, 1f, slope / (coarseSlope > minCoarseSlope ? coarseSlope : minCoarseSlope))
+            * PrincipleMath.LerpClampedFloat(0.7f, 1f, rockStrength));
 
     /// <summary>
     /// Floodplain deposit spread: a Gaussian away from the channel, sigma = reach / 2, reach a few channel widths; overbank

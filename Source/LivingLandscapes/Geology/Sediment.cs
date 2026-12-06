@@ -191,7 +191,7 @@ public static partial class Sediment
     /// grain of what it moves, so the same number is reused for the deposited grain and the supply delivered to the sea).
     /// </summary>
     public static float SupplyGrain(float slope, float rock, float coarseSlope) =>
-        Mathf.Clamp01(Mathf.Lerp(0.2f, 1f, slope / Mathf.Max(coarseSlope, 1e-4f)) * Mathf.Lerp(0.7f, 1f, rock));
+        Principles.SedimentTransport.SupplyGrainFloat(slope, coarseSlope, rock, 1e-4f);
 
     /// <summary>
     /// The load and capacity walk down the network: what each channel cell deposits, and its grain size. The load is conserved:

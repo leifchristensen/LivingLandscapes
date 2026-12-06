@@ -316,7 +316,7 @@ public static partial class Sediment
             // Loose sand is limited only by transport: the flow takes up as much as it can carry (the same rule, on the total).
             if (sand != null && sand[c] && !still)
                 supply = Mathf.Max(supply, capacity - loadHere);
-            float grainSupply = Mathf.Clamp01(Mathf.Lerp(0.2f, 1f, slope / Mathf.Max(p.coarseSlope, 1e-4f)) * Mathf.Lerp(0.7f, 1f, rock));
+            float grainSupply = Principles.SedimentTransport.SupplyGrainFloat(slope, p.coarseSlope, rock, 1e-4f);
             grains.Mix(grainSupply, mix);
             // S3c: a river entering the map brings the classes its speed can carry; everything else arrives with the supply's mix.
             bool entryByCompetence = entry > 0f && p.jetClasses;

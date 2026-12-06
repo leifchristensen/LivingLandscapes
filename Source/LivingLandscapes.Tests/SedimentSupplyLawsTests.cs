@@ -62,6 +62,34 @@ public class SedimentSupplyLawsTests
         Assert.Equal(0.2, SedimentTransport.SupplyGrain(0f, 0.05f, 1f), 12);
     }
 
+    // ---- Float twins: exactly the old float arithmetic of the sediment budget ----
+
+    private static float LogUniform(System.Random r, float lo, float hi) =>
+        (float)Math.Exp(Math.Log(lo) + r.NextDouble() * (Math.Log(hi) - Math.Log(lo)));
+
+    [Fact]
+    public void SupplyGrainFloat_MatchesTheOldFloatLineBitForBit()
+    {
+        var r = new System.Random(16);
+        for (int i = 0; i < 200_000; i++)
+        {
+            float slope = i % 20 == 0 ? 0f : LogUniform(r, 1e-6f, 3f);
+            float rock = i % 17 == 0 ? 0.5f : (float)r.NextDouble();
+            float coarse = i % 13 == 0 ? 0f : 0.15f;
+            float old = Mathf.Clamp01(Mathf.Lerp(0.2f, 1f, slope / Mathf.Max(coarse, 1e-4f)) * Mathf.Lerp(0.7f, 1f, rock));
+            Assert.Equal(old, SedimentTransport.SupplyGrainFloat(slope, coarse, rock, 1e-4f));
+            Assert.Equal(old, Geology.Sediment.SupplyGrain(slope, rock, coarse));
+        }
+    }
+
+    [Fact]
+    public void SupplyGrainFloat_AgreesWithTheDoubleLaw()
+    {
+        foreach (float slope in new[] { 0f, 0.01f, 0.075f, 0.15f, 0.4f })
+            foreach (float rock in new[] { 0f, 0.3f, 1f })
+                Assert.Equal(SedimentTransport.SupplyGrain(slope, 0.15, rock, 1e-4), SedimentTransport.SupplyGrainFloat(slope, 0.15f, rock, 1e-4f), 5);
+    }
+
     [Fact]
     public void SupplyGrain_FloorIsUsedForAZeroCoarseSlope()
     {
