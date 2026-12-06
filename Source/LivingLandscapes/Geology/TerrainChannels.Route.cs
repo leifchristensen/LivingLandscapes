@@ -69,7 +69,9 @@ public static partial class TerrainChannels
             {
                 // Transmission loss into the bed, by the channel's width (at map scale). The drainage line stays (the
                 // discharge it gathers decides where channels are); only the water it carries shrinks.
-                float lost = loss * p.widthPerSqrtDischarge * Mathf.Sqrt(water[c] * scale) / scale;
+                // P25 transmission loss; absorption and width coefficient multiply in float at the call, as before (#262 rounding).
+                float lost = loss * p.widthPerSqrtDischarge
+                             * (float)Principles.WaterBalance.TransmissionLoss(water[c] * scale, 1.0, 1.0, 1.0) / scale;
                 water[c] = Mathf.Max(0f, water[c] - lost);
             }
             float share = 0f;
