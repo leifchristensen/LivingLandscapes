@@ -416,6 +416,47 @@ public class GrainLoadsTests
         Assert.True(Sum(alluvium) > 0f);
     }
 
+    /// <summary>The fixture river: a straight channel on row 5 from x = 0 to the mouth, still cells as given, filled falling downstream.</summary>
+    private sealed class JetFixtureData
+    {
+        public List<int> Cells = new List<int>();
+        public int[] Receiver;
+        public float[] Discharge, Filled, Inflow, Width, Speed, Depth;
+        public bool[] BaseLevel;
+    }
+
+    private static JetFixtureData JetFixture(int mouth, bool[] still)
+    {
+        int n = SizeX * SizeZ;
+        var f = new JetFixtureData();
+        f.Receiver = new int[n];
+        f.Discharge = new float[n];
+        f.Filled = new float[n];
+        f.Inflow = new float[n];
+        f.Width = new float[n];
+        f.Speed = new float[n];
+        f.Depth = new float[n];
+        f.BaseLevel = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            f.Receiver[i] = -1;
+            f.Width[i] = 2f;
+            f.Speed[i] = 1.2f;
+            f.Depth[i] = 1f;
+            f.Filled[i] = 6f * (float)Math.Exp(-(i % SizeX) / 5.0); // falls downstream, so the jet's ground lies below its level
+            f.BaseLevel[i] = still[i];
+        }
+        for (int x = 0; x <= mouth; x++)
+        {
+            int c = Row * SizeX + x;
+            f.Cells.Add(c);
+            f.Discharge[c] = 10f;
+            f.Receiver[c] = x < mouth ? c + 1 : -1;
+        }
+        f.Inflow[Row * SizeX] = 10f;
+        return f;
+    }
+
     /// <summary>
     /// The jet test the plan asks for (HYDRO-UNIFICATION section 10 point 14, #186): monotone decay along the axis plus mass
     /// closure, not equality with the old kernel. The fixture river ends inland (mouth at x = 19) so the jet's axis lies on the
@@ -433,32 +474,18 @@ public class GrainLoadsTests
     {
         const int Mouth = 19;
         int n = SizeX * SizeZ;
-        var cells = new List<int>();
-        var receiver = new int[n];
-        var discharge = new float[n];
-        var filled = new float[n];
-        var inflow = new float[n];
-        var width = new float[n];
-        var speed = new float[n];
-        var depth = new float[n];
-        var baseLevel = new bool[n];
-        for (int i = 0; i < n; i++)
-        {
-            receiver[i] = -1;
-            width[i] = 2f;
-            speed[i] = 1.2f;
-            depth[i] = 1f;
-            filled[i] = 6f * (float)Math.Exp(-(i % SizeX) / 5.0); // falls downstream, so the jet's ground lies below its level
-        }
-        for (int x = 0; x <= Mouth; x++)
-        {
-            int c = Row * SizeX + x;
-            cells.Add(c);
-            discharge[c] = 10f;
-            receiver[c] = x < Mouth ? c + 1 : -1;
-        }
-        inflow[Row * SizeX] = 10f;
-        baseLevel[Row * SizeX + Mouth] = true;
+        var still = new bool[n];
+        still[Row * SizeX + Mouth] = true;
+        var f = JetFixture(Mouth, still);
+        var cells = f.Cells;
+        var receiver = f.Receiver;
+        var discharge = f.Discharge;
+        var filled = f.Filled;
+        var inflow = f.Inflow;
+        var width = f.Width;
+        var speed = f.Speed;
+        var depth = f.Depth;
+        var baseLevel = f.BaseLevel;
 
         var p = Classes(settling: true, jets: true);
         p.typicalThickness = 1f;
@@ -503,6 +530,136 @@ public class GrainLoadsTests
             AssertThinsAlongAxis(alluvium, Mouth, cls);
             Assert.True(alluvium[Row * SizeX + Mouth + 1] > 0f, $"{cls} lays along the axis past the mouth");
         }
+    }
+
+    /// <summary>Runs the fixture jet for one class and returns the laid alluvium, the ledger and the lay totals.</summary>
+    private static (float[] alluvium, DepositLedger ledger, LayTotals totals) JetSpreadOneClass(JetFixtureData f, GrainLoads grains, int k, SedimentSettings p)
+    {
+        int n = SizeX * SizeZ;
+        var only = new GrainLoads(p, f.Speed, f.Depth) { Deposit = new float[grains.Count][] };
+        for (int j = 0; j < grains.Count; j++)
+            only.Deposit[j] = j == k ? grains.Deposit[j] : new float[n];
+        var classDeposit = (float[])grains.Deposit[k].Clone();
+        var classGrain = new float[n];
+        for (int i = 0; i < n; i++)
+            classGrain[i] = p.grains[k].index;
+        var ledger = new DepositLedger();
+        LayTotals t = Sediment.Spread(f.Cells, f.Receiver, null, classDeposit, classGrain, f.Width, f.Filled, f.Filled, SizeX, SizeZ, p,
+            ledger, out float[] alluvium, out _, f.Discharge, f.BaseLevel, grains: only);
+        return (alluvium, ledger, t);
+    }
+
+    private static GrainLoads JetDeposits(JetFixtureData f, SedimentSettings p)
+    {
+        GrainLoads grains = new GrainLoads(p, f.Speed, f.Depth);
+        Sediment.Deposits(f.Cells, f.Receiver, f.Discharge, 1f, f.Filled, f.Inflow, null, f.BaseLevel, SizeX, p,
+            out _, out _, out _, out _, out _, out _, grains: grains);
+        return grains;
+    }
+
+    private static SedimentSettings JetSettings()
+    {
+        var p = Classes(settling: true, jets: true);
+        p.typicalThickness = 1f;
+        p.maxThickness = 1e6f; // no clipping: the closure must be the jet's, not the ledger's cap
+        p.minThickness = 0f;
+        return p;
+    }
+
+    [Fact]
+    public void AClosedLakeInsideTheMapLosesNothing()
+    {
+        const int Mouth = 10;
+        var still = new bool[SizeX * SizeZ];
+        for (int x = Mouth; x <= Mouth + 4; x++) still[Row * SizeX + x] = true;
+        var f = JetFixture(Mouth, still);
+        var p = JetSettings();
+        GrainLoads grains = JetDeposits(f, p);
+        for (int k = 0; k < grains.Count; k++)
+        {
+            var (_, ledger, t) = JetSpreadOneClass(f, grains, k, p);
+            string cls = p.grains[k].name;
+            Assert.Equal(0f, t.Washload, 4);
+            AssertClose(grains.Supplied[k], (t.Laid + t.Washload) / ledger.Kappa, $"{cls}: map + washload vs supplied");
+        }
+    }
+
+    [Fact]
+    public void AClosedLakeWithDryGroundBeyondLosesNothing()
+    {
+        const int Mouth = 10;
+        var still = new bool[SizeX * SizeZ];
+        for (int x = Mouth; x <= Mouth + 4; x++) still[Row * SizeX + x] = true;
+        var f = JetFixture(Mouth, still);
+        for (int x = Mouth + 5; x < SizeX; x++) f.Filled[Row * SizeX + x] = 100f; // dry ground beyond the lake
+        var p = JetSettings();
+        GrainLoads grains = JetDeposits(f, p);
+        for (int k = 0; k < grains.Count; k++)
+        {
+            var (_, ledger, t) = JetSpreadOneClass(f, grains, k, p);
+            string cls = p.grains[k].name;
+            Assert.Equal(0f, t.Washload, 4);
+            AssertClose(grains.Supplied[k], (t.Laid + t.Washload) / ledger.Kappa, $"{cls}: map + washload vs supplied");
+        }
+    }
+
+    [Fact]
+    public void ALakeTouchingTheMapEdgeLeavesWashload()
+    {
+        const int Mouth = 20;
+        var still = new bool[SizeX * SizeZ];
+        for (int x = Mouth; x < SizeX; x++) still[Row * SizeX + x] = true;
+        var f = JetFixture(Mouth, still);
+        var p = JetSettings();
+        GrainLoads grains = JetDeposits(f, p);
+        for (int k = 0; k < grains.Count; k++)
+        {
+            var (_, ledger, t) = JetSpreadOneClass(f, grains, k, p);
+            string cls = p.grains[k].name;
+            Assert.True(t.Washload > 0f, $"{cls}: the lake touches the edge, so the jet's leftover must leave");
+            AssertClose(grains.Supplied[k], (t.Laid + t.Washload) / ledger.Kappa, $"{cls}: map + washload vs supplied");
+        }
+    }
+
+    [Fact]
+    public void GravelDepositsCloserToTheMouthThanSandAndFines()
+    {
+        // A wide edge lake: the leftover leaves as washload, so the deposit is the jet-laid part, which is what the ordering is about.
+        const int Mouth = 10;
+        var still = new bool[SizeX * SizeZ];
+        for (int x = Mouth; x < SizeX; x++) still[Row * SizeX + x] = true;
+        var f = JetFixture(Mouth, still);
+        var p = JetSettings();
+        GrainLoads grains = JetDeposits(f, p);
+        float[] meanDist = new float[grains.Count];
+        for (int k = 0; k < grains.Count; k++)
+        {
+            var (alluvium, _, _) = JetSpreadOneClass(f, grains, k, p);
+            float mass = 0f, moment = 0f;
+            for (int i = 0; i < SizeX * SizeZ; i++)
+            {
+                float d = alluvium[i];
+                if (d <= 0f) continue;
+                mass += d;
+                moment += d * Math.Abs((i % SizeX) - Mouth);
+            }
+            meanDist[k] = moment / mass;
+        }
+        Assert.True(meanDist[0] < meanDist[1] && meanDist[1] < meanDist[2],
+            $"gravel {meanDist[0]:E4} < sand {meanDist[1]:E4} < fines {meanDist[2]:E4}");
+    }
+
+    [Fact]
+    public void TheMouthSpeedRecordsTheDonorsSpeed()
+    {
+        const int Mouth = 19;
+        var still = new bool[SizeX * SizeZ];
+        still[Row * SizeX + Mouth] = true;
+        var f = JetFixture(Mouth, still);
+        f.Speed[Row * SizeX + Mouth - 1] = 2.0f; // the donor cell runs faster than the mouth cell
+        var p = JetSettings();
+        GrainLoads grains = JetDeposits(f, p);
+        Assert.Equal(2.0f, grains.MouthSpeed[Row * SizeX + Mouth], 6);
     }
 
     /// <summary>Two budget-unit volumes agree within 1e-4 (absolute near zero, relative above): the plan's mass-closure tolerance.</summary>
