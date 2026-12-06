@@ -29,14 +29,14 @@ public static class JetProfile
 
     /// <summary>
     /// Settles the jet's load along its length: each step lays down a share of what remains suspended,
-    /// share = 1 - exp(-1 / lengthAtSpeed(speed[i])). Returns the part still suspended after the last step.
+    /// share = Settled(1, 0, 1, lengthAtSpeed(speed[i])) = 1 - exp(-1 / length). Returns the part still suspended after the last step.
     /// </summary>
     public static float Settle(float[] speed, int steps, System.Func<float, float> lengthAtSpeed, float[] laid)
     {
         float remaining = 1f;
         for (int i = 0; i < steps; i++)
         {
-            float share = 1f - Mathf.Exp(-1f / lengthAtSpeed(speed[i]));
+            float share = (float)Principles.SedimentTransport.Settled(1, 0, 1, lengthAtSpeed(speed[i]));
             laid[i] = remaining * share;
             remaining -= laid[i];
         }
