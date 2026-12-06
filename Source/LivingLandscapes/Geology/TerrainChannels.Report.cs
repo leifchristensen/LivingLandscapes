@@ -205,6 +205,74 @@ public static partial class TerrainChannels
             Basin(1f), Basin(3f), Basin(5f), bar, nodeSteps, sigma);
     }
 
+    /// <summary>
+    /// Water-energy report (WATER-ENERGY.md section 11, #275): the baseline later water-energy orders are measured against.
+    /// Read-only: nothing here changes the map. Lines:
+    /// turns (Impact's own counters, summed over its passes); speed against steady speed (over moving water outside standing
+    /// water, the speed <see cref="Hydraulics.Speeds"/> hands on against the cell's own Manning speed on its reach slope, with
+    /// the arrays the grain loads read); bank removal by impact cuts; silty ground (as the sediment layers counted it); and the
+    /// entry flow and load of each world-river entry cell (the graded entry load the sediment budget adds there).
+    /// </summary>
+    private static List<string> WaterEnergyLines(List<int> cells, int[] receiver, int[] secondary, float[] discharge, float dischargeScale, float[] filled,
+        float[] depth, float[] width, bool[] moving, bool[] baseLevel, float[] inflow, bool[] worldSource, ImpactTally impact, int cutCells, float removed,
+        int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var lines = new List<string>();
+        lines.Add(string.Format(inv,
+            "water energy turns: {0} channel cells turned over {1:0} deg (summed over {2} impact passes), {3} over the bank's strength: " +
+            "{4} cut through ({5} of those removed no ground), {6} deflected (removed nothing)",
+            impact.Turned, p.impact.minTurn, impact.Passes, impact.Over, impact.Cuts, impact.CutsRemovingNothing, impact.Deflected));
+
+        float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, filled, depth, width, sizeX, p.impact.manningN, p.impact.jetWidths);
+        var ratios = new List<float>();
+        int above = 0;
+        foreach (int c in cells)
+        {
+            if (!moving[c] || (baseLevel != null && baseLevel[c]))
+                continue;
+            float own = Hydraulics.Speed(depth[c], Hydraulics.ReachSlope(c, receiver, filled, sizeX), p.impact.manningN);
+            if (own <= 0f)
+                continue;
+            float ratio = speeds[c] / own;
+            ratios.Add(ratio);
+            if (ratio > 1.05f)
+                above++;
+        }
+        ratios.Sort();
+        float Quantile(float q) => ratios.Count == 0 ? 0f : ratios[Mathf.Clamp(Mathf.CeilToInt(q * ratios.Count) - 1, 0, ratios.Count - 1)];
+        lines.Add(string.Format(inv,
+            "water energy speed: {0} moving-water cells, {1} ({2:0.0}%) run more than 5% above their own Manning speed; speed / Manning speed median {3:0.000}, 95th percentile {4:0.000}",
+            ratios.Count, above, ratios.Count > 0 ? 100f * above / ratios.Count : 0f, Quantile(0.5f), Quantile(0.95f)));
+
+        lines.Add(string.Format(inv, "water energy bank removal: {0} impact cuts over {1} cells removed {2:0.0} cell-metres of ground",
+            impact.Cuts, cutCells, removed));
+
+        lines.Add(string.Format(inv, "water energy silty ground: alluvium cells >0.05 m by grain index: below 0.33 {0}, 0.33 to 0.5 {1}, above 0.5 {2}",
+            system.SiltyCells, system.MidGrainCells, system.CoarseGrainCells));
+
+        var inNetwork = new bool[filled.Length];
+        foreach (int c in cells)
+            inNetwork[c] = true;
+        var entries = new List<string>();
+        for (int c = 0; c < inflow.Length; c++)
+        {
+            if (!worldSource[c] || inflow[c] <= 0f)
+                continue;
+            float q = inflow[c] * dischargeScale;
+            bool still = baseLevel != null && baseLevel[c];
+            // The same entry load the sediment budget adds (Sediment.Deposits / DepositsByClass): channel cells outside standing water only.
+            float load = inNetwork[c] && !still
+                ? (float)Principles.SedimentTransport.GradedEntryLoad(p.sediment.capacityPerPower, q,
+                    Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel), p.sediment.entryGrade)
+                : 0f;
+            string where = RiverEntryRules.IsEdgeCell(c, sizeX, sizeZ) ? "edge" : "inside";
+            entries.Add(string.Format(inv, "({0},{1}) {2} flow {3:0.0} load {4:0.00}", c % sizeX, c / sizeX, where, q, load));
+        }
+        lines.Add("water energy entry load: " + (entries.Count == 0 ? "no world river enters" : $"{entries.Count} world-river entries: " + string.Join("; ", entries)));
+        return lines;
+    }
+
     /// <summary>The cell <paramref name="steps"/> main-donor steps upstream of <paramref name="c"/> (fewer where the river rises sooner); <paramref name="taken"/> says how many.</summary>
     private static int StepUp(int[] mainDonor, int c, int steps, out int taken)
     {

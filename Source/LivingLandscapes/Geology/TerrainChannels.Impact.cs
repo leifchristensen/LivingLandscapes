@@ -80,7 +80,7 @@ public static partial class TerrainChannels
     /// </remarks>
     private static int Impact(List<int> cells, float[] height, float[] filled, int[] receiver, int[] main, int[] secondary, float[] secondaryShare,
         float[] discharge, float[] width, float[] depth, bool[] moving, float[] rockStrength, bool[] sand, System.Func<int, bool> isOutlet,
-        int sizeX, int sizeZ, ImpactSettings p, float bendRadiusWidths, float momentumCells, float[] gouged, out int cutCells)
+        int sizeX, int sizeZ, ImpactSettings p, float bendRadiusWidths, float momentumCells, float[] gouged, out int cutCells, ImpactTally tally = null)
     {
         cutCells = 0;
         int cuts = 0;
@@ -136,6 +136,7 @@ public static partial class TerrainChannels
                 continue;
             }
             // The cut falls gently from the water's surface here to the lower ground, its bed a channel depth below.
+            bool removed = false;
             for (int k = 0; k < path.Count; k++)
             {
                 int i = path[k];
@@ -146,15 +147,36 @@ public static partial class TerrainChannels
                 {
                     gouged[c] += height[i] - bedHere;
                     height[i] = bedHere;
+                    removed = true;
                 }
             }
             cutCells += path.Count;
             cuts++;
+            if (tally != null && !removed)
+                tally.CutsRemovingNothing++;
+        }
+        if (tally != null)
+        {
+            tally.Passes++;
+            tally.Turned += turned;
+            tally.Over += over;
+            tally.Cuts += cuts;
+            tally.Deflected += deflected;
         }
         Verse.Log.Message($"[LivingLandscapes] Impact (P6): {turned} channel cells turned over {p.minTurn:F0} deg (fastest {fastest:F2} m/s, " +
                           $"strongest {strongest:F1} x the ground's resistance); {over} erode ahead: {cuts} cut through to lower ground, {deflected} deflected " +
                           $"({cutNoStart} with no way into the cone, {cutTooCostly} with no lower ground within reach and budget).");
         return cuts;
+    }
+
+    /// <summary>
+    /// Impact's own counters summed over the passes it runs in, for the water-energy report (#275): cells turned more than
+    /// the minimum turn, those whose impact stress beats the ground's resistance, and of those the ones that cut through
+    /// (and, of the cuts, those that found no ground above the cut's bed to remove) or were deflected (removed nothing).
+    /// </summary>
+    private sealed class ImpactTally
+    {
+        public int Passes, Turned, Over, Cuts, CutsRemovingNothing, Deflected;
     }
 
     // Search space of the cut search, reused between calls (one map at a time).
