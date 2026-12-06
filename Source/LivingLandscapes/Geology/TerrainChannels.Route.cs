@@ -69,7 +69,11 @@ public static partial class TerrainChannels
             {
                 // Transmission loss into the bed, by the channel's width (at map scale). The drainage line stays (the
                 // discharge it gathers decides where channels are); only the water it carries shrinks.
-                float lost = loss * p.widthPerSqrtDischarge * Mathf.Sqrt(water[c] * scale) / scale;
+                // P25 transmission loss. The absorption (loss) and the width coefficient multiply in float here, as before, so
+                // the law gets unit coefficients and only supplies sqrt(Q) (#262 rounding).
+                float lost = loss * p.widthPerSqrtDischarge
+                             * (float)Principles.WaterBalance.TransmissionLoss(water[c] * scale, absorption: 1.0,
+                                 widthPerSqrtDischarge: 1.0, lossFactor: 1.0) / scale;
                 water[c] = Mathf.Max(0f, water[c] - lost);
             }
             float share = 0f;
@@ -90,9 +94,8 @@ public static partial class TerrainChannels
                 if (second >= 0)
                 {
                     float e = p.spreadExponent / Mathf.Max(factor, 0.1f);
-                    float a = Mathf.Pow(main, e), b = Mathf.Pow(other, e);
                     // Both powers underflow to 0 on near-flat filled ground with a strong exponent: no split then.
-                    share = a + b > 0f ? b / (a + b) : 0f;
+                    share = Principles.FlowResistance.SplitShareFloat(main, other, e);
                     if (!BothChannels(discharge[c], share, threshold))
                     {
                         second = -1;
@@ -134,11 +137,13 @@ public static partial class TerrainChannels
         TerrainChannelSettings p, out float share)
     {
         share = 0f;
-        float depth = p.depthPerDischarge * Mathf.Pow(Mathf.Max(q, 0f), p.depthExponent);
+        // P3 depth; coefficient applied in float as before (#262 rounding).
+        float depth = p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(q, 0f), depthCoefficient: 1.0, p.depthExponent);
         // Upstream of the backwater the river runs in its channel.
         if (aboveBase > p.backwaterDepths * depth)
             return -1;
-        float width = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * Mathf.Sqrt(Mathf.Max(q, 0f)));
+        // P3 width; coefficient applied in float as before (#262 rounding).
+        float width = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(q, 0f), seepLoss: 0.0, widthPerSqrtDischarge: 1.0));
         float tolerance = p.depthTolerance * depth;
         Vector2 heading = momentum == Vector2.zero ? Hydraulics.Step(c, primary, sizeX) : momentum.normalized;
         float cone = Mathf.Cos(Mathf.Min(Mathf.PI * 0.75f, Mathf.PI / 4f + p.momentumCells / (p.bendRadiusWidths * width)));

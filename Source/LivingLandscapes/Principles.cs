@@ -98,6 +98,29 @@ internal static class HydraulicGeometry
         return q <= 0 ? 0 : widthPerSqrtDischarge * Math.Pow(q, WidthExponent);
     }
 
+    /// <summary>
+    /// The discharge a channel of this width carries: the inverse of <see cref="Width"/> without bed losses,
+    /// Q = (width / widthPerSqrtDischarge)^(1 / <see cref="WidthExponent"/>). Used where a width is given (a world river's
+    /// width class, a seep's capacity) and the routing needs its discharge.
+    /// </summary>
+    /// <param name="width">Channel width, in the unit the coefficient is calibrated in (map cells in the terrain code; a
+    /// dimensionless width ratio with coefficient 1 in the sea pass).</param>
+    /// <param name="widthPerSqrtDischarge">Calibration: width for a discharge of 1, in the same unit as the width.</param>
+    /// <returns>Discharge Q in model units.</returns>
+    public static double DischargeForWidth(double width, double widthPerSqrtDischarge) =>
+        Math.Pow(width / widthPerSqrtDischarge, 1.0 / WidthExponent);
+
+    /// <summary>
+    /// Float twin of <see cref="DischargeForWidth"/> for the terrain core: the width is divided in float before the power, as
+    /// the map code always did. Dividing in double gives a different last digit about half the time, which moves map
+    /// cells (#262).
+    /// </summary>
+    /// <param name="width">Channel width, in the unit the coefficient is calibrated in (map cells in the terrain code).</param>
+    /// <param name="widthPerSqrtDischarge">Calibration: width for a discharge of 1, in the same unit as the width.</param>
+    /// <returns>Discharge Q in model units.</returns>
+    public static float DischargeForWidthFloat(float width, float widthPerSqrtDischarge) =>
+        (float)Math.Pow(width / widthPerSqrtDischarge, 1.0 / WidthExponent);
+
     /// <summary>Channel depth for a discharge: depth = coefficient x Q^exponent.</summary>
     /// <param name="discharge">Q, the routed discharge (model units).</param>
     /// <param name="depthCoefficient">Calibration: depth in metres for a discharge of 1 (0.045 in the current code).</param>
@@ -204,6 +227,8 @@ internal static class FlowResistance
     /// <summary>
     /// Share of a flow taken by way 1 when it splits in two, proportional to conveyance ^ exponent. An exponent above 1 sends
     /// more water down the better way (the channel wins); 1 shares in proportion to conveyance.
+    /// Not what the terrain routing uses: that calls <see cref="SplitShareFloat"/>, which answers the OTHER way's share and
+    /// 0 (not 0.5) where both powers are 0. Check which share you need before calling either.
     /// </summary>
     /// <param name="conveyance1">Conveyance of way 1 (from <see cref="Conveyance"/>).</param>
     /// <param name="conveyance2">Conveyance of way 2.</param>
@@ -213,6 +238,23 @@ internal static class FlowResistance
         double a = Math.Pow(Math.Max(conveyance1, 0), spreadExponent);
         double b = Math.Pow(Math.Max(conveyance2, 0), spreadExponent);
         return a + b <= 0 ? 0.5 : a / (a + b);
+    }
+
+    /// <summary>
+    /// Float twin of <see cref="SplitShare"/> for the terrain core, answering the share of the OTHER way:
+    /// other^exponent / (main^exponent + other^exponent), each power rounded to float. Two differences are deliberate: where
+    /// both powers are 0 (near-flat filled ground with a strong exponent) it answers 0 (no split) instead of 0.5, and the
+    /// powers underflow to 0 in float where double would keep a tiny value, so the double law would split water there and
+    /// change maps (#262).
+    /// </summary>
+    /// <param name="main">Measure of the main way (its slope or conveyance).</param>
+    /// <param name="other">Measure of the other way.</param>
+    /// <param name="exponent">How strongly the better way is favoured (the code's spread exponent over the cell's spread nudge).</param>
+    /// <returns>Share of the flow that takes the other way, 0..1; 0 when both powers are 0.</returns>
+    public static float SplitShareFloat(float main, float other, float exponent)
+    {
+        float a = (float)Math.Pow(main, exponent), b = (float)Math.Pow(other, exponent);
+        return a + b > 0f ? b / (a + b) : 0f;
     }
 }
 

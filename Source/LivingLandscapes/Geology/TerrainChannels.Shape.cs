@@ -64,7 +64,7 @@ public static partial class TerrainChannels
         System.Array.Sort(sorted);
         float reference = Mathf.Max(sorted[sorted.Length / 2], 1e-4f);
         // Discharge a seep carries at the median slope: what would fill a channel seepCapacityWidth cells wide.
-        float seepAtReference = Mathf.Pow(p.seepCapacityWidth / p.widthPerSqrtDischarge, 2f);
+        float seepAtReference = Principles.HydraulicGeometry.DischargeForWidthFloat(p.seepCapacityWidth, p.widthPerSqrtDischarge);
 
         var bankAmplitude = new float[natural.Length];
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
@@ -77,7 +77,10 @@ public static partial class TerrainChannels
             // The seep carries what the saturated ground can; the channel carries the rest, so it begins narrow.
             float seep = seepAtReference * p.seepSlopeFactor.ClampToRange(Mathf.Pow(reference / Mathf.Max(slope[k], 1e-6f), p.seepSlopeExponent));
             seepCapacity[c] = seep;
-            float baseWidth = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * Mathf.Sqrt(Mathf.Max(0f, q - seep)));
+            // P3 width. The seep is taken off and the coefficient applied here in float, as before: the double law with them
+            // inside rounds differently in the last digit (#262) and would move cells.
+            float baseWidth = Mathf.Max(p.minWidth,
+                p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(0f, q - seep), seepLoss: 0.0, widthPerSqrtDischarge: 1.0));
             fields["Discharge"] = Mathf.Log10(q);
             fields["Slope"] = slope[k];
             fields["BankStrength"] = rockStrength != null ? rockStrength[c] : 0.5f;
@@ -96,8 +99,11 @@ public static partial class TerrainChannels
             float floorWidth = moving[c] ? Mathf.Max(p.minWidth, p.seepCapacityWidth) : p.minWidth;
             width[c] = Mathf.Max(floorWidth, baseWidth * nudge.width
                                              * (1f + p.widthNoise * nudge.widthNoise * (float)widthNoise.GetValue(x, 0.0, z)));
-            float scour = p.scourRange.ClampToRange(Mathf.Pow(Mathf.Max(slope[k], 1e-6f) / reference, p.scourExponent));
-            depth[c] = Mathf.Max(p.minDepth, p.depthPerDischarge * Mathf.Pow(q, p.depthExponent) * scour * nudge.depth
+            // P3 depth with stream-power scour. Slope ratio and coefficient stay in float at the call (unit depth and reference
+            // slope passed to the law) so the result is the same to the last digit as the float code (#262).
+            float scour = (float)Principles.HydraulicGeometry.ScourAdjustedDepth(depth: 1.0, slope: Mathf.Max(slope[k], 1e-6f) / reference,
+                referenceSlope: 1.0, p.scourExponent, p.scourRange.min, p.scourRange.max);
+            depth[c] = Mathf.Max(p.minDepth, p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(q, depthCoefficient: 1.0, p.depthExponent) * scour * nudge.depth
                                              * (1f + Mathf.Clamp(p.depthNoise * nudge.depthNoise, 0f, 0.9f) * (float)depthNoise.GetValue(x, 0.0, z)));
             bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
             spread[c] = nudge.spread;
