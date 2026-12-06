@@ -60,7 +60,7 @@ public static class DeltaMath
     /// </summary>
     public static float Superelevation(float bed, float depth, float lateralGround)
     {
-        return depth <= 0f || float.IsNaN(depth) ? 0f : (bed + depth - lateralGround) / depth;
+        return depth <= 0f || float.IsNaN(depth) ? 0f : (float)Principles.Backwater.Superelevation(bed, depth, lateralGround);
     }
 
     /// <summary>E7, mouth bar: true when the basin is shallower than <paramref name="rho"/> channel depths, so the jet's slowing raises a bar.</summary>
