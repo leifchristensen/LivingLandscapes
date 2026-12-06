@@ -99,6 +99,27 @@ public class SedimentSupplyLawsTests
     }
 
     [Fact]
+    public void SupplyFloat_MatchesTheOldFloatLineBitForBit()
+    {
+        var r = new System.Random(3);
+        foreach (float e in new[] { new Geology.SedimentSettings().erosionPerPower, 0.03f, 0.5f })
+            for (int i = 0; i < 100_000; i++)
+            {
+                float q = LogUniform(r, 1e-4f, 1e5f);
+                float slope = i % 20 == 0 ? 0f : LogUniform(r, 1e-6f, 3f);
+                float rock = i % 17 == 0 ? 0.5f : (float)r.NextDouble();
+                Assert.Equal(e * (1f - rock) * q * slope, SedimentTransport.SupplyFloat(e, rock, q, slope));
+            }
+    }
+
+    [Fact]
+    public void SupplyFloat_AgreesWithTheDoubleLaw()
+    {
+        Assert.Equal(SedimentTransport.Supply(0.08, 0.3, 12.5, 0.02), SedimentTransport.SupplyFloat(0.08f, 0.3f, 12.5f, 0.02f), 6);
+        Assert.Equal(0f, SedimentTransport.SupplyFloat(0.08f, 0.3f, 12.5f, -0.02f));
+    }
+
+    [Fact]
     public void SupplyGrainFloat_AgreesWithTheDoubleLaw()
     {
         foreach (float slope in new[] { 0f, 0.01f, 0.075f, 0.15f, 0.4f })

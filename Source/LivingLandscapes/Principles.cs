@@ -1138,6 +1138,18 @@ internal static class SedimentTransport
         erosionPerPower * (1 - rockStrength) * discharge * Math.Max(slope, 0);
 
     /// <summary>
+    /// Float twin of <see cref="Supply"/> for the terrain core: the product taken left to right in float, each step rounded as the
+    /// sediment budget always did. The double law rounds once at the end and differs in the last digit for about a third of
+    /// inputs, which would change the load every river carries (#262).
+    /// </summary>
+    /// <param name="erosionPerPower">Calibration: sediment supplied per unit of stream power (0.08 in the shipped settings).</param>
+    /// <param name="rockStrength">Rock strength 0..1.</param>
+    /// <param name="discharge">Q.</param>
+    /// <param name="slope">S (the game's reach slope is never negative, so the floor at 0 never applies there).</param>
+    public static float SupplyFloat(float erosionPerPower, float rockStrength, float discharge, float slope) =>
+        erosionPerPower * (1f - rockStrength) * discharge * Math.Max(slope, 0f);
+
+    /// <summary>
     /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: the capacity of the mean slope
     /// of the reach below (a Lane and Mackin graded river).
     /// </summary>

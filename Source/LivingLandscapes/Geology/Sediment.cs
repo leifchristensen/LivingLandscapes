@@ -230,7 +230,7 @@ public static partial class Sediment
             bool still = baseLevel != null && baseLevel[c];
             float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, q, slope);
             float rock = rockStrength != null ? rockStrength[c] : 0.5f;
-            float supply = p.erosionPerPower * (1f - rock) * q * slope;
+            float supply = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
             if (inflow[c] > 0f && !still)
                 supply += p.entryGrade * p.capacityPerPower * inflow[c] * dischargeScale * Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel);
             if (gouged != null)
