@@ -220,4 +220,36 @@ public class WaterBalanceMathTests
         Assert.Equal(WaterBalanceMath.FedLakeShare(0.5f, 800f, 1400f), WaterBalanceMath.FedLakeShare(0.5f, 800f, 1400f, 1f), 6);
         Assert.True(WaterBalanceMath.FedLakeShare(0.5f, 1300f, 1400f, 0.1f) < WaterBalanceMath.FedLakeShare(0.5f, 1300f, 1400f, 1f));
     }
+
+    /// <summary>
+    /// A 5 x 1 hollow with its water at level 1: a deep part, a river cell, and a thin film beyond the river. The lake rule
+    /// here is "at least 0.25 m deep". Flowing water divides the two sides, so the film holds no water of its own.
+    /// </summary>
+    [Fact]
+    public void FilmCutOffByFlowingWaterIsNotALake()
+    {
+        float[] ground = { 0f, 0.9f, 0.5f, 0.98f, 0.99f };
+        var wet = WaterBalanceMath.StillWaterBodies(new[] { 0, 1, 2, 3, 4 }, ground, 1f, i => i == 2, floor => 1f - floor >= 0.25f, 5);
+        wet.Sort();
+        Assert.Equal(new[] { 0, 1 }, wet);
+    }
+
+    /// <summary>The same ground with no river: one body, and its shallow margin belongs to the lake.</summary>
+    [Fact]
+    public void ShallowMarginOfAWholeHollowStaysWet()
+    {
+        float[] ground = { 0f, 0.9f, 0.5f, 0.98f, 0.99f };
+        var wet = WaterBalanceMath.StillWaterBodies(new[] { 0, 1, 2, 3, 4 }, ground, 1f, _ => false, floor => 1f - floor >= 0.25f, 5);
+        Assert.Equal(5, wet.Count);
+    }
+
+    /// <summary>A side deep enough on its own stays a lake, and cells above the water stay dry.</summary>
+    [Fact]
+    public void EachDeepSideOfARiverIsItsOwnLake()
+    {
+        float[] ground = { 0.2f, 0.9f, 0.5f, 0.6f, 1.5f };
+        var wet = WaterBalanceMath.StillWaterBodies(new[] { 0, 1, 2, 3, 4 }, ground, 1f, i => i == 2, floor => 1f - floor >= 0.25f, 5);
+        wet.Sort();
+        Assert.Equal(new[] { 0, 1, 3 }, wet);
+    }
 }
