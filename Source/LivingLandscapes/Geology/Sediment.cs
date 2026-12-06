@@ -353,7 +353,7 @@ public static partial class Sediment
                 if (d > reach || natural[i] > level)
                     continue;
                 float lean = d > 0f ? Vector2.Dot(inner, new Vector2(dx, dz)) / d : 0f;
-                float weight = Mathf.Exp(-d * d / (2f * sigma * sigma)) * Mathf.Max(0.1f, 1f + p.bendBias * lean);
+                float weight = Principles.PrincipleMath.GaussianFloat(d, sigma) * Mathf.Max(0.1f, 1f + p.bendBias * lean);
                 weights.Add((i, weight, d));
                 sum += weight;
             }

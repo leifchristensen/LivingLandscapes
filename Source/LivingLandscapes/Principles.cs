@@ -57,6 +57,14 @@ internal static class PrincipleMath
     /// Mathf.Lerp (unlike <see cref="Lerp"/>, t is clamped to 0..1).
     /// </summary>
     public static float LerpClampedFloat(float a, float b, float t) => a + (b - a) * Clamp01Float(t);
+
+    /// <summary>
+    /// Float twin of <see cref="Gaussian"/> for the terrain core: the exponent -d^2 / (2 sigma^2) formed in float and one double
+    /// exp (Unity's Mathf.Exp), as the floodplain spread always did. The double law differs in the last digit for about a
+    /// quarter of inputs (#262).
+    /// </summary>
+    public static float GaussianFloat(float distance, float sigma) =>
+        sigma <= 0f ? (distance == 0f ? 1f : 0f) : (float)Math.Exp(-distance * distance / (2f * sigma * sigma));
 }
 
 /// <summary>Physical constants the principles share.</summary>

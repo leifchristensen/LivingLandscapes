@@ -190,6 +190,23 @@ public class SedimentSupplyLawsTests
     }
 
     [Fact]
+    public void GaussianFloat_MatchesTheOldFloodplainSpreadBitForBit()
+    {
+        // The floodplain spread weighs a cell at whole-cell offsets dx, dz from the channel, sigma at least 1.
+        var r = new System.Random(8);
+        for (int i = 0; i < 200_000; i++)
+        {
+            int dx = r.Next(-40, 41), dz = r.Next(-40, 41);
+            float d = Mathf.Sqrt(dx * dx + dz * dz);
+            float sigma = Mathf.Max((float)(r.NextDouble() * 40), 1f);
+            Assert.Equal(Mathf.Exp(-d * d / (2f * sigma * sigma)), PrincipleMath.GaussianFloat(d, sigma));
+        }
+        Assert.Equal(PrincipleMath.Gaussian(3, 2.5), PrincipleMath.GaussianFloat(3f, 2.5f), 6);
+        Assert.Equal(1f, PrincipleMath.GaussianFloat(0f, 0f));
+        Assert.Equal(0f, PrincipleMath.GaussianFloat(1f, 0f));
+    }
+
+    [Fact]
     public void SupplyGrainFloat_AgreesWithTheDoubleLaw()
     {
         foreach (float slope in new[] { 0f, 0.01f, 0.075f, 0.15f, 0.4f })
