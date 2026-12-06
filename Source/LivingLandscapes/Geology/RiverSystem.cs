@@ -84,6 +84,9 @@ public class RiverSystem
     /// </summary>
     public float[] Aggraded;
 
+    /// <summary>Map edge cells where a world river's own water comes in (invariant 11: never more than the world map's rivers).</summary>
+    public int WorldEdgeSources;
+
     /// <summary>The junction invariant's findings on the final network (invariant 10).</summary>
     public JunctionAudit Junctions;
 
