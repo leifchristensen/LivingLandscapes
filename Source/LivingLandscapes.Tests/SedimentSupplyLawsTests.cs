@@ -120,6 +120,24 @@ public class SedimentSupplyLawsTests
     }
 
     [Fact]
+    public void GradedEntryLoad_AtTheShippedSettingsMatchesTheOldFloatLine()
+    {
+        // entryGrade and capacityPerPower are 1 in the shipped settings: the old line rounded inflow x scale, then x S; the call
+        // rounds inflow x scale in float and the double law rounds the exact product with S once.
+        var settings = new Geology.SedimentSettings();
+        float eg = settings.entryGrade, k = settings.capacityPerPower;
+        Assert.Equal(1f, eg);
+        Assert.Equal(1f, k);
+        var r = new System.Random(4);
+        for (int i = 0; i < 200_000; i++)
+        {
+            float inflow = LogUniform(r, 1e-3f, 1e4f), scale = LogUniform(r, 1e-3f, 10f);
+            float slope = i % 20 == 0 ? 0f : LogUniform(r, 1e-6f, 3f);
+            Assert.Equal(eg * k * inflow * scale * slope, (float)SedimentTransport.GradedEntryLoad(k, inflow * scale, slope, eg));
+        }
+    }
+
+    [Fact]
     public void SupplyGrainFloat_AgreesWithTheDoubleLaw()
     {
         foreach (float slope in new[] { 0f, 0.01f, 0.075f, 0.15f, 0.4f })

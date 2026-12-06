@@ -232,7 +232,8 @@ public static partial class Sediment
             float rock = rockStrength != null ? rockStrength[c] : 0.5f;
             float supply = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
             if (inflow[c] > 0f && !still)
-                supply += p.entryGrade * p.capacityPerPower * inflow[c] * dischargeScale * Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel);
+                supply += (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale,
+                    Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel), p.entryGrade);
             if (gouged != null)
                 supply += gouged[c];
             if (sand != null && sand[c] && !still)
