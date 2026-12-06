@@ -214,6 +214,23 @@ internal static class FlowResistance
         double b = Math.Pow(Math.Max(conveyance2, 0), spreadExponent);
         return a + b <= 0 ? 0.5 : a / (a + b);
     }
+
+    /// <summary>
+    /// Float twin of <see cref="SplitShare"/> for the terrain core, answering the share of the OTHER way:
+    /// other^exponent / (main^exponent + other^exponent), each power rounded to float. Two differences are deliberate: where
+    /// both powers are 0 (near-flat filled ground with a strong exponent) it answers 0 (no split) instead of 0.5, and the
+    /// powers underflow to 0 in float where double would keep a tiny value, so the double law would split water there and
+    /// change maps (#262).
+    /// </summary>
+    /// <param name="main">Measure of the main way (its slope or conveyance).</param>
+    /// <param name="other">Measure of the other way.</param>
+    /// <param name="exponent">How strongly the better way is favoured (the code's spread exponent over the cell's spread nudge).</param>
+    /// <returns>Share of the flow that takes the other way, 0..1; 0 when both powers are 0.</returns>
+    public static float SplitShareFloat(float main, float other, float exponent)
+    {
+        float a = (float)Math.Pow(main, exponent), b = (float)Math.Pow(other, exponent);
+        return a + b > 0f ? b / (a + b) : 0f;
+    }
 }
 
 /// <summary>

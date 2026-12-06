@@ -92,9 +92,8 @@ public static partial class TerrainChannels
                 if (second >= 0)
                 {
                     float e = p.spreadExponent / Mathf.Max(factor, 0.1f);
-                    float a = Mathf.Pow(main, e), b = Mathf.Pow(other, e);
                     // Both powers underflow to 0 on near-flat filled ground with a strong exponent: no split then.
-                    share = a + b > 0f ? b / (a + b) : 0f;
+                    share = Principles.FlowResistance.SplitShareFloat(main, other, e);
                     if (!BothChannels(discharge[c], share, threshold))
                     {
                         second = -1;
