@@ -178,14 +178,22 @@ public static partial class TerrainChannels
             // The network's deposits raise the ground it will be routed over next (P7 feedback).
             if (pass >= 1 && pass < passes - 1 && p.feedback.passes > 0)
             {
+                // Measurement only (#186 grain order 4): with the grain classes on, keep copies of the ground and water surface
+                // around each pass for the invariant 2 diagnosis; nothing reads them back.
+                if (p.sediment.grainClasses && system.Aggradation == null)
+                {
+                    system.Aggradation = new AggradationTrace();
+                    system.Aggradation.Snapshot(height, filled);
+                }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
-                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume);
+                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation);
                 if (raised > 0)
                 {
                     receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
                     aggraded += raised;
                     aggradedVolume += volume;
                 }
+                system.Aggradation?.Snapshot(height, filled);
             }
             if (pass == 0 && p.riverInfillDepths > 0f)
                 infilled = InfillRiverHollows(height, filled, cells, world, depth, sizeX, sizeZ, p);
@@ -278,6 +286,8 @@ public static partial class TerrainChannels
         // The final layers are rebuilt from the final network at the ledger's kappa; the bars' height then reads that deposit.
         string sedimentSummary = Sediment.Layers(cells, receiver, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p.sediment, ledger, system,
             deposited, atBase, eroded, discharge, baseLevel, zones, null, null, grains);
+        // Measurement only (#186 grain order 4): the final walk's grain loads, for the invariant 9 diagnosis table.
+        system.FinalGrains = grains;
         // Water-energy report lines (#275, TerrainChannels.Report.cs): read-only, for the export summary.
         system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
             inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system);

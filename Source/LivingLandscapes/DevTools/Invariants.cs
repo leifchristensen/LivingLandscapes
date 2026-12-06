@@ -278,6 +278,78 @@ public static class Invariants
                             (detail.Length > 0 ? $"; flagged:{detail}" : "") +
                             $"; profile of ch{worstChannel} (source to mouth, < marks the peak of the climb, * a junction cell): " +
                             GrainProfile(rivers, worstCells, worstPeakAt, inflow))}");
+        // Its own line, so the line above stays as it was (grain order 4, #186: measurement only). Printed for the worst channel
+        // whether or not it fails, so a map that passes by a small margin can be compared with one that fails.
+        if (worstCells != null && worstPeakAt >= 0 && rivers.FinalGrains?.Slope != null)
+            summary.AppendLine($"invariant 9 cells around the peak (#186 grain order 4, ch{worstChannel} climb {worst:F2}, {(worst > tolerance ? "FAIL" : "ok")}): " +
+                               PeakTable(rivers, worstCells, worstPeakAt, inflow, map.Size.x));
+    }
+
+    /// <summary>Cells either side of a climb's peak in <see cref="PeakTable"/>.</summary>
+    private const int PeakWindow = 6;
+
+    /// <summary>
+    /// #186 grain order 4 (measurement only): the cells <see cref="PeakWindow"/> either side of the peak of a channel's grain
+    /// climb, as the final sediment walk saw them (<see cref="RiverSystem.FinalGrains"/>): reach slope, speed (m/s), depth (m),
+    /// the deposit of each grain class (budget units, coarsest first), the share of the cell's load picked up there against
+    /// carried in from upstream, the number of network cells that hand it their load (more than one: a tributary joins), and the
+    /// spread alluvium's grain index and thickness (cm) that invariant 9 walks. Then the same means above the peak and from the
+    /// peak down, so it can be read whether the climb follows the slope and the local pick-up, the order the classes settle,
+    /// or a tributary.
+    /// </summary>
+    private static string PeakTable(RiverSystem rivers, List<int> cells, int at, bool[] inflow, int sizeX)
+    {
+        GrainLoads g = rivers.FinalGrains;
+        int k = g.Count;
+        var rows = new StringBuilder();
+        rows.Append("offset (x,z) slope speed depth | deposit ");
+        for (int j = 0; j < k; j++)
+            rows.Append(j > 0 ? "/" : "").Append(g.P.grains[j].name);
+        rows.Append(" | picked up here % of load | donors | layer grain, alluvium cm;");
+        // Means above the peak ([at - window, at)) and from the peak down ([at, at + window]).
+        float[] slopeSum = new float[2], pickSum = new float[2], coarseSum = new float[2], depSum = new float[2];
+        int[] count = new int[2];
+        int joins = 0;
+        int lo = Mathf.Max(at - PeakWindow, 0), hi = Mathf.Min(at + PeakWindow, cells.Count - 1);
+        for (int i = lo; i <= hi; i++)
+        {
+            int c = cells[i];
+            rows.Append($" {i - at:+0;-0;0} ({c % sizeX},{c / sizeX})");
+            bool junction = (inflow != null && inflow[c]) || g.Donors[c] > 1;
+            if (junction)
+                joins++;
+            if (g.Walked == null || !g.Walked[c])
+            {
+                rows.Append(" not walked by the sediment budget");
+            }
+            else
+            {
+                float load = g.PickedUp[c] + g.CarriedIn[c];
+                float pick = load > 0f ? g.PickedUp[c] / load : 0f;
+                rows.Append($" {g.Slope[c]:F4} {g.Speed[c]:F2} {g.Depth[c]:F2} |");
+                float dep = 0f;
+                for (int j = 0; j < k; j++)
+                {
+                    rows.Append(j > 0 ? "/" : " ").Append(g.Deposit[j][c].ToString("G3"));
+                    dep += g.Deposit[j][c];
+                }
+                rows.Append($" | {100f * pick:F0}% | {g.Donors[c]}{(inflow != null && inflow[c] ? " (junction of the walk)" : "")}");
+                int side = i < at ? 0 : 1;
+                count[side]++;
+                slopeSum[side] += g.Slope[c];
+                pickSum[side] += pick;
+                depSum[side] += dep;
+                coarseSum[side] += dep > 0f ? g.Deposit[0][c] / dep : 0f;
+            }
+            bool laid = rivers.Alluvium[c] > 0f;
+            rows.Append(laid ? $" | {rivers.GrainSize[c]:F2}, {rivers.Alluvium[c] * 100f:F0}" : " | -");
+            rows.Append(i == at ? " <peak;" : ";");
+        }
+        string Means(int side) => count[side] == 0 ? "no walked cells"
+            : $"slope {slopeSum[side] / count[side]:F4}, picked up {100f * pickSum[side] / count[side]:F0}%, deposit {depSum[side] / count[side]:G3} " +
+              $"of which {g.P.grains[0].name} {100f * coarseSum[side] / count[side]:F0}%";
+        rows.Append($" means above the peak: {Means(0)}; from the peak down: {Means(1)}; {joins} cells in the window where a tributary joins");
+        return rows.ToString();
     }
 
     /// <summary>A channel walk as two number rows, source to mouth: the deposit grain index in hundredths and the alluvium thickness in
@@ -790,6 +862,7 @@ public static class Invariants
         int lakes = 0, inDepression = 0, lagoons = 0;
         var failing = new StringBuilder();
         int firstFailing = -1;
+        var failingLabels = new List<int>();
         for (int l = 0; l < lakeCount; l++)
         {
             if (lakeCells[l] < DepressionCells)
@@ -807,6 +880,7 @@ public static class Invariants
                 failing.Append($" {lakeTerrain[l].defName} x{lakeCells[l]} at {lakeAt[l].x},{lakeAt[l].z}");
                 if (firstFailing < 0)
                     firstFailing = l;
+                failingLabels.Add(l);
             }
         }
 
@@ -840,6 +914,26 @@ public static class Invariants
         // Its own line, so the line above stays byte-identical to main while the check passes.
         if (firstFailing >= 0)
             summary.AppendLine($"invariant 2 diagnosis: {FailingLake(firstFailing, lakeLabels, h, filled, rivers, sizeX, sizeZ)}");
+        // #186 grain order 4 (measurement only, grain classes on): for every failing body, what each aggradation pass did to its
+        // bed and water surface and to the moving water beside it, and the grain of what it laid there. Own lines; the first
+        // four bodies.
+        if (rivers?.Aggradation != null)
+        {
+            for (int f = 0; f < failingLabels.Count && f < 4; f++)
+            {
+                int l = failingLabels[f];
+                float bedSum = 0f, spillSum = 0f;
+                for (int i = 0; i < h.Length; i++)
+                    if (lakeLabels[i] == l)
+                    {
+                        bedSum += h[i];
+                        spillSum += filled[i];
+                    }
+                summary.AppendLine($"invariant 2 pass history (#186 grain order 4) {lakeTerrain[l].defName} x{lakeCells[l]} at {lakeAt[l].x},{lakeAt[l].z}: " +
+                                   AggradationDiagnosis.History(i => lakeLabels[i] == l, rivers.Aggradation, sizeX, sizeZ, rivers.FinalGrains?.P.grains) +
+                                   $"; final map: bed {bedSum / lakeCells[l]:F2}, spill surface {spillSum / lakeCells[l]:F2}");
+            }
+        }
     }
 
     /// <summary>

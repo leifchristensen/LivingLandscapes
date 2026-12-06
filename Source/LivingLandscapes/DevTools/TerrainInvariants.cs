@@ -52,10 +52,49 @@ public static class TerrainInvariants
                     deepest = depth;
             }
         }
-        int regions = GridMath.LabelRegions(i => hollow[i], sizeX, sizeZ, out _);
+        int regions = GridMath.LabelRegions(i => hollow[i], sizeX, sizeZ, out int[] labels);
         summary.AppendLine($"terrain hollows: {(land > 0 ? hollowCells * 100f / land : 0f):F2}% of {land} land cells in {regions} closed hollows " +
                            $"(fill > {HollowDepth} m, no water, not rock), deepest {deepest:F2} m");
+        DryHollowHistory(map, labels, regions, filled, landform, sizeX, sizeZ, summary);
         ClosedHollowBalance(map, summary);
+    }
+
+    /// <summary>
+    /// #186 grain order 4 (measurement only, grain classes on): for the three largest dry hollows, what each aggradation pass did to
+    /// the hollow's floor and its rim (<see cref="AggradationDiagnosis.History"/>): whether the passes built the bowl (the rim rose
+    /// more than the floor) or it was there before them. Own lines, printed only when the generator kept the pass copies.
+    /// </summary>
+    private static void DryHollowHistory(Map map, int[] labels, int regions, float[] filled, float[] landform, int sizeX, int sizeZ, StringBuilder summary)
+    {
+        RiverSystem rivers = map.GetComponent<Environment.MapComponent_Environment>()?.PlannedRivers;
+        if (rivers?.Aggradation == null || regions == 0)
+            return;
+        var size = new int[regions];
+        var depth = new float[regions];
+        var at = new int[regions];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            int l = labels[i];
+            if (l < 0)
+                continue;
+            size[l]++;
+            float d = filled[i] - landform[i];
+            if (d > depth[l])
+            {
+                depth[l] = d;
+                at[l] = i;
+            }
+        }
+        var order = new System.Collections.Generic.List<int>();
+        for (int l = 0; l < regions; l++)
+            order.Add(l);
+        order.Sort((a, b) => size[b] != size[a] ? size[b].CompareTo(size[a]) : a.CompareTo(b));
+        for (int r = 0; r < order.Count && r < 3; r++)
+        {
+            int l = order[r];
+            summary.AppendLine($"terrain hollows pass history (#186 grain order 4) {size[l]} cells, deepest {depth[l]:F2} m at {at[l] % sizeX},{at[l] / sizeX}: " +
+                               AggradationDiagnosis.History(i => labels[i] == l, rivers.Aggradation, sizeX, sizeZ, rivers.FinalGrains?.P.grains));
+        }
     }
 
     /// <summary>

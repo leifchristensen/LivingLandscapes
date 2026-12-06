@@ -42,6 +42,20 @@ public sealed class GrainLoads
     /// </summary>
     public float[] MouthSpeed, MouthDepth, MouthFlow;
 
+    /// <summary>
+    /// Measurement only (#186 diagnosis, grain order 4): per cell of the last <see cref="Sediment.DepositsByClass"/> walk, the reach
+    /// slope the capacity used, the load picked up there (erosion, entry, gouged ground, loose sand; all classes) and the load
+    /// carried in from upstream before it. Nothing reads these back into the map; null until the walk fills them.
+    /// </summary>
+    public float[] Slope, PickedUp, CarriedIn;
+
+    /// <summary>Measurement only (#186): per cell, how many walked cells hand their load to it (main or second way); more than
+    /// one is a junction of the routing network.</summary>
+    public int[] Donors;
+
+    /// <summary>Measurement only (#186): the cells the last deposit walk visited (network cells).</summary>
+    public bool[] Walked;
+
     public GrainLoads(SedimentSettings p, float[] speed, float[] depth)
     {
         P = p;
@@ -279,6 +293,12 @@ public static partial class Sediment
         grains.Deposited = new float[k];
         grains.Exits = new float[k];
         var walked = new bool[n];
+        // Measurement only (#186 grain order 4): what the walk saw at each cell, for the invariant 9 diagnosis table.
+        grains.Walked = walked;
+        grains.Slope = new float[n];
+        grains.PickedUp = new float[n];
+        grains.CarriedIn = new float[n];
+        grains.Donors = new int[n];
         deposit = new float[n];
         depositGrain = new float[n];
         total = 0f;
@@ -324,6 +344,9 @@ public static partial class Sediment
             if (entryByCompetence)
                 grains.EntryMix(grainSupply, grains.Speed[c], entryMix);
             eroded += supply;
+            grains.Slope[c] = slope;
+            grains.PickedUp[c] = supply;
+            grains.CarriedIn[c] = loadHere;
             for (int i = 0; i < k; i++)
             {
                 float added = entryByCompetence ? (supply - entry) * mix[i] + entry * entryMix[i] : supply * mix[i];
@@ -392,6 +415,10 @@ public static partial class Sediment
             // (then the load stays on the main way, so none is lost).
             int second = secondary != null ? secondary[c] : -1;
             bool toSecond = second >= 0 && !walked[second];
+            if (r >= 0)
+                grains.Donors[r]++;
+            if (toSecond)
+                grains.Donors[second]++;
             // Remember how fast the river arrives at each still-water cell it feeds (the jet marches from this).
             if (!still && baseLevel != null)
             {

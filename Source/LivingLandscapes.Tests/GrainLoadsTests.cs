@@ -132,6 +132,32 @@ public class GrainLoadsTests
         Assert.Equal(eroded, supplied, 2);
     }
 
+    /// <summary>
+    /// #186 grain order 4 (measurement only): the walk's record of local pick-up and load carried in adds up. Along a single
+    /// channel the first cell carries nothing in, what each cell carries on is what it picked up plus what came in minus what it
+    /// dropped, the pick-up sums to the eroded total, and every cell below the first has one donor.
+    /// </summary>
+    [Fact]
+    public void TheWalkRecordsPickUpAndLoadCarriedIn()
+    {
+        var channel = new Channel(false);
+        var p = Classes(settling: true);
+        GrainLoads grains = channel.Grains(p);
+        channel.Deposits(p, grains, out float[] deposit, out _, out _, out _, out float eroded, out _);
+        Assert.Equal(0f, grains.CarriedIn[channel.Cells[0]]);
+        Assert.Equal(eroded, Sum(grains.PickedUp), 2);
+        for (int x = 0; x < channel.Cells.Count; x++)
+        {
+            int c = channel.Cells[x];
+            Assert.True(grains.Walked[c]);
+            if (channel.Receiver[c] >= 0)
+                Assert.True(grains.Slope[c] > 0f, $"cell {x}: slope {grains.Slope[c]}");
+            Assert.Equal(x == 0 ? 0 : 1, grains.Donors[c]);
+            if (x + 1 < channel.Cells.Count)
+                Assert.Equal(grains.PickedUp[c] + grains.CarriedIn[c] - deposit[c], grains.CarriedIn[channel.Cells[x + 1]], 3);
+        }
+    }
+
     [Fact]
     public void CoarseSettlesBeforeFine()
     {
