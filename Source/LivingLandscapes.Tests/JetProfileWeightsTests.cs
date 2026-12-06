@@ -92,6 +92,7 @@ public class JetProfileWeightsTests
     public void OffMapBinsAreUnlaid()
     {
         var (sum, unlaid, _) = Run(70, 40, 1f, 0f, Natural(0f));
+        Assert.True(unlaid > 0f, "bins past the map edge must be reported as unlaid");
         Assert.Equal(1f, sum + unlaid, 5);
     }
 }

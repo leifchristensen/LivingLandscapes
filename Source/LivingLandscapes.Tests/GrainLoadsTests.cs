@@ -464,10 +464,13 @@ public class GrainLoadsTests
     /// where the profile 6 e^(-x/5) has gone gentle (slope under ~0.055 = the coarseSlope 0.15 threshold times the mix factor):
     /// the reach above it erodes a supply fine enough (grain index under the sand class's 0.42, Sediment.Grains.cs:243) to carry
     /// fines at all. Two checks:
-    /// (1) walking away from the mouth, each class's deposit per cell never grows after the thickest cell; (2) fed only one
-    /// class's load, the jet lays that class on the map or lets it leave past its reach as washload, and the two add back to
-    /// the supply Deposits booked. The mouth's still region is one cell inside the map, so nothing leaves as washload: the
-    /// suspended and unlaid part spreads over that region instead (washload is 0 for every class).
+    /// (1) walking away from the mouth, each class's deposit per cell never grows; (2) fed only one class's load, the jet lays
+    /// that class on the map, and what it lays adds back to the supply Deposits booked. The mouth's still region here is one
+    /// cell inside the map (a closed lake), so nothing leaves as washload: the part still suspended at the end of the march, and
+    /// any unlaid share, spreads over that region instead. Changed expectation (order 3, #186): before the march, this test
+    /// asserted washload > 0 exactly for the classes whose reach exceeded jetMaxReach (fines left, gravel and sand did not);
+    /// now washload = 0 for every class because the region is closed. TheJetBooksItsWashloadAndLaysEachClassOnItsOwnGrain
+    /// still covers a jet that leaves washload.
     /// </summary>
     [Fact]
     public void TheJetDecaysAlongItsAxisAndBooksEveryClassToItsSupply()
@@ -566,10 +569,15 @@ public class GrainLoadsTests
         return p;
     }
 
+    /// <summary>
+    /// A closed lake five cells long (x = 16..20, row 5) inside the map: every class's supply ends on the map, none leaves.
+    /// The mouth sits at x = 16, where the fixture slope is gentle enough for the reach above to supply sand and fines; each
+    /// class's supply is asserted above zero first, so the balance cannot hold trivially as 0 = 0.
+    /// </summary>
     [Fact]
     public void AClosedLakeInsideTheMapLosesNothing()
     {
-        const int Mouth = 10;
+        const int Mouth = 16;
         var still = new bool[SizeX * SizeZ];
         for (int x = Mouth; x <= Mouth + 4; x++) still[Row * SizeX + x] = true;
         var f = JetFixture(Mouth, still);
@@ -577,27 +585,35 @@ public class GrainLoadsTests
         GrainLoads grains = JetDeposits(f, p);
         for (int k = 0; k < grains.Count; k++)
         {
-            var (_, ledger, t) = JetSpreadOneClass(f, grains, k, p);
             string cls = p.grains[k].name;
+            Assert.True(grains.Supplied[k] > 0f, $"{cls}: the reach above the mouth must supply this class");
+            var (_, ledger, t) = JetSpreadOneClass(f, grains, k, p);
             Assert.Equal(0f, t.Washload, 4);
             AssertClose(grains.Supplied[k], (t.Laid + t.Washload) / ledger.Kappa, $"{cls}: map + washload vs supplied");
         }
     }
 
+    /// <summary>
+    /// The same closed lake (x = 16..20) with high dry ground across the full map width beyond it (x >= 21, every row): the
+    /// jet's far bins find no ground below its level, so their share is unlaid and must go to the lake. Nothing is lost.
+    /// </summary>
     [Fact]
     public void AClosedLakeWithDryGroundBeyondLosesNothing()
     {
-        const int Mouth = 10;
+        const int Mouth = 16;
         var still = new bool[SizeX * SizeZ];
         for (int x = Mouth; x <= Mouth + 4; x++) still[Row * SizeX + x] = true;
         var f = JetFixture(Mouth, still);
-        for (int x = Mouth + 5; x < SizeX; x++) f.Filled[Row * SizeX + x] = 100f; // dry ground beyond the lake
+        for (int z = 0; z < SizeZ; z++)
+            for (int x = Mouth + 5; x < SizeX; x++)
+                f.Filled[z * SizeX + x] = 100f; // dry ground beyond the lake, across the full width
         var p = JetSettings();
         GrainLoads grains = JetDeposits(f, p);
         for (int k = 0; k < grains.Count; k++)
         {
-            var (_, ledger, t) = JetSpreadOneClass(f, grains, k, p);
             string cls = p.grains[k].name;
+            Assert.True(grains.Supplied[k] > 0f, $"{cls}: the reach above the mouth must supply this class");
+            var (_, ledger, t) = JetSpreadOneClass(f, grains, k, p);
             Assert.Equal(0f, t.Washload, 4);
             AssertClose(grains.Supplied[k], (t.Laid + t.Washload) / ledger.Kappa, $"{cls}: map + washload vs supplied");
         }
@@ -673,14 +689,10 @@ public class GrainLoadsTests
             $"{what}: expected {expected:E4}, got {actual:E4}");
     }
 
-    /// <summary>The jet's deposit per cell along the axis (the mouth's row, from the mouth to the map edge) never grows after the thickest cell.</summary>
+    /// <summary>The jet's deposit per cell along the axis (the mouth's row, from the mouth to the map edge) never grows.</summary>
     private static void AssertThinsAlongAxis(float[] alluvium, int mouth, string what)
     {
-        int thickest = mouth;
-        for (int x = mouth; x < SizeX; x++)
-            if (alluvium[Row * SizeX + x] > alluvium[Row * SizeX + thickest])
-                thickest = x;
-        for (int x = thickest; x < SizeX - 1; x++)
+        for (int x = mouth; x < SizeX - 1; x++)
         {
             float a = alluvium[Row * SizeX + x], b = alluvium[Row * SizeX + x + 1];
             Assert.True(b - a <= 1e-4f * Math.Max(1f, a),
