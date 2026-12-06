@@ -30,6 +30,18 @@ public sealed class GrainLoads
     /// <summary>Per class, the budget units that left the map as washload (set by <see cref="Sediment.Spread"/>).</summary>
     public float[] WashloadByClass;
 
+    /// <summary>
+    /// The Manning n the speeds were computed with (set by <see cref="Create"/>); the jet marches with it. Defaults to the
+    /// clean natural channel value so an object built directly still has bed drag.
+    /// </summary>
+    public float ManningN = (float)Principles.FlowResistance.DefaultManningN;
+
+    /// <summary>
+    /// Per still-water cell, the speed, depth and discharge of the donor that brought the most water into it (null until
+    /// <see cref="Sediment.DepositsByClass"/> fills them); the mouth jet starts its march from this speed and depth.
+    /// </summary>
+    public float[] MouthSpeed, MouthDepth, MouthFlow;
+
     public GrainLoads(SedimentSettings p, float[] speed, float[] depth)
     {
         P = p;
@@ -50,7 +62,8 @@ public sealed class GrainLoads
         if (!p.grainClasses || p.grains == null || p.grains.Count == 0)
             return null;
         float[] speed = Hydraulics.Speeds(cells, receiver, secondary, filled, depth, width, sizeX, manningN, jetWidths);
-        return new GrainLoads(p, speed, depth);
+        var grains = new GrainLoads(p, speed, depth) { ManningN = manningN };
+        return grains;
     }
 
     /// <summary>
@@ -132,7 +145,7 @@ public sealed class GrainLoads
 
     /// <summary>The share of a class's excess that settles over a step of <paramref name="dx"/> cells: the common <c>settleShare</c> (S3a) or 1 - exp(-dx / ell) (S3b).</summary>
     public float Settled(int k, float u, float d, float dx) =>
-        P.settlingLength ? 1f - Mathf.Exp(-dx / Length(k, u, d)) : P.settleShare;
+        P.settlingLength ? (float)Principles.SedimentTransport.Settled(1, 0, dx, Length(k, u, d)) : P.settleShare;
 
     /// <summary>
     /// The mix of a river entering the map: the supply's mix weighted by what the entry's speed can carry (a graded river carries the
@@ -252,6 +265,9 @@ public static partial class Sediment
         bool[] sand, ConfluenceZones zones, int[] secondary, float[] secondaryShare, GrainLoads grains)
     {
         int n = filled.Length, k = grains.Count;
+        grains.MouthSpeed = new float[n];
+        grains.MouthDepth = new float[n];
+        grains.MouthFlow = new float[n];
         var load = new float[k][];
         grains.Deposit = new float[k][];
         for (int i = 0; i < k; i++)
@@ -369,6 +385,23 @@ public static partial class Sediment
             // (then the load stays on the main way, so none is lost).
             int second = secondary != null ? secondary[c] : -1;
             bool toSecond = second >= 0 && !walked[second];
+            // Remember how fast the river arrives at each still-water cell it feeds (the jet marches from this).
+            if (!still && baseLevel != null)
+            {
+                if (r >= 0 && baseLevel[r] && q > grains.MouthFlow[r])
+                {
+                    grains.MouthFlow[r] = q;
+                    grains.MouthSpeed[r] = grains.Speed[c];
+                    grains.MouthDepth[r] = grains.Depth[c];
+                }
+                float secondQ = toSecond ? q * secondaryShare[c] : 0f; // only this share flows down the second way
+                if (toSecond && baseLevel[second] && secondQ > grains.MouthFlow[second])
+                {
+                    grains.MouthFlow[second] = secondQ;
+                    grains.MouthSpeed[second] = grains.Speed[c];
+                    grains.MouthDepth[second] = grains.Depth[c];
+                }
+            }
             for (int i = 0; i < k; i++)
             {
                 float carried = avail[i] - drop[i];
