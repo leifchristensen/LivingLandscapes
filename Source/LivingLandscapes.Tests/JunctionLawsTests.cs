@@ -41,6 +41,30 @@ public class JunctionLawsTests
         Assert.Equal(60.0, ConfluenceHydraulics.JunctionAngleDegrees(1.0, 1.0, 20, 60));
     }
 
+    [Fact]
+    public void ScourDepthRatio_DefaultCoefficientsAreToday()
+    {
+        foreach (double theta in new[] { 0.0, 15.0, 45.0, 90.0, 140.0, 165.0, 180.0 })
+        {
+            double t = Math.Max(15, Math.Min(165, theta));
+            Assert.Equal(Math.Min(4, 2.24 + 0.031 * t), ConfluenceHydraulics.ScourDepthRatio(theta, 4));
+            Assert.Equal(Math.Min(4, (2.24 + 0.031 * t) * 0.5), ConfluenceHydraulics.ScourDepthRatio(theta, 4, 0.5));
+        }
+        Assert.Equal(1.0 + 0.1 * 90, ConfluenceHydraulics.ScourDepthRatio(90, double.PositiveInfinity, null, 1.0, 0.1), 12);
+    }
+
+    [Fact]
+    public void ScourDepthRatioFloat_MatchesTheOldFloatSumBitForBit()
+    {
+        // The junction code wrote scourBase + scourPerDegree x theta in float, theta already within 15..165.
+        for (float theta = 15f; theta <= 165f; theta += 0.173f)
+        {
+            float old = 2.24f + 0.031f * theta;
+            Assert.Equal(old, ConfluenceHydraulics.ScourDepthRatioFloat(theta, float.PositiveInfinity, 2.24f, 0.031f));
+        }
+        Assert.Equal(4f, ConfluenceHydraulics.ScourDepthRatioFloat(165f, 4f));
+    }
+
     private static double JunctionAngleDegrees_Original(double sidewaysPush, double tributaryMomentum)
     {
         if (tributaryMomentum <= 0) return 90;

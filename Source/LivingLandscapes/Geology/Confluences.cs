@@ -98,7 +98,9 @@ public static class Confluences
             // The slow zone tapers from the junction down its length; the joined flow keeps at least one cell beside it.
             float slow = Mathf.Min(p.separationWidth * strength, Mathf.Max(0f, 1f - 1f / w3));
             float length = Mathf.Max(1f, p.separationLength * w3 * strength);
-            float scour = Mathf.Min(p.maxScour, 1f + strength * (p.scourBase + p.scourPerDegree * theta - 1f));
+            // Scour depth ratio at full strength (Ashmore and Parker); the float twin keeps the old float sum (#262 rounding).
+            float ratio = Principles.ConfluenceHydraulics.ScourDepthRatioFloat(theta, float.PositiveInfinity, p.scourBase, p.scourPerDegree);
+            float scour = Mathf.Min(p.maxScour, 1f + strength * (ratio - 1f));
             float d = 0f;
             for (int k = r; k >= 0 && d <= length && (excluded == null || !excluded[k]); k = receiver[k])
             {
