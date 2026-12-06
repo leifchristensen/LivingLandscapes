@@ -296,6 +296,22 @@ internal static class FlowMomentum
         return Math.Min(maxHalfAngle, Math.PI / 4 + momentumCells / radius);
     }
 
+    /// <summary>
+    /// Float twin of <see cref="ConeHalfAngle"/> for the terrain core: pi/4 (rounded to float) plus the momentum over the bend
+    /// radius, summed in float as the routing and the erode-ahead search always did. The double law rounds once at the end
+    /// instead and can give a different last digit, which moves which neighbours lie inside the cone and so moves map cells (#262).
+    /// </summary>
+    /// <param name="momentumCells">Distance (cells) over which the flow remembers its direction.</param>
+    /// <param name="bendRadiusWidths">Tightest bend radius in widths.</param>
+    /// <param name="width">Channel width (cells).</param>
+    /// <param name="maxHalfAngle">Cap on the half-angle (radians); 3 pi / 4 for routing, half the turn angle for impact.</param>
+    /// <returns>Cone half-angle in radians.</returns>
+    public static float ConeHalfAngleFloat(float momentumCells, float bendRadiusWidths, float width, float maxHalfAngle)
+    {
+        float radius = Math.Max(bendRadiusWidths * width, 1e-6f);
+        return Math.Min(maxHalfAngle, (float)Math.PI / 4f + momentumCells / radius);
+    }
+
     /// <summary>Magnitude of the momentum change when a flow of momentum p turns through an angle: 2 p sin(angle / 2).</summary>
     /// <param name="momentum">Momentum magnitude p (discharge x speed).</param>
     /// <param name="turnAngle">Angle the flow is turned through (radians).</param>

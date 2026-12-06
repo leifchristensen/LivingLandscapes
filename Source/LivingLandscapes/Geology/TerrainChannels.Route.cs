@@ -146,7 +146,8 @@ public static partial class TerrainChannels
         float width = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(q, 0f), seepLoss: 0.0, widthPerSqrtDischarge: 1.0));
         float tolerance = p.depthTolerance * depth;
         Vector2 heading = momentum == Vector2.zero ? Hydraulics.Step(c, primary, sizeX) : momentum.normalized;
-        float cone = Mathf.Cos(Mathf.Min(Mathf.PI * 0.75f, Mathf.PI / 4f + p.momentumCells / (p.bendRadiusWidths * width)));
+        // Momentum cone; the float twin keeps the old float sum (#262 rounding).
+        float cone = Mathf.Cos(Principles.FlowMomentum.ConeHalfAngleFloat(p.momentumCells, p.bendRadiusWidths, width, Mathf.PI * 0.75f));
         int cx = c % sizeX, cz = c / sizeX;
         float Conveyance(int j, float run)
         {
