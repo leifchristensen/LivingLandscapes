@@ -77,7 +77,10 @@ public static partial class TerrainChannels
             // The seep carries what the saturated ground can; the channel carries the rest, so it begins narrow.
             float seep = seepAtReference * p.seepSlopeFactor.ClampToRange(Mathf.Pow(reference / Mathf.Max(slope[k], 1e-6f), p.seepSlopeExponent));
             seepCapacity[c] = seep;
-            float baseWidth = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * Mathf.Sqrt(Mathf.Max(0f, q - seep)));
+            // P3 width. The seep is taken off and the coefficient applied here in float, as before: the double law with them
+            // inside rounds differently in the last digit (#262) and would move cells.
+            float baseWidth = Mathf.Max(p.minWidth,
+                p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(0f, q - seep), 0.0, 1.0));
             fields["Discharge"] = Mathf.Log10(q);
             fields["Slope"] = slope[k];
             fields["BankStrength"] = rockStrength != null ? rockStrength[c] : 0.5f;
