@@ -391,6 +391,7 @@ public static partial class Sediment
         float offered = 0f, unplaced = 0f, washload = 0f;
         var grainSum = new float[n];
         var weights = new List<(int cell, float weight, float d)>();
+        var jetShape = new List<(int cell, int bin, float gauss)>();
         bool byClass = grains != null && grains.Deposit != null;
         // The momentum each cell's water carries (cells are ordered highest first, so donors come before receivers).
         Vector2[] momentum = discharge != null && still != null ? Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare) : null;
@@ -456,7 +457,7 @@ public static partial class Sediment
                 continue;
             }
             // The jet marches once per mouth cell, not once per class: the speed and half-width profile are shared.
-            float[] jetSpeed = null, jetHalfWidth = null, jetLaid = null;
+            float[] jetSpeed = null, jetHalfWidth = null, jetLaid = null, jetBinSum = null;
             int jetSteps = 0;
             float jetDepth = 0f;
             Vector2 jetAxis = Vector2.zero;
@@ -472,6 +473,9 @@ public static partial class Sediment
                 jetLaid = new float[jetSteps];
                 JetProfile.March(u0, jetDepth, w, p.jetSpreadRate, grains.ManningN, jetSteps, jetSpeed, jetHalfWidth);
                 jetAxis = momentum[c].normalized;
+                // Where the jet can lay depends on the mouth, not the class: find the cells and their Gaussians once.
+                jetBinSum = new float[jetSteps];
+                JetKernel.ProfileShape(c, jetAxis.x, jetAxis.y, filled[c] + p.floodHeight, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum);
             }
             for (int k = 0; k < classes; k++)
             {
@@ -486,7 +490,7 @@ public static partial class Sediment
                         // The jet settles each class over its own length; what is left suspended or unlaid spreads over the still region.
                         float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
                         float unlaid;
-                        JetKernel.ProfileWeights(c, jetAxis.x, jetAxis.y, filled[c] + p.floodHeight, natural, sizeX, sizeZ, jetLaid, jetHalfWidth, jetSteps, weights, out unlaid);
+                        JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, weights, out unlaid);
                         foreach ((int i, float weight, float d) in weights)
                         {
                             raw[i] += amount * weight;

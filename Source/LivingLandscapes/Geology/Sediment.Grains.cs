@@ -30,10 +30,16 @@ public sealed class GrainLoads
     /// <summary>Per class, the budget units that left the map as washload (set by <see cref="Sediment.Spread"/>).</summary>
     public float[] WashloadByClass;
 
-    /// <summary>The Manning n the speeds were computed with (set by <see cref="Create"/>); the jet marches with it.</summary>
-    public float ManningN;
+    /// <summary>
+    /// The Manning n the speeds were computed with (set by <see cref="Create"/>); the jet marches with it. Defaults to the
+    /// clean natural channel value so an object built directly still has bed drag.
+    /// </summary>
+    public float ManningN = (float)Principles.FlowResistance.DefaultManningN;
 
-    /// <summary>Per cell, the speed of the donor that fed this cell (null until <see cref="Deposits"/> fills it).</summary>
+    /// <summary>
+    /// Per still-water cell, the speed, depth and discharge of the donor that brought the most water into it (null until
+    /// <see cref="Sediment.DepositsByClass"/> fills them); the mouth jet starts its march from this speed and depth.
+    /// </summary>
     public float[] MouthSpeed, MouthDepth, MouthFlow;
 
     public GrainLoads(SedimentSettings p, float[] speed, float[] depth)
@@ -388,9 +394,10 @@ public static partial class Sediment
                     grains.MouthSpeed[r] = grains.Speed[c];
                     grains.MouthDepth[r] = grains.Depth[c];
                 }
-                if (toSecond && baseLevel[second] && q > grains.MouthFlow[second])
+                float secondQ = toSecond ? q * secondaryShare[c] : 0f; // only this share flows down the second way
+                if (toSecond && baseLevel[second] && secondQ > grains.MouthFlow[second])
                 {
-                    grains.MouthFlow[second] = q;
+                    grains.MouthFlow[second] = secondQ;
                     grains.MouthSpeed[second] = grains.Speed[c];
                     grains.MouthDepth[second] = grains.Depth[c];
                 }

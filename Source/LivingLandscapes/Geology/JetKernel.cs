@@ -51,47 +51,26 @@ public static class JetKernel
     }
 
     /// <summary>
-    /// Spreads a jet profile over map cells: the same box loop and along/side arithmetic as <see cref="Weights"/>, but the
-    /// deposit is laid out in <paramref name="steps"/> bins along the axis (bin = round(along)), each bin carrying
-    /// <paramref name="laid"/>[bin] of the total, spread across the bin's cells by a Gaussian of half-width
-    /// <paramref name="halfWidth"/>[bin]. No MinWeight cut: nothing may be lost. Returns the sum of the weights;
-    /// <paramref name="unlaid"/> is the share of <paramref name="laid"/> in bins with no cell (off the map, blocked, or
-    /// beyond the Gaussian cut).
+    /// The shape of a jet profile on the map, which depends only on the mouth (cell, axis, water level) and the march's
+    /// half-widths, not on the grain class: every cell of the box around the mouth that lies from half a cell behind it to
+    /// <paramref name="steps"/> cells along the axis, whose <paramref name="natural"/> ground is no higher than
+    /// <paramref name="level"/>, with its bin (bin = round(along)) and its Gaussian across the axis of half-width
+    /// <paramref name="halfWidth"/>[bin] (cells more than 3 half-widths aside are left out). <paramref name="binSum"/>[bin] is the
+    /// sum of the Gaussians of the bin's cells (0 when the bin has no cell: off the map, blocked, or beyond the Gaussian cut).
+    /// Compute it once per mouth and pass it to <see cref="ProfileWeights(List{ValueTuple{int, int, float}}, float[], float[], int, List{ValueTuple{int, float, float}}, out float)"/>
+    /// once per class.
     /// </summary>
-    public static float ProfileWeights(int c, float axisX, float axisZ, float level, float[] natural, int sizeX, int sizeZ,
-        float[] laid, float[] halfWidth, int steps, List<(int cell, float weight, float d)> weights, out float unlaid)
+    public static void ProfileShape(int c, float axisX, float axisZ, float level, float[] natural, int sizeX, int sizeZ,
+        float[] halfWidth, int steps, List<(int cell, int bin, float gauss)> shape, float[] binSum)
     {
         float acrossX = -axisZ, acrossZ = axisX;
         int cx = c % sizeX, cz = c / sizeX;
-        int r = Mathf.CeilToInt(Mathf.Max(steps, 3f * halfWidth[steps - 1]));
-        weights.Clear();
-        float[] binSum = new float[steps];
-        for (int dz = -r; dz <= r; dz++)
-        {
-            for (int dx = -r; dx <= r; dx++)
-            {
-                int x = cx + dx, z = cz + dz;
-                if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
-                    continue;
-                float along = dx * axisX + dz * axisZ, side = dx * acrossX + dz * acrossZ;
-                if (along < -0.5f)
-                    continue;
-                int i = z * sizeX + x;
-                if (natural[i] > level)
-                    continue;
-                int bin = Mathf.Max(Mathf.RoundToInt(along), 0);
-                if (bin >= steps)
-                    continue;
-                if (Mathf.Abs(side) > 3f * halfWidth[bin])
-                    continue;
-                binSum[bin] += (float)Principles.PrincipleMath.Gaussian(side, halfWidth[bin]);
-            }
-        }
-        float sum = 0f;
-        unlaid = 0f;
-        for (int bin = 0; bin < steps; bin++)
-            if (binSum[bin] == 0f)
-                unlaid += laid[bin];
+        // A cell of the last bin lies up to steps along and 3 half-widths aside; the box must reach that distance along each
+        // grid axis whatever the jet's direction (a rotation keeps the distance, so the hypotenuse bounds both grid offsets).
+        float far = 3f * halfWidth[steps - 1];
+        int r = Mathf.CeilToInt(Mathf.Sqrt(steps * steps + far * far));
+        shape.Clear();
+        System.Array.Clear(binSum, 0, steps);
         for (int dz = -r; dz <= r; dz++)
         {
             for (int dx = -r; dx <= r; dx++)
@@ -109,11 +88,47 @@ public static class JetKernel
                 if (bin >= steps || Mathf.Abs(side) > 3f * halfWidth[bin])
                     continue;
                 float g = (float)Principles.PrincipleMath.Gaussian(side, halfWidth[bin]);
-                float weight = laid[bin] * g / binSum[bin];
-                weights.Add((i, weight, bin));
-                sum += weight;
+                binSum[bin] += g;
+                shape.Add((i, bin, g));
             }
         }
+    }
+
+    /// <summary>
+    /// Spreads one class's jet profile over the cells of a <see cref="ProfileShape"/>: each bin carries
+    /// <paramref name="laid"/>[bin] of the total, divided over the bin's cells by their Gaussians. No MinWeight cut: nothing may
+    /// be lost. Fills <paramref name="weights"/> (cleared first) with (cell, weight, bin) and returns the sum of the weights;
+    /// <paramref name="unlaid"/> is the share of <paramref name="laid"/> in bins with no cell.
+    /// </summary>
+    public static float ProfileWeights(List<(int cell, int bin, float gauss)> shape, float[] binSum, float[] laid, int steps,
+        List<(int cell, float weight, float d)> weights, out float unlaid)
+    {
+        weights.Clear();
+        float sum = 0f;
+        unlaid = 0f;
+        for (int bin = 0; bin < steps; bin++)
+            if (binSum[bin] == 0f)
+                unlaid += laid[bin];
+        foreach ((int i, int bin, float g) in shape)
+        {
+            float weight = laid[bin] * g / binSum[bin];
+            weights.Add((i, weight, bin));
+            sum += weight;
+        }
         return sum;
+    }
+
+    /// <summary>
+    /// Spreads a jet profile over map cells in one call: <see cref="ProfileShape"/> then <see cref="ProfileWeights(List{ValueTuple{int, int, float}}, float[], float[], int, List{ValueTuple{int, float, float}}, out float)"/>.
+    /// Returns the sum of the weights; <paramref name="unlaid"/> is the share of <paramref name="laid"/> in bins with no cell
+    /// (off the map, blocked, or beyond the Gaussian cut).
+    /// </summary>
+    public static float ProfileWeights(int c, float axisX, float axisZ, float level, float[] natural, int sizeX, int sizeZ,
+        float[] laid, float[] halfWidth, int steps, List<(int cell, float weight, float d)> weights, out float unlaid)
+    {
+        var shape = new List<(int cell, int bin, float gauss)>();
+        float[] binSum = new float[steps];
+        ProfileShape(c, axisX, axisZ, level, natural, sizeX, sizeZ, halfWidth, steps, shape, binSum);
+        return ProfileWeights(shape, binSum, laid, steps, weights, out unlaid);
     }
 }
