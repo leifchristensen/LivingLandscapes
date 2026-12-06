@@ -1212,8 +1212,10 @@ internal static class SedimentTransport
     /// <param name="speed">u: flow speed (m / s).</param>
     /// <param name="criticalSpeed">u_c: speed that starts to move the grain (gravel about 0.9, sand 0.4, fines 0.1 in the code).</param>
     /// <param name="steepness">How sharp the step is (6 in the code).</param>
-    public static double Competence(double speed, double criticalSpeed, double steepness = 6) =>
-        1 / (1 + Math.Exp(-steepness * (speed - criticalSpeed) / Math.Max(criticalSpeed, 0.05)));
+    /// <param name="minCriticalSpeed">Floor on u_c in the divisor, so a class that starts moving at no speed cannot divide by
+    /// zero (0.05 m / s; the game passes its setting uMin, 0.05 by default).</param>
+    public static double Competence(double speed, double criticalSpeed, double steepness = 6, double minCriticalSpeed = 0.05) =>
+        1 / (1 + Math.Exp(-steepness * (speed - criticalSpeed) / Math.Max(criticalSpeed, minCriticalSpeed)));
 
     /// <summary>Half width of a plane jet at a distance from its mouth: b = w / 2 + spread x.</summary>
     public static double JetHalfWidth(double mouthWidth, double spreadRate, double distance) =>
@@ -1274,8 +1276,10 @@ internal static class SedimentTransport
     /// <param name="load">Incoming load.</param>
     /// <param name="keptGrain">g of the kept part, from <see cref="CoarsestFirstKeptGrain"/>.</param>
     /// <param name="kept">Load that settled.</param>
-    public static double RemainingGrain(double meanGrain, double load, double keptGrain, double kept) =>
-        load - kept <= 1e-12 ? meanGrain : (meanGrain * load - keptGrain * kept) / (load - kept);
+    /// <param name="negligible">Remaining load at or below which the grain is left as it was (nothing meaningful moves on);
+    /// 1e-12 by default, the game passes 1e-6.</param>
+    public static double RemainingGrain(double meanGrain, double load, double keptGrain, double kept, double negligible = 1e-12) =>
+        load - kept <= negligible ? meanGrain : (meanGrain * load - keptGrain * kept) / (load - kept);
 
     /// <summary>
     /// Downstream fining (Sternberg 1875): grain size falls exponentially with distance, d = d0 exp(-a x), from abrasion and selective deposition.
@@ -1293,8 +1297,9 @@ internal static class SedimentTransport
     /// <param name="slope">Local slope (m / m).</param>
     /// <param name="coarseSlope">Slope giving the coarsest supply (0.15).</param>
     /// <param name="rockStrength">Rock strength 0..1.</param>
-    public static double SupplyGrain(double slope, double coarseSlope, double rockStrength) =>
-        PrincipleMath.Clamp01(PrincipleMath.Lerp(0.2, 1, Math.Min(1, slope / Math.Max(coarseSlope, 1e-9)))
+    /// <param name="minCoarseSlope">Floor on <paramref name="coarseSlope"/> in the divisor (1e-9 by default; the game passes 1e-4).</param>
+    public static double SupplyGrain(double slope, double coarseSlope, double rockStrength, double minCoarseSlope = 1e-9) =>
+        PrincipleMath.Clamp01(PrincipleMath.Lerp(0.2, 1, PrincipleMath.Clamp01(slope / Math.Max(coarseSlope, minCoarseSlope)))
             * PrincipleMath.Lerp(0.7, 1, rockStrength));
 
     /// <summary>
