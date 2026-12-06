@@ -56,4 +56,26 @@ public class SeaRoomLawsTests
             Assert.Equal(BitConverter.SingleToInt32Bits(old), BitConverter.SingleToInt32Bits(LivingLandscapes.Geology.DeltaMath.Room(level, bed)));
         }
     }
+
+    [Fact]
+    public void RoomFloat_MatchesTheOldStandingRoomBitForBit()
+    {
+        var r = new System.Random(172);
+        int doubleDiffers = 0;
+        for (int i = 0; i < 200_000; i++)
+        {
+            float level = Signed(r);
+            float bed = i % 7 == 0 ? level - LogUniform(r, 1e-4f, 30f) : Signed(r);
+            float depth = i % 11 == 0 ? 0f : LogUniform(r, 1e-3f, 8f);
+            float minDepth = i % 2 == 0 ? 0.5f : LogUniform(r, 1e-3f, 2f);
+            float tolerance = i % 3 == 0 ? 0.25f : LogUniform(r, 1e-4f, 2f);
+            float old = Mathf.Max(0f, level - bed - (Mathf.Max(depth, minDepth) + tolerance));
+            float twin = SedimentBudget.RoomFloat(level, bed, Mathf.Max(depth, minDepth), tolerance);
+            Assert.Equal(BitConverter.SingleToInt32Bits(old), BitConverter.SingleToInt32Bits(twin));
+            if ((float)SedimentBudget.Room(level, bed, Mathf.Max(depth, minDepth), tolerance) != old)
+                doubleDiffers++;
+        }
+        // The double law rounds once instead of three times, which is why the game calls the twin.
+        Assert.True(doubleDiffers > 0);
+    }
 }

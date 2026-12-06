@@ -1425,6 +1425,21 @@ internal static class SedimentBudget
     public static double Room(double level, double bedHeight, double minDepth, double tolerance) =>
         Math.Max(0, level - bedHeight - (minDepth + tolerance));
 
+    /// <summary>
+    /// Float twin of <see cref="Room"/> for the terrain core: level - bed - (minDepth + tolerance) with each step rounded to float, as
+    /// the standing-water room always was, and the floor taken as <c>0 &gt; d ? 0 : d</c>, Unity's Mathf.Max comparison. The double law
+    /// rounds once instead of three times and differs in the last digit for some inputs (#262).
+    /// </summary>
+    /// <param name="level">L: water level (m).</param>
+    /// <param name="bedHeight">Height of the bed (m).</param>
+    /// <param name="minDepth">Water depth kept over the bed (m).</param>
+    /// <param name="tolerance">Tolerance below which no room is counted (m).</param>
+    public static float RoomFloat(float level, float bedHeight, float minDepth, float tolerance)
+    {
+        float d = level - bedHeight - (minDepth + tolerance);
+        return 0f > d ? 0f : d;
+    }
+
     /// <summary>Rise of the bed in a step: the smaller of the share of the alluvium that settles and the room available.</summary>
     /// <param name="alluvium">Thickness of deposit supplied (m).</param>
     /// <param name="aggradationShare">Share of the supplied deposit that raises the bed in one pass (0.6).</param>
