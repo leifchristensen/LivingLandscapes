@@ -307,7 +307,7 @@ public static partial class TerrainChannels
         Log.Message($"[LivingLandscapes] Own discharge (#216): " +
                     (creek != null && !float.IsNaN(worldFlow) ? $"world flow {worldFlow:F0}, a creek's {creek.degradeThreshold:F0}, " : "") +
                     $"cap {target:F0} (at most {p.maxWidthWithoutWorldRiver:F1} cells wide), the map's own largest channel " +
-                    $"{largestOwn:F0} ({p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(largestOwn, 0.0, 1.0):F1} cells) -> scale {scale:0.###}.");
+                    $"{largestOwn:F0} ({p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(largestOwn, seepLoss: 0.0, widthPerSqrtDischarge: 1.0):F1} cells) -> scale {scale:0.###}.");
         // Where that largest line ends and what reaches the end (HYDRO-S8 C2, architect's extra for #141): the biggest
         // carried value against the exit cell's own. The receiver chain ends where there is no receiver: an edge cell
         // (the water leaves the map) or a sink (it does not).

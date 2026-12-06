@@ -103,8 +103,9 @@ internal static class HydraulicGeometry
     /// Q = (width / widthPerSqrtDischarge)^(1 / <see cref="WidthExponent"/>). Used where a width is given (a world river's
     /// width class, a seep's capacity) and the routing needs its discharge.
     /// </summary>
-    /// <param name="width">Channel width (m).</param>
-    /// <param name="widthPerSqrtDischarge">Calibration: width in metres for a discharge of 1.</param>
+    /// <param name="width">Channel width, in the unit the coefficient is calibrated in (map cells in the terrain code; a
+    /// dimensionless width ratio with coefficient 1 in the sea pass).</param>
+    /// <param name="widthPerSqrtDischarge">Calibration: width for a discharge of 1, in the same unit as the width.</param>
     /// <returns>Discharge Q in model units.</returns>
     public static double DischargeForWidth(double width, double widthPerSqrtDischarge) =>
         Math.Pow(width / widthPerSqrtDischarge, 1.0 / WidthExponent);
@@ -114,8 +115,8 @@ internal static class HydraulicGeometry
     /// the map code always did. Dividing in double gives a different last digit about half the time, which moves map
     /// cells (#262).
     /// </summary>
-    /// <param name="width">Channel width (m).</param>
-    /// <param name="widthPerSqrtDischarge">Calibration: width in metres for a discharge of 1.</param>
+    /// <param name="width">Channel width, in the unit the coefficient is calibrated in (map cells in the terrain code).</param>
+    /// <param name="widthPerSqrtDischarge">Calibration: width for a discharge of 1, in the same unit as the width.</param>
     /// <returns>Discharge Q in model units.</returns>
     public static float DischargeForWidthFloat(float width, float widthPerSqrtDischarge) =>
         (float)Math.Pow(width / widthPerSqrtDischarge, 1.0 / WidthExponent);
@@ -226,6 +227,8 @@ internal static class FlowResistance
     /// <summary>
     /// Share of a flow taken by way 1 when it splits in two, proportional to conveyance ^ exponent. An exponent above 1 sends
     /// more water down the better way (the channel wins); 1 shares in proportion to conveyance.
+    /// Not what the terrain routing uses: that calls <see cref="SplitShareFloat"/>, which answers the OTHER way's share and
+    /// 0 (not 0.5) where both powers are 0. Check which share you need before calling either.
     /// </summary>
     /// <param name="conveyance1">Conveyance of way 1 (from <see cref="Conveyance"/>).</param>
     /// <param name="conveyance2">Conveyance of way 2.</param>

@@ -30,10 +30,19 @@ public class ChannelLawsTests
     }
 
     [Fact]
+    public void SplitShareFloat_TinyPowersUnderflowToNoSplit()
+    {
+        // 1e-10 ^ 6 = 1e-60: 0 in float, so the routing does not split; the double law keeps it and splits evenly.
+        Assert.Equal(0f, FlowResistance.SplitShareFloat(1e-10f, 1e-10f, 6f));
+        Assert.Equal(0.5, FlowResistance.SplitShare(1e-10f, 1e-10f, 6.0), 12);
+    }
+
+    [Fact]
     public void DischargeForWidthFloat_DividesInFloatAsTheMapCodeDid()
     {
-        // The map code wrote Mathf.Pow(width / k, 2f): float division, then the power in double, rounded to float.
-        float width = 2.5f, k = 0.04f;
-        Assert.Equal((float)System.Math.Pow(width / k, 2.0), HydraulicGeometry.DischargeForWidthFloat(width, k));
+        // The map code wrote Mathf.Pow(width / k, 2f): 2.5f / 0.04f rounds to exactly 62.5 in float, so Q = 3906.25.
+        // Dividing in double (the double law) gives 3906.2502 after rounding to float: a different last digit (#262).
+        Assert.Equal(3906.25f, HydraulicGeometry.DischargeForWidthFloat(2.5f, 0.04f));
+        Assert.NotEqual(3906.25f, (float)HydraulicGeometry.DischargeForWidth(2.5f, 0.04f));
     }
 }

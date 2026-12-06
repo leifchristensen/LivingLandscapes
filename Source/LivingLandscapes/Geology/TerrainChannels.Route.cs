@@ -69,9 +69,11 @@ public static partial class TerrainChannels
             {
                 // Transmission loss into the bed, by the channel's width (at map scale). The drainage line stays (the
                 // discharge it gathers decides where channels are); only the water it carries shrinks.
-                // P25 transmission loss; absorption and width coefficient multiply in float at the call, as before (#262 rounding).
+                // P25 transmission loss. The absorption (loss) and the width coefficient multiply in float here, as before, so
+                // the law gets unit coefficients and only supplies sqrt(Q) (#262 rounding).
                 float lost = loss * p.widthPerSqrtDischarge
-                             * (float)Principles.WaterBalance.TransmissionLoss(water[c] * scale, 1.0, 1.0, 1.0) / scale;
+                             * (float)Principles.WaterBalance.TransmissionLoss(water[c] * scale, absorption: 1.0,
+                                 widthPerSqrtDischarge: 1.0, lossFactor: 1.0) / scale;
                 water[c] = Mathf.Max(0f, water[c] - lost);
             }
             float share = 0f;
@@ -136,12 +138,12 @@ public static partial class TerrainChannels
     {
         share = 0f;
         // P3 depth; coefficient applied in float as before (#262 rounding).
-        float depth = p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(q, 0f), 1.0, p.depthExponent);
+        float depth = p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(q, 0f), depthCoefficient: 1.0, p.depthExponent);
         // Upstream of the backwater the river runs in its channel.
         if (aboveBase > p.backwaterDepths * depth)
             return -1;
         // P3 width; coefficient applied in float as before (#262 rounding).
-        float width = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(q, 0f), 0.0, 1.0));
+        float width = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(q, 0f), seepLoss: 0.0, widthPerSqrtDischarge: 1.0));
         float tolerance = p.depthTolerance * depth;
         Vector2 heading = momentum == Vector2.zero ? Hydraulics.Step(c, primary, sizeX) : momentum.normalized;
         float cone = Mathf.Cos(Mathf.Min(Mathf.PI * 0.75f, Mathf.PI / 4f + p.momentumCells / (p.bendRadiusWidths * width)));

@@ -80,7 +80,7 @@ public static partial class TerrainChannels
             // P3 width. The seep is taken off and the coefficient applied here in float, as before: the double law with them
             // inside rounds differently in the last digit (#262) and would move cells.
             float baseWidth = Mathf.Max(p.minWidth,
-                p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(0f, q - seep), 0.0, 1.0));
+                p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(0f, q - seep), seepLoss: 0.0, widthPerSqrtDischarge: 1.0));
             fields["Discharge"] = Mathf.Log10(q);
             fields["Slope"] = slope[k];
             fields["BankStrength"] = rockStrength != null ? rockStrength[c] : 0.5f;
@@ -101,9 +101,9 @@ public static partial class TerrainChannels
                                              * (1f + p.widthNoise * nudge.widthNoise * (float)widthNoise.GetValue(x, 0.0, z)));
             // P3 depth with stream-power scour. Slope ratio and coefficient stay in float at the call (unit depth and reference
             // slope passed to the law) so the result is the same to the last digit as the float code (#262).
-            float scour = (float)Principles.HydraulicGeometry.ScourAdjustedDepth(1.0, Mathf.Max(slope[k], 1e-6f) / reference, 1.0,
-                p.scourExponent, p.scourRange.min, p.scourRange.max);
-            depth[c] = Mathf.Max(p.minDepth, p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(q, 1.0, p.depthExponent) * scour * nudge.depth
+            float scour = (float)Principles.HydraulicGeometry.ScourAdjustedDepth(depth: 1.0, slope: Mathf.Max(slope[k], 1e-6f) / reference,
+                referenceSlope: 1.0, p.scourExponent, p.scourRange.min, p.scourRange.max);
+            depth[c] = Mathf.Max(p.minDepth, p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(q, depthCoefficient: 1.0, p.depthExponent) * scour * nudge.depth
                                              * (1f + Mathf.Clamp(p.depthNoise * nudge.depthNoise, 0f, 0.9f) * (float)depthNoise.GetValue(x, 0.0, z)));
             bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
             spread[c] = nudge.spread;
