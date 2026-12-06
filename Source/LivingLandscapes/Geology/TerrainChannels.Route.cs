@@ -135,7 +135,8 @@ public static partial class TerrainChannels
         TerrainChannelSettings p, out float share)
     {
         share = 0f;
-        float depth = p.depthPerDischarge * Mathf.Pow(Mathf.Max(q, 0f), p.depthExponent);
+        // P3 depth; coefficient applied in float as before (#262 rounding).
+        float depth = p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(q, 0f), 1.0, p.depthExponent);
         // Upstream of the backwater the river runs in its channel.
         if (aboveBase > p.backwaterDepths * depth)
             return -1;
