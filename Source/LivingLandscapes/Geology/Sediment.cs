@@ -254,7 +254,7 @@ public static partial class Sediment
             {
                 // The coarsest settles first: a slight excess drops gravel, losing all the power drops everything.
                 float share = dropped / Mathf.Max(available, 1e-6f);
-                float dropGrain = Mathf.Lerp(1f, grain, share);
+                float dropGrain = Principles.SedimentTransport.CoarsestFirstKeptGrainFloat(grain, Mathf.Min(share, 1f));
                 deposit[c] = dropped;
                 depositGrain[c] = Mathf.Clamp01(dropGrain);
                 grain = available - dropped > 1e-6f ? Mathf.Clamp01((grain * available - dropGrain * dropped) / (available - dropped)) : grain;

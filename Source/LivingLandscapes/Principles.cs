@@ -1293,6 +1293,15 @@ internal static class SedimentTransport
         PrincipleMath.Lerp(1, meanGrain, keptShare);
 
     /// <summary>
+    /// Float twin of <see cref="CoarsestFirstKeptGrain"/> for the terrain core: 1 + (g - 1) x share in float, the arithmetic of
+    /// Unity's Mathf.Lerp that the sediment budget used. The double law differs in the last digit for about a fifth of inputs (#262).
+    /// </summary>
+    /// <param name="meanGrain">g: mean grain index of the load (1 coarse, 0 fine).</param>
+    /// <param name="keptShare">Share of the load that settles (clamped to 0..1, as Mathf.Lerp did).</param>
+    public static float CoarsestFirstKeptGrainFloat(float meanGrain, float keptShare) =>
+        PrincipleMath.LerpClampedFloat(1f, meanGrain, keptShare);
+
+    /// <summary>
     /// Mean grain of the load that moves on, given the load, the kept load and the kept grain (mass-weighted).
     /// </summary>
     /// <param name="meanGrain">g of the incoming load.</param>

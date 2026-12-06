@@ -138,6 +138,19 @@ public class SedimentSupplyLawsTests
     }
 
     [Fact]
+    public void CoarsestFirstKeptGrainFloat_MatchesTheOldFloatLineBitForBit()
+    {
+        var r = new System.Random(5);
+        for (int i = 0; i < 200_000; i++)
+        {
+            float grain = (float)r.NextDouble();
+            float share = i % 10 == 0 ? 1f : (float)(r.NextDouble() * 1.3);
+            Assert.Equal(Mathf.Lerp(1f, grain, share), SedimentTransport.CoarsestFirstKeptGrainFloat(grain, Mathf.Min(share, 1f)));
+        }
+        Assert.Equal(SedimentTransport.CoarsestFirstKeptGrain(0.3, 0.4), SedimentTransport.CoarsestFirstKeptGrainFloat(0.3f, 0.4f), 6);
+    }
+
+    [Fact]
     public void SupplyGrainFloat_AgreesWithTheDoubleLaw()
     {
         foreach (float slope in new[] { 0f, 0.01f, 0.075f, 0.15f, 0.4f })
