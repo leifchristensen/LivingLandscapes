@@ -625,7 +625,10 @@ public class GrainLoadsTests
     public void GravelDepositsCloserToTheMouthThanSandAndFines()
     {
         // A wide edge lake: the leftover leaves as washload, so the deposit is the jet-laid part, which is what the ordering is about.
-        const int Mouth = 10;
+        // The mouth sits at x = 16, where the profile 6 e^(-x/5) is gentle enough for the reach above it to supply sand and fines
+        // (at x = 10 the slope is too steep and only gravel arrives). Only cells in the lake (x >= Mouth) count: gravel laid in
+        // the channel upstream of the mouth is the river's own deposit, not the jet's.
+        const int Mouth = 16;
         var still = new bool[SizeX * SizeZ];
         for (int x = Mouth; x < SizeX; x++) still[Row * SizeX + x] = true;
         var f = JetFixture(Mouth, still);
@@ -639,10 +642,11 @@ public class GrainLoadsTests
             for (int i = 0; i < SizeX * SizeZ; i++)
             {
                 float d = alluvium[i];
-                if (d <= 0f) continue;
+                if (d <= 0f || i % SizeX < Mouth) continue;
                 mass += d;
-                moment += d * Math.Abs((i % SizeX) - Mouth);
+                moment += d * ((i % SizeX) - Mouth);
             }
+            Assert.True(mass > 0f, $"{p.grains[k].name}: the jet must lay some of this class in the lake (x >= {Mouth})");
             meanDist[k] = moment / mass;
         }
         Assert.True(meanDist[0] < meanDist[1] && meanDist[1] < meanDist[2],
