@@ -58,12 +58,95 @@ public sealed class GrainLoads
     /// <summary>Measurement only (#186): the cells the last deposit walk visited (network cells).</summary>
     public bool[] Walked;
 
+    /// <summary>
+    /// Overbank floods (we-8, #275 #186): per channel cell, the fines (budget units) its floods left on its floodplain in the last
+    /// <see cref="Sediment.DepositsByClass"/> walk; <see cref="Sediment.Spread"/> lays them with the fines grain index. Null until a
+    /// walk with <see cref="Floods"/> set and <see cref="SedimentSettings.floodShare"/> above 0.
+    /// </summary>
+    public float[] Overbank;
+
+    /// <summary>Per class, the budget units floods left on the floodplains (only the finest class floods); part of the books:
+    /// supplied = deposited + overbank + left at the network's end.</summary>
+    public float[] Overbanked;
+
+    /// <summary>Floodplain context for the overbank floods (set by <see cref="Floods"/>; null means no floods).</summary>
+    private float[] floodGround, floodWidth;
+    private bool[] floodMoving;
+    private int floodSizeZ;
+
     public GrainLoads(SedimentSettings p, float[] speed, float[] depth)
     {
         P = p;
         Speed = speed;
         Depth = depth;
         WashloadByClass = new float[P.grains.Count];
+        Overbanked = new float[P.grains.Count];
+    }
+
+    /// <summary>
+    /// Switches the overbank floods on for the next walks (we-8): <paramref name="ground"/> the ground the floodplain spread lays on
+    /// (the same array <see cref="Sediment.Spread"/> gets), <paramref name="width"/> the channel widths, <paramref name="moving"/>
+    /// the running-water cells (only running water floods; a seep builds no floodplain, as in the final layers).
+    /// </summary>
+    public void Floods(float[] ground, float[] width, bool[] moving, int sizeZ)
+    {
+        floodGround = ground;
+        floodWidth = width;
+        floodMoving = moving;
+        floodSizeZ = sizeZ;
+    }
+
+    /// <summary>True when the walk floods cell <paramref name="c"/>: context set, floods switched on, running water, more than one class
+    /// (<paramref name="c"/> below 0 asks whether the walk floods at all).</summary>
+    internal bool FloodsAt(int c) =>
+        floodGround != null && P.floodShare > 0f && Count > 1 && (c < 0 || floodMoving == null || floodMoving[c]);
+
+    /// <summary>The channel width (cells, at least 1) the floods were given for cell <paramref name="c"/>.</summary>
+    internal float FloodWidthAt(int c) => Mathf.Max(floodWidth[c], 1f);
+
+    /// <summary>
+    /// Share of the passing fines a flood leaves on the floodplain of one channel cell: floodShare x (1 - exp(-w A / Q)), the
+    /// settling law over an area (<see cref="Principles.SedimentTransport.OverbankSettledShare"/>). 0..floodShare.
+    /// </summary>
+    /// <param name="floodShare">How much of the river's mud passes in flood (0..1, <see cref="SedimentSettings.floodShare"/>).</param>
+    /// <param name="fallSpeed">w: the fines' fall speed (m/s).</param>
+    /// <param name="area">A: the floodable area belonging to this cell of river (m^2).</param>
+    /// <param name="discharge">Q: the water passing (m^3/s).</param>
+    public static float OverbankShare(float floodShare, float fallSpeed, float area, float discharge) =>
+        Mathf.Clamp01(floodShare) * (float)Principles.SedimentTransport.OverbankSettledShare(fallSpeed, area, discharge);
+
+    /// <summary>
+    /// The floodable area (m^2, one cell = 1 m) belonging to one channel cell: 2 x reach x stepLength x floodable fraction, with
+    /// reach = min(floodplainWidths widths, maxReach) cells (the disc the floodplain spread searches for a class of lateral 1) and
+    /// the fraction the share of map cells in that disc that are not the channel (outside half its width, not a network cell),
+    /// not still water and no higher than the water level + <paramref name="aboveWater"/> m. Counting the whole disc for every
+    /// river cell would count the same ground many times; the strip of one step on both banks does not.
+    /// </summary>
+    internal float FloodableArea(int c, float waterLevel, float stepLength, bool[] network, bool[] still, int sizeX, float aboveWater)
+    {
+        float w = FloodWidthAt(c);
+        float reach = Mathf.Min(P.floodplainWidths * w, P.maxReach);
+        float half = 0.5f * w, top = waterLevel + aboveWater;
+        int cx = c % sizeX, cz = c / sizeX, r = Mathf.CeilToInt(reach);
+        int all = 0, floodable = 0;
+        for (int dz = -r; dz <= r; dz++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                int x = cx + dx, z = cz + dz;
+                if (x < 0 || z < 0 || x >= sizeX || z >= floodSizeZ)
+                    continue;
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (d > reach)
+                    continue;
+                all++;
+                int i = z * sizeX + x;
+                if (d <= half || network[i] || (still != null && still[i]) || floodGround[i] > top)
+                    continue;
+                floodable++;
+            }
+        }
+        return all > 0 ? 2f * reach * stepLength * floodable / all : 0f;
     }
 
     public int Count => P.grains.Count;
@@ -315,6 +398,18 @@ public static partial class Sediment
         var excessSlow = new float[k];
         var mix = new float[k];
         var entryMix = new float[k];
+        // Overbank floods (we-8): only the finest class floods; the network's own cells are channel, not floodplain.
+        System.Array.Clear(grains.Overbanked, 0, grains.Overbanked.Length);
+        grains.Overbank = null;
+        bool[] network = null;
+        int fines = k - 1;
+        if (grains.FloodsAt(-1))
+        {
+            grains.Overbank = new float[n];
+            network = new bool[n];
+            foreach (int c in cells)
+                network[c] = true;
+        }
         foreach (int c in cells)
         {
             walked[c] = true;
@@ -413,6 +508,24 @@ public static partial class Sediment
                 if (still)
                     atBase += dropped;
             }
+            // Overbank floods (we-8, WATER-ENERGY.md section 7): of the fines passing on, a flood leaves floodShare x
+            // (1 - exp(-w A / Q)) on this cell's floodplain. A is the floodable strip of this one step (both banks, out to the
+            // floodplain spread's reach); Q is the water passing in m^3/s, u d width at the cell (the walk's discharge is the
+            // model's relative discharge, about three thousand times m^3/s, which the settling law cannot take). The water level is
+            // the routing surface plus the flow depth; ground up to 1 m above it floods. Spread lays the mud with the fines' grain.
+            float flood = 0f;
+            if (network != null && !still && grains.FloodsAt(c))
+            {
+                float passing = avail[fines] - drop[fines];
+                if (passing > 0f)
+                {
+                    float area = grains.FloodableArea(c, filled[c] + d, dx, network, baseLevel, sizeX, 1f);
+                    float flow = Mathf.Max(u, p.uMin) * Mathf.Max(d, p.dMin) * grains.FloodWidthAt(c);
+                    flood = passing * GrainLoads.OverbankShare(p.floodShare, p.grains[fines].FallSpeed, area, flow);
+                    grains.Overbank[c] = flood;
+                    grains.Overbanked[fines] += flood;
+                }
+            }
             // The second way takes its share of every class, unless routing changed after the split and it was already walked
             // (then the load stays on the main way, so none is lost).
             int second = secondary != null ? secondary[c] : -1;
@@ -440,7 +553,7 @@ public static partial class Sediment
             }
             for (int i = 0; i < k; i++)
             {
-                float carried = avail[i] - drop[i];
+                float carried = avail[i] - drop[i] - (i == fines ? flood : 0f);
                 if (toSecond)
                 {
                     float split = carried * secondaryShare[c];
