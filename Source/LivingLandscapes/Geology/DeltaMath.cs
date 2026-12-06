@@ -75,7 +75,7 @@ public static class DeltaMath
     /// </summary>
     public static WaveResult WaveRegime(double riverFlux, double waveFlux)
     {
-        double r = waveFlux <= 0.0 ? double.PositiveInfinity : riverFlux / waveFlux;
+        double r = Principles.MouthAndShore.RegimeRatio(riverFlux, waveFlux);
         Regime regime = r < 1.0 ? Regime.NoDelta : r < 3.0 ? Regime.WaveInfluenced : Regime.RiverDominated;
         return new WaveResult(r, regime);
     }
