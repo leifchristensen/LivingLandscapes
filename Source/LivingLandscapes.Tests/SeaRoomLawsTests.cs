@@ -40,4 +40,20 @@ public class SeaRoomLawsTests
         Assert.Equal(BaseLevelHistory.SeaFloorDepth(30, 10, 3, 0.25, 14), BaseLevelHistory.SeaFloorDepthFloat(30f, 10f, 3f, 0.25f, 14f), 5);
         Assert.Equal(14f, BaseLevelHistory.SeaFloorDepthFloat(500f, 10f, 3f, 0.25f, 14f));
     }
+
+    private static float Signed(System.Random r) =>
+        (r.Next(2) == 0 ? -1f : 1f) * LogUniform(r, 1e-6f, 2000f);
+
+    [Fact]
+    public void DeltaRoom_MatchesTheOldFloatLineBitForBit()
+    {
+        var r = new System.Random(171);
+        for (int i = 0; i < 200_000; i++)
+        {
+            float level = i % 31 == 0 ? 0f : Signed(r);
+            float bed = i % 37 == 0 ? level : Signed(r);
+            float old = Math.Max(0f, level - bed);
+            Assert.Equal(BitConverter.SingleToInt32Bits(old), BitConverter.SingleToInt32Bits(LivingLandscapes.Geology.DeltaMath.Room(level, bed)));
+        }
+    }
 }

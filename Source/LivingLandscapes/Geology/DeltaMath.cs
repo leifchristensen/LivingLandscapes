@@ -83,6 +83,8 @@ public static class DeltaMath
     /// <summary>E6, room: how far a bed can still rise before it reaches the water level, max(0, level - bed).</summary>
     public static float Room(float level, float bed)
     {
-        return Math.Max(0f, level - bed);
+        // No depth kept over the bed and no tolerance. One float subtraction done in double and rounded once to float is the
+        // float result (double carries more than twice float's digits), so this is bit-identical to the old float line.
+        return (float)Principles.SedimentBudget.Room(level, bed, 0.0, 0.0);
     }
 }
