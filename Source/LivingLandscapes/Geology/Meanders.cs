@@ -187,7 +187,7 @@ public static class Meanders
             w[i] = Mathf.Max(width[c], 1f);
             wavelength[i] = (float)Principles.ChannelPlanform.MeanderWavelength(w[i], p.wavelengthPerWidth) * (1f + p.wavelengthJitter * Mathf.Sin(jitterPhase + arc[i] * 0.043f));
             float sigma = Mathf.Clamp(sinuosity[c], 1f, p.maxSinuosity);
-            float want = wavelength[i] / Mathf.PI * Mathf.Sqrt(Mathf.Max(sigma - 1f, 0f));
+            float want = (float)Principles.ChannelPlanform.MeanderAmplitude(wavelength[i], sigma);
             float room = (valley[c] - w[i]) * 0.5f - 1f;
             float toEnd = Mathf.Min(arc[i], length - arc[i]);
             float taper = Mathf.SmoothStep(0f, 1f, toEnd / Mathf.Max(p.taperWavelengths * wavelength[i], 1f));
