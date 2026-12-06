@@ -84,6 +84,12 @@ public class RiverSystem
     /// </summary>
     public float[] Aggraded;
 
+    /// <summary>
+    /// Where the world rivers' courses run as moving water: the cell, the width its discharge gave it (cells) and the unit
+    /// vector across the flow. Read by the placed-width invariant (13).
+    /// </summary>
+    public List<(int cell, float planned, Vector2 across)> WorldCourseWidths = new List<(int, float, Vector2)>();
+
     /// <summary>Map edge cells where a world river's own water comes in (invariant 11: never more than the world map's rivers).</summary>
     public int WorldEdgeSources;
 

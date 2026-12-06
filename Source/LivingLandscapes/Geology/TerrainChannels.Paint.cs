@@ -175,9 +175,10 @@ public static partial class TerrainChannels
     /// surface lies deeper above the ground than the channel's own depth the channel crosses a hollow: the lake model
     /// fills it where the hollow can hold a lake (<see cref="Layers.SurfaceWaterExtension.HoldsLake"/> at its spill level,
     /// #180); a hollow too shallow for one keeps the channel painted through it, so the water does not stop at its rim.
+    /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse)
     {
         int n = height.Length;
         var best = new float[n];
@@ -227,7 +228,10 @@ public static partial class TerrainChannels
                     // The channel is cut to its bankfull depth: its width came from the discharge (hydraulic geometry, where the banks
                     // are in balance with the flow), so the water takes the width it was given in ground up to that far above its surface.
                     // Banks stronger than the flow narrow it through the width itself (the gorge regime), not by refusing the cut here.
-                    if (r > 0f && height[z * sizeX + x] > filled[c] + depth[c])
+                    // Not on a world river's course: its line is prescribed and cut only one cell wide where the ground rises, so
+                    // this test would leave all but that cell dry. A river holding its course through rising ground cuts its whole
+                    // channel (invariant 13).
+                    if (r > 0f && !onCourse[c] && height[z * sizeX + x] > filled[c] + depth[c])
                         continue;
                     float t = r / edge;
                     float d = depth[c] * (1f - t * t);

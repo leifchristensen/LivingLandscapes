@@ -69,12 +69,7 @@ public static partial class TerrainChannels
         {
             float[] fed = inflow;
             // A hollow a world river's course runs through is fed by water from beyond the map: it is no closed basin (as in the model).
-            var onCourse = new bool[n];
-            foreach (IReadOnlyList<int> leg in worldCourse.Legs)
-            {
-                foreach (int c in leg)
-                    onCourse[c] = true;
-            }
+            bool[] onCourse = worldCourse.Cells(n);
             int closed = Outlets.CloseBasins(ground, baseLevel, GridMath.FlowAccumulationMfd(filled, sizeX, sizeZ), receiver, lakeShare, sizeX, sizeZ,
                 i => fed[i] > 0f || onCourse[i], sink);
             Log.Message($"[LivingLandscapes] Map closed basins (#99): {closed} keep their water.");
@@ -126,6 +121,18 @@ public static partial class TerrainChannels
 
         /// <summary>The cell each course cell drains to (-1: not on a course, or the last cell).</summary>
         public readonly int[] Receivers;
+
+        /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
+        public bool[] Cells(int cellCount)
+        {
+            var on = new bool[cellCount];
+            foreach (IReadOnlyList<int> leg in Legs)
+            {
+                foreach (int c in leg)
+                    on[c] = true;
+            }
+            return on;
+        }
 
         public WorldCourse(List<IReadOnlyList<int>> legs, int cellCount)
         {
