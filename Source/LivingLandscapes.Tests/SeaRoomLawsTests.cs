@@ -1,0 +1,43 @@
+using System;
+using LivingLandscapes.Principles;
+using UnityEngine;
+using Xunit;
+
+namespace LivingLandscapes.Tests;
+
+/// <summary>
+/// Sea floor, wave removal at a mouth, room to fill and bed build-up called from Principles.cs (issue 262, work order 17b).
+/// The float twins give exactly what the terrain code computed in float before it called the shared file, so maps do not change.
+/// </summary>
+public class SeaRoomLawsTests
+{
+    private static float LogUniform(System.Random r, float lo, float hi) =>
+        (float)Math.Exp(Math.Log(lo) + r.NextDouble() * (Math.Log(hi) - Math.Log(lo)));
+
+    [Fact]
+    public void SeaFloorDepthFloat_MatchesTheOldSeaDepthBitForBit()
+    {
+        var r = new System.Random(17);
+        float[] shelves = { 1f, 2.5f, 6f, 12f, 24f, 40f };
+        for (int i = 0; i < 200_000; i++)
+        {
+            float shelf = shelves[i % shelves.Length];
+            float cells = i % 23 == 0 ? shelf : i % 29 == 0 ? 0f : LogUniform(r, 1e-3f, 300f);
+            float shelfDepth = i % 2 == 0 ? 3f : (float)(r.NextDouble() * 5);
+            float slope = i % 3 == 0 ? 0.25f : (float)r.NextDouble();
+            const float maxDepth = 14f;
+            float old = cells <= shelf
+                ? shelfDepth * cells / shelf
+                : Mathf.Min(maxDepth, shelfDepth + slope * (cells - shelf));
+            Assert.Equal(old, BaseLevelHistory.SeaFloorDepthFloat(cells, shelf, shelfDepth, slope, maxDepth));
+        }
+    }
+
+    [Fact]
+    public void SeaFloorDepthFloat_FollowsTheSharedProfile()
+    {
+        Assert.Equal(BaseLevelHistory.SeaFloorDepth(5, 10, 3, 0.25, 14), BaseLevelHistory.SeaFloorDepthFloat(5f, 10f, 3f, 0.25f, 14f), 5);
+        Assert.Equal(BaseLevelHistory.SeaFloorDepth(30, 10, 3, 0.25, 14), BaseLevelHistory.SeaFloorDepthFloat(30f, 10f, 3f, 0.25f, 14f), 5);
+        Assert.Equal(14f, BaseLevelHistory.SeaFloorDepthFloat(500f, 10f, 3f, 0.25f, 14f));
+    }
+}

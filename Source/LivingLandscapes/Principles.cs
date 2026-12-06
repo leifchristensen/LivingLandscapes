@@ -1490,6 +1490,26 @@ internal static class BaseLevelHistory
             : shelfDepth + slopeGradient * (distanceOffshore - shelfWidth);
         return Math.Min(maxDepth, d);
     }
+
+    /// <summary>
+    /// Float twin of <see cref="SeaFloorDepth"/> for the terrain core: the same profile with the old float arithmetic of the sea
+    /// floor (shelfDepth x distance / shelfWidth on the shelf, shelfDepth + slopeGradient x (distance - shelfWidth) beyond it), each
+    /// step rounded to float, and the cap taken as <c>maxDepth &lt; d ? maxDepth : d</c>, Unity's Mathf.Min comparison. The double
+    /// law differs in the last digit for some inputs (#262).
+    /// </summary>
+    /// <param name="distanceOffshore">Distance from the shore (cells).</param>
+    /// <param name="shelfWidth">Width of the shelf (cells); the caller floors it (the sea floor passes at least 1).</param>
+    /// <param name="shelfDepth">Depth at the shelf edge (m).</param>
+    /// <param name="slopeGradient">Grade of the continental slope beyond the edge.</param>
+    /// <param name="maxDepth">Deepest water drawn (m).</param>
+    public static float SeaFloorDepthFloat(float distanceOffshore, float shelfWidth, float shelfDepth, float slopeGradient,
+        float maxDepth)
+    {
+        float d = distanceOffshore <= shelfWidth
+            ? shelfDepth * distanceOffshore / shelfWidth
+            : shelfDepth + slopeGradient * (distanceOffshore - shelfWidth);
+        return maxDepth < d ? maxDepth : d;
+    }
 }
 
 /// <summary>

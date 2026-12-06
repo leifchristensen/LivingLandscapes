@@ -68,9 +68,9 @@ public class CoastlineExtension
     public float SeaDepth(float cellsOffshore, Hilliness hilliness)
     {
         float shelf = Mathf.Max(ShelfWidthFor(hilliness), 1f);
-        return cellsOffshore <= shelf
-            ? shelfDepth * cellsOffshore / shelf
-            : Mathf.Min(maxDepth, shelfDepth + slopeGradient * (cellsOffshore - shelf));
+        // Shared law (float twin, bit-identical). Like the shared law it also caps the shelf part at maxDepth; that part never exceeds
+        // shelfDepth (3 m, under maxDepth 14 m; no XML changes either), so the cap does not bind there.
+        return Principles.BaseLevelHistory.SeaFloorDepthFloat(cellsOffshore, shelf, shelfDepth, slopeGradient, maxDepth);
     }
 }
 
