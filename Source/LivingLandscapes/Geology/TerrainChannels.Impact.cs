@@ -128,7 +128,8 @@ public static partial class TerrainChannels
             // ground forced, nor than its bend radius allows) and off the way it already takes.
             float reach = p.maxGougeWidths * Mathf.Max(width[c], 1f);
             float budget = (float)Principles.BankStress.ErosionRate(stress, resistance, p.cutBudget * Mathf.Max(width[c], 1f) / resistance), bed = filled[c] - depth[c];
-            float cone = Mathf.Cos(Mathf.Min(phi * 0.5f, Mathf.PI / 4f + momentumCells / (bendRadiusWidths * Mathf.Max(width[c], 1f))));
+            // Momentum cone; the float twin keeps the old float sum (#262 rounding).
+            float cone = Mathf.Cos(Principles.FlowMomentum.ConeHalfAngleFloat(momentumCells, bendRadiusWidths, Mathf.Max(width[c], 1f), phi * 0.5f));
             if (!CheapestCut(c, momentum, cone, reach, budget, bed, height, filled, receiver, isOutlet, sizeX, sizeZ, path))
             {
                 deflected++;

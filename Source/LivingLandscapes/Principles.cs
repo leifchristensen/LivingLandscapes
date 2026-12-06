@@ -296,6 +296,28 @@ internal static class FlowMomentum
         return Math.Min(maxHalfAngle, Math.PI / 4 + momentumCells / radius);
     }
 
+    /// <summary>
+    /// Float twin of <see cref="ConeHalfAngle"/> for the terrain core: pi/4 (rounded to float) plus the momentum over the bend
+    /// radius, summed in float as the routing and the erode-ahead search always did. The double law rounds once at the end
+    /// instead and can give a different last digit, which moves which neighbours lie inside the cone and so moves map cells (#262).
+    /// </summary>
+    /// <param name="momentumCells">Distance (cells) over which the flow remembers its direction.</param>
+    /// <param name="bendRadiusWidths">Tightest bend radius in widths.</param>
+    /// <param name="width">Channel width (cells).</param>
+    /// <param name="maxHalfAngle">Cap on the half-angle (radians); 3 pi / 4 for routing, half the turn angle for impact.</param>
+    /// <returns>Cone half-angle in radians.</returns>
+    /// <remarks>
+    /// The bend radius is floored at 1e-6 cells, as in the double law; the old inline code had no floor, but with the shipped
+    /// settings (bend radius 2.5 widths, width at least 1) the floor never applies. The cap is taken as
+    /// <c>cap &lt; sum ? cap : sum</c>, the same comparison Unity's Mathf.Min made, so even a NaN cap behaves as before.
+    /// </remarks>
+    public static float ConeHalfAngleFloat(float momentumCells, float bendRadiusWidths, float width, float maxHalfAngle)
+    {
+        float radius = Math.Max(bendRadiusWidths * width, 1e-6f);
+        float sum = (float)Math.PI / 4f + momentumCells / radius;
+        return maxHalfAngle < sum ? maxHalfAngle : sum;
+    }
+
     /// <summary>Magnitude of the momentum change when a flow of momentum p turns through an angle: 2 p sin(angle / 2).</summary>
     /// <param name="momentum">Momentum magnitude p (discharge x speed).</param>
     /// <param name="turnAngle">Angle the flow is turned through (radians).</param>
@@ -565,12 +587,34 @@ internal static class ConfluenceHydraulics
     /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped 15 to 165.</param>
     /// <param name="maxRatio">Cap on the ratio so a pool is not a bottomless pit (4 in the code).</param>
     /// <param name="momentumRatio">Momentum flux ratio Mr of the tributary to the main stream, scales small tributaries down (null for full scour).</param>
-    public static double ScourDepthRatio(double junctionAngleDegrees, double maxRatio, double? momentumRatio = null)
+    /// <param name="baseRatio">Ratio at a zero angle (2.24, Ashmore and Parker 1983).</param>
+    /// <param name="ratioPerDegree">Growth of the ratio per degree of junction angle (0.031, Ashmore and Parker 1983).</param>
+    public static double ScourDepthRatio(double junctionAngleDegrees, double maxRatio, double? momentumRatio = null,
+        double baseRatio = 2.24, double ratioPerDegree = 0.031)
     {
         double theta = Math.Max(15, Math.Min(165, junctionAngleDegrees));
-        double ratio = 2.24 + 0.031 * theta;
+        double ratio = baseRatio + ratioPerDegree * theta;
         if (momentumRatio.HasValue) ratio *= Math.Min(1, momentumRatio.Value);
         return Math.Min(maxRatio, ratio);
+    }
+
+    /// <summary>
+    /// Float twin of <see cref="ScourDepthRatio"/> (without the momentum ratio) for the terrain core: baseRatio +
+    /// ratioPerDegree x theta in float as the junction code always did. The double law rounds once at the end and can give
+    /// a different last digit, which changes the scour hole's depth and so map cells (#262).
+    /// </summary>
+    /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped minDegrees to maxDegrees.</param>
+    /// <param name="maxRatio">Cap on the ratio (positive infinity for none).</param>
+    /// <param name="baseRatio">Ratio at a zero angle (2.24, Ashmore and Parker 1983).</param>
+    /// <param name="ratioPerDegree">Growth of the ratio per degree of junction angle (0.031, Ashmore and Parker 1983).</param>
+    /// <param name="minDegrees">Smallest angle used (15 by default; the caller passes the same range it gave the junction angle).</param>
+    /// <param name="maxDegrees">Largest angle used (165 by default).</param>
+    public static float ScourDepthRatioFloat(float junctionAngleDegrees, float maxRatio, float baseRatio = 2.24f, float ratioPerDegree = 0.031f,
+        float minDegrees = 15f, float maxDegrees = 165f)
+    {
+        float theta = junctionAngleDegrees < minDegrees ? minDegrees : junctionAngleDegrees > maxDegrees ? maxDegrees : junctionAngleDegrees;
+        float ratio = baseRatio + ratioPerDegree * theta;
+        return Math.Min(ratio, maxRatio);   // Math.Min keeps a NaN ratio NaN, as the old inline sum did
     }
 
     /// <summary>
@@ -594,12 +638,32 @@ internal static class ConfluenceHydraulics
     /// </summary>
     /// <param name="sidewaysPush">Magnitude of the tributary's momentum across the main stream (discharge-weighted).</param>
     /// <param name="tributaryMomentum">Tributary share of the discharge times the speed.</param>
-    /// <returns>The junction angle in degrees, 15 to 165.</returns>
-    public static double JunctionAngleDegrees(double sidewaysPush, double tributaryMomentum)
+    /// <param name="minDegrees">Smallest angle returned (15: near 0 the channels merge side by side).</param>
+    /// <param name="maxDegrees">Largest angle returned (165: near 180 they meet head on).</param>
+    /// <returns>The junction angle in degrees, minDegrees to maxDegrees (15 to 165 by default).</returns>
+    public static double JunctionAngleDegrees(double sidewaysPush, double tributaryMomentum, double minDegrees = 15, double maxDegrees = 165)
     {
         if (tributaryMomentum <= 0) return 90;
         double s = Math.Max(-1, Math.Min(1, sidewaysPush / tributaryMomentum));
-        return Math.Max(15, Math.Min(165, Math.Asin(s) * 180.0 / Math.PI));
+        return Math.Max(minDegrees, Math.Min(maxDegrees, Math.Asin(s) * 180.0 / Math.PI));
+    }
+
+    /// <summary>
+    /// Float twin of <see cref="JunctionAngleDegrees"/> for the terrain core: the ratio, arcsine and conversion to degrees in
+    /// float as the junction code always did (arcsine rounded to float, then times the float degrees-per-radian). The double
+    /// law converts in double and can give a different last digit, which moves the scour hole and so map cells (#262).
+    /// </summary>
+    /// <param name="sidewaysPush">Magnitude of the tributary's momentum across the main stream (discharge-weighted).</param>
+    /// <param name="tributaryMomentum">Tributary share of the discharge times the speed.</param>
+    /// <param name="minDegrees">Smallest angle returned (15 by default).</param>
+    /// <param name="maxDegrees">Largest angle returned (165 by default).</param>
+    /// <returns>The junction angle in degrees, minDegrees to maxDegrees.</returns>
+    public static float JunctionAngleDegreesFloat(float sidewaysPush, float tributaryMomentum, float minDegrees = 15f, float maxDegrees = 165f)
+    {
+        if (tributaryMomentum <= 0f) return 90f;
+        float s = Math.Max(-1f, Math.Min(1f, sidewaysPush / tributaryMomentum));
+        float degrees = (float)Math.Asin(s) * (float)(180.0 / Math.PI);
+        return degrees < minDegrees ? minDegrees : degrees > maxDegrees ? maxDegrees : degrees;
     }
 
     /// <summary>
