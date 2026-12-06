@@ -193,8 +193,9 @@ public static class SeaFillPass
     {
         if (!(s.ReferenceRiverWidthMapCells > 0f) || !(s.ReferenceWidthModelCells > 0f) || !(s.MapCellsPerModelCell > 0f))
             return 0.0;
-        double ratio = s.ReferenceWidthModelCells * s.MapCellsPerModelCell / s.ReferenceRiverWidthMapCells;
-        return ratio * ratio;
+        // P3 inverted: discharge from width. The width ratio is formed in float as before, so the result is unchanged (#262).
+        return Principles.HydraulicGeometry.DischargeForWidth(
+            s.ReferenceWidthModelCells * s.MapCellsPerModelCell / s.ReferenceRiverWidthMapCells, 1.0);
     }
 
     /// <summary>
@@ -275,7 +276,8 @@ public static class SeaFillPass
             result.Metres += metres;
             result.Delivered += delivered[c];
             // Width (model cells) from the drainage area against the biggest mouth's: hydraulic geometry, w ~ sqrt(Q).
-            float w = Math.Max(1f, s.ReferenceWidthModelCells * (float)Math.Sqrt(area[c] / Math.Max(reference, 1f)));
+            float w = Math.Max(1f, s.ReferenceWidthModelCells
+                                   * (float)Principles.HydraulicGeometry.Width(area[c] / Math.Max(reference, 1f), 0.0, 1.0));
             float depth = Math.Max(MinMouthDepth, MouthDepthPerRootWidth * (float)Math.Sqrt(w * s.MapCellsPerModelCell));
             if (!Axis(c, receiver, area, sea.Gx, sea.Gz, out float ax, out float az, out int donor))
             {
