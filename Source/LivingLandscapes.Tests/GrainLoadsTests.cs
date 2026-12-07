@@ -61,8 +61,8 @@ public class GrainLoadsTests
                 out exits, grains: grains);
     }
 
-    private static SedimentSettings Classes(bool settling = false, bool jets = false) =>
-        new SedimentSettings { grainClasses = true, settlingLength = settling, jetClasses = jets };
+    private static SedimentSettings Classes(bool jets = false) =>
+        new SedimentSettings { grainClasses = true, jetClasses = jets };
 
     private static float Sum(float[] values)
     {
@@ -112,15 +112,14 @@ public class GrainLoadsTests
     }
 
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, false)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, true)]
-    public void EveryClassConservesMass(bool baseLevel, bool settling, bool jets)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void EveryClassConservesMass(bool baseLevel, bool jets)
     {
         var channel = new Channel(baseLevel);
-        var p = Classes(settling, jets);
+        var p = Classes(jets);
         GrainLoads grains = channel.Grains(p);
         channel.Deposits(p, grains, out float[] deposit, out _, out float total, out _, out float eroded, out float exits);
         Assert.True(eroded > 0f && total > 0f);
@@ -145,7 +144,7 @@ public class GrainLoadsTests
     public void TheWalkRecordsPickUpAndLoadCarriedIn()
     {
         var channel = new Channel(false);
-        var p = Classes(settling: true);
+        var p = Classes();
         GrainLoads grains = channel.Grains(p);
         channel.Deposits(p, grains, out float[] deposit, out _, out _, out _, out float eroded, out _);
         Assert.Equal(0f, grains.CarriedIn[channel.Cells[0]]);
@@ -166,7 +165,7 @@ public class GrainLoadsTests
     public void CoarseSettlesBeforeFine()
     {
         var channel = new Channel(false);
-        var p = Classes(settling: true);
+        var p = Classes();
         GrainLoads grains = channel.Grains(p);
         channel.Deposits(p, grains, out _, out _, out _, out _, out _, out _);
         float gravel = MeanPosition(grains.Deposit[0]), sand = MeanPosition(grains.Deposit[1]), fines = MeanPosition(grains.Deposit[2]);
@@ -178,7 +177,7 @@ public class GrainLoadsTests
     [Fact]
     public void SettlingLengthsOrderByFallSpeedAndMatchTheLaw()
     {
-        var p = Classes(settling: true);
+        var p = Classes();
         var grains = new GrainLoads(p, new float[1], new float[1]);
         Assert.True(grains.Length(0, 1f, 1f) < grains.Length(1, 1f, 1f));
         Assert.True(grains.Length(1, 1f, 1f) < grains.Length(2, 1f, 1f));
@@ -208,7 +207,7 @@ public class GrainLoadsTests
     [Fact]
     public void TheStillWaterFloorsKeepStandingWaterUsable()
     {
-        var p = Classes(settling: true);
+        var p = Classes();
         Assert.Equal(0.05f, p.uMin, 6); // m/s - the literal Mathf.Max(u, 0.05f) used to be
         Assert.Equal(0.05f, p.dMin, 6); // m   - the literal Mathf.Max(d, 0.05f) used to be
         var grains = new GrainLoads(p, new float[1], new float[1]);
@@ -260,7 +259,7 @@ public class GrainLoadsTests
     [Fact]
     public void SlowWaterCannotCarryGravelButCarriesFines()
     {
-        var p = Classes(settling: true);
+        var p = Classes();
         var grains = new GrainLoads(p, new float[1], new float[1]);
         var load = new[] { 1f, 1f, 1f };
         var excess = new float[3];
@@ -335,7 +334,7 @@ public class GrainLoadsTests
         var discharge = new[] { 10f, 6f, 4f, 10f };
         var filled = new[] { 4f, 3f, 3f, 2f };
         var inflow = new[] { 10f, 0f, 0f, 0f };
-        var p = Classes(settling: true);
+        var p = Classes();
         var grains = new GrainLoads(p, new[] { 1.2f, 1.2f, 1.2f, 1.2f }, new[] { 1f, 1f, 1f, 1f });
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, null, null, n, p, out float[] deposit, out _, out float total, out _, out float eroded,
             out float exits, secondary: secondary, secondaryShare: share, grains: grains);
@@ -369,7 +368,7 @@ public class GrainLoadsTests
         var rock = new[] { 1f, 1f, 1f, 1f, 1f };
         var gouged = new[] { steepBranch ? 1f : 0f, gentleBranch ? 0.5f : 0f, 0f, 0f, 0f };
         var baseLevel = new[] { false, false, false, true, true };
-        var p = Classes(settling: true);
+        var p = Classes();
         var grains = new GrainLoads(p, new[] { 1.2f, 1.2f, 1.2f, 1.2f, 1.2f }, new[] { 1f, 1f, 1f, 1f, 1f });
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, rock, baseLevel, 5, p, out _, out _, out _, out _, out _, out _,
             gouged: gouged, secondary: secondary, secondaryShare: share, grains: grains);
@@ -453,7 +452,7 @@ public class GrainLoadsTests
     public void TheJetBooksItsWashloadAndLaysEachClassOnItsOwnGrain()
     {
         var channel = new Channel(true);
-        var p = Classes(settling: true, jets: true);
+        var p = Classes(jets: true);
         p.typicalThickness = 1f;
         p.maxThickness = 100f;
         p.minThickness = 0f;
@@ -546,7 +545,7 @@ public class GrainLoadsTests
         var depth = f.Depth;
         var baseLevel = f.BaseLevel;
 
-        var p = Classes(settling: true, jets: true);
+        var p = Classes(jets: true);
         p.typicalThickness = 1f;
         p.maxThickness = 1e6f; // no clipping: the closure must be the jet's, not the ledger's cap
         p.minThickness = 0f;
@@ -618,7 +617,7 @@ public class GrainLoadsTests
 
     private static SedimentSettings JetSettings()
     {
-        var p = Classes(settling: true, jets: true);
+        var p = Classes(jets: true);
         p.typicalThickness = 1f;
         p.maxThickness = 1e6f; // no clipping: the closure must be the jet's, not the ledger's cap
         p.minThickness = 0f;
@@ -762,7 +761,7 @@ public class GrainLoadsTests
     public void WithoutTheJetSwitchNothingLeaves()
     {
         var channel = new Channel(true);
-        var p = Classes(settling: true, jets: false);
+        var p = Classes(jets: false);
         GrainLoads grains = channel.Grains(p);
         channel.Deposits(p, grains, out float[] deposit, out float[] grain, out _, out _, out _, out _);
         LayTotals totals = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, channel.Filled, SizeX, SizeZ, p,
@@ -775,7 +774,7 @@ public class GrainLoadsTests
     public void FinesReachFartherAcrossThePlainThanGravel()
     {
         var channel = new Channel(false);
-        var p = Classes(settling: true);
+        var p = Classes();
         p.typicalThickness = 1f;
         p.maxThickness = 100f;
         p.minThickness = 0f;
@@ -793,7 +792,7 @@ public class GrainLoadsTests
     public void TheSameInputGivesTheSameDeposit()
     {
         var channel = new Channel(true);
-        var p = Classes(settling: true, jets: true);
+        var p = Classes(jets: true);
         GrainLoads a = channel.Grains(p), b = channel.Grains(p);
         channel.Deposits(p, a, out float[] first, out _, out _, out _, out _, out _);
         channel.Deposits(p, b, out float[] second, out _, out _, out _, out _, out _);
@@ -835,7 +834,6 @@ public class GrainLoadsTests
     {
         var p = new SedimentSettings();
         Assert.True(p.grainClasses);
-        Assert.True(p.settlingLength);
         Assert.True(p.jetClasses);
     }
 
@@ -843,7 +841,6 @@ public class GrainLoadsTests
     public void EveryConsumerOfTheSettlingConstantsIsPinned()
     {
         var p = new SedimentSettings();
-        Assert.Equal(0.04f, p.settleShare, 6);
         Assert.Equal(5f, p.jetSettleWidths, 6);
         Assert.Equal(3f, p.jetReachLengths, 6);
         Assert.Equal(1f, p.settlingCompression, 6);
@@ -995,7 +992,7 @@ public class GrainLoadsTests
         gouged[SX] = 0.6f; // the plain's own soft source: flat ground, so fines
         if (tributary)
             gouged[JunctionX] = 1.5f; // the mountain's gravel
-        var p = Classes(settling: true);
+        var p = Classes();
         var speed = new float[N];
         var depth = new float[N];
         for (int i = 0; i < N; i++)
@@ -1158,7 +1155,7 @@ public class GrainLoadsTests
             filled[x] = height;
             height -= x < 10 ? 0.001f : x < 12 ? 0.25f : 0.01f;
         }
-        var p = Classes(settling: true);
+        var p = Classes();
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, new float[n], null, null, n, p,
             out float[] deposit, out float[] grain, out _, out _, out _, out _,
             grains: new GrainLoads(p, speed, depth));
@@ -1212,7 +1209,7 @@ public class GrainLoadsTests
             filled[x] = height;
             height -= drop[x];
         }
-        p = Classes(settling: true);
+        p = Classes();
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, new float[n], null, null, n, p,
             out deposit, out grain, out _, out _, out _, out _,
             sand: sand, grains: new GrainLoads(p, speed, depth));
@@ -1442,7 +1439,7 @@ public class GrainLoadsTests
     public void FloodsKeepTheSedimentBooks(bool jets)
     {
         var channel = new Channel(true);
-        var p = Classes(settling: true, jets: jets);
+        var p = Classes(jets: jets);
         p.floodShare = 1f;
         p.typicalThickness = 1f;
         p.maxThickness = 100f;
@@ -1469,7 +1466,7 @@ public class GrainLoadsTests
         // Ground beside the channel (off its row): the same channel with floodShare 0 is the baseline, so the flood mud (not the ordinary
         // spread) is what makes the ground finer or adds ground.
         float finest = FinestBesideTheChannel(alluvium, grainSize);
-        var dry = Classes(settling: true, jets: jets);
+        var dry = Classes(jets: jets);
         dry.floodShare = 0f;
         dry.typicalThickness = 1f;
         dry.maxThickness = 100f;
@@ -1504,7 +1501,7 @@ public class GrainLoadsTests
     public void TheFloodableAreaFollowsTheGroundTheWaterCanReach()
     {
         var channel = new Channel(true);
-        var p = Classes(settling: true);
+        var p = Classes();
         GrainLoads grains = channel.Grains(p);
         var ground = new float[SizeX * SizeZ];
         grains.Floods(ground, channel.Width, null, SizeZ);
@@ -1540,7 +1537,7 @@ public class GrainLoadsTests
     public void FloodShareZeroIsTheGrainPathWithoutFloods(bool jets)
     {
         var channel = new Channel(true);
-        var p = Classes(settling: true, jets: jets);
+        var p = Classes(jets: jets);
         p.floodShare = 0f;
         GrainLoads plain = channel.Grains(p), flooded = channel.Grains(p);
         flooded.Floods(channel.Filled, channel.Width, null, SizeZ);

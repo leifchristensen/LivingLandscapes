@@ -113,7 +113,6 @@ public static partial class TerrainChannels
         if (GenCommandLine.TryGetCommandLineArg("ll-grains", out string grainsArg))
         {
             p.sediment.grainClasses = grainsArg != "none";
-            p.sediment.settlingLength = grainsArg == "settling" || grainsArg == "full";
             p.sediment.jetClasses = grainsArg == "full";
         }
         // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration; read only with the grain classes on.

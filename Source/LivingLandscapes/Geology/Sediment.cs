@@ -20,9 +20,6 @@ public class SedimentSettings
     /// </summary>
     public float entryGrade = 1f;
 
-    /// <summary>Share of the excess load (load over capacity) that settles in one cell; the rest goes on.</summary>
-    public float settleShare = 0.04f;
-
     /// <summary>Slope (metres per cell) at which eroded sediment is coarsest; gentler ground supplies finer.</summary>
     public float coarseSlope = 0.15f;
 
@@ -79,14 +76,6 @@ public class SedimentSettings
     /// (-ll-grains=none): the old scalar load.
     /// </summary>
     public bool grainClasses = true;
-
-    /// <summary>
-    /// The settling-length law (S3b, P27): each class relaxes toward its capacity over its own settling length
-    /// ell = <see cref="settlingCompression"/> x u d / w_s (the distance the water travels while the grain falls the depth), instead of
-    /// the common <see cref="settleShare"/>. Gravel drops in a short length, sand in a middle one, fines far downstream and far from
-    /// the channel. Needs <see cref="grainClasses"/>.
-    /// </summary>
-    public bool settlingLength = true;
 
     /// <summary>
     /// Jet, entry and washload (S3c): in still water the jet marches (speed relaxing, half-width growing) and each class settles
@@ -377,7 +366,7 @@ public static partial class Sediment
                 int fines = grains.Count - 1;
                 float mud = grains.Overbank[c];
                 offered += mud;
-                float lateral = p.settlingLength ? (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed) : 1f;
+                float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
                 if (!Floodplain(c, mud, p.grains[fines].index, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights,
                         p.grains[fines].index, lateral))
                     unplaced += mud;
@@ -464,7 +453,7 @@ public static partial class Sediment
                 }
                 else
                 {
-                    float lateral = p.settlingLength ? (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed) : 1f;
+                    float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
                     if (!Floodplain(c, amount, depositGrain[c], width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index, lateral))
                         unplaced += amount;
                 }

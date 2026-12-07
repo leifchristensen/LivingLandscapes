@@ -242,9 +242,9 @@ public sealed class GrainLoads
     public float Length(int k, float u, float d) =>
         Mathf.Max(P.settlingCompression * (float)Principles.SedimentTransport.SettlingLength(Mathf.Max(u, P.uMin), Mathf.Max(d, P.dMin), P.grains[k].FallSpeed), P.ellMin);
 
-    /// <summary>The share of a class's excess that settles over a step of <paramref name="dx"/> cells: the common <c>settleShare</c> (S3a) or 1 - exp(-dx / ell) (S3b).</summary>
+    /// <summary>The share of a class's excess that settles over a step of <paramref name="dx"/> cells: 1 - exp(-dx / ell) (S3b).</summary>
     public float Settled(int k, float u, float d, float dx) =>
-        P.settlingLength ? (float)Principles.SedimentTransport.Settled(1, 0, dx, Length(k, u, d)) : P.settleShare;
+        (float)Principles.SedimentTransport.Settled(1, 0, dx, Length(k, u, d));
 
     /// <summary>
     /// The mix of a river entering the map: the supply's mix weighted by what the entry's speed can carry (a graded river carries the
@@ -520,7 +520,7 @@ public static partial class Sediment
                 if (passing > 0f)
                 {
                     // The mud is laid with the fines' lateral reach (as Sediment.Spread does), so the area is counted over that reach.
-                    float lateral = p.settlingLength ? (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed) : 1f;
+                    float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
                     float area = grains.FloodableArea(c, filled[c] + d, dx, network, baseLevel, sizeX, 1f, lateral);
                     float flow = Mathf.Max(u, p.uMin) * Mathf.Max(d, p.dMin) * grains.FloodWidthAt(c);
                     flood = passing * GrainLoads.OverbankShare(p.floodShare, p.grains[fines].FallSpeed, area, flow);
