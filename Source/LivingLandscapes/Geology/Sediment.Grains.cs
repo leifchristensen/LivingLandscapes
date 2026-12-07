@@ -7,9 +7,8 @@ namespace LivingLandscapes.Geology;
 /// The sediment of a network carried as separate loads per grain class (HYDRO-UNIFICATION S3a-S3c, #186): gravel, sand and fines,
 /// each with its own fall speed and its own speed of first movement (<see cref="SedimentSettings.grains"/>). The loads are extensive
 /// (they add at a join and divide with the water at a split), the capacity is shared among the classes the water is fast enough to
-/// carry, and each class settles over its own length (P27). Game-free, so unit tests can run it. Made by the caller when
-/// <see cref="SedimentSettings.grainClasses"/> is on, filled by <see cref="Sediment.Deposits"/> and read by <see cref="Sediment.Spread"/>;
-/// null means the old lumped load.
+/// carry, and each class settles over its own length (P27). Game-free, so unit tests can run it. Made by the caller with
+/// <see cref="Create"/>, filled by <see cref="Sediment.Deposits"/> and read by <see cref="Sediment.Spread"/>.
 /// </summary>
 public sealed class GrainLoads
 {
@@ -155,12 +154,12 @@ public sealed class GrainLoads
     /// <summary>Reference fall speed: the middle row of the table (sand), the grain the settling constants are calibrated on.</summary>
     public float ReferenceFall => P.grains[P.grains.Count / 2].FallSpeed;
 
-    /// <summary>Null when the grain loads are off.</summary>
+    /// <summary>The grain loads of a network walk; never null for a valid grain table (at least one class).</summary>
     public static GrainLoads Create(SedimentSettings p, float manningN, List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge,
         float[] filled, float[] depth, int sizeX)
     {
-        if (!p.grainClasses || p.grains == null || p.grains.Count == 0)
-            return null;
+        if (p.grains == null || p.grains.Count == 0)
+            throw new System.ArgumentException("the grain table needs at least one class", nameof(p));
         float[] speed = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, manningN);
         var grains = new GrainLoads(p, speed, depth) { ManningN = manningN };
         return grains;

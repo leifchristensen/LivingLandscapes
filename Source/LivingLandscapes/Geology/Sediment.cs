@@ -216,85 +216,10 @@ public static partial class Sediment
         out float[] deposit, out float[] depositGrain, out float total, out float atBase, out float eroded, out float exits, float[] gouged = null,
         bool[] sand = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null)
     {
-        if (grains != null)
-        {
-            DepositsByClass(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p, out deposit, out depositGrain,
-                out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains);
-            return;
-        }
-        int n = filled.Length;
-        var load = new float[n];
-        var walked = new bool[n];
-        var grainLoad = new float[n];
-        deposit = new float[n];
-        depositGrain = new float[n];
-        total = 0f;
-        atBase = 0f;
-        eroded = 0f;
-        exits = 0f;
-        foreach (int c in cells)
-        {
-            walked[c] = true;
-            float q = discharge[c] * dischargeScale;
-            float slope = Hydraulics.ReachSlope(c, receiver, filled, sizeX);
-            bool still = baseLevel != null && baseLevel[c];
-            float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, q, slope);
-            float rock = rockStrength != null ? rockStrength[c] : 0.5f;
-            float supply = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
-            if (inflow[c] > 0f && !still)
-                supply += (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale,
-                    Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel), p.entryGrade);
-            if (gouged != null)
-                supply += gouged[c];
-            if (sand != null && sand[c] && !still)
-                supply = Mathf.Max(supply, capacity - load[c]);
-            float grainSupply = SupplyGrain(slope, rock, p.coarseSlope);
-            float available = load[c] + supply;
-            float grain = available > 0f ? (grainLoad[c] + supply * grainSupply) / available : grainSupply;
-            eroded += supply;
-            float dropped = still ? (available > capacity ? available : 0f) : Mathf.Max(0f, available - capacity) * p.settleShare;
-            // Below a junction the flow splits across the channel (#20): slow water along the tributary's bank (share a) carries
-            // its share of the load at (v / v_mean)^2 of the capacity, and the rest runs faster through the narrowed width, so
-            // the slow side drops its excess and the fast side carries more.
-            float a = zones != null && !still ? zones.SlowShare[c] : 0f;
-            if (a > 0f)
-                dropped = (Mathf.Max(0f, a * available - a * capacity * (zones.SlowCapacityAt != null ? zones.SlowCapacityAt[c] : zones.SlowCapacity))
-                           + Mathf.Max(0f, (1f - a) * available - capacity / (1f - a))) * p.settleShare;
-            if (dropped > 0f)
-            {
-                // The coarsest settles first: a slight excess drops gravel, losing all the power drops everything.
-                float share = dropped / Mathf.Max(available, 1e-6f);
-                float dropGrain = Principles.SedimentTransport.CoarsestFirstKeptGrainFloat(grain, Mathf.Min(share, 1f));
-                deposit[c] = dropped;
-                depositGrain[c] = Mathf.Clamp01(dropGrain);
-                // Only the mixed mean is clamped; with almost nothing left the grain stays as it was, unclamped, as before.
-                grain = available - dropped > 1e-6f
-                    ? Mathf.Clamp01(Principles.SedimentTransport.RemainingGrainFloat(grain, available, dropGrain, dropped, 1e-6f))
-                    : grain;
-                total += dropped;
-                if (still)
-                    atBase += dropped;
-            }
-            float carried = available - dropped;
-            // The second way takes its share of the load, unless routing changed after the split and it was already walked
-            // (then the load stays on the main way, so none is lost).
-            int second = secondary != null ? secondary[c] : -1;
-            if (second >= 0 && !walked[second])
-            {
-                float split = carried * secondaryShare[c];
-                load[second] += split;
-                grainLoad[second] += split * grain;
-                carried -= split;
-            }
-            int r = receiver[c];
-            if (r >= 0)
-            {
-                load[r] += carried;
-                grainLoad[r] += carried * grain;
-            }
-            else
-                exits += carried;
-        }
+        if (grains == null)
+            throw new System.ArgumentNullException(nameof(grains), "the sediment walk carries its load per grain class: make the loads with GrainLoads.Create");
+        DepositsByClass(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p, out deposit, out depositGrain,
+            out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains);
     }
 
     /// <summary>
@@ -406,12 +331,12 @@ public static partial class Sediment
         var grainSum = new float[n];
         var weights = new List<(int cell, float weight, float d)>();
         var jetShape = new List<(int cell, int bin, float gauss)>();
-        bool byClass = grains != null && grains.Deposit != null;
+        if (grains == null || grains.Deposit == null)
+            throw new System.ArgumentException("the spread lays each grain class: pass the loads Sediment.Deposits filled", nameof(grains));
         // The momentum each cell's water carries (cells are ordered highest first, so donors come before receivers).
         Vector2[] momentum = discharge != null && still != null ? Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare) : null;
-        int classes = byClass ? grains.Count : 0;
-        if (grains != null)
-            System.Array.Clear(grains.WashloadByClass, 0, grains.WashloadByClass.Length); // a total of this spread, like Washload
+        int classes = grains.Count;
+        System.Array.Clear(grains.WashloadByClass, 0, grains.WashloadByClass.Length); // a total of this spread, like Washload
         // Still-water regions, cached per region so each is found once (the jet's leftover spreads over its own region).
         int[] regionLabel = new int[n];
         System.Array.Fill(regionLabel, -1);
@@ -447,7 +372,7 @@ public static partial class Sediment
         {
             // Overbank floods (we-8): the mud a flood left beside this cell is laid by the floodplain spread as fines, whether or
             // not the channel itself dropped anything here.
-            if (byClass && grains.Overbank != null && grains.Overbank[c] > 0f)
+            if (grains.Overbank != null && grains.Overbank[c] > 0f)
             {
                 int fines = grains.Count - 1;
                 float mud = grains.Overbank[c];
@@ -462,17 +387,6 @@ public static partial class Sediment
             offered += deposit[c];
             bool jet = momentum != null && still[c] && momentum[c] != Vector2.zero;
             float w = Mathf.Max(width[c], 1f);
-            if (!byClass)
-            {
-                if (jet)
-                {
-                    if (!Jet(c, momentum[c].normalized, deposit[c], depositGrain[c], w, filled[c] + p.floodHeight, natural, sizeX, sizeZ, p, raw, grainSum, weights))
-                        unplaced += deposit[c];
-                }
-                else if (!Floodplain(c, deposit[c], depositGrain[c], width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights))
-                    unplaced += deposit[c];
-                continue;
-            }
             // By class: the cell's deposit (it may have been cut to none for a seep) divided as the classes dropped it.
             float classTotal = 0f;
             for (int k = 0; k < classes; k++)
@@ -558,8 +472,7 @@ public static partial class Sediment
         }
         ledger.Lay(raw, grainSum, p, unplaced, offered, out alluvium, out grainSize, out LayTotals totals);
         totals.Washload = washload * ledger.Kappa;
-        if (grains != null)
-            grains.Washload = washload;
+        grains.Washload = washload;
         return totals;
     }
 }

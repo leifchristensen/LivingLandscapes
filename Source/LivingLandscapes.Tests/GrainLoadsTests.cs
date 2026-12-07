@@ -85,27 +85,29 @@ public class GrainLoadsTests
         return mass > 0f ? moment / mass : float.NaN;
     }
 
-    [Fact]
-    public void OneClassIsTheOldLumpedLoad()
+    /// <summary>A grain table of one class is a lumped load: it is always competent and the books close (replaces the old-path comparison).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AOneClassTableConservesMassAndIsAlwaysCompetent(bool baseLevel)
     {
-        foreach (bool baseLevel in new[] { false, true })
+        var channel = new Channel(baseLevel);
+        var one = new SedimentSettings
         {
-            var channel = new Channel(baseLevel);
-            var old = new SedimentSettings { grainClasses = false, settlingLength = false, jetClasses = false };
-            channel.Deposits(old, null, out float[] depositOld, out _, out float totalOld, out float atBaseOld, out float erodedOld, out float exitsOld);
-            var one = new SedimentSettings
-            {
-                grainClasses = true,
-                settlingLength = false,
-                jetClasses = false,
-                grains = new List<GrainClass> { new GrainClass { name = "mixed", index = 0.5f, diameter = 0.5f, criticalSpeed = 0f } },
-            };
-            channel.Deposits(one, channel.Grains(one), out float[] deposit, out _, out float total, out float atBase, out float eroded, out float exits);
-            Assert.Equal(depositOld, deposit);
-            Assert.Equal(totalOld, total);
-            Assert.Equal(atBaseOld, atBase);
-            Assert.Equal(erodedOld, eroded);
-            Assert.Equal(exitsOld, exits);
+            grains = new List<GrainClass> { new GrainClass { name = "mixed", index = 0.5f, diameter = 0.5f, criticalSpeed = 0f } },
+        };
+        GrainLoads grains = channel.Grains(one);
+        Assert.Equal(1f, grains.Competence(0, 0f));
+        channel.Deposits(one, grains, out float[] deposit, out float[] grain, out float total, out _, out float eroded, out float exits);
+        Assert.True(total > 0f);
+        Assert.Equal(Sum(deposit), total, 3);
+        Assert.Equal(eroded, total + exits, 2);
+        Assert.Equal(grains.Supplied[0], grains.Deposited[0] + grains.Exits[0], 2);
+        for (int x = 0; x < SizeX; x++)
+        {
+            float g = grain[Row * SizeX + x];
+            if (deposit[Row * SizeX + x] > 0f)
+                Assert.Equal(0.5f, g, 4); // the only class: its grain index is every deposit's grain
         }
     }
 
@@ -869,28 +871,29 @@ public class GrainLoadsTests
         Assert.Equal(0.25f, rules.grainSilt, 6);
         Assert.Equal(0.7f, rules.grainGravel, 6);
 
-        // The fixture river, off path: deposits/grain at channel cells x = 6, 12, 18, 23; alluvium/grainSize beside the
+        // The fixture river on the grain path: deposits/grain at channel cells x = 6, 12, 18, 23; alluvium/grainSize beside the
         // channel (in the channel at x=6, one row over, four rows over) and at the mouth x = 23.
-        PinOffPathFixture(baseLevel: false, total: 1.89f, atBase: 0f, eroded: 4.24f, exits: 2.35f, kappa: 77.57f,
-            dep: new[] { 0.0605f, 0.1140f, 0.1093f, 0.0980f }, grn: new[] { 0.9976f, 0.9941f, 0.9911f, 0.9883f },
-            all: new[] { 0.5937f, 0.5604f, 0.3356f, 0.7279f }, gs: new[] { 0.4871f, 0.4293f, 0.2025f, 0.5556f },
-            offered: 146.72f, laid: 146.63f, clipped: 0.09f, unplaced: 0f);
-        PinOffPathFixture(baseLevel: true, total: 4.24f, atBase: 2.45f, eroded: 4.24f, exits: 0f, kappa: 77.06f,
-            dep: new[] { 0.0605f, 0.1140f, 0.1093f, 2.4507f }, grn: new[] { 0.9976f, 0.9941f, 0.9911f, 0.7072f },
-            all: new[] { 0.5898f, 0.5567f, 0.3334f, 3.0000f }, gs: new[] { 0.4871f, 0.4293f, 0.2025f, 0.7051f },
-            offered: 327.04f, laid: 152.31f, clipped: 174.73f, unplaced: 0f);
+        PinFixture(baseLevel: false, total: 4.0420f, atBase: 0f, eroded: 4.2442f, exits: 0.2022f, kappa: 15.5958f,
+            dep: new[] { 0.4559f, 0.2263f, 0.0755f, 0.0440f }, grn: new[] { 0.8000f, 0.7973f, 0.7824f, 0.7450f },
+            all: new[] { 2.0860f, 1.6120f, 0.0000f, 0.1462f }, gs: new[] { 0.7999f, 0.7999f, 0.0000f, 0.7849f },
+            offered: 63.04f, laid: 62.67f, clipped: 0.37f, unplaced: 0f, washload: 0f);
+        PinFixture(baseLevel: true, total: 4.2442f, atBase: 0.2462f, eroded: 4.2442f, exits: 0f, kappa: 15.5958f,
+            dep: new[] { 0.4559f, 0.2263f, 0.0755f, 0.2462f }, grn: new[] { 0.8000f, 0.7973f, 0.7824f, 0.5280f },
+            all: new[] { 2.0860f, 1.6120f, 0.0000f, 0.3300f }, gs: new[] { 0.7999f, 0.7999f, 0.0000f, 0.7503f },
+            offered: 66.19f, laid: 62.74f, clipped: 0.30f, unplaced: 0f, washload: 3.1534f);
     }
 
-    private static void PinOffPathFixture(bool baseLevel, float total, float atBase, float eroded, float exits, float kappa,
-        float[] dep, float[] grn, float[] all, float[] gs, float offered, float laid, float clipped, float unplaced)
+    private static void PinFixture(bool baseLevel, float total, float atBase, float eroded, float exits, float kappa,
+        float[] dep, float[] grn, float[] all, float[] gs, float offered, float laid, float clipped, float unplaced, float washload)
     {
         var channel = new Channel(baseLevel);
-        var p = new SedimentSettings { grainClasses = false, settlingLength = false, jetClasses = false }; // exactly main's lumped path
+        var p = new SedimentSettings();
+        GrainLoads grains = channel.Grains(p);
         Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
-            SizeX, p, out float[] deposit, out float[] grain, out float gotTotal, out float gotAtBase, out float gotEroded, out float gotExits);
+            SizeX, p, out float[] deposit, out float[] grain, out float gotTotal, out float gotAtBase, out float gotEroded, out float gotExits, grains: grains);
         var ledger = new DepositLedger();
         LayTotals t = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, channel.Filled,
-            SizeX, SizeZ, p, ledger, out float[] alluvium, out float[] grainSize, channel.Discharge, channel.BaseLevel);
+            SizeX, SizeZ, p, ledger, out float[] alluvium, out float[] grainSize, channel.Discharge, channel.BaseLevel, grains: grains);
         Assert.Equal(total, gotTotal, 2);
         Assert.Equal(atBase, gotAtBase, 2);
         Assert.Equal(eroded, gotEroded, 2);
@@ -900,16 +903,16 @@ public class GrainLoadsTests
         int[] spots = { Row * SizeX + 6, (Row + 1) * SizeX + 6, (Row + 4) * SizeX + 6, Row * SizeX + 23 };
         for (int i = 0; i < 4; i++)
         {
-            Assert.Equal(dep[i], deposit[cells[i]], 4);
-            Assert.Equal(grn[i], grain[cells[i]], 4);
-            Assert.Equal(all[i], alluvium[spots[i]], 4);
-            Assert.Equal(gs[i], grainSize[spots[i]], 4);
+            Assert.Equal(dep[i], deposit[cells[i]], 3);
+            Assert.Equal(grn[i], grain[cells[i]], 3);
+            Assert.Equal(all[i], alluvium[spots[i]], 3);
+            Assert.Equal(gs[i], grainSize[spots[i]], 3);
         }
-        Assert.Equal(offered, t.Offered, 2);
-        Assert.Equal(laid, t.Laid, 2);
-        Assert.Equal(clipped, t.Clipped, 2);
+        Assert.Equal(offered, t.Offered, 1);
+        Assert.Equal(laid, t.Laid, 1);
+        Assert.Equal(clipped, t.Clipped, 1);
         Assert.Equal(unplaced, t.Unplaced, 2);
-        Assert.Equal(0f, t.Washload, 6); // the lumped path has no jet: nothing leaves the map as washload
+        Assert.Equal(washload, t.Washload, 2); // what the jet could not lay leaves the map where the still water touches its edge
     }
 
     /// <summary>

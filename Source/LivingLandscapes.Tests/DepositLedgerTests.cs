@@ -24,7 +24,12 @@ public class DepositLedgerTests
         public readonly float[] Filled = new float[SizeX * SizeZ];
         public readonly float[] Inflow = new float[SizeX * SizeZ];
         public readonly float[] Width = new float[SizeX * SizeZ];
+        public readonly float[] Speed = new float[SizeX * SizeZ];
+        public readonly float[] Depth = new float[SizeX * SizeZ];
         public readonly bool[] BaseLevel = new bool[SizeX * SizeZ];
+
+        /// <summary>The grain loads of the last <see cref="Deposits"/> walk (the spread lays what they hold).</summary>
+        public GrainLoads Grains;
 
         public Channel(bool endsInBaseLevel)
         {
@@ -32,6 +37,8 @@ public class DepositLedgerTests
             {
                 Receiver[i] = -1;
                 Width[i] = 2f;
+                Speed[i] = 1.2f;
+                Depth[i] = 1f;
             }
             for (int z = 0; z < SizeZ; z++)
             {
@@ -49,12 +56,24 @@ public class DepositLedgerTests
             BaseLevel[Row * SizeX + SizeX - 1] = endsInBaseLevel;
         }
 
-        public void Deposits(SedimentSettings p, out float[] deposit, out float[] grain, out float total, out float atBase, out float eroded, out float exits) =>
+        public void Deposits(SedimentSettings p, out float[] deposit, out float[] grain, out float total, out float atBase, out float eroded, out float exits)
+        {
+            Grains = new GrainLoads(p, Speed, Depth);
             Sediment.Deposits(Cells, Receiver, Discharge, 1f, Filled, Inflow, null, BaseLevel, SizeX, p, out deposit, out grain, out total, out atBase, out eroded,
-                out exits);
+                out exits, grains: Grains);
+        }
 
-        public LayTotals Spread(float[] deposit, float[] grain, SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize) =>
-            Sediment.Spread(Cells, Receiver, null, deposit, grain, Width, Filled, Filled, SizeX, SizeZ, p, ledger, out alluvium, out grainSize);
+        public LayTotals Spread(float[] deposit, float[] grain, SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize)
+        {
+            if (Grains == null)
+            {
+                // No walk was run: the classes of the given deposit are all one, the middle row of the grain table.
+                Grains = new GrainLoads(p, Speed, Depth) { Deposit = new float[p.grains.Count][] };
+                for (int k = 0; k < p.grains.Count; k++)
+                    Grains.Deposit[k] = k == 1 ? (float[])deposit.Clone() : new float[deposit.Length];
+            }
+            return Sediment.Spread(Cells, Receiver, null, deposit, grain, Width, Filled, Filled, SizeX, SizeZ, p, ledger, out alluvium, out grainSize, grains: Grains);
+        }
     }
 
     private static float Sum(float[] values)
@@ -152,7 +171,7 @@ public class DepositLedgerTests
         for (int i = 0; i < high.Length; i++)
             high[i] = 100f;
         LayTotals totals = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, high, SizeX, SizeZ, p,
-            new DepositLedger(), out float[] alluvium, out _);
+            new DepositLedger(), out float[] alluvium, out _, grains: channel.Grains);
         Assert.Equal(0f, Sum(alluvium));
         Assert.True(totals.Unplaced > 0f);
         Assert.Equal(totals.Offered, totals.Unplaced, 3);
@@ -268,6 +287,7 @@ public class DepositLedgerTests
         public readonly float[] Width = new float[SizeX * SizeZ];
         public readonly float[] Bed = new float[SizeX * SizeZ];
         public readonly float[] Filled = new float[SizeX * SizeZ];
+        public readonly float[] Speed = new float[SizeX * SizeZ], Depth = new float[SizeX * SizeZ];
         public readonly bool[] BaseLevel = new bool[SizeX * SizeZ]; // all false, as in the feedback pass
         public readonly Standing Standing;
 
@@ -277,6 +297,8 @@ public class DepositLedgerTests
             {
                 Receiver[i] = -1;
                 Width[i] = 2f;
+                Speed[i] = 1.2f;
+                Depth[i] = 1f;
             }
             float lakeSurface = 14f - 0.7f * (LakeFrom - 1) + ChannelDepth;
             for (int x = 0; x < SizeX; x++)
@@ -318,8 +340,9 @@ public class DepositLedgerTests
         Assert.False(lake.Standing.Is(Row * SizeX + LakeFrom - 1, lake.Bed[Row * SizeX + LakeFrom - 1], ChannelDepth), "the river cell above the lake is standing water");
 
         var p = new SedimentSettings();
+        var grains = new GrainLoads(p, lake.Speed, lake.Depth);
         Sediment.Deposits(lake.Cells, lake.Receiver, lake.Discharge, 1f, lake.Filled, lake.Inflow, null, lake.BaseLevel, SizeX, p,
-            out float[] deposit, out float[] grain, out float total, out _, out _, out _);
+            out float[] deposit, out float[] grain, out float total, out _, out _, out _, grains: grains);
         Assert.True(total > 0f, "the river erodes nothing on its fall, so there is no load to follow");
 
         float supplyInLake = 0f;
@@ -330,7 +353,7 @@ public class DepositLedgerTests
 
         // The same Spread call the pass makes (Feedback.cs:67): natural = the bed, still = base level (lakes excluded).
         Sediment.Spread(lake.Cells, lake.Receiver, null, deposit, grain, lake.Width, lake.Filled, lake.Bed, SizeX, SizeZ, p,
-            new DepositLedger(), out float[] alluvium, out _, lake.Discharge, lake.BaseLevel);
+            new DepositLedger(), out float[] alluvium, out _, lake.Discharge, lake.BaseLevel, grains: grains);
 
         float onStanding = 0f, onLakeCells = 0f;
         int standingCells = 0;
