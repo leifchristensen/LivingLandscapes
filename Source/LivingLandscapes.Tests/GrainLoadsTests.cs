@@ -132,6 +132,32 @@ public class GrainLoadsTests
         Assert.Equal(eroded, supplied, 2);
     }
 
+    /// <summary>
+    /// #186 grain order 4 (measurement only): the walk's record of local pick-up and load carried in adds up. Along a single
+    /// channel the first cell carries nothing in, what each cell carries on is what it picked up plus what came in minus what it
+    /// dropped, the pick-up sums to the eroded total, and every cell below the first has one donor.
+    /// </summary>
+    [Fact]
+    public void TheWalkRecordsPickUpAndLoadCarriedIn()
+    {
+        var channel = new Channel(false);
+        var p = Classes(settling: true);
+        GrainLoads grains = channel.Grains(p);
+        channel.Deposits(p, grains, out float[] deposit, out _, out _, out _, out float eroded, out _);
+        Assert.Equal(0f, grains.CarriedIn[channel.Cells[0]]);
+        Assert.Equal(eroded, Sum(grains.PickedUp), 2);
+        for (int x = 0; x < channel.Cells.Count; x++)
+        {
+            int c = channel.Cells[x];
+            Assert.True(grains.Walked[c]);
+            if (channel.Receiver[c] >= 0)
+                Assert.True(grains.Slope[c] > 0f, $"cell {x}: slope {grains.Slope[c]}");
+            Assert.Equal(x == 0 ? 0 : 1, grains.Donors[c]);
+            if (x + 1 < channel.Cells.Count)
+                Assert.Equal(grains.PickedUp[c] + grains.CarriedIn[c] - deposit[c], grains.CarriedIn[channel.Cells[x + 1]], 3);
+        }
+    }
+
     [Fact]
     public void CoarseSettlesBeforeFine()
     {
@@ -371,6 +397,32 @@ public class GrainLoadsTests
             AssertClose(both.Supplied[k], both.Deposited[k] + both.Exits[k], $"class {k} mass closure at the join");
         }
         Assert.True(ArrivedLoad(both, 0) > 0f && ArrivedLoad(both, 1) > 0f && ArrivedLoad(both, 2) > 0f, "all three classes reach the join");
+    }
+
+    /// <summary>
+    /// #186 grain order 4 (measurement only): at a confluence the walk's record names the junction. The join cell has two donors,
+    /// each way below the split has one, the two source cells have none, and the load carried into the join is what the two
+    /// rivers picked up and carried in minus what they dropped on the way.
+    /// </summary>
+    [Fact]
+    public void TheWalkRecordsTwoDonorsAtAJunction()
+    {
+        GrainLoads grains = TwoRiversJoinAndSplit(0.3f);
+        Assert.Equal(0, grains.Donors[0]);
+        Assert.Equal(0, grains.Donors[1]);
+        Assert.Equal(2, grains.Donors[2]);
+        Assert.Equal(1, grains.Donors[3]);
+        Assert.Equal(1, grains.Donors[4]);
+        float Dropped(int c)
+        {
+            float d = 0f;
+            for (int k = 0; k < grains.Count; k++)
+                d += grains.Deposit[k][c];
+            return d;
+        }
+        float arriving = grains.PickedUp[0] + grains.CarriedIn[0] - Dropped(0) + grains.PickedUp[1] + grains.CarriedIn[1] - Dropped(1);
+        Assert.True(grains.PickedUp[0] > 0f && grains.PickedUp[1] > 0f, "both rivers pick up load");
+        AssertClose(arriving, grains.CarriedIn[2], "the load carried into the junction is the two rivers' loads");
     }
 
     /// <summary>

@@ -38,7 +38,7 @@ public static partial class TerrainChannels
     private static int Aggrade(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float dischargeScale, float threshold,
         float[] height, float[] filled, float[] inflow, float[] rockStrength, bool[] moving, float[] width, float[] depth, bool[] sand, Standing standing,
         System.Func<int, bool> isOutlet, int sizeX, int sizeZ, TerrainChannelSettings p, DepositLedger ledger, AccommodationTally accom,
-        out float raisedVolume)
+        out float raisedVolume, AggradationTrace trace = null)
     {
         int n = height.Length;
         raisedVolume = 0f;
@@ -73,6 +73,17 @@ public static partial class TerrainChannels
         float[] rises = ledger.Raise(alluvium, p.feedback.aggradationShare, roomCap, out raisedVolume);
         Hydraulics.GradeRises(cells, receiver, secondary, filled, rises);
         accom.Observe(rises, stillNow, standing);
+        if (trace != null)
+        {
+            // Measurement only (#186 grain order 4): copies of this pass's rise, standing and moving masks, for the invariant 2
+            // diagnosis. The per-class deposit is the sediment walk's raw drop (grains.Deposit), taken before the loop above set
+            // deposit to zero on cells that are not moving water and before Spread: on standing water none of that drop is laid,
+            // and the alluvium Spread carries in from moving neighbours is not in it.
+            trace.Rise.Add((float[])rises.Clone());
+            trace.Standing.Add((bool[])stillNow.Clone());
+            trace.Moving.Add((bool[])moving.Clone());
+            trace.ClassDeposit.Add(grains?.Deposit);
+        }
         int raised = 0;
         for (int i = 0; i < n; i++)
         {
