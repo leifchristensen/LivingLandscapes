@@ -168,18 +168,17 @@ public static class Invariants
     /// channel brings its load in (<see cref="RiverPlan.Parent"/>): a tributary arriving with gravel makes the bed coarser at the
     /// junction legitimately, and the reach below is measured from that mixed load (#186). The grain index is the mean grain of the
     /// deposit laid on each cell, which the sediment pass keeps on the river system (<see cref="RiverSystem.GrainSize"/>,
-    /// <see cref="Geology.Sediment.Layers"/>); the walk is the channel centre line, as in invariant 1. Evaluated only with the grain
-    /// classes on (the -ll-grains switch, <see cref="Geology.TerrainChannels"/>); otherwise printed as not enforced, as invariant 10
-    /// does for the junction width.
+    /// <see cref="Geology.Sediment.Layers"/>); the walk is the channel centre line, as in invariant 1. Evaluated on every map (the grain classes are normal play since grain-5, #186); the only case printed as not enforced is
+    /// the developer switch -ll-grains=none (<see cref="Geology.TerrainChannels"/>).
     /// </summary>
     private static void GrainFinesDownstream(Map map, StringBuilder summary)
     {
         RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
         if (rivers == null || rivers.Channels.Count == 0 || rivers.GrainSize == null || rivers.Alluvium == null)
             return;
-        // The grain classes are switched on the command line only (-ll-grains=classes|settling|full, TerrainChannels.cs); the
+        // The grain classes are on by default; only -ll-grains=none switches them off (TerrainChannels.cs); the
         // generator's settings are not kept on the map, so the switch is read the same way the generator reads it.
-        if (!GenCommandLine.TryGetCommandLineArg("ll-grains", out string grainsArg) || grainsArg == "none")
+        if (GenCommandLine.TryGetCommandLineArg("ll-grains", out string grainsArg) && grainsArg == "none")
         {
             summary.AppendLine("invariant 9 (grain does not coarsen downstream): not enforced: grain classes off");
             return;

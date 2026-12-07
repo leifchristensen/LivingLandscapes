@@ -108,7 +108,7 @@ public static partial class TerrainChannels
             if (parts.Length > 1)
                 p.feedback.passes = int.Parse(parts[1]);
         }
-        // Dev: -ll-grains=none|classes|settling|full switches the grain loads of HYDRO-UNIFICATION S3 (classes = S3a, settling adds S3b, full adds S3c).
+        // Dev: the grain loads are on by default (grain-5, #186); -ll-grains=none|classes|settling|full switches the grain loads of HYDRO-UNIFICATION S3 (classes = S3a, settling adds S3b, full adds S3c).
         if (GenCommandLine.TryGetCommandLineArg("ll-grains", out string grainsArg))
         {
             p.sediment.grainClasses = grainsArg != "none";
