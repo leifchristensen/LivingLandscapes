@@ -638,11 +638,13 @@ internal static class ConfluenceHydraulics
 
     /// <summary>
     /// Speed-up of the water squeezed past the separation zone (continuity): v_max / v = W / (W - ws). The effective width is
-    /// kept at least one cell so the speed-up does not exceed 2.
+    /// kept at least minEffectiveWidth, so the speed-up never exceeds W / minEffectiveWidth; that limit is the caller's guard
+    /// (the junction zones pass widths in metres with a floor of one cell; the grain model passes W = 1 and the slow share of
+    /// the width as ws, with a floor of 0.05, so its speed-up stops at 20).
     /// </summary>
-    /// <param name="downstreamWidth">Width of the channel below the join W3 (m).</param>
-    /// <param name="separationWidth">Width of the separation zone ws (m).</param>
-    /// <param name="minEffectiveWidth">Smallest effective width left for the flow (1 cell).</param>
+    /// <param name="downstreamWidth">Width of the channel below the join W3 (m), or 1 when widths are given as shares.</param>
+    /// <param name="separationWidth">Width of the separation zone ws, in the same unit (m, or the slow share of the width).</param>
+    /// <param name="minEffectiveWidth">Smallest effective width left for the flow, in the same unit (the caller's guard).</param>
     public static double SpeedUp(double downstreamWidth, double separationWidth, double minEffectiveWidth) =>
         downstreamWidth / Math.Max(minEffectiveWidth, downstreamWidth - separationWidth);
 

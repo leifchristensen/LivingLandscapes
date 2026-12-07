@@ -138,6 +138,21 @@ public class JunctionLawsTests
             }
     }
 
+    [Fact]
+    public void SpeedUp_FastSideOfAJunction_ConservesWater()
+    {
+        // The grain model's fast side below a junction (width share 1 - a) runs 1 / (1 - a) faster: the same discharge through a
+        // narrower way (owner, 2026-12-04). The old code took the square root of this; the shared law has no root.
+        foreach (float a in new[] { 0f, 0.1f, 0.25f, 0.4f, 0.6f, 0.9f })
+        {
+            double v = ConfluenceHydraulics.SpeedUp(1.0, a, 0.05);
+            Assert.Equal(1.0 / (1.0 - a), v, 12);
+            Assert.Equal(1.0, v * (1.0 - a), 12);   // speed x width = discharge, unchanged
+        }
+        // The floor keeps the fast side at least 5% of the channel, so the speed-up is at most 20.
+        Assert.Equal(20.0, ConfluenceHydraulics.SpeedUp(1.0, 0.99, 0.05), 12);
+    }
+
     private static double JunctionAngleDegrees_Original(double sidewaysPush, double tributaryMomentum)
     {
         if (tributaryMomentum <= 0) return 90;
