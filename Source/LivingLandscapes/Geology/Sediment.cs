@@ -39,13 +39,10 @@ public class SedimentSettings
 
     /// <summary>
     /// Where a river meets still water (base level) its load leaves the mouth as a plane turbulent jet: the jet's half-width
-    /// grows as b(x) = w / 2 + jetSpreadRate x along its axis, and the load settles over jetSettleWidths channel widths, so the
-    /// deposit falls as exp(-x / L) along the axis and as a Gaussian of half-width b across it (a mouth bar and the lobe beyond),
-    /// out to jetReachLengths settling lengths.
+    /// grows as b(x) = w / 2 + jetSpreadRate x along its axis, and each grain class settles over its own settling length along
+    /// the march, so the deposit falls along the axis and is a Gaussian of half-width b across it (a mouth bar and the lobe beyond).
     /// </summary>
     public float jetSpreadRate = 0.12f;
-    public float jetSettleWidths = 5f;
-    public float jetReachLengths = 3f;
 
     /// <summary>Grain size falls off with distance from the channel over this many channel widths (levees and bars coarse, back swamps fine).</summary>
     public float finingWidths = 1.5f;
@@ -76,14 +73,6 @@ public class SedimentSettings
     /// (-ll-grains=none): the old scalar load.
     /// </summary>
     public bool grainClasses = true;
-
-    /// <summary>
-    /// Jet, entry and washload (S3c): in still water the jet marches (speed relaxing, half-width growing) and each class settles
-    /// over its own length along the march; what is left suspended or unlaid spreads over the still-water region (washload when
-    /// the region touches the map edge), and a river entering the map arrives with the mix of classes it is fast enough to carry.
-    /// Needs <see cref="grainClasses"/>.
-    /// </summary>
-    public bool jetClasses = true;
 
     /// <summary>
     /// The grain table, coarsest first (the middle row is the reference grain: sand). <c>index</c> is the grain size the layers report
@@ -209,28 +198,6 @@ public static partial class Sediment
             throw new System.ArgumentNullException(nameof(grains), "the sediment walk carries its load per grain class: make the loads with GrainLoads.Create");
         DepositsByClass(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p, out deposit, out depositGrain,
             out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains);
-    }
-
-    /// <summary>
-    /// Lays a deposit where a river enters still water as its jet carries it: exp(-x / L) along the axis, a Gaussian of half-width
-    /// w / 2 + jetSpreadRate x across it, on ground no higher than <paramref name="level"/>; coarse near the mouth, finer out.
-    /// Returns false when there was no such ground (the amount was not laid). With <paramref name="classGrain"/> of 0 or more (S3c)
-    /// the deposit is one grain class and keeps that grain index, not the old fining along the axis.
-    /// </summary>
-    private static bool Jet(int c, Vector2 axis, float amount, float grain, float w, float level, float[] natural, int sizeX, int sizeZ, SedimentSettings p,
-        float[] alluvium, float[] grainSum, List<(int cell, float weight, float d)> weights, float classGrain = -1f)
-    {
-        float settle = p.jetSettleWidths * w, reach = settle * p.jetReachLengths;
-        float sum = JetKernel.Weights(c, axis.x, axis.y, w, level, natural, sizeX, sizeZ, settle, reach, p.jetSpreadRate, weights);
-        if (sum <= 0f)
-            return false;
-        foreach ((int i, float weight, float along) in weights)
-        {
-            float thickness = amount * weight / sum;
-            alluvium[i] += thickness;
-            grainSum[i] += thickness * (classGrain >= 0f ? classGrain : (float)Principles.SedimentTransport.DownstreamFining(grain, along, 1.0 / settle));
-        }
-        return true;
     }
 
     /// <summary>
@@ -390,7 +357,7 @@ public static partial class Sediment
             int jetSteps = 0;
             float jetDepth = 0f;
             Vector2 jetAxis = Vector2.zero;
-            if (jet && p.jetClasses)
+            if (jet)
             {
                 jetSteps = Mathf.Max((int)p.jetMaxReach, 1);
                 float u0 = grains.MouthSpeed != null && grains.MouthSpeed[c] > 0f ? grains.MouthSpeed[c] : grains.Speed[c];
@@ -414,41 +381,33 @@ public static partial class Sediment
                 GrainClass g = p.grains[k];
                 if (jet)
                 {
-                    if (p.jetClasses)
+                    // The jet settles each class over its own length; what is left suspended or unlaid spreads over the still region.
+                    float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
+                    float unlaid;
+                    JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, weights, out unlaid);
+                    foreach ((int i, float weight, float d) in weights)
                     {
-                        // The jet settles each class over its own length; what is left suspended or unlaid spreads over the still region.
-                        float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
-                        float unlaid;
-                        JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, weights, out unlaid);
-                        foreach ((int i, float weight, float d) in weights)
-                        {
-                            raw[i] += amount * weight;
-                            grainSum[i] += amount * weight * g.index;
-                        }
-                        float left = amount * (remaining + unlaid);
-                        if (left > 0f)
-                        {
-                            List<int> region = RegionOf(c);
-                            if (regionEdge[regionLabel[c]])
-                            {
-                                washload += left;
-                                grains.WashloadByClass[k] += left;
-                            }
-                            else
-                            {
-                                float per = left / region.Count;
-                                foreach (int i in region)
-                                {
-                                    raw[i] += per;
-                                    grainSum[i] += per * g.index;
-                                }
-                            }
-                        }
+                        raw[i] += amount * weight;
+                        grainSum[i] += amount * weight * g.index;
                     }
-                    else
+                    float left = amount * (remaining + unlaid);
+                    if (left > 0f)
                     {
-                        if (!Jet(c, momentum[c].normalized, amount, depositGrain[c], w, filled[c] + p.floodHeight, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index))
-                            unplaced += amount;
+                        List<int> region = RegionOf(c);
+                        if (regionEdge[regionLabel[c]])
+                        {
+                            washload += left;
+                            grains.WashloadByClass[k] += left;
+                        }
+                        else
+                        {
+                            float per = left / region.Count;
+                            foreach (int i in region)
+                            {
+                                raw[i] += per;
+                                grainSum[i] += per * g.index;
+                            }
+                        }
                     }
                 }
                 else

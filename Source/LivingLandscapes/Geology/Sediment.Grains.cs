@@ -437,7 +437,7 @@ public static partial class Sediment
             float grainSupply = Principles.SedimentTransport.SupplyGrainFloat(slope, p.coarseSlope, rock, 1e-4f);
             grains.Mix(grainSupply, mix);
             // S3c: a river entering the map brings the classes its speed can carry; everything else arrives with the supply's mix.
-            bool entryByCompetence = entry > 0f && p.jetClasses;
+            bool entryByCompetence = entry > 0f;
             if (entryByCompetence)
                 grains.EntryMix(grainSupply, grains.Speed[c], entryMix);
             eroded += supply;
