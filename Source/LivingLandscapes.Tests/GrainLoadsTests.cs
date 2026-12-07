@@ -825,9 +825,18 @@ public class GrainLoadsTests
     ///   floor seepage rules threshold at grainSilt 0.25 / grainGravel 0.7 (FloorSeepageRules.cs:29-30, used by
     ///   FloorSeepageGrid.cs:19/33), and checked downstream by invariant 9 (Invariants.cs:205).
     ///
-    /// The fixture numbers are main's (88dda93): with grains = null (both switches off) Deposits and Spread are the old lumped
+    /// The fixture numbers are main's (88dda93): with grains = null (the old path, -ll-grains=none) Deposits and Spread are the old lumped
     /// path unchanged, so these literals pin what the switches must never alter.
     /// </summary>
+    [Fact]
+    public void GrainPathIsNormalPlayByDefault()
+    {
+        var p = new SedimentSettings();
+        Assert.True(p.grainClasses);
+        Assert.True(p.settlingLength);
+        Assert.True(p.jetClasses);
+    }
+
     [Fact]
     public void EveryConsumerOfTheSettlingConstantsIsPinned()
     {
@@ -876,7 +885,7 @@ public class GrainLoadsTests
         float[] dep, float[] grn, float[] all, float[] gs, float offered, float laid, float clipped, float unplaced)
     {
         var channel = new Channel(baseLevel);
-        var p = new SedimentSettings(); // both switches off: exactly main's lumped path
+        var p = new SedimentSettings { grainClasses = false, settlingLength = false, jetClasses = false }; // exactly main's lumped path
         Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
             SizeX, p, out float[] deposit, out float[] grain, out float gotTotal, out float gotAtBase, out float gotEroded, out float gotExits);
         var ledger = new DepositLedger();

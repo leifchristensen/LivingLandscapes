@@ -168,8 +168,9 @@ public static class Invariants
     /// channel brings its load in (<see cref="RiverPlan.Parent"/>): a tributary arriving with gravel makes the bed coarser at the
     /// junction legitimately, and the reach below is measured from that mixed load (#186). The grain index is the mean grain of the
     /// deposit laid on each cell, which the sediment pass keeps on the river system (<see cref="RiverSystem.GrainSize"/>,
-    /// <see cref="Geology.Sediment.Layers"/>); the walk is the channel centre line, as in invariant 1. Evaluated on every map (the grain classes are normal play since grain-5, #186); the only case printed as not enforced is
-    /// the developer switch -ll-grains=none (<see cref="Geology.TerrainChannels"/>).
+    /// <see cref="Geology.Sediment.Layers"/>); the walk is the channel centre line, as in invariant 1. Evaluated on every map (the grain classes are normal play
+    /// since grain-5, #186); the only case printed as not enforced is the developer switch -ll-grains=none
+    /// (<see cref="Geology.TerrainChannels"/>), as invariant 10 does for the junction width.
     /// </summary>
     private static void GrainFinesDownstream(Map map, StringBuilder summary)
     {

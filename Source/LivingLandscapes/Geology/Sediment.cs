@@ -140,8 +140,8 @@ public class SedimentSettings
     /// On the grain path each running channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its
     /// floodplain (w the fines' fall speed, A the floodable ground belonging to that cell, Q the water passing), laid by the
     /// floodplain spread with the fines' grain. Small rivers keep silty plains, big ones much less. Only fines flood; sand and
-    /// gravel already lie by the channel. 0: no floods (the grain path as before). The one tuning value of the floods; read only
-    /// with <see cref="grainClasses"/> on (the -ll-flood=share switch overrides it for calibration).
+    /// gravel already lie by the channel. 0: no floods. The one tuning value of the floods; read only
+    /// with <see cref="grainClasses"/> on (normal play; off with -ll-grains=none) (the -ll-flood=share switch overrides it for calibration).
     /// </summary>
     public float floodShare = 1f;
 
