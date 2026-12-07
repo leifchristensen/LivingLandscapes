@@ -1528,6 +1528,84 @@ public class GrainLoadsTests
         Assert.Equal(a0, a1);
         Assert.Equal(s0, s1);
     }
+
+    // grain-6 (#186): the grain loads are the only sediment path, so the walk and the spread refuse to run without them.
+
+    [Fact]
+    public void TheDeletedOneLoadSwitchesAreNotSettingsAnyMore()
+    {
+        foreach (string gone in new[] { "settleShare", "grainClasses", "settlingLength", "jetClasses", "finingWidths", "jetSettleWidths", "jetReachLengths" })
+            Assert.Null(typeof(SedimentSettings).GetField(gone));
+    }
+
+    [Fact]
+    public void TheDepositWalkRefusesToRunWithoutGrainLoads()
+    {
+        var channel = new Channel(true);
+        Assert.Throws<ArgumentNullException>(() => channel.Deposits(new SedimentSettings(), null, out _, out _, out _, out _, out _, out _));
+    }
+
+    [Fact]
+    public void TheSpreadRefusesLoadsThatNoDepositWalkFilled()
+    {
+        var channel = new Channel(true);
+        var p = Classes();
+        var none = new float[SizeX * SizeZ];
+        Assert.Throws<ArgumentException>(() => Sediment.Spread(channel.Cells, channel.Receiver, null, none, none, channel.Width, channel.Filled, channel.Filled,
+            SizeX, SizeZ, p, new DepositLedger(), out _, out _));
+        Assert.Throws<ArgumentException>(() => Sediment.Spread(channel.Cells, channel.Receiver, null, none, none, channel.Width, channel.Filled, channel.Filled,
+            SizeX, SizeZ, p, new DepositLedger(), out _, out _, grains: channel.Grains(p)));
+    }
+
+    [Fact]
+    public void CreateGivesLoadsForAnyValidTableAndRefusesAnEmptyOne()
+    {
+        var channel = new Channel(false);
+        var p = Classes();
+        GrainLoads grains = GrainLoads.Create(p, 0.035f, channel.Cells, channel.Receiver, null, null, channel.Discharge, channel.Filled, channel.Depth, SizeX);
+        Assert.NotNull(grains);
+        Assert.Equal(p.grains.Count, grains.Count);
+        var empty = new SedimentSettings { grains = new List<GrainClass>() };
+        Assert.Throws<ArgumentException>(() =>
+            GrainLoads.Create(empty, 0.035f, channel.Cells, channel.Receiver, null, null, channel.Discharge, channel.Filled, channel.Depth, SizeX));
+    }
+
+    [Fact]
+    public void ARiverEndingInlandLaysEverythingItOfferedAndLosesNoWashload()
+    {
+        var channel = new Channel(false);
+        var p = Classes();
+        p.maxThickness = 100f;
+        p.minThickness = 0f;
+        GrainLoads grains = channel.Grains(p);
+        channel.Deposits(p, grains, out float[] deposit, out float[] grain, out _, out _, out _, out _);
+        LayTotals totals = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, channel.Filled, SizeX, SizeZ, p,
+            new DepositLedger(), out _, out _, channel.Discharge, channel.BaseLevel, grains: grains);
+        Assert.True(totals.Offered > 0f);
+        Assert.Equal(0f, totals.Washload);
+        Assert.Equal(totals.Offered, totals.Laid + totals.Clipped + totals.Unplaced, 2);
+    }
+
+    [Fact]
+    public void FloodsKeepTheSedimentBooksOnARiverEndingInland()
+    {
+        var channel = new Channel(false);
+        var p = Classes();
+        GrainLoads grains = channel.Grains(p);
+        grains.Floods(channel.Filled, channel.Width, null, SizeZ);
+        channel.Deposits(p, grains, out _, out _, out _, out _, out float eroded, out float exits);
+        int fines = grains.Count - 1;
+        Assert.True(grains.Overbanked[fines] > 0f, "the fines flood");
+        float supplied = 0f, flooded = 0f;
+        for (int k = 0; k < grains.Count; k++)
+        {
+            Assert.Equal(grains.Supplied[k], grains.Deposited[k] + grains.Overbanked[k] + grains.Exits[k], 2);
+            supplied += grains.Supplied[k];
+            flooded += grains.Overbanked[k];
+        }
+        Assert.Equal(eroded, supplied, 2);
+        Assert.True(exits >= 0f && flooded > 0f);
+    }
 }
 
 /// <summary>
