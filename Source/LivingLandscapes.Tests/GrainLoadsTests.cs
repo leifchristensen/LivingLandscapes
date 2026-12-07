@@ -91,11 +91,13 @@ public class GrainLoadsTests
         foreach (bool baseLevel in new[] { false, true })
         {
             var channel = new Channel(baseLevel);
-            var old = new SedimentSettings();
+            var old = new SedimentSettings { grainClasses = false, settlingLength = false, jetClasses = false };
             channel.Deposits(old, null, out float[] depositOld, out _, out float totalOld, out float atBaseOld, out float erodedOld, out float exitsOld);
             var one = new SedimentSettings
             {
                 grainClasses = true,
+                settlingLength = false,
+                jetClasses = false,
                 grains = new List<GrainClass> { new GrainClass { name = "mixed", index = 0.5f, diameter = 0.5f, criticalSpeed = 0f } },
             };
             channel.Deposits(one, channel.Grains(one), out float[] deposit, out _, out float total, out float atBase, out float eroded, out float exits);
