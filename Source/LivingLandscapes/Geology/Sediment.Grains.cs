@@ -7,9 +7,8 @@ namespace LivingLandscapes.Geology;
 /// The sediment of a network carried as separate loads per grain class (HYDRO-UNIFICATION S3a-S3c, #186): gravel, sand and fines,
 /// each with its own fall speed and its own speed of first movement (<see cref="SedimentSettings.grains"/>). The loads are extensive
 /// (they add at a join and divide with the water at a split), the capacity is shared among the classes the water is fast enough to
-/// carry, and each class settles over its own length (P27). Game-free, so unit tests can run it. Made by the caller when
-/// <see cref="SedimentSettings.grainClasses"/> is on, filled by <see cref="Sediment.Deposits"/> and read by <see cref="Sediment.Spread"/>;
-/// null means the old lumped load.
+/// carry, and each class settles over its own length (P27). Game-free, so unit tests can run it. Made by the caller with
+/// <see cref="Create"/>, filled by <see cref="Sediment.Deposits"/> and read by <see cref="Sediment.Spread"/>.
 /// </summary>
 public sealed class GrainLoads
 {
@@ -155,12 +154,12 @@ public sealed class GrainLoads
     /// <summary>Reference fall speed: the middle row of the table (sand), the grain the settling constants are calibrated on.</summary>
     public float ReferenceFall => P.grains[P.grains.Count / 2].FallSpeed;
 
-    /// <summary>Null when the grain loads are off.</summary>
+    /// <summary>The grain loads of a network walk; never null for a valid grain table (at least one class).</summary>
     public static GrainLoads Create(SedimentSettings p, float manningN, List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge,
         float[] filled, float[] depth, int sizeX)
     {
-        if (!p.grainClasses || p.grains == null || p.grains.Count == 0)
-            return null;
+        if (p.grains == null || p.grains.Count == 0)
+            throw new System.ArgumentException("the grain table needs at least one class", nameof(p));
         float[] speed = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, manningN);
         var grains = new GrainLoads(p, speed, depth) { ManningN = manningN };
         return grains;
@@ -243,9 +242,9 @@ public sealed class GrainLoads
     public float Length(int k, float u, float d) =>
         Mathf.Max(P.settlingCompression * (float)Principles.SedimentTransport.SettlingLength(Mathf.Max(u, P.uMin), Mathf.Max(d, P.dMin), P.grains[k].FallSpeed), P.ellMin);
 
-    /// <summary>The share of a class's excess that settles over a step of <paramref name="dx"/> cells: the common <c>settleShare</c> (S3a) or 1 - exp(-dx / ell) (S3b).</summary>
+    /// <summary>The share of a class's excess that settles over a step of <paramref name="dx"/> cells: 1 - exp(-dx / ell) (S3b).</summary>
     public float Settled(int k, float u, float d, float dx) =>
-        P.settlingLength ? (float)Principles.SedimentTransport.Settled(1, 0, dx, Length(k, u, d)) : P.settleShare;
+        (float)Principles.SedimentTransport.Settled(1, 0, dx, Length(k, u, d));
 
     /// <summary>
     /// The mix of a river entering the map: the supply's mix weighted by what the entry's speed can carry (a graded river carries the
@@ -438,7 +437,7 @@ public static partial class Sediment
             float grainSupply = Principles.SedimentTransport.SupplyGrainFloat(slope, p.coarseSlope, rock, 1e-4f);
             grains.Mix(grainSupply, mix);
             // S3c: a river entering the map brings the classes its speed can carry; everything else arrives with the supply's mix.
-            bool entryByCompetence = entry > 0f && p.jetClasses;
+            bool entryByCompetence = entry > 0f;
             if (entryByCompetence)
                 grains.EntryMix(grainSupply, grains.Speed[c], entryMix);
             eroded += supply;
@@ -521,7 +520,7 @@ public static partial class Sediment
                 if (passing > 0f)
                 {
                     // The mud is laid with the fines' lateral reach (as Sediment.Spread does), so the area is counted over that reach.
-                    float lateral = p.settlingLength ? (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed) : 1f;
+                    float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
                     float area = grains.FloodableArea(c, filled[c] + d, dx, network, baseLevel, sizeX, 1f, lateral);
                     float flow = Mathf.Max(u, p.uMin) * Mathf.Max(d, p.dMin) * grains.FloodWidthAt(c);
                     flood = passing * GrainLoads.OverbankShare(p.floodShare, p.grains[fines].FallSpeed, area, flow);

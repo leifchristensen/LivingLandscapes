@@ -108,14 +108,7 @@ public static partial class TerrainChannels
             if (parts.Length > 1)
                 p.feedback.passes = int.Parse(parts[1]);
         }
-        // Dev: the grain loads are on by default (grain-5, #186); -ll-grains=none|classes|settling|full switches the grain loads of HYDRO-UNIFICATION S3 (classes = S3a, settling adds S3b, full adds S3c).
-        if (GenCommandLine.TryGetCommandLineArg("ll-grains", out string grainsArg))
-        {
-            p.sediment.grainClasses = grainsArg != "none";
-            p.sediment.settlingLength = grainsArg == "settling" || grainsArg == "full";
-            p.sediment.jetClasses = grainsArg == "full";
-        }
-        // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration; read only with the grain classes on.
+        // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration.
         if (GenCommandLine.TryGetCommandLineArg("ll-flood", out string floodArg))
             p.sediment.floodShare = float.Parse(floodArg, System.Globalization.CultureInfo.InvariantCulture);
         int passes = Mathf.Max(3, p.feedback.passes + 2), aggraded = 0;
@@ -181,9 +174,9 @@ public static partial class TerrainChannels
             // The network's deposits raise the ground it will be routed over next (P7 feedback).
             if (pass >= 1 && pass < passes - 1 && p.feedback.passes > 0)
             {
-                // Measurement only (#186 grain order 4): with the grain classes on, keep copies of the ground and water surface
+                // Measurement only (#186 grain order 4): keep copies of the ground and water surface
                 // around each pass for the invariant 2 diagnosis; nothing reads them back.
-                if (p.sediment.grainClasses && system.Aggradation == null)
+                if (system.Aggradation == null)
                 {
                     system.Aggradation = new AggradationTrace();
                     system.Aggradation.Snapshot(height, filled);
@@ -259,7 +252,7 @@ public static partial class TerrainChannels
         // The sediment budget: in-channel deposits make bars (also below confluences, where a tributary brings more than the
         // joined flow can carry), and the floodplain fields.
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX);
-        grains?.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
+        grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,
             secondary: secondary, secondaryShare: secondaryShare, grains: grains);

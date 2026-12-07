@@ -56,7 +56,7 @@ public static partial class TerrainChannels
         JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _);
         ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillNow, sizeX, p.confluences, push);
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX);
-        grains?.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)
+        grains.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out _, out _, out _, out _, sand: sand, zones: zones, secondary: secondary, secondaryShare: secondaryShare,
             grains: grains);
@@ -83,7 +83,7 @@ public static partial class TerrainChannels
             trace.Rise.Add((float[])rises.Clone());
             trace.Standing.Add((bool[])stillNow.Clone());
             trace.Moving.Add((bool[])moving.Clone());
-            trace.ClassDeposit.Add(grains?.Deposit);
+            trace.ClassDeposit.Add(grains.Deposit);
         }
         int raised = 0;
         for (int i = 0; i < n; i++)

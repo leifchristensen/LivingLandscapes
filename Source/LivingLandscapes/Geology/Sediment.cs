@@ -20,9 +20,6 @@ public class SedimentSettings
     /// </summary>
     public float entryGrade = 1f;
 
-    /// <summary>Share of the excess load (load over capacity) that settles in one cell; the rest goes on.</summary>
-    public float settleShare = 0.04f;
-
     /// <summary>Slope (metres per cell) at which eroded sediment is coarsest; gentler ground supplies finer.</summary>
     public float coarseSlope = 0.15f;
 
@@ -42,16 +39,10 @@ public class SedimentSettings
 
     /// <summary>
     /// Where a river meets still water (base level) its load leaves the mouth as a plane turbulent jet: the jet's half-width
-    /// grows as b(x) = w / 2 + jetSpreadRate x along its axis, and the load settles over jetSettleWidths channel widths, so the
-    /// deposit falls as exp(-x / L) along the axis and as a Gaussian of half-width b across it (a mouth bar and the lobe beyond),
-    /// out to jetReachLengths settling lengths.
+    /// grows as b(x) = w / 2 + jetSpreadRate x along its axis, and each grain class settles over its own settling length along
+    /// the march, so the deposit falls along the axis and is a Gaussian of half-width b across it (a mouth bar and the lobe beyond).
     /// </summary>
     public float jetSpreadRate = 0.12f;
-    public float jetSettleWidths = 5f;
-    public float jetReachLengths = 3f;
-
-    /// <summary>Grain size falls off with distance from the channel over this many channel widths (levees and bars coarse, back swamps fine).</summary>
-    public float finingWidths = 1.5f;
 
     /// <summary>
     /// Map scale over physics (owner, 2026-10-20): deposits are scaled so the alluvium of the 90th percentile of covered ground is
@@ -74,30 +65,8 @@ public class SedimentSettings
     public float mainRiverShare = 0.12f;
 
     /// <summary>
-    /// Grain loads (HYDRO-UNIFICATION S3a, #186): the load is carried as one number per grain class (<see cref="grains"/>) instead of
-    /// one lumped load with a mean grain. Capacity is shared among the classes the water is fast enough to carry. Default on (grain-5, #186). Off
-    /// (-ll-grains=none): the old scalar load.
-    /// </summary>
-    public bool grainClasses = true;
-
-    /// <summary>
-    /// The settling-length law (S3b, P27): each class relaxes toward its capacity over its own settling length
-    /// ell = <see cref="settlingCompression"/> x u d / w_s (the distance the water travels while the grain falls the depth), instead of
-    /// the common <see cref="settleShare"/>. Gravel drops in a short length, sand in a middle one, fines far downstream and far from
-    /// the channel. Needs <see cref="grainClasses"/>.
-    /// </summary>
-    public bool settlingLength = true;
-
-    /// <summary>
-    /// Jet, entry and washload (S3c): in still water the jet marches (speed relaxing, half-width growing) and each class settles
-    /// over its own length along the march; what is left suspended or unlaid spreads over the still-water region (washload when
-    /// the region touches the map edge), and a river entering the map arrives with the mix of classes it is fast enough to carry.
-    /// Needs <see cref="grainClasses"/>.
-    /// </summary>
-    public bool jetClasses = true;
-
-    /// <summary>
-    /// The grain table, coarsest first (the middle row is the reference grain: sand). <c>index</c> is the grain size the layers report
+    /// The grain table (HYDRO-UNIFICATION S3, #186): the load is carried as one number per grain class, and the capacity is shared
+    /// among the classes the water is fast enough to carry. Coarsest first (the middle row is the reference grain: sand). <c>index</c> is the grain size the layers report
     /// for a pure class (inside the ground-rule bands 0.5 and 0.33), <c>diameter</c> the grain diameter in millimetres (the fall
     /// speed comes from the shared law, <see cref="GrainClass.FallSpeed"/>), and <c>criticalSpeed</c> the flow speed (m/s) at which
     /// the class starts to move (Hjulstrom/Shields).
@@ -137,11 +106,11 @@ public class SedimentSettings
 
     /// <summary>
     /// Overbank floods (we-8, issues #275 and #186; WATER-ENERGY.md section 7): how much of a river's mud passes in flood, 0..1.
-    /// On the grain path each running channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its
+    /// Each running channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its
     /// floodplain (w the fines' fall speed, A the floodable ground belonging to that cell, Q the water passing), laid by the
     /// floodplain spread with the fines' grain. Small rivers keep silty plains, big ones much less. Only fines flood; sand and
-    /// gravel already lie by the channel. 0: no floods (the grain path as before). The one tuning value of the floods; read only
-    /// with <see cref="grainClasses"/> on (the -ll-flood=share switch overrides it for calibration).
+    /// gravel already lie by the channel. 0: no floods. The one tuning value of the floods
+    /// (the -ll-flood=share switch overrides it for calibration).
     /// </summary>
     public float floodShare = 1f;
 
@@ -216,118 +185,21 @@ public static partial class Sediment
         out float[] deposit, out float[] depositGrain, out float total, out float atBase, out float eroded, out float exits, float[] gouged = null,
         bool[] sand = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null)
     {
-        if (grains != null)
-        {
-            DepositsByClass(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p, out deposit, out depositGrain,
-                out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains);
-            return;
-        }
-        int n = filled.Length;
-        var load = new float[n];
-        var walked = new bool[n];
-        var grainLoad = new float[n];
-        deposit = new float[n];
-        depositGrain = new float[n];
-        total = 0f;
-        atBase = 0f;
-        eroded = 0f;
-        exits = 0f;
-        foreach (int c in cells)
-        {
-            walked[c] = true;
-            float q = discharge[c] * dischargeScale;
-            float slope = Hydraulics.ReachSlope(c, receiver, filled, sizeX);
-            bool still = baseLevel != null && baseLevel[c];
-            float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, q, slope);
-            float rock = rockStrength != null ? rockStrength[c] : 0.5f;
-            float supply = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
-            if (inflow[c] > 0f && !still)
-                supply += (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale,
-                    Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel), p.entryGrade);
-            if (gouged != null)
-                supply += gouged[c];
-            if (sand != null && sand[c] && !still)
-                supply = Mathf.Max(supply, capacity - load[c]);
-            float grainSupply = SupplyGrain(slope, rock, p.coarseSlope);
-            float available = load[c] + supply;
-            float grain = available > 0f ? (grainLoad[c] + supply * grainSupply) / available : grainSupply;
-            eroded += supply;
-            float dropped = still ? (available > capacity ? available : 0f) : Mathf.Max(0f, available - capacity) * p.settleShare;
-            // Below a junction the flow splits across the channel (#20): slow water along the tributary's bank (share a) carries
-            // its share of the load at (v / v_mean)^2 of the capacity, and the rest runs faster through the narrowed width, so
-            // the slow side drops its excess and the fast side carries more.
-            float a = zones != null && !still ? zones.SlowShare[c] : 0f;
-            if (a > 0f)
-                dropped = (Mathf.Max(0f, a * available - a * capacity * (zones.SlowCapacityAt != null ? zones.SlowCapacityAt[c] : zones.SlowCapacity))
-                           + Mathf.Max(0f, (1f - a) * available - capacity / (1f - a))) * p.settleShare;
-            if (dropped > 0f)
-            {
-                // The coarsest settles first: a slight excess drops gravel, losing all the power drops everything.
-                float share = dropped / Mathf.Max(available, 1e-6f);
-                float dropGrain = Principles.SedimentTransport.CoarsestFirstKeptGrainFloat(grain, Mathf.Min(share, 1f));
-                deposit[c] = dropped;
-                depositGrain[c] = Mathf.Clamp01(dropGrain);
-                // Only the mixed mean is clamped; with almost nothing left the grain stays as it was, unclamped, as before.
-                grain = available - dropped > 1e-6f
-                    ? Mathf.Clamp01(Principles.SedimentTransport.RemainingGrainFloat(grain, available, dropGrain, dropped, 1e-6f))
-                    : grain;
-                total += dropped;
-                if (still)
-                    atBase += dropped;
-            }
-            float carried = available - dropped;
-            // The second way takes its share of the load, unless routing changed after the split and it was already walked
-            // (then the load stays on the main way, so none is lost).
-            int second = secondary != null ? secondary[c] : -1;
-            if (second >= 0 && !walked[second])
-            {
-                float split = carried * secondaryShare[c];
-                load[second] += split;
-                grainLoad[second] += split * grain;
-                carried -= split;
-            }
-            int r = receiver[c];
-            if (r >= 0)
-            {
-                load[r] += carried;
-                grainLoad[r] += carried * grain;
-            }
-            else
-                exits += carried;
-        }
-    }
-
-    /// <summary>
-    /// Lays a deposit where a river enters still water as its jet carries it: exp(-x / L) along the axis, a Gaussian of half-width
-    /// w / 2 + jetSpreadRate x across it, on ground no higher than <paramref name="level"/>; coarse near the mouth, finer out.
-    /// Returns false when there was no such ground (the amount was not laid). With <paramref name="classGrain"/> of 0 or more (S3c)
-    /// the deposit is one grain class and keeps that grain index, not the old fining along the axis.
-    /// </summary>
-    private static bool Jet(int c, Vector2 axis, float amount, float grain, float w, float level, float[] natural, int sizeX, int sizeZ, SedimentSettings p,
-        float[] alluvium, float[] grainSum, List<(int cell, float weight, float d)> weights, float classGrain = -1f)
-    {
-        float settle = p.jetSettleWidths * w, reach = settle * p.jetReachLengths;
-        float sum = JetKernel.Weights(c, axis.x, axis.y, w, level, natural, sizeX, sizeZ, settle, reach, p.jetSpreadRate, weights);
-        if (sum <= 0f)
-            return false;
-        foreach ((int i, float weight, float along) in weights)
-        {
-            float thickness = amount * weight / sum;
-            alluvium[i] += thickness;
-            grainSum[i] += thickness * (classGrain >= 0f ? classGrain : (float)Principles.SedimentTransport.DownstreamFining(grain, along, 1.0 / settle));
-        }
-        return true;
+        if (grains == null)
+            throw new System.ArgumentNullException(nameof(grains), "the sediment walk carries its load per grain class: make the loads with GrainLoads.Create");
+        DepositsByClass(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p, out deposit, out depositGrain,
+            out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains);
     }
 
     /// <summary>
     /// Lays one deposit of a channel cell over the floodplain: ground near its water, within reach, Gaussian, leaning to the inside
-    /// of a bend or the slow side of a junction. Grain fines with distance from the channel, or (<paramref name="classGrain"/> of 0
-    /// or more, S3b) is the grain index of one class whose lateral reach is <paramref name="lateral"/> times the common one: coarse
-    /// stays by the channel, fines are carried across the plain. Returns false when there was no ground to lay it on.
+    /// of a bend or the slow side of a junction. The deposit is one grain class: <paramref name="classGrain"/> is its grain index and
+    /// its lateral reach is <paramref name="lateral"/> times the common one (S3b): coarse stays by the channel, fines are carried
+    /// across the plain. Returns false when there was no ground to lay it on.
     /// </summary>
-    private static bool Floodplain(int c, float amount, float grain, float width, Vector2[] flow, int[] receiver, ConfluenceZones zones, float[] filled,
+    private static bool Floodplain(int c, float amount, float width, Vector2[] flow, int[] receiver, ConfluenceZones zones, float[] filled,
         float[] natural, int sizeX, int sizeZ, SedimentSettings p, float[] raw, float[] grainSum, List<(int cell, float weight, float d)> weights,
-        float classGrain = -1f, float lateral = 1f)
+        float classGrain, float lateral)
     {
         float w = Mathf.Max(width, 1f);
         float reach = Mathf.Min(p.floodplainWidths * w * lateral, p.maxReach);
@@ -370,30 +242,23 @@ public static partial class Sediment
         }
         if (sum <= 0f)
             return false;
-        foreach ((int i, float weight, float d) in weights)
+        foreach ((int i, float weight, _) in weights)
         {
             // The kernel is divided by its sum, so the deposit is laid in full on the ground that is there.
             float thickness = amount * weight / sum;
             raw[i] += thickness;
-            if (classGrain >= 0f)
-            {
-                grainSum[i] += thickness * classGrain;
-                continue;
-            }
-            int x = i % sizeX - cx, z = i / sizeX - cz;
-            float lean = d > 0f ? Mathf.Max(0f, Vector2.Dot(inner, new Vector2(x, z)) / d) : 0f;
-            float fining = Mathf.Max(p.finingWidths * w * (1f + p.bendBias * lean), 0.5f);
-            grainSum[i] += thickness * (float)Principles.SedimentTransport.DownstreamFining(grain, d, 1.0 / fining);
+            grainSum[i] += thickness * classGrain;
         }
         return true;
     }
 
     /// <summary>
-    /// Spreads each channel cell's deposit over the floodplain: ground near its water, within reach, Gaussian; grain fines with
-    /// distance. Where the river meets still water (<paramref name="still"/>) its deposit spreads with its jet instead, along the
-    /// flow's direction (the discharge-weighted momentum carried down the network) and widening downstream. The result is in
-    /// metres at the ledger's kappa (<see cref="DepositLedger"/>); the totals say where the volume went. With
-    /// <paramref name="grains"/> (S3) each grain class is laid with its own kernel and keeps its own grain index.
+    /// Spreads each channel cell's deposit over the floodplain: ground near its water, within reach, Gaussian. Each grain
+    /// class is laid with its own kernel and keeps its own grain index (<paramref name="grains"/>, filled by <see cref="Deposits"/>;
+    /// <paramref name="depositGrain"/> is no longer read here). Where the river meets still water (<paramref name="still"/>) its
+    /// deposit spreads with its jet instead, along the flow's direction (the discharge-weighted momentum carried down the network)
+    /// and widening downstream. The result is in metres at the ledger's kappa (<see cref="DepositLedger"/>); the totals say where
+    /// the volume went.
     /// </summary>
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, float[] discharge = null, bool[] still = null,
@@ -406,12 +271,12 @@ public static partial class Sediment
         var grainSum = new float[n];
         var weights = new List<(int cell, float weight, float d)>();
         var jetShape = new List<(int cell, int bin, float gauss)>();
-        bool byClass = grains != null && grains.Deposit != null;
+        if (grains == null || grains.Deposit == null)
+            throw new System.ArgumentException("the spread lays each grain class: pass the loads Sediment.Deposits filled", nameof(grains));
         // The momentum each cell's water carries (cells are ordered highest first, so donors come before receivers).
         Vector2[] momentum = discharge != null && still != null ? Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare) : null;
-        int classes = byClass ? grains.Count : 0;
-        if (grains != null)
-            System.Array.Clear(grains.WashloadByClass, 0, grains.WashloadByClass.Length); // a total of this spread, like Washload
+        int classes = grains.Count;
+        System.Array.Clear(grains.WashloadByClass, 0, grains.WashloadByClass.Length); // a total of this spread, like Washload
         // Still-water regions, cached per region so each is found once (the jet's leftover spreads over its own region).
         int[] regionLabel = new int[n];
         System.Array.Fill(regionLabel, -1);
@@ -447,13 +312,13 @@ public static partial class Sediment
         {
             // Overbank floods (we-8): the mud a flood left beside this cell is laid by the floodplain spread as fines, whether or
             // not the channel itself dropped anything here.
-            if (byClass && grains.Overbank != null && grains.Overbank[c] > 0f)
+            if (grains.Overbank != null && grains.Overbank[c] > 0f)
             {
                 int fines = grains.Count - 1;
                 float mud = grains.Overbank[c];
                 offered += mud;
-                float lateral = p.settlingLength ? (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed) : 1f;
-                if (!Floodplain(c, mud, p.grains[fines].index, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights,
+                float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
+                if (!Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights,
                         p.grains[fines].index, lateral))
                     unplaced += mud;
             }
@@ -462,17 +327,6 @@ public static partial class Sediment
             offered += deposit[c];
             bool jet = momentum != null && still[c] && momentum[c] != Vector2.zero;
             float w = Mathf.Max(width[c], 1f);
-            if (!byClass)
-            {
-                if (jet)
-                {
-                    if (!Jet(c, momentum[c].normalized, deposit[c], depositGrain[c], w, filled[c] + p.floodHeight, natural, sizeX, sizeZ, p, raw, grainSum, weights))
-                        unplaced += deposit[c];
-                }
-                else if (!Floodplain(c, deposit[c], depositGrain[c], width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights))
-                    unplaced += deposit[c];
-                continue;
-            }
             // By class: the cell's deposit (it may have been cut to none for a seep) divided as the classes dropped it.
             float classTotal = 0f;
             for (int k = 0; k < classes; k++)
@@ -487,7 +341,7 @@ public static partial class Sediment
             int jetSteps = 0;
             float jetDepth = 0f;
             Vector2 jetAxis = Vector2.zero;
-            if (jet && p.jetClasses)
+            if (jet)
             {
                 jetSteps = Mathf.Max((int)p.jetMaxReach, 1);
                 float u0 = grains.MouthSpeed != null && grains.MouthSpeed[c] > 0f ? grains.MouthSpeed[c] : grains.Speed[c];
@@ -511,55 +365,46 @@ public static partial class Sediment
                 GrainClass g = p.grains[k];
                 if (jet)
                 {
-                    if (p.jetClasses)
+                    // The jet settles each class over its own length; what is left suspended or unlaid spreads over the still region.
+                    float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
+                    float unlaid;
+                    JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, weights, out unlaid);
+                    foreach ((int i, float weight, float d) in weights)
                     {
-                        // The jet settles each class over its own length; what is left suspended or unlaid spreads over the still region.
-                        float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
-                        float unlaid;
-                        JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, weights, out unlaid);
-                        foreach ((int i, float weight, float d) in weights)
-                        {
-                            raw[i] += amount * weight;
-                            grainSum[i] += amount * weight * g.index;
-                        }
-                        float left = amount * (remaining + unlaid);
-                        if (left > 0f)
-                        {
-                            List<int> region = RegionOf(c);
-                            if (regionEdge[regionLabel[c]])
-                            {
-                                washload += left;
-                                grains.WashloadByClass[k] += left;
-                            }
-                            else
-                            {
-                                float per = left / region.Count;
-                                foreach (int i in region)
-                                {
-                                    raw[i] += per;
-                                    grainSum[i] += per * g.index;
-                                }
-                            }
-                        }
+                        raw[i] += amount * weight;
+                        grainSum[i] += amount * weight * g.index;
                     }
-                    else
+                    float left = amount * (remaining + unlaid);
+                    if (left > 0f)
                     {
-                        if (!Jet(c, momentum[c].normalized, amount, depositGrain[c], w, filled[c] + p.floodHeight, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index))
-                            unplaced += amount;
+                        List<int> region = RegionOf(c);
+                        if (regionEdge[regionLabel[c]])
+                        {
+                            washload += left;
+                            grains.WashloadByClass[k] += left;
+                        }
+                        else
+                        {
+                            float per = left / region.Count;
+                            foreach (int i in region)
+                            {
+                                raw[i] += per;
+                                grainSum[i] += per * g.index;
+                            }
+                        }
                     }
                 }
                 else
                 {
-                    float lateral = p.settlingLength ? (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed) : 1f;
-                    if (!Floodplain(c, amount, depositGrain[c], width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index, lateral))
+                    float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
+                    if (!Floodplain(c, amount, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index, lateral))
                         unplaced += amount;
                 }
             }
         }
         ledger.Lay(raw, grainSum, p, unplaced, offered, out alluvium, out grainSize, out LayTotals totals);
         totals.Washload = washload * ledger.Kappa;
-        if (grains != null)
-            grains.Washload = washload;
+        grains.Washload = washload;
         return totals;
     }
 }
