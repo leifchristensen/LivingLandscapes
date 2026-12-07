@@ -65,14 +65,8 @@ public class SedimentSettings
     public float mainRiverShare = 0.12f;
 
     /// <summary>
-    /// Grain loads (HYDRO-UNIFICATION S3a, #186): the load is carried as one number per grain class (<see cref="grains"/>) instead of
-    /// one lumped load with a mean grain. Capacity is shared among the classes the water is fast enough to carry. Default on (grain-5, #186). Off
-    /// (-ll-grains=none): the old scalar load.
-    /// </summary>
-    public bool grainClasses = true;
-
-    /// <summary>
-    /// The grain table, coarsest first (the middle row is the reference grain: sand). <c>index</c> is the grain size the layers report
+    /// The grain table (HYDRO-UNIFICATION S3, #186): the load is carried as one number per grain class, and the capacity is shared
+    /// among the classes the water is fast enough to carry. Coarsest first (the middle row is the reference grain: sand). <c>index</c> is the grain size the layers report
     /// for a pure class (inside the ground-rule bands 0.5 and 0.33), <c>diameter</c> the grain diameter in millimetres (the fall
     /// speed comes from the shared law, <see cref="GrainClass.FallSpeed"/>), and <c>criticalSpeed</c> the flow speed (m/s) at which
     /// the class starts to move (Hjulstrom/Shields).
@@ -112,11 +106,11 @@ public class SedimentSettings
 
     /// <summary>
     /// Overbank floods (we-8, issues #275 and #186; WATER-ENERGY.md section 7): how much of a river's mud passes in flood, 0..1.
-    /// On the grain path each running channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its
+    /// Each running channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its
     /// floodplain (w the fines' fall speed, A the floodable ground belonging to that cell, Q the water passing), laid by the
     /// floodplain spread with the fines' grain. Small rivers keep silty plains, big ones much less. Only fines flood; sand and
-    /// gravel already lie by the channel. 0: no floods. The one tuning value of the floods; read only
-    /// with <see cref="grainClasses"/> on (normal play; off with -ll-grains=none) (the -ll-flood=share switch overrides it for calibration).
+    /// gravel already lie by the channel. 0: no floods. The one tuning value of the floods
+    /// (the -ll-flood=share switch overrides it for calibration).
     /// </summary>
     public float floodShare = 1f;
 

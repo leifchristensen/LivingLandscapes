@@ -108,13 +108,7 @@ public static partial class TerrainChannels
             if (parts.Length > 1)
                 p.feedback.passes = int.Parse(parts[1]);
         }
-        // The grain loads are normal play (grain-5, #186). -ll-grains=none restores the old scalar load until grain-6 removes it;
-        // classes = S3a, settling adds S3b, full adds S3c (HYDRO-UNIFICATION S3). Invariants.GrainFinesDownstream reads the same value.
-        if (GenCommandLine.TryGetCommandLineArg("ll-grains", out string grainsArg))
-        {
-            p.sediment.grainClasses = grainsArg != "none";
-        }
-        // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration; read only with the grain classes on.
+        // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration.
         if (GenCommandLine.TryGetCommandLineArg("ll-flood", out string floodArg))
             p.sediment.floodShare = float.Parse(floodArg, System.Globalization.CultureInfo.InvariantCulture);
         int passes = Mathf.Max(3, p.feedback.passes + 2), aggraded = 0;
@@ -180,9 +174,9 @@ public static partial class TerrainChannels
             // The network's deposits raise the ground it will be routed over next (P7 feedback).
             if (pass >= 1 && pass < passes - 1 && p.feedback.passes > 0)
             {
-                // Measurement only (#186 grain order 4): with the grain classes on, keep copies of the ground and water surface
+                // Measurement only (#186 grain order 4): keep copies of the ground and water surface
                 // around each pass for the invariant 2 diagnosis; nothing reads them back.
-                if (p.sediment.grainClasses && system.Aggradation == null)
+                if (system.Aggradation == null)
                 {
                     system.Aggradation = new AggradationTrace();
                     system.Aggradation.Snapshot(height, filled);

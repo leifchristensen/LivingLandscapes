@@ -8,7 +8,7 @@ namespace LivingLandscapes.Tests;
 
 /// <summary>
 /// Steps S3a-S3c of the hydrology unification (#186): sediment carried as separate loads per grain class (gravel, sand, fines).
-/// Guards: one class is the old lumped load exactly; every class conserves mass (supplied = deposited + left at the end); the capacity
+/// Guards: a one-class table is a lumped load; every class conserves mass (supplied = deposited + left at the end); the capacity
 /// is shared among the classes the water can move and never exceeded; coarse settles before fine; joins add and splits share the
 /// loads; the jet's washload is booked, not lost; the mouth jet thins monotonically along its axis and books every class to its supply.
 /// </summary>
@@ -61,7 +61,7 @@ public class GrainLoadsTests
                 out exits, grains: grains);
     }
 
-    private static SedimentSettings Classes() => new SedimentSettings { grainClasses = true };
+    private static SedimentSettings Classes() => new SedimentSettings();
 
     private static float Sum(float[] values)
     {
@@ -84,7 +84,7 @@ public class GrainLoadsTests
         return mass > 0f ? moment / mass : float.NaN;
     }
 
-    /// <summary>A grain table of one class is a lumped load: it is always competent and the books close (replaces the old-path comparison).</summary>
+    /// <summary>A grain table of one class is a lumped load: it is always competent and the books close.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -790,11 +790,6 @@ public class GrainLoadsTests
     /// none), so the code defaults are the live values.
     ///
     /// Consumers found by grep (2026-11-09):
-    /// - settleShare (0.04): Sediment.cs:217 (share of the excess load settling in one cell), Sediment.cs:224 (slow share below a
-    ///   junction), Sediment.Grains.cs:130 (the per-class settling length falls back to it when the length switch is off).
-    /// - jetSettleWidths (5): Sediment.cs:269 (a mouth jet settles its load over this many channel widths), Sediment.cs:436
-    ///   (a class's jet reach scales the settling length by the reference fall speed over its own).
-    /// - jetReachLengths (3): Sediment.cs:269 and :437 (the jet reaches this many settling lengths).
     /// - settlingCompression (1), ellMin (1): Sediment.Grains.cs, the per-class settling length
     ///   Length = Max(settlingCompression x SettlingLength(max(u,uMin), max(d,dMin), FallSpeed), ellMin) cells.
     /// - uMin (0.05 m/s), dMin (0.05 m): the still-water floors in that same length (Sediment.Grains.cs:126) and, for uMin, the
@@ -804,22 +799,15 @@ public class GrainLoadsTests
     ///   (Sediment.Grains.cs:92).
     /// - jetMaxReach (60): Sediment.cs:438 caps the jet at this many cells; what would settle beyond leaves as washload (:439-444).
     /// - the grain table (index / diameter / criticalSpeed): Sediment.cs, the classes the load is split into.
-    /// - mean grain index of a deposit: written at Sediment.cs:231 (lumped path) and Sediment.Grains.cs:303 (per class); read by
+    /// - mean grain index of a deposit: written per class at Sediment.Grains.cs (the mean of the classes dropped); read by
     ///   the jet and floodplain spread (Sediment.cs:408/411/446/453) into DepositLedger.cs:105 (grainSize = Clamp01(grainSum/raw)),
     ///   stored as the layer's GrainSize (SedimentLayers.cs:20), published as LL_GrainSize (SedimentWorkers.cs:20-28), which the
     ///   floor seepage rules threshold at grainSilt 0.25 / grainGravel 0.7 (FloorSeepageRules.cs:29-30, used by
     ///   FloorSeepageGrid.cs:19/33), and checked downstream by invariant 9 (Invariants.cs:205).
     ///
-    /// The fixture numbers are main's (88dda93): with grains = null (the old path, -ll-grains=none) Deposits and Spread are the old lumped
-    /// path unchanged, so these literals pin what the switches must never alter.
+    /// The fixture numbers are the grain path's as measured when the old one-load path was deleted (grain-6, #186): they pin what
+    /// the settings above must never alter by accident.
     /// </summary>
-    [Fact]
-    public void GrainPathIsNormalPlayByDefault()
-    {
-        var p = new SedimentSettings();
-        Assert.True(p.grainClasses);
-    }
-
     [Fact]
     public void EveryConsumerOfTheSettlingConstantsIsPinned()
     {

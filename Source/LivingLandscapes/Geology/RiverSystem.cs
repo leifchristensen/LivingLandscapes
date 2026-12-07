@@ -119,14 +119,14 @@ public class RiverSystem
 
     /// <summary>
     /// Measurement only (#186 grain order 4): the grain loads of the final sediment walk (speed, depth, slope, per-class deposit,
-    /// local pick-up and load carried in per cell), kept for the invariant 9 diagnosis table. Null with the grain classes off.
+    /// local pick-up and load carried in per cell), kept for the invariant 9 diagnosis table. Null until the sediment walk has run.
     /// Nothing reads it back into the map.
     /// </summary>
     public GrainLoads FinalGrains;
 
     /// <summary>
     /// Measurement only (#186 grain order 4): ground and water surface before the first feedback (aggradation) pass and after
-    /// each, for the invariant 2 and dry-hollow diagnosis lines. Null with the grain classes off. Nothing reads it back.
+    /// each, for the invariant 2 and dry-hollow diagnosis lines. Null when no feedback pass ran. Nothing reads it back.
     /// </summary>
     public AggradationTrace Aggradation;
 

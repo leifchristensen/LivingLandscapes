@@ -36,28 +36,24 @@ public static partial class Sediment
         system.SiltyCells = silty;
         system.MidGrainCells = mid;
         system.CoarseGrainCells = coarse;
-        string classLine = "";
-        if (grains != null)
+        var parts = new List<string>();
+        for (int k = 0; k < grains.Count; k++)
         {
-            var parts = new List<string>();
-            for (int k = 0; k < grains.Count; k++)
-            {
-                float supplied = grains.Supplied[k];
-                float percent = supplied > 0f ? 100f / supplied : 0f;
-                // Deposited is what the channel dropped; the spread then carries the washload part of it off the map, so the three
-                // shares below add up to the supply.
-                // Overbank floods (we-8) are booked apart from the channel's drop: supplied = deposited + overbank + exits.
-                float flood = grains.Overbanked[k];
-                float wash = grains.WashloadByClass[k], settled = grains.Deposited[k] + flood - wash, exits = grains.Exits[k];
-                parts.Add($"{p.grains[k].name}: supplied {supplied:0}, settled on the map {settled:0} ({settled * percent:0.0}%)" +
-                          (flood > 0f ? $" of which by floods {flood:0} ({flood * percent:0.0}%)" : "") + ", " +
-                          $"washed off the map {wash:0} ({wash * percent:0.0}%), left at channel ends {exits:0} ({exits * percent:0.0}%)");
-            }
-            classLine = ", classes: " + string.Join("; ", parts);
+            float supplied = grains.Supplied[k];
+            float percent = supplied > 0f ? 100f / supplied : 0f;
+            // Deposited is what the channel dropped; the spread then carries the washload part of it off the map, so the three
+            // shares below add up to the supply.
+            // Overbank floods (we-8) are booked apart from the channel's drop: supplied = deposited + overbank + exits.
+            float flood = grains.Overbanked[k];
+            float wash = grains.WashloadByClass[k], settled = grains.Deposited[k] + flood - wash, exits = grains.Exits[k];
+            parts.Add($"{p.grains[k].name}: supplied {supplied:0}, settled on the map {settled:0} ({settled * percent:0.0}%)" +
+                      (flood > 0f ? $" of which by floods {flood:0} ({flood * percent:0.0}%)" : "") + ", " +
+                      $"washed off the map {wash:0} ({wash * percent:0.0}%), left at channel ends {exits:0} ({exits * percent:0.0}%)");
         }
+        string classLine = ", classes: " + string.Join("; ", parts);
         return $"sediment: {eroded:0} supplied, {total:0} deposited ({(total > 0f ? 100f * atBase / total : 0f):0}% at base level), " +
                $"alluvium over {100f * covered / filled.Length:0.0}% of the map, thickest {thickest:0.00} m " +
-               $"(kappa {ledger.Kappa:0.####}{(ledger.KappaClamped ? " clamped" : "")}, laid {laid.Laid:0} m3, clipped {laid.Clipped:0}, unplaced {laid.Unplaced:0}{(grains != null ? $", washload {laid.Washload:0}" : "")})" +
+               $"(kappa {ledger.Kappa:0.####}{(ledger.KappaClamped ? " clamped" : "")}, laid {laid.Laid:0} m3, clipped {laid.Clipped:0}, unplaced {laid.Unplaced:0}, washload {laid.Washload:0})" +
                $", grain cells >0.05m: silty {silty}, mid {mid}, coarse {coarse}" + classLine;
     }
 }
