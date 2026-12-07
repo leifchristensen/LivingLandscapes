@@ -83,7 +83,7 @@ public static partial class TerrainChannels
             trace.Rise.Add((float[])rises.Clone());
             trace.Standing.Add((bool[])stillNow.Clone());
             trace.Moving.Add((bool[])moving.Clone());
-            trace.ClassDeposit.Add(grains?.Deposit);
+            trace.ClassDeposit.Add(grains.Deposit);
         }
         int raised = 0;
         for (int i = 0; i < n; i++)

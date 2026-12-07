@@ -797,10 +797,10 @@ public class GrainLoadsTests
     ///   settings since the still-water-floor step (#186); before that the same two literals sat inline in those expressions.
     /// - competenceSharpness (6): the steepness of the logistic that switches a class on around its critical speed
     ///   (Sediment.Grains.cs:92).
-    /// - jetMaxReach (60): Sediment.cs:438 caps the jet at this many cells; what would settle beyond leaves as washload (:439-444).
+    /// - jetMaxReach (60): the jet in Sediment.cs stops at this many cells; what would settle beyond leaves as washload.
     /// - the grain table (index / diameter / criticalSpeed): Sediment.cs, the classes the load is split into.
     /// - mean grain index of a deposit: written per class at Sediment.Grains.cs (the mean of the classes dropped); read by
-    ///   the jet and floodplain spread (Sediment.cs:408/411/446/453) into DepositLedger.cs:105 (grainSize = Clamp01(grainSum/raw)),
+    ///   the jet and floodplain spread (Sediment.cs, Spread) into DepositLedger.cs:105 (grainSize = Clamp01(grainSum/raw)),
     ///   stored as the layer's GrainSize (SedimentLayers.cs:20), published as LL_GrainSize (SedimentWorkers.cs:20-28), which the
     ///   floor seepage rules threshold at grainSilt 0.25 / grainGravel 0.7 (FloorSeepageRules.cs:29-30, used by
     ///   FloorSeepageGrid.cs:19/33), and checked downstream by invariant 9 (Invariants.cs:205).
@@ -869,14 +869,14 @@ public class GrainLoadsTests
         int[] spots = { Row * SizeX + 6, (Row + 1) * SizeX + 6, (Row + 4) * SizeX + 6, Row * SizeX + 23 };
         for (int i = 0; i < 4; i++)
         {
-            Assert.Equal(dep[i], deposit[cells[i]], 3);
-            Assert.Equal(grn[i], grain[cells[i]], 3);
-            Assert.Equal(all[i], alluvium[spots[i]], 3);
-            Assert.Equal(gs[i], grainSize[spots[i]], 3);
+            Assert.Equal(dep[i], deposit[cells[i]], 4);
+            Assert.Equal(grn[i], grain[cells[i]], 4);
+            Assert.Equal(all[i], alluvium[spots[i]], 4);
+            Assert.Equal(gs[i], grainSize[spots[i]], 4);
         }
-        Assert.Equal(offered, t.Offered, 1);
-        Assert.Equal(laid, t.Laid, 1);
-        Assert.Equal(clipped, t.Clipped, 1);
+        Assert.Equal(offered, t.Offered, 2);
+        Assert.Equal(laid, t.Laid, 2);
+        Assert.Equal(clipped, t.Clipped, 2);
         Assert.Equal(unplaced, t.Unplaced, 2);
         Assert.Equal(washload, t.Washload, 2); // what the jet could not lay leaves the map where the still water touches its edge
     }
