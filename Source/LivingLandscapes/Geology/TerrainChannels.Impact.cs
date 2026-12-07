@@ -69,7 +69,7 @@ public static partial class TerrainChannels
     /// <summary>Returns the number of cuts; lowers <paramref name="height"/> and <paramref name="filled"/> along them.</summary>
     /// <param name="gouged">Ground (cubic metres) each striking cell's water cut away, added to: it joins that water's load.</param>
     /// <remarks>
-    /// One hydraulics (S2b): the reach slope, every donor's jet and the incoming momentum come from <see cref="Hydraulics"/>
+    /// One hydraulics (S2b): the reach slope, the river speed (the momentum balance over every donor) and the incoming momentum come from <see cref="Hydraulics"/>
     /// (using <paramref name="secondary"/>, <paramref name="secondaryShare"/> and <paramref name="discharge"/>).
     /// </remarks>
     private static int Impact(List<int> cells, float[] height, float[] filled, int[] receiver, int[] main, int[] secondary, float[] secondaryShare,
