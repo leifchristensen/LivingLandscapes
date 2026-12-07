@@ -156,12 +156,12 @@ public sealed class GrainLoads
     public float ReferenceFall => P.grains[P.grains.Count / 2].FallSpeed;
 
     /// <summary>Null when the grain loads are off.</summary>
-    public static GrainLoads Create(SedimentSettings p, float manningN, float jetWidths, List<int> cells, int[] receiver, int[] secondary, float[] filled,
-        float[] depth, float[] width, int sizeX)
+    public static GrainLoads Create(SedimentSettings p, float manningN, List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge,
+        float[] filled, float[] depth, int sizeX)
     {
         if (!p.grainClasses || p.grains == null || p.grains.Count == 0)
             return null;
-        float[] speed = Hydraulics.Speeds(cells, receiver, secondary, filled, depth, width, sizeX, manningN, jetWidths);
+        float[] speed = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, manningN);
         var grains = new GrainLoads(p, speed, depth) { ManningN = manningN };
         return grains;
     }

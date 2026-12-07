@@ -162,36 +162,49 @@ public static class Hydraulics
     }
 
     /// <summary>
-    /// The speed each channel cell runs at (S2b, one slope): Manning on the <see cref="ReachSlope"/> the shape and the sediment
-    /// budget read, or the speed a donor carries in as a jet if that is faster. Every donor counts: a cell hands its speed on to
-    /// its receiver and, at a split, to its <paramref name="secondary"/> way too, so below a confluence the jet of the faster
-    /// tributary is kept, not only the main donor's. Cells are ordered highest first; the jet decays over
-    /// <paramref name="jetWidths"/> widths of the receiving cell's channel.
+    /// The speed each channel cell runs at (S2b, one slope; momentum balance, #262): the water arrives with the discharge-weighted
+    /// speed of its donors (momentum kept where flows join, <see cref="Principles.FlowMomentum.JoinedSpeed"/>) and the bed pulls it
+    /// towards the uniform (Manning, critical-capped) speed of this cell over the step it took in
+    /// (<see cref="Principles.FlowMomentum.SpeedAfterStep"/>): it slows gradually where the channel gets shallower or flatter and
+    /// speeds up gradually where it gets steeper, so wide deep rivers keep their speed further. A cell no water arrives at starts
+    /// at its uniform speed. Every donor counts: a cell hands its water (<paramref name="discharge"/>) and speed on to its
+    /// receiver and, at a split, the <paramref name="secondaryShare"/> of it to its <paramref name="secondary"/> way. Cells are
+    /// ordered highest first.
     /// </summary>
-    public static float[] Speeds(List<int> cells, int[] receiver, int[] secondary, float[] filled, float[] depth, float[] width, int sizeX,
-        float manningN, float jetWidths)
+    public static float[] Speeds(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float[] filled,
+        float[] depth, int sizeX, float manningN)
     {
         var speeds = new float[filled.Length];
-        var jet = new float[filled.Length];
-        void Hand(int from, int to) =>
-            jet[to] = Mathf.Max(jet[to], Jet(speeds[from], StepLength(from, to, sizeX), jetWidths * Mathf.Max(width[to], 1f)));
+        var sumQ = new float[filled.Length];
+        var sumQu = new float[filled.Length];
+        var sumQLength = new float[filled.Length];
+        // The place for the spreading step into still water (water drags more water along as it widens) if that is ever added.
+        void Hand(int from, int to, float q)
+        {
+            sumQ[to] += q;
+            sumQu[to] += q * speeds[from];
+            sumQLength[to] += q * StepLength(from, to, sizeX);
+        }
         foreach (int c in cells)
         {
-            float speed = Mathf.Max(Speed(depth[c], ReachSlope(c, receiver, filled, sizeX), manningN), jet[c]);
+            float uniform = Speed(depth[c], ReachSlope(c, receiver, filled, sizeX), manningN);
+            float speed = uniform;
+            if (sumQ[c] > 0f)
+            {
+                float incoming = (float)Principles.FlowMomentum.JoinedSpeed(sumQu[c], sumQ[c]);
+                float step = sumQLength[c] / sumQ[c];
+                float d = Mathf.Max(depth[c], 0.01f);
+                speed = (float)Principles.FlowMomentum.SpeedAfterStep(incoming, uniform, d, Principles.FlowResistance.DragCoefficient(d, manningN), step);
+            }
             speeds[c] = speed;
+            float share = secondary != null && secondaryShare != null && secondary[c] >= 0 ? secondaryShare[c] : 0f;
             if (receiver[c] >= 0)
-                Hand(c, receiver[c]);
-            if (secondary != null && secondary[c] >= 0)
-                Hand(c, secondary[c]);
+                Hand(c, receiver[c], discharge[c] * (1f - share));
+            if (share > 0f)
+                Hand(c, secondary[c], discharge[c] * share);
         }
         return speeds;
     }
-
-    /// <summary>
-    /// The speed a jet leaves behind it (P5): <paramref name="speed"/> decayed by exp(-distance / jetLength). A cell runs at
-    /// least the strongest of its donors'.
-    /// </summary>
-    public static float Jet(float speed, float distance, float jetLength) => speed * Mathf.Exp(-distance / jetLength);
 
     /// <summary>Downstream direction of each channel cell, averaged over a few steps up and down the channel.</summary>
     public static Vector2[] Directions(List<int> cells, int[] receiver, int[] main, int sizeX, int steps)

@@ -213,7 +213,7 @@ public static partial class TerrainChannels
     /// the arrays the grain loads read); bank removal by impact cuts; silty ground (as the sediment layers counted it); and the
     /// entry flow and load of each world-river entry cell (the graded entry load the sediment budget adds there).
     /// </summary>
-    private static List<string> WaterEnergyLines(List<int> cells, int[] receiver, int[] secondary, float[] discharge, float dischargeScale, float[] filled,
+    private static List<string> WaterEnergyLines(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float dischargeScale, float[] filled,
         float[] depth, float[] width, bool[] moving, bool[] baseLevel, float[] inflow, bool[] worldSource, ImpactTally impact, int cutCells, float removed,
         int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system)
     {
@@ -224,7 +224,7 @@ public static partial class TerrainChannels
             "{4} cut through ({5} of those removed no ground), {6} deflected (removed nothing)",
             impact.Turned, p.impact.minTurn, impact.Passes, impact.Over, impact.Cuts, impact.CutsRemovingNothing, impact.Deflected));
 
-        float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, filled, depth, width, sizeX, p.impact.manningN, p.impact.jetWidths);
+        float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, p.impact.manningN);
         var ratios = new List<float>();
         int above = 0;
         foreach (int c in cells)
