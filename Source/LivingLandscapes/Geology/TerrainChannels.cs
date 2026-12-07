@@ -115,6 +115,9 @@ public static partial class TerrainChannels
             p.sediment.settlingLength = grainsArg == "settling" || grainsArg == "full";
             p.sediment.jetClasses = grainsArg == "full";
         }
+        // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration; read only with the grain classes on.
+        if (GenCommandLine.TryGetCommandLineArg("ll-flood", out string floodArg))
+            p.sediment.floodShare = float.Parse(floodArg, System.Globalization.CultureInfo.InvariantCulture);
         int passes = Mathf.Max(3, p.feedback.passes + 2), aggraded = 0;
         float aggradedVolume = 0f;
         // The one deposit ledger of the map (S4): its kappa is fixed by the first pass that deposits and held, so the feedback
@@ -256,6 +259,7 @@ public static partial class TerrainChannels
         // The sediment budget: in-channel deposits make bars (also below confluences, where a tributary brings more than the
         // joined flow can carry), and the floodplain fields.
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, p.impact.jetWidths, cells, receiver, secondary, filled, depthBeforeScour, width, sizeX);
+        grains?.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,
             secondary: secondary, secondaryShare: secondaryShare, grains: grains);

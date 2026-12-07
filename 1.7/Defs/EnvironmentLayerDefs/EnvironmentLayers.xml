@@ -80,6 +80,14 @@
             <li><biome>Desert</biome><absorption>0.6</absorption></li>
             <li><biome>ExtremeDesert</biome><absorption>0.7</absorption></li>
           </biomeAbsorption>
+          <sediment>
+            <!-- Overbank floods (grain classes only, -ll-grains): how much of a river's mud passes in flood, 0 to 1. Each running
+                 channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its floodplain (w the fines' fall
+                 speed, A the floodable ground beside that cell, Q the water passing). 0 switches the floods off. Calibrated (we-8): 1 puts
+                 the silty share of the sediment cells on g1 and h1 closest to the same maps without grain classes, without
+                 exceeding it (0.25 and 0.5 stay further below). -->
+            <floodShare>1</floodShare>
+          </sediment>
         </terrainChannels>
         <cellSize>1</cellSize>
         <strata>

@@ -135,6 +135,16 @@ public class SedimentSettings
     /// <summary>How sharply a class switches on around its critical speed (logistic steepness); a smooth weight, not a step.</summary>
     public float competenceSharpness = 6f;
 
+    /// <summary>
+    /// Overbank floods (we-8, issues #275 and #186; WATER-ENERGY.md section 7): how much of a river's mud passes in flood, 0..1.
+    /// On the grain path each running channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its
+    /// floodplain (w the fines' fall speed, A the floodable ground belonging to that cell, Q the water passing), laid by the
+    /// floodplain spread with the fines' grain. Small rivers keep silty plains, big ones much less. Only fines flood; sand and
+    /// gravel already lie by the channel. 0: no floods (the grain path as before). The one tuning value of the floods; read only
+    /// with <see cref="grainClasses"/> on (the -ll-flood=share switch overrides it for calibration).
+    /// </summary>
+    public float floodShare = 1f;
+
     /// <summary>The number of cells the jet marches (the jet's length, in cells); the march's steps are the bins the deposit is spread over.</summary>
     public float jetMaxReach = 60f;
 
@@ -435,6 +445,18 @@ public static partial class Sediment
         }
         foreach (int c in cells)
         {
+            // Overbank floods (we-8): the mud a flood left beside this cell is laid by the floodplain spread as fines, whether or
+            // not the channel itself dropped anything here.
+            if (byClass && grains.Overbank != null && grains.Overbank[c] > 0f)
+            {
+                int fines = grains.Count - 1;
+                float mud = grains.Overbank[c];
+                offered += mud;
+                float lateral = p.settlingLength ? (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed) : 1f;
+                if (!Floodplain(c, mud, p.grains[fines].index, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights,
+                        p.grains[fines].index, lateral))
+                    unplaced += mud;
+            }
             if (deposit[c] <= 0f)
                 continue;
             offered += deposit[c];
