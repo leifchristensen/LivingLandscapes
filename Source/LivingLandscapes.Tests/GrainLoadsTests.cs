@@ -1452,14 +1452,71 @@ public class GrainLoadsTests
             ledger, out float[] alluvium, out float[] grainSize, channel.Discharge, channel.BaseLevel, grains: grains);
         AssertClose((total + grains.Overbanked[fines]) * ledger.Kappa, totals.Offered, "the spread is offered the flood mud too");
         AssertClose(totals.Offered, totals.Laid + totals.Clipped + totals.Unplaced + totals.Washload, "offered = laid + clipped + unplaced + washload");
-        // Ground beside the channel (off its row) gets only spread deposit; with floods some of it is the fines' grain.
+        // Ground beside the channel (off its row): the same channel with floodShare 0 is the baseline, so the flood mud (not the ordinary
+        // spread) is what makes the ground finer or adds ground.
+        float finest = FinestBesideTheChannel(alluvium, grainSize);
+        var dry = Classes(settling: true, jets: jets);
+        dry.floodShare = 0f;
+        dry.typicalThickness = 1f;
+        dry.maxThickness = 100f;
+        dry.minThickness = 0f;
+        var dryChannel = new Channel(true);
+        GrainLoads dryGrains = dryChannel.Grains(dry);
+        dryGrains.Floods(dryChannel.Filled, dryChannel.Width, null, SizeZ);
+        dryChannel.Deposits(dry, dryGrains, out float[] dryDeposit, out float[] dryGrain, out _, out _, out _, out _);
+        Sediment.Spread(dryChannel.Cells, dryChannel.Receiver, null, dryDeposit, dryGrain, dryChannel.Width, dryChannel.Filled, dryChannel.Filled, SizeX, SizeZ, dry,
+            new DepositLedger(), out float[] dryAlluvium, out float[] dryGrainSize, dryChannel.Discharge, dryChannel.BaseLevel, grains: dryGrains);
+        Assert.True(finest < FinestBesideTheChannel(dryAlluvium, dryGrainSize) || Sum(alluvium) > Sum(dryAlluvium),
+            "flood mud makes the ground beside the channel finer or thicker than the same channel without floods");
+    }
+
+    /// <summary>The finest grain index of ground off the channel's row that carries alluvium (1 when there is none).</summary>
+    private static float FinestBesideTheChannel(float[] alluvium, float[] grainSize)
+    {
         float finest = 1f;
         for (int i = 0; i < alluvium.Length; i++)
         {
             if (i / SizeX != Row && alluvium[i] > 0f)
                 finest = Math.Min(finest, grainSize[i]);
         }
-        Assert.True(finest < 0.42f, "flood mud makes ground beside the channel finer than sand");
+        return finest;
+    }
+
+    /// <summary>
+    /// The floodable area of one channel cell: 0 where all ground beside it is above the water level + 1 m or still water; the strip
+    /// of both banks (never more than 2 x reach x step) where it floods; wider with the fines' lateral reach; scales with the step.
+    /// </summary>
+    [Fact]
+    public void TheFloodableAreaFollowsTheGroundTheWaterCanReach()
+    {
+        var channel = new Channel(true);
+        var p = Classes(settling: true);
+        GrainLoads grains = channel.Grains(p);
+        var ground = new float[SizeX * SizeZ];
+        grains.Floods(ground, channel.Width, null, SizeZ);
+        var network = new bool[SizeX * SizeZ];
+        foreach (int c in channel.Cells)
+            network[c] = true;
+        int mid = Row * SizeX + SizeX / 2;
+        float level = 0f;
+        float flat = grains.FloodableArea(mid, level, 1f, network, null, SizeX, 1f);
+        Assert.True(flat > 0f, "flat low ground beside the channel floods");
+        float reach = Math.Min(p.floodplainWidths * 2f, p.maxReach);
+        Assert.True(flat <= 2f * reach, "never more than both banks over one step");
+        Assert.Equal(2f * flat, grains.FloodableArea(mid, level, 2f, network, null, SizeX, 1f), 3);
+        Assert.True(grains.FloodableArea(mid, level, 1f, network, null, SizeX, 1f, 2f) > flat, "the fines' longer lateral reach counts more ground");
+        Assert.Equal(0f, grains.FloodableArea(mid, level - 5f, 1f, network, null, SizeX, 1f), 3);
+        var still = new bool[SizeX * SizeZ];
+        Array.Fill(still, true);
+        Assert.Equal(0f, grains.FloodableArea(mid, level, 1f, network, still, SizeX, 1f), 3);
+        // Half the ground above the flood level halves the fraction (ground rows above the channel stay dry).
+        for (int z = 0; z < Row; z++)
+        {
+            for (int x = 0; x < SizeX; x++)
+                ground[z * SizeX + x] = 10f;
+        }
+        float half = grains.FloodableArea(mid, level, 1f, network, null, SizeX, 1f);
+        Assert.True(half > 0f && half < flat, "ground above the water level + 1 m does not flood");
     }
 
     /// <summary>Overbank floods with floodShare 0 give exactly the grain path without floods: every array and total, and the layers.</summary>

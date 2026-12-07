@@ -143,7 +143,7 @@ public class SedimentSettings
     /// gravel already lie by the channel. 0: no floods (the grain path as before). The one tuning value of the floods; read only
     /// with <see cref="grainClasses"/> on (the -ll-flood=share switch overrides it for calibration).
     /// </summary>
-    public float floodShare = 0.5f;
+    public float floodShare = 1f;
 
     /// <summary>The number of cells the jet marches (the jet's length, in cells); the march's steps are the bins the deposit is spread over.</summary>
     public float jetMaxReach = 60f;

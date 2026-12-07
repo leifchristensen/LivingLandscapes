@@ -117,15 +117,16 @@ public sealed class GrainLoads
 
     /// <summary>
     /// The floodable area (m^2, one cell = 1 m) belonging to one channel cell: 2 x reach x stepLength x floodable fraction, with
-    /// reach = min(floodplainWidths widths, maxReach) cells (the disc the floodplain spread searches for a class of lateral 1) and
+    /// reach = min(floodplainWidths widths x <paramref name="lateral"/>, maxReach) cells (the disc the floodplain spread searches for the fines: their
+    /// lateral length ratio, 1 without settling lengths) and
     /// the fraction the share of map cells in that disc that are not the channel (outside half its width, not a network cell),
     /// not still water and no higher than the water level + <paramref name="aboveWater"/> m. Counting the whole disc for every
     /// river cell would count the same ground many times; the strip of one step on both banks does not.
     /// </summary>
-    internal float FloodableArea(int c, float waterLevel, float stepLength, bool[] network, bool[] still, int sizeX, float aboveWater)
+    internal float FloodableArea(int c, float waterLevel, float stepLength, bool[] network, bool[] still, int sizeX, float aboveWater, float lateral = 1f)
     {
         float w = FloodWidthAt(c);
-        float reach = Mathf.Min(P.floodplainWidths * w, P.maxReach);
+        float reach = Mathf.Min(P.floodplainWidths * w * lateral, P.maxReach);
         float half = 0.5f * w, top = waterLevel + aboveWater;
         int cx = c % sizeX, cz = c / sizeX, r = Mathf.CeilToInt(reach);
         int all = 0, floodable = 0;
@@ -519,7 +520,9 @@ public static partial class Sediment
                 float passing = avail[fines] - drop[fines];
                 if (passing > 0f)
                 {
-                    float area = grains.FloodableArea(c, filled[c] + d, dx, network, baseLevel, sizeX, 1f);
+                    // The mud is laid with the fines' lateral reach (as Sediment.Spread does), so the area is counted over that reach.
+                    float lateral = p.settlingLength ? (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed) : 1f;
+                    float area = grains.FloodableArea(c, filled[c] + d, dx, network, baseLevel, sizeX, 1f, lateral);
                     float flow = Mathf.Max(u, p.uMin) * Mathf.Max(d, p.dMin) * grains.FloodWidthAt(c);
                     flood = passing * GrainLoads.OverbankShare(p.floodShare, p.grains[fines].FallSpeed, area, flow);
                     grains.Overbank[c] = flood;
