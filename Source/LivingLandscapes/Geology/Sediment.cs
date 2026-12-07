@@ -44,9 +44,6 @@ public class SedimentSettings
     /// </summary>
     public float jetSpreadRate = 0.12f;
 
-    /// <summary>Grain size falls off with distance from the channel over this many channel widths (levees and bars coarse, back swamps fine).</summary>
-    public float finingWidths = 1.5f;
-
     /// <summary>
     /// Map scale over physics (owner, 2026-10-20): deposits are scaled so the alluvium of the 90th percentile of covered ground is
     /// this many metres, so every map that has deposition shows it; the pattern within the map stays the budget's.
@@ -202,13 +199,13 @@ public static partial class Sediment
 
     /// <summary>
     /// Lays one deposit of a channel cell over the floodplain: ground near its water, within reach, Gaussian, leaning to the inside
-    /// of a bend or the slow side of a junction. Grain fines with distance from the channel, or (<paramref name="classGrain"/> of 0
-    /// or more, S3b) is the grain index of one class whose lateral reach is <paramref name="lateral"/> times the common one: coarse
-    /// stays by the channel, fines are carried across the plain. Returns false when there was no ground to lay it on.
+    /// of a bend or the slow side of a junction. The deposit is one grain class: <paramref name="classGrain"/> is its grain index and
+    /// its lateral reach is <paramref name="lateral"/> times the common one (S3b): coarse stays by the channel, fines are carried
+    /// across the plain. Returns false when there was no ground to lay it on.
     /// </summary>
-    private static bool Floodplain(int c, float amount, float grain, float width, Vector2[] flow, int[] receiver, ConfluenceZones zones, float[] filled,
+    private static bool Floodplain(int c, float amount, float width, Vector2[] flow, int[] receiver, ConfluenceZones zones, float[] filled,
         float[] natural, int sizeX, int sizeZ, SedimentSettings p, float[] raw, float[] grainSum, List<(int cell, float weight, float d)> weights,
-        float classGrain = -1f, float lateral = 1f)
+        float classGrain, float lateral)
     {
         float w = Mathf.Max(width, 1f);
         float reach = Mathf.Min(p.floodplainWidths * w * lateral, p.maxReach);
@@ -251,30 +248,23 @@ public static partial class Sediment
         }
         if (sum <= 0f)
             return false;
-        foreach ((int i, float weight, float d) in weights)
+        foreach ((int i, float weight, _) in weights)
         {
             // The kernel is divided by its sum, so the deposit is laid in full on the ground that is there.
             float thickness = amount * weight / sum;
             raw[i] += thickness;
-            if (classGrain >= 0f)
-            {
-                grainSum[i] += thickness * classGrain;
-                continue;
-            }
-            int x = i % sizeX - cx, z = i / sizeX - cz;
-            float lean = d > 0f ? Mathf.Max(0f, Vector2.Dot(inner, new Vector2(x, z)) / d) : 0f;
-            float fining = Mathf.Max(p.finingWidths * w * (1f + p.bendBias * lean), 0.5f);
-            grainSum[i] += thickness * (float)Principles.SedimentTransport.DownstreamFining(grain, d, 1.0 / fining);
+            grainSum[i] += thickness * classGrain;
         }
         return true;
     }
 
     /// <summary>
-    /// Spreads each channel cell's deposit over the floodplain: ground near its water, within reach, Gaussian; grain fines with
-    /// distance. Where the river meets still water (<paramref name="still"/>) its deposit spreads with its jet instead, along the
-    /// flow's direction (the discharge-weighted momentum carried down the network) and widening downstream. The result is in
-    /// metres at the ledger's kappa (<see cref="DepositLedger"/>); the totals say where the volume went. With
-    /// <paramref name="grains"/> (S3) each grain class is laid with its own kernel and keeps its own grain index.
+    /// Spreads each channel cell's deposit over the floodplain: ground near its water, within reach, Gaussian. Each grain
+    /// class is laid with its own kernel and keeps its own grain index (<paramref name="grains"/>, filled by <see cref="Deposits"/>;
+    /// <paramref name="depositGrain"/> is no longer read here). Where the river meets still water (<paramref name="still"/>) its
+    /// deposit spreads with its jet instead, along the flow's direction (the discharge-weighted momentum carried down the network)
+    /// and widening downstream. The result is in metres at the ledger's kappa (<see cref="DepositLedger"/>); the totals say where
+    /// the volume went.
     /// </summary>
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, float[] discharge = null, bool[] still = null,
@@ -334,7 +324,7 @@ public static partial class Sediment
                 float mud = grains.Overbank[c];
                 offered += mud;
                 float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
-                if (!Floodplain(c, mud, p.grains[fines].index, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights,
+                if (!Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights,
                         p.grains[fines].index, lateral))
                     unplaced += mud;
             }
@@ -413,7 +403,7 @@ public static partial class Sediment
                 else
                 {
                     float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
-                    if (!Floodplain(c, amount, depositGrain[c], width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index, lateral))
+                    if (!Floodplain(c, amount, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index, lateral))
                         unplaced += amount;
                 }
             }
