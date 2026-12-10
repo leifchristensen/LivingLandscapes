@@ -356,6 +356,104 @@ public class DepositLedgerTests
         Assert.Equal(0f, passed.Exit + passed.Unplaced + passed.Sea + passed.Lake, 6);
     }
 
+    private const int PondFromX = 10, PondToX = 14, PondFromZ = 3, PondToZ = 7;
+    private const float PondBed = 0.05f;
+
+    /// <summary>
+    /// L14c (#302): a channel along <see cref="Row"/> from x = 0 runs into still water enclosed inside the map (x 10..14, z 3..7, its
+    /// bed <see cref="PondBed"/> under the water, not touching the map's edge). With <paramref name="outlet"/> the channel leaves the
+    /// pond at x = 15 and runs on to the map's edge (x = 23); without it the channel ends in the pond (x = 14 has no receiver: a sink).
+    /// The land has no flood room (bankfull depth 0). A large sand deposit at x = 9 overfills the pond. <paramref name="level"/> is
+    /// the jet's flood surface over the pond.
+    /// </summary>
+    private static LayTotals PondSpread(bool outlet, out float[] onGround, out float[] natural, out bool[] still, out float level)
+    {
+        var p = new SedimentSettings { minThickness = 0f };
+        int n = SizeX * SizeZ, lastCell = outlet ? SizeX - 1 : PondToX;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        var filled = new float[n];
+        natural = new float[n];
+        var widths = new float[n];
+        var speed = new float[n];
+        var depth = new float[n];
+        var discharge = new float[n];
+        still = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = -1;
+            widths[i] = 2f;
+            speed[i] = 1.2f;
+        }
+        for (int z = PondFromZ; z <= PondToZ; z++)
+        {
+            for (int x = PondFromX; x <= PondToX; x++)
+            {
+                still[z * SizeX + x] = true;
+                natural[z * SizeX + x] = -PondBed;
+                depth[z * SizeX + x] = 1f;
+            }
+        }
+        for (int x = 0; x <= lastCell; x++)
+        {
+            int c = Row * SizeX + x;
+            cells.Add(c);
+            receiver[c] = x < lastCell ? c + 1 : -1;
+            discharge[c] = 10f;
+        }
+        var grains = new GrainLoads(p, speed, depth) { Deposit = new float[p.grains.Count][] };
+        for (int k = 0; k < p.grains.Count; k++)
+            grains.Deposit[k] = new float[n];
+        var deposit = new float[n];
+        int source = Row * SizeX + PondFromX - 1;
+        deposit[source] = 10f;
+        grains.Deposit[1][source] = 10f;
+        level = Sediment.FloodStage(Mathf.Max(1f, p.dMin), p);
+        return Sediment.Spread(cells, receiver, null, deposit, new float[n], widths, filled, natural, SizeX, SizeZ, p, new DepositLedger(p), out _,
+            out _, out onGround, discharge, still, grains: grains);
+    }
+
+    [Fact]
+    public void AFullPondPassesWhatItCannotHoldOnThroughItsOutlet()
+    {
+        // L14c (#302; P28 with accommodation): the pond lays the load up to the room under its flood surface; the rest leaves with the
+        // water by its outlet (x = 15) and the channel below receives it. None of it is booked as lake.
+        LayTotals t = PondSpread(true, out float[] onGround, out float[] natural, out bool[] still, out float level);
+        Assert.Equal(0f, t.Lake);
+        Assert.True(t.ThroughOutlets > 0f, "the pond had no room for all of it, so some must leave by the outlet");
+        Assert.Equal(1, t.OutletRegions);
+        Assert.True(t.Exit > 0f, "the channel below the outlet carries the load on to the map's edge");
+        for (int i = 0; i < onGround.Length; i++)
+        {
+            if (still[i])
+                Assert.True(natural[i] + onGround[i] <= level + 1e-4f, $"the pond bed at {i} is built above its flood surface");
+        }
+        Assert.Equal(t.Offered, Booked(t), 3);
+        Assert.Equal(0f, t.Unplaced, 6);
+    }
+
+    [Fact]
+    public void ASinkKeepsOnlyItsRoomAndReportsTheOverfill()
+    {
+        // L14c (#302): with no outlet (the channel ends in the pond) the pond is a sink. It holds what fits under its flood surface,
+        // filled to it; what does not fit is reported as the sink's overfill (lake, by the jet), not passed anywhere. The overfill
+        // is exactly what the same pond sends through its outlet when it has one.
+        LayTotals sink = PondSpread(false, out float[] onGround, out float[] natural, out bool[] still, out float level);
+        LayTotals open = PondSpread(true, out _, out _, out _, out _);
+        Assert.True(sink.Lake > 0f, "the overfill is reported");
+        Assert.Equal(sink.Lake, sink.LakeByJet, 3);
+        Assert.Equal(1, sink.SinkRegions);
+        Assert.Equal(0f, sink.ThroughOutlets);
+        Assert.Equal(0f, sink.Exit);
+        for (int i = 0; i < onGround.Length; i++)
+        {
+            if (still[i])
+                Assert.Equal(level, natural[i] + onGround[i], 3); // the sink is full: it keeps exactly its room
+        }
+        Assert.Equal(open.ThroughOutlets, sink.Lake, 2);
+        Assert.Equal(sink.Offered, Booked(sink), 3);
+    }
+
     [Fact]
     public void AChainEndingAtTheSeaDeliversWhatTheUpperCellsCouldNotHold()
     {

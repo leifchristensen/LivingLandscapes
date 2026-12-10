@@ -26,8 +26,31 @@ public struct LayTotals
     /// <summary>Volume carried into the sea: a still region open to the map's edge that the jet's reach had no room for, or the load a channel ending in it still carried.</summary>
     public float Sea;
 
-    /// <summary>Volume held inside the map with no room left: a closed still region (a lake) had no room for it under the mouth's flood surface, or a channel ending inside the map carried it to its low point.</summary>
+    /// <summary>
+    /// Volume a sink kept with no room left for it (L14c, #302): only a closed basin with no outlet keeps load it cannot lay. Still
+    /// water with an outlet passes it on (<see cref="ThroughOutlets"/>). The sum of <see cref="LakeByJet"/>,
+    /// <see cref="LakeAtChannelEnd"/> and <see cref="LakeAtLowPoint"/>. What still water lays on its bed is in <see cref="Laid"/>
+    /// (<see cref="LaidInStillWater"/>).
+    /// </summary>
     public float Lake;
+
+    /// <summary>Measurement only: of <see cref="Lake"/>, the overfill of a mouth's jet into a sink's water that the whole region had no room for.</summary>
+    public float LakeByJet;
+
+    /// <summary>Measurement only: of <see cref="Lake"/>, the load a channel ending in a sink's still water carried to its end.</summary>
+    public float LakeAtChannelEnd;
+
+    /// <summary>Measurement only: of <see cref="Lake"/>, the load a channel ending at a dry low point inside the map (a sink) carried to it.</summary>
+    public float LakeAtLowPoint;
+
+    /// <summary>
+    /// Measurement only, not a ledger term: the volume still water enclosed inside the map (a lake or a still reach) had no room
+    /// for and sent on through its outlet (L14c, #302). It travels on and ends in the other terms.
+    /// </summary>
+    public float ThroughOutlets;
+
+    /// <summary>Measurement only: still regions that sent load on through their outlet, and sinks that kept load (L14c).</summary>
+    public int OutletRegions, SinkRegions;
 
     /// <summary>Volume carried off the map by a channel ending at the map's edge, after finding no room on the way.</summary>
     public float Exit;

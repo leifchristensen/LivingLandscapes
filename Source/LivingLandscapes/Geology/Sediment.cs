@@ -400,9 +400,10 @@ public static partial class Sediment
     /// on to the next cell downstream. There it is offered to the walk's capacity (the walk's own drop rule run on its load plus the
     /// carried load, <see cref="GrainLoads.DropAgain"/>): only the excess the water cannot carry settles, by the settling law (P27,
     /// 1 - exp(-dx / ell)), and the rest travels on; in still water all of it settles, by the jet. It is divided with a second way
-    /// as the walk divides its own load. It ends laid, in the sea (an open still region the jet could not fill), in a lake (a
-    /// closed one, or the low point a channel ends in inside the map), at the map exit (a channel ending at the map's edge) or as
-    /// washload, each booked in <see cref="LayTotals"/>; nothing is cut off.
+    /// as the walk divides its own load. Still water enclosed inside the map that has no room left passes the rest on through
+    /// its outlet, the cell its water leaves by (L14c, #302). It ends laid, in the sea (an open still region the jet could not
+    /// fill), in a lake (only a sink: closed still water with no outlet, or the low point a channel ends in inside the map), at the
+    /// map exit (a channel ending at the map's edge) or as washload, each booked in <see cref="LayTotals"/>; nothing is cut off.
     /// </summary>
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, float[] discharge = null, bool[] still = null,
@@ -426,7 +427,14 @@ public static partial class Sediment
         {
             Raw = new float[n], GrainSum = new float[n], Natural = natural, Kappa = ledger.Kappa, Room = p.accommodation, Refused = new bool[n],
         };
-        float offered = 0f, unplaced = 0f, washload = 0f, sea = 0f, lake = 0f, exit = 0f;
+        float offered = 0f, unplaced = 0f, washload = 0f, sea = 0f, exit = 0f;
+        // Lake (L14c, #302): only a closed basin with no outlet (a sink) keeps load it has no room for. By the way it got there: the
+        // jet's overfill of a sink's water, a channel ending in a sink's water, a channel ending at a dry low point inside the map.
+        float lakeByJet = 0f, lakeAtChannelEnd = 0f, lakeAtLowPoint = 0f;
+        // Measurement: what still water with an outlet had no room for and sent on through it, and the regions involved.
+        float throughOutlets = 0f;
+        var outletRegions = new HashSet<int>();
+        var sinkRegions = new HashSet<int>();
         var weights = new List<(int cell, float weight, float d)>();
         var jetShape = new List<(int cell, int bin, float gauss)>();
         if (grains == null || grains.Deposit == null)
@@ -474,9 +482,62 @@ public static partial class Sediment
             regionEdge.Add(edge);
             return found;
         }
+        // The cell still water's water leaves it by (L14c, #302): follow the water's own way (the receivers) from c until it reaches
+        // a cell that is not still water. That is the spill the lake model fills a hollow to, the same outlet Drainage gives a hollow
+        // (the cell its water leaves by); no search, the water's path. -1 where the water ends in still water (a receiver of -1 on
+        // a still cell: the sea, or a closed basin's sink); end is that last cell. Receivers fall on the filled surface, so the path
+        // visits a cell at most once; the step count is only a guard against a broken network (never seen on a valid map).
+        int OutletOf(int c, out int end)
+        {
+            int o = c;
+            for (int steps = 0; steps < n; steps++)
+            {
+                int r = receiver[o];
+                if (r < 0)
+                    break;
+                if (!still[r])
+                {
+                    end = r;
+                    return r;
+                }
+                o = r;
+            }
+            end = o;
+            return -1;
+        }
+        // Load of class k that still water at c has no room for (L14c, #302; P28 with accommodation): it leaves with the water by
+        // the water body's outlet and travels on from there under the bypass and settling laws. Only where the water ends in still
+        // water does it stay: carried into the sea where that water is open to the map's edge, or held by a sink (booked as lake).
+        void LeaveStillWater(int c, int k, float units)
+        {
+            if (units <= 0f)
+                return;
+            int o = OutletOf(c, out int end);
+            if (o >= 0)
+            {
+                outletRegions.Add(regionLabel[c]);
+                if (inNetwork[o] && !walked[o])
+                {
+                    carry[k][o] += units;
+                    throughOutlets += units;
+                }
+                else
+                    unplaced += units; // as PassOn: an outlet outside the network or already walked is booked, not lost
+                return;
+            }
+            RegionOf(end);
+            if (regionEdge[regionLabel[end]])
+                sea += units;
+            else
+            {
+                sinkRegions.Add(regionLabel[end]);
+                lakeByJet += units;
+            }
+        }
         // Load of class k that leaves cell c with its water: to the receiver's carry (divided with the second way by the walk's
-        // share, as the walk divides its own load), or, at the end of the network, into the sea or a lake (still water), off the map
-        // (a channel ending at the map's edge) or into the closed low point a channel ends in inside the map (booked as lake).
+        // share, as the walk divides its own load), or, at the end of the network, into the sea or a sink's water (still water),
+        // off the map (a channel ending at the map's edge) or into the closed low point a channel ends in inside the map (a sink:
+        // a receiver of -1 inside the map is a closed basin's outlet; booked as lake).
         int[] walkSecond = grains.WalkSecondary;
         float[] walkSecondShare = grains.WalkSecondaryShare;
         void PassOn(int c, int k, float units)
@@ -503,12 +564,15 @@ public static partial class Sediment
                 if (regionEdge[regionLabel[c]])
                     sea += units;
                 else
-                    lake += units;
+                {
+                    sinkRegions.Add(regionLabel[c]);
+                    lakeAtChannelEnd += units;
+                }
             }
             else if (c % sizeX == 0 || c / sizeX == 0 || c % sizeX == sizeX - 1 || c / sizeX == sizeZ - 1)
                 exit += units; // on the map's edge (Outlets.IsEdge; written out here, the sediment code is game-free)
             else
-                lake += units;
+                lakeAtLowPoint += units;
         }
         var own = new float[classes];
         var carriedHere = new float[classes];
@@ -619,11 +683,14 @@ public static partial class Sediment
                         }
                         else
                         {
-                            // A closed basin keeps its load: spread over the region under the mouth's flood surface; what even the
-                            // whole basin has no room for is booked to the lake.
+                            // Water enclosed inside the map (a lake, or a still reach of a river) lays the load over its region up to
+                            // the room under the mouth's flood surface (P28 with accommodation). What even the whole region has no
+                            // room for is not kept: it leaves with the water by the outlet (L14c, #302). Only a sink keeps it (lake).
                             float per = (left + refused) / region.Count;
+                            float overfill = 0f;
                             foreach (int i in region)
-                                lake += bed.Lay(i, per, jetLevel, g.index);
+                                overfill += bed.Lay(i, per, jetLevel, g.index);
+                            LeaveStillWater(c, k, overfill);
                         }
                     }
                 }
@@ -647,7 +714,13 @@ public static partial class Sediment
         float kappa = ledger.Kappa;
         totals.Washload = washload * kappa;
         totals.Sea = sea * kappa;
-        totals.Lake = lake * kappa;
+        totals.Lake = (lakeByJet + lakeAtChannelEnd + lakeAtLowPoint) * kappa;
+        totals.LakeByJet = lakeByJet * kappa;
+        totals.LakeAtChannelEnd = lakeAtChannelEnd * kappa;
+        totals.LakeAtLowPoint = lakeAtLowPoint * kappa;
+        totals.ThroughOutlets = throughOutlets * kappa;
+        totals.OutletRegions = outletRegions.Count;
+        totals.SinkRegions = sinkRegions.Count;
         totals.Exit = exit * kappa;
         totals.Unplaced = unplaced * kappa;
         for (int i = 0; i < n; i++)
