@@ -33,15 +33,40 @@ public class GroundAlluviumRulesTests
     }
 
     /// <summary>
-    /// Any deposit the sediment model writes (at least its minThickness; thinner is written as none) is drawn as one of the
-    /// three alluvium classes, not hidden by a thicker line.
+    /// Every deposit at or above the sediment model's visible line (visibleThickness, the plough-layer depth; layer 14) is drawn as one
+    /// of the three alluvium classes, not hidden by a thicker line; the visible line is itself a written deposit (not below the
+    /// model's minThickness, under which nothing is written).
     /// </summary>
     [Fact]
-    public void AlluviumClasses_StartAtTheSedimentModelsOwnDepositLine()
+    public void AlluviumClasses_StartAtTheSedimentModelsVisibleLine()
     {
-        float minThickness = new SedimentSettings().minThickness;
+        var p = new SedimentSettings();
+        Assert.True(p.visibleThickness >= p.minThickness, "the visible line must be a deposit the model writes");
         foreach (string label in new[] { "gravel bar", "sandy bank", "alluvial soil" })
-            Assert.Equal(minThickness, Bound(Rule(label), Alluvium, "min"), 4);
+            Assert.Equal(p.visibleThickness, Bound(Rule(label), Alluvium, "min"), 4);
+    }
+
+    /// <summary>
+    /// Cover follows only the deposit's thickness and grain (owner 2026-12-10: bank deposits from principles, not distance rules):
+    /// no alluvium class and no rock rule that gives way to one tests the distance to water.
+    /// </summary>
+    [Fact]
+    public void AlluviumClasses_HaveNoDistanceToWater()
+    {
+        foreach (string label in new[] { "gravel bar", "sandy bank", "alluvial soil", "bare rock", "outcrop" })
+        {
+            XElement rule = Rule(label);
+            Assert.DoesNotContain(rule.Element("conditions").Elements("li"), c => (string)c.Element("field") == "WaterDistance");
+        }
+    }
+
+    /// <summary>The rich soil cap is the owner's 10% of the map (2026-12-10).</summary>
+    [Fact]
+    public void RichSoil_IsCappedAtATenthOfTheMap()
+    {
+        XElement def = XDocument.Load(RepoFile(Path.Combine("1.7", "Defs", "GroundRules", "GroundRules.xml"))).Descendants("maxRichSoilShare").Single();
+        Assert.Equal(0.1f, float.Parse(def.Value, CultureInfo.InvariantCulture), 4);
+        Assert.Equal(0.1f, RichSoilCap.OwnerShare, 4);
     }
 
     /// <summary>Bare rock and outcrop give way where a deposit lies on the rock, at exactly the line the alluvium classes start.</summary>

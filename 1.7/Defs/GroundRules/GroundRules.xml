@@ -12,6 +12,8 @@
   <LivingLandscapes.Geology.GroundRulesDef>
     <defName>LL_GroundRules</defName>
     <label>ground rules</label>
+    <!-- Rule stand-in, owner 2026-12-10: rich alluvial soil is at most 10% of any map; past it the thickest deposits keep it. -->
+    <maxRichSoilShare>0.1</maxRichSoilShare>
     <rules>
       <li>
         <label>deep water</label>
@@ -57,18 +59,15 @@
         </conditions>
         <elevation>0.75</elevation>
       </li>
-      <!-- Bare rock and outcrop are rock with nothing on it: where the rivers laid alluvium (LL_Alluvium at or above the
-           sediment model's minThickness, 0.05 m, its own "there is a deposit" line) the ground is that deposit, and the
-           alluvium rules below decide it. Measured on the stack's maps (#186, layer 13): 30-50% of the dry deposit within
-           3 cells of moving water lay on bare rock or outcrop and was drawn as rock.
-           Accepted gap: a coarse deposit (grain index 0.285 or more) on rock 8 or more cells from water matches no alluvium
-           class either (gravel and sand have distance limits), so it falls through to scree, wash or soil instead of rough
-           stone. Measured on the layer-12 maps: 0-36 such cells on rock per map. -->
+      <!-- Bare rock and outcrop are rock with nothing on it: where the rivers laid a visible deposit (LL_Alluvium at or above the
+           sediment model's visibleThickness, 0.25 m, the same line the alluvium classes below start at) the ground is that
+           deposit, and the alluvium rules below decide it, whatever its distance from the water (layer 14: cover follows only the
+           deposit's thickness and grain). A thinner deposit on rock is mixed into the rubble and stays rock. -->
       <li>
         <label>bare rock</label>
         <conditions>
           <li><field>RockDepth</field><min>0.5</min></li>
-          <li><field>LL_Alluvium</field><max>0.05</max></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <elevation>0.65</elevation>
       </li>
@@ -77,7 +76,7 @@
         <conditions>
           <li><field>LL_SoilDepth</field><max>0.3</max></li>
           <li><field>LL_RockStrength</field><min>0.5</min></li>
-          <li><field>LL_Alluvium</field><max>0.05</max></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <elevation>0.65</elevation>
       </li>
@@ -138,46 +137,46 @@
         </conditions>
         <cover>Mud</cover>
       </li>
-      <!-- Alluvium (Docs/SEDIMENT-PLAN.md, Docs/GRAIN-MODEL.md): what the rivers laid down, by grain size. Gravel bars by the
-           water, sandy banks and levees, fine fertile floodplain soil farther out. Back swamps are caught by the marsh and
-           mud rules above.
-           Thickness: any deposit (LL_Alluvium at or above the sediment model's minThickness, 0.05 m; thinner is written as
-           none). The thickness is scaled per map so the 90th percentile of covered ground is 1 m, and that percentile is
-           set by the thick deposits in the channels; the dry bank and floodplain deposit has a median of 0.1-0.3 m, so the
-           old 0.15 m and 0.5 m lines hid most of it (layer 13 measurement, #186).
+      <!-- Alluvium (Docs/SEDIMENT-PLAN.md, Docs/GRAIN-MODEL.md): what the rivers laid down, by grain size. Gravel bars, sandy
+           banks and levees, fine fertile floodplain soil. Back swamps are caught by the marsh and mud rules above.
+           Thickness (layer 14, owner 2026-12-10): deposits are in real units, the same metres on every map (SedimentSettings,
+           Principles.SedimentBudget.MetresPerBudgetUnit), so a map of small streams may show little or none. A deposit is drawn
+           as its own ground from 0.25 m (SedimentSettings.visibleThickness): the plough layer (Ap horizon) is 20-30 cm deep
+           (Soil Survey Staff 1999, Soil Taxonomy, USDA Agriculture Handbook 436), and a thinner deposit is mixed into the soil
+           below it rather than making new ground. Thinner deposits still count in the layer (soil depth, fertility).
            Grain (LL_GrainSize is the mass-weighted index of the grain table: gravel 0.8, sand 0.42, fines 0.15). The lines
            are a stand-in for Folk's (1954) classes projected onto that one index, exact only for two-class mixes: gravel
            where gravel is about 30% of a gravel-sand mix (index 0.53; 30% gives 0.534), sand where sand is at least half of
            a sand-mud mix (index 0.285). With all three classes present one index cannot tell them apart (half gravel and
            half fines gives 0.475 and is drawn as sandy bank, where Folk would say muddy gravel). Finer is mud: fertile
            alluvial soil.
-           Distance (WaterDistance is the straight-line distance between cell centres; max is exclusive): gravel under 3
-           cells from water (so the cells straight out at exactly 3 are not included), sand under 8 (the measured reach of
-           the bank deposit; beyond it only fines are laid in quantity).
+           No distance from the water (owner 2026-12-10, bank deposits from principles, not distance rules): where gravel and
+           sand lie follows from where the water can carry them (threshold of motion, settling lengths, flood stage and reach
+           from each channel's own depth and width). The former limits (gravel under 3 cells, sand under 8) are removed.
            Thickness line and rounding: the layer is stored in 16-bit steps over the map's own range, so a deposit of
-           exactly 0.05 m can read back a hair below the line and fall to the rule below (0-1 cells per measured map). -->
+           exactly 0.25 m can read back a hair below the line and fall to the rule below.
+           Rich soil cap (rule stand-in, owner 2026-12-10: rich alluvial soil is at most 10% of any map): GroundRulesDef
+           maxRichSoilShare below keeps the thickest alluvial-soil cells up to that share; the rest fall to the rules after it. -->
       <li>
         <label>gravel bar</label>
         <conditions>
-          <li><field>LL_Alluvium</field><min>0.05</min></li>
+          <li><field>LL_Alluvium</field><min>0.25</min></li>
           <li><field>LL_GrainSize</field><min>0.53</min></li>
-          <li><field>WaterDistance</field><max>3</max></li>
         </conditions>
         <cover>Gravel</cover>
       </li>
       <li>
         <label>sandy bank</label>
         <conditions>
-          <li><field>LL_Alluvium</field><min>0.05</min></li>
+          <li><field>LL_Alluvium</field><min>0.25</min></li>
           <li><field>LL_GrainSize</field><min>0.285</min></li>
-          <li><field>WaterDistance</field><max>8</max></li>
         </conditions>
         <cover>Sand</cover>
       </li>
       <li>
         <label>alluvial soil</label>
         <conditions>
-          <li><field>LL_Alluvium</field><min>0.05</min></li>
+          <li><field>LL_Alluvium</field><min>0.25</min></li>
           <li><field>LL_GrainSize</field><max>0.285</max></li>
         </conditions>
         <cover>RichSoil</cover>

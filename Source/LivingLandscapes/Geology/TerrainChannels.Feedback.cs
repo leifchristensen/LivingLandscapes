@@ -65,8 +65,10 @@ public static partial class TerrainChannels
             if (!moving[c])
                 deposit[c] = 0f;
         }
-        Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, ledger, out float[] alluvium,
-            out _, discharge, baseLevel, zones, null, null, grains);
+        // The ground rises by every deposit laid, traces thinner than the alluvium layer's minThickness included (L14b review: a
+        // trace is on the ground, not lost).
+        Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, ledger, out _,
+            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains);
         // Accommodation (D5, #186): a standing-water bed rises only through the room left below its water surface, so a lake
         // shallows over the passes instead of climbing out of the hole it fills. Everywhere else the rise is the plain share of
         // the alluvium.

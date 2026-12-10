@@ -9,12 +9,13 @@
     <defName>LL_GroundScatter</defName>
     <rules>
       <!-- Gravel bars: the coarsest alluvium carries cobbles and boulders. Grain and thickness lines are the gravel bar's
-           in GroundRules.xml (gravel at least 30% of the gravel and sand, any deposit), so every gravel bar can carry them. -->
+           in GroundRules.xml (gravel at least 30% of the gravel and sand, a visible deposit of 0.25 m or more), so every gravel
+           bar can carry them. -->
       <li>
         <label>chunks on gravel bars</label>
         <conditions>
           <li><field>LL_GrainSize</field><min>0.53</min></li>
-          <li><field>LL_Alluvium</field><min>0.05</min></li>
+          <li><field>LL_Alluvium</field><min>0.25</min></li>
         </conditions>
         <terrains><li>Gravel</li></terrains>
         <thing>LocalRockChunk</thing>
@@ -28,7 +29,7 @@
         <label>chunks in gravel shallows</label>
         <conditions>
           <li><field>LL_GrainSize</field><min>0.53</min></li>
-          <li><field>LL_Alluvium</field><min>0.05</min></li>
+          <li><field>LL_Alluvium</field><min>0.25</min></li>
         </conditions>
         <inShallowWater>true</inShallowWater>
         <thing>LocalRockChunk</thing>
@@ -39,7 +40,7 @@
         <label>stones on gravel bars</label>
         <conditions>
           <li><field>LL_GrainSize</field><min>0.53</min></li>
-          <li><field>LL_Alluvium</field><min>0.05</min></li>
+          <li><field>LL_Alluvium</field><min>0.25</min></li>
         </conditions>
         <terrains><li>Gravel</li></terrains>
         <thing>Owl_Filth_Rocks</thing>

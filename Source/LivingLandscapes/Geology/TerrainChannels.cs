@@ -113,9 +113,9 @@ public static partial class TerrainChannels
             p.sediment.floodShare = float.Parse(floodArg, System.Globalization.CultureInfo.InvariantCulture);
         int passes = Mathf.Max(3, p.feedback.passes + 2), aggraded = 0;
         float aggradedVolume = 0f;
-        // The one deposit ledger of the map (S4): its kappa is fixed by the first pass that deposits and held, so the feedback
-        // passes and the final layers lay the same deposit as the same thickness.
-        var ledger = new DepositLedger();
+        // The one deposit ledger of the map (S4): its kappa is the real-unit conversion of the settings (owner 2026-12-10), the same
+        // on every map, so the feedback passes and the final layers lay the same deposit as the same thickness.
+        var ledger = new DepositLedger(p.sediment);
         // D5 accommodation report (#186 step W4): what the passes did to standing-water beds; reported in the
         // export summary (DevTools.Invariants.Accommodation).
         var accomTally = new AccommodationTally(n);
@@ -257,24 +257,18 @@ public static partial class TerrainChannels
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,
             secondary: secondary, secondaryShare: secondaryShare, grains: grains);
         // Ground the water's impact cut away joins its load. It is a volume in metres; the budget's units are metres divided by
-        // the ledger's kappa. Kappa is fixed by the feedback passes; without them (or without deposits there) a first Spread fixes it.
+        // the ledger's kappa (real units, known before any pass).
         float gougedTotal = gouged.Sum();
         if (gougedTotal > 0f)
         {
-            if (!ledger.IsFixed)
-                Sediment.Spread(cells, receiver, system.Flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p.sediment, ledger, out _, out _,
-                    discharge, baseLevel, zones, null, null, grains);
-            if (ledger.IsFixed)
-            {
-                var gougedUnits = new float[n];
-                for (int i = 0; i < n; i++)
-                    gougedUnits[i] = gouged[i] / ledger.Kappa;
-                Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
-                    out deposit, out depositGrain, out deposited, out atBase, out eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare, grains);
-            }
+            var gougedUnits = new float[n];
+            for (int i = 0; i < n; i++)
+                gougedUnits[i] = gouged[i] / ledger.Kappa;
+            Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
+                out deposit, out depositGrain, out deposited, out atBase, out eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare, grains);
         }
-        // Only running water lays down alluvium: a seep's trickle builds no banks or floodplain (the map's deposits are
-        // scaled to a typical thickness, which would otherwise raise trickles into troughs).
+        // Only running water lays down alluvium: a seep's trickle builds no banks or floodplain (its water is not a flood that
+        // overtops banks; in real units its deposit is a trace anyway).
         foreach (int c in cells)
         {
             if (!moving[c])

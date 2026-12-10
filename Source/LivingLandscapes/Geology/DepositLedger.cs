@@ -5,45 +5,85 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// Where the volume of one <see cref="Sediment.Spread"/> went, in metres times cells (thickness times one cell's area), so it
-/// can be added up: <c>Offered = Laid + Clipped + Unplaced + Washload</c> (HYDRO-UNIFICATION P28, section 10 point 4).
+/// can be added up (sediment budget conservation, P28; L14b bypass, #186):
+/// <c>Offered = Laid + Sea + Lake + Exit + Washload + Unplaced</c>. Nothing is cut off: a deposit that finds no room under
+/// the flood surface travels on downstream until it is laid or leaves.
 /// </summary>
 public struct LayTotals
 {
     /// <summary>Everything the budget's deposits offered, converted at the ledger's kappa.</summary>
     public float Offered;
 
-    /// <summary>Volume that is now alluvium (the thickness that was kept).</summary>
+    /// <summary>Volume laid on the ground (all of it raises the ground in the aggradation passes).</summary>
     public float Laid;
 
-    /// <summary>Volume cut off by <c>maxThickness</c> (a thicker deposit) or <c>minThickness</c> (a thinner one counts as none).</summary>
-    public float Clipped;
+    /// <summary>
+    /// Measurement only: of <see cref="Laid"/>, the volume on cells where the deposit is thinner than <c>minThickness</c>. It is on the
+    /// ground (the aggradation passes raise the ground by it) but the alluvium layer does not show it (L14b review: no longer lost).
+    /// </summary>
+    public float Trace;
 
-    /// <summary>Volume of deposits that had no ground to settle on (all of it above its own level); booked here, not lost silently.</summary>
-    public float Unplaced;
+    /// <summary>Volume carried into the sea: a still region open to the map's edge that the jet's reach had no room for, or the load a channel ending in it still carried.</summary>
+    public float Sea;
+
+    /// <summary>
+    /// Volume a sink kept with no room left for it (L14c, #302): only a closed basin with no outlet keeps load it cannot lay. Still
+    /// water with an outlet passes it on (<see cref="ThroughOutlets"/>). The sum of <see cref="LakeByJet"/>,
+    /// <see cref="LakeAtChannelEnd"/> and <see cref="LakeAtLowPoint"/>. What still water lays on its bed is in <see cref="Laid"/>
+    /// (<see cref="LaidInStillWater"/>).
+    /// </summary>
+    public float Lake;
+
+    /// <summary>Measurement only: of <see cref="Lake"/>, the overfill of a mouth's jet into a sink's water that the whole region had no room for.</summary>
+    public float LakeByJet;
+
+    /// <summary>Measurement only: of <see cref="Lake"/>, the load a channel ending in a sink's still water carried to its end.</summary>
+    public float LakeAtChannelEnd;
+
+    /// <summary>Measurement only: of <see cref="Lake"/>, the load a channel ending at a dry low point inside the map (a sink) carried to it.</summary>
+    public float LakeAtLowPoint;
+
+    /// <summary>
+    /// Measurement only, not a ledger term: the volume still water enclosed inside the map (a lake or a still reach) had no room
+    /// for and sent on through its outlet (L14c, #302). It travels on and ends in the other terms.
+    /// </summary>
+    public float ThroughOutlets;
+
+    /// <summary>Measurement only: still regions that sent load on through their outlet, and sinks with standing water that kept load (L14c).</summary>
+    public int OutletRegions, SinkRegions;
+
+    /// <summary>Measurement only: dry low points inside the map (sinks with no standing water) that kept load (L14c).</summary>
+    public int LowPointSinks;
+
+    /// <summary>Volume carried off the map by a channel ending at the map's edge, after finding no room on the way.</summary>
+    public float Exit;
 
     /// <summary>Volume of the fines that settle beyond the jet's reach and leave the map (S3c, P28); part of <c>Offered</c>, not laid.</summary>
     public float Washload;
+
+    /// <summary>Guard: deposits with no grain class, or load handed to a cell outside the walked network; zero on a valid network, booked not lost.</summary>
+    public float Unplaced;
+
+    /// <summary>Measurement only: of <see cref="Laid"/>, the volume laid on still-water cells (sea and lake beds).</summary>
+    public float LaidInStillWater;
+
+    /// <summary>Measurement only: cells that refused part of a deposit for want of room under the flood surface (the load went on).</summary>
+    public int RoomCells;
 }
 
 /// <summary>
 /// The deposit ledger of one map (HYDRO-UNIFICATION E3 and D2, issue #186 step S4): the one conversion from the sediment
-/// budget's relative units to metres of alluvium (<see cref="Kappa"/>, R24 "one deposit map scale per map"), and the one place
-/// the aggradation passes' rise is kept. It is an instance made in <c>TerrainChannels.Build</c> and passed down, not a static.
+/// budget's units to metres of alluvium (<see cref="Kappa"/>), and the one place the aggradation passes' rise is kept. It is an
+/// instance made in <c>TerrainChannels.Build</c> and passed down, not a static.
 ///
-/// Kappa is fixed by the first pass that has deposits, so that the 90th percentile of the ground it covers is
-/// <c>typicalThickness</c> (owner 2026-10-20: every map with deposition shows it), and is then held: later passes and the final
-/// layers convert at the same factor, so the same deposit is the same thickness in every call and the passes accumulate.
+/// Kappa is in real units (owner 2026-12-10): the same on every map, from the physical conversion of the settings
+/// (<see cref="Principles.SedimentBudget.MetresPerBudgetUnit"/>), so the same deposit is the same thickness in every call, every pass
+/// and on every map. It replaced a per-map kappa that scaled the 90th percentile of covered ground to 1 m (rule R24, 2026-10-20).
 /// </summary>
 public sealed class DepositLedger
 {
-    /// <summary>Metres of alluvium per unit of the sediment budget; 1 until a pass with deposits fixes it.</summary>
-    public float Kappa { get; private set; } = 1f;
-
-    /// <summary>True once a pass with deposits has set <see cref="Kappa"/>.</summary>
-    public bool IsFixed { get; private set; }
-
-    /// <summary>True when the first pass wanted a kappa outside [kappaMin, kappaMax] and it was clamped.</summary>
-    public bool KappaClamped { get; private set; }
+    /// <summary>Metres of alluvium per unit of the sediment budget on one cell (real units, the same on every map).</summary>
+    public float Kappa { get; }
 
     /// <summary>
     /// The rise the aggradation passes gave the ground, per cell (metres), summed over the passes. It is kept for the height only:
@@ -54,61 +94,57 @@ public sealed class DepositLedger
     /// <summary>Total of <see cref="Aggraded"/> (metres times cells).</summary>
     public float AggradedVolume { get; private set; }
 
-    /// <summary>
-    /// Fixes kappa from <paramref name="raw"/> (the budget's units laid on the ground) if it is not fixed yet: the 90th percentile
-    /// of the covered ground becomes <c>typicalThickness</c>, within [kappaMin, kappaMax]. Nothing covered leaves kappa at 1 and
-    /// unfixed (nothing is shown, no NaN).
-    /// </summary>
-    public void FixFrom(float[] raw, SedimentSettings p)
+    /// <summary>The ledger of the default settings.</summary>
+    public DepositLedger() : this(new SedimentSettings())
     {
-        if (IsFixed)
-            return;
-        var covered = new List<float>();
-        foreach (float a in raw)
-        {
-            if (a > 0f)
-                covered.Add(a);
-        }
-        if (covered.Count == 0)
-            return;
-        covered.Sort();
-        float wanted = p.typicalThickness / Mathf.Max(covered[(int)(covered.Count * 0.9f)], 1e-6f);
-        Kappa = Mathf.Clamp(wanted, p.kappaMin, p.kappaMax);
-        KappaClamped = Kappa != wanted;
-        IsFixed = true;
     }
 
-    /// <summary>The thickness (metres) a deposit of <paramref name="units"/> of the budget makes before clipping.</summary>
+    /// <summary>The ledger of <paramref name="p"/>: kappa from its physical conversion.</summary>
+    public DepositLedger(SedimentSettings p)
+    {
+        Kappa = KappaOf(p);
+    }
+
+    /// <summary>
+    /// Kappa (metres per budget unit) of the settings: Bagnold's volume of solids per unit of stream power over the accumulation time,
+    /// laid at the deposit's porosity on one cell (<see cref="Principles.SedimentBudget.MetresPerBudgetUnit"/>).
+    /// </summary>
+    public static float KappaOf(SedimentSettings p) =>
+        (float)Principles.SedimentBudget.MetresPerBudgetUnit(p.transportEfficiency, p.activeShare, p.accumulationYears, p.capacityPerPower,
+            p.dischargePerCubicMetre, p.porosity, p.cellArea);
+
+    /// <summary>The thickness (metres) a deposit of <paramref name="units"/> of the budget makes.</summary>
     public float Metres(float units) => units * Kappa;
 
     /// <summary>
     /// Turns the budget's units laid on the ground (<paramref name="raw"/>, with their grain sums) into alluvium thickness in
-    /// metres and grain size, at kappa (fixing it first if no pass has). A thickness over <c>maxThickness</c> is cut to it, one
-    /// under <c>minThickness</c> counts as none; the volume cut is returned in <paramref name="totals"/>.
+    /// metres and grain size, at kappa. The room under the flood surface was already kept while laying (<see cref="Sediment.Spread"/>
+    /// passes on what has no room), so nothing is cut here. <paramref name="onGround"/> is every cell's thickness; the alluvium layer
+    /// (<paramref name="alluvium"/>) leaves out cells under <c>minThickness</c> (a display threshold of the layer only; their volume
+    /// is booked as <see cref="LayTotals.Trace"/>, part of <see cref="LayTotals.Laid"/>).
     /// </summary>
-    public void Lay(float[] raw, float[] grainSum, SedimentSettings p, float unplacedUnits, float offeredUnits, out float[] alluvium, out float[] grainSize,
-        out LayTotals totals)
+    public void Lay(float[] raw, float[] grainSum, SedimentSettings p, float offeredUnits, out float[] alluvium, out float[] grainSize,
+        out float[] onGround, out LayTotals totals)
     {
-        FixFrom(raw, p);
         int n = raw.Length;
         alluvium = new float[n];
         grainSize = new float[n];
-        totals = new LayTotals { Offered = offeredUnits * Kappa, Unplaced = unplacedUnits * Kappa };
+        onGround = new float[n];
+        totals = new LayTotals { Offered = offeredUnits * Kappa };
         for (int i = 0; i < n; i++)
         {
             if (raw[i] <= 0f)
                 continue;
-            float wanted = raw[i] * Kappa;
-            float thickness = Mathf.Min(wanted, p.maxThickness);
+            float thickness = raw[i] * Kappa;
+            onGround[i] = thickness;
+            totals.Laid += thickness;
             if (thickness >= p.minThickness)
             {
                 grainSize[i] = Mathf.Clamp01(grainSum[i] / raw[i]);
                 alluvium[i] = thickness;
-                totals.Laid += thickness;
-                totals.Clipped += wanted - thickness;
             }
             else
-                totals.Clipped += wanted;
+                totals.Trace += thickness;
         }
     }
 

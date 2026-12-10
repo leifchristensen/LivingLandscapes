@@ -90,13 +90,26 @@ public static class Tuning
         }
     }
 
+    /// <summary>
+    /// The text of a tuning value. A float is shown with at most five decimals, unless that text would not give back the same float
+    /// (a value below 0.000005 or with more digits): then it is written in full (round trip). Every value is set from this text at
+    /// startup (<see cref="ApplyAll"/>), so a rounded text changed the value itself: the real-unit calibration activeShare 1.7e-5
+    /// ran as 2e-5 (L14 review, 2026-12-10).
+    /// </summary>
     public static string Format(object value) => value switch
     {
-        float f => f.ToString("0.#####", CultureInfo.InvariantCulture),
+        float f => FormatFloat(f),
         int i => i.ToString(CultureInfo.InvariantCulture),
         bool b => b ? "true" : "false",
         _ => value?.ToString() ?? "",
     };
+
+    private static string FormatFloat(float f)
+    {
+        string text = f.ToString("0.#####", CultureInfo.InvariantCulture);
+        return float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float back) && back.Equals(f)
+            ? text : f.ToString("R", CultureInfo.InvariantCulture);
+    }
 
     /// <summary>Parses <paramref name="text"/> as the entry's type; false if it is not one.</summary>
     public static bool TryParse(Entry entry, string text, out object value)
