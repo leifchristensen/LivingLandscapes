@@ -93,6 +93,10 @@ public class GroundRulesDef : Def
             yield return "no ground rules";
         else if (rules[rules.Count - 1].conditions.Count > 0)
             yield return "the last ground rule should have no conditions (the default ground)";
+        if (!(maxRichSoilShare >= 0f && maxRichSoilShare <= 1f))
+            yield return $"maxRichSoilShare {maxRichSoilShare} must lie between 0 and 1 (the share of the map that may be rich soil)";
+        if (!rules.NullOrEmpty() && rules[rules.Count - 1].cover == GroundCover.RichSoil && maxRichSoilShare < 1f)
+            yield return "the last ground rule is rich soil, so the rich soil cap has no rule to move capped cells to";
     }
 }
 

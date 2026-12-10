@@ -52,10 +52,12 @@ public static partial class Sediment
                       (flood > 0f ? $" of which by floods {flood:0} ({flood * percent:0.0}%)" : "") + ", " +
                       $"washed off the map {wash:0} ({wash * percent:0.0}%), left at channel ends {exits:0} ({exits * percent:0.0}%)");
         }
-        string classLine = ", classes: " + string.Join("; ", parts);
+        string classLine = ", classes: " + string.Join("; ", parts) +
+                           $"; supply by source: bed {grains.SuppliedByBed:0}, loose sand {grains.SuppliedByLooseSand:0}, " +
+                           $"impact {grains.SuppliedByGouging:0}, entering rivers {grains.SuppliedByEntry:0}";
         return $"sediment: {eroded:0} supplied, {total:0} deposited ({(total > 0f ? 100f * atBase / total : 0f):0}% at base level), " +
                $"alluvium over {100f * covered / filled.Length:0.0}% of the map ({100f * visible / filled.Length:0.0}% at least {p.visibleThickness:0.00} m, the visible line), thickest {thickest:0.00} m " +
-               $"(kappa {ledger.Kappa:0.####} m per unit, real units, laid {laid.Laid:0} m3, clipped {laid.Clipped:0}, unplaced {laid.Unplaced:0}, washload {laid.Washload:0})" +
+               $"(kappa {ledger.Kappa:0.####} m per unit, real units: e {p.transportEfficiency:0.###}, share {p.activeShare:0.###E+0}, {p.accumulationYears:0} yr, k {p.capacityPerPower:0.###}, M {p.dischargePerCubicMetre:0}, porosity {p.porosity:0.##}; laid {laid.Laid:0} m3, clipped {laid.Clipped:0} (cut by the flood surface on {laid.RoomCells} cells, by the {p.maxThickness:0.#} m cap on {laid.CappedCells}), unplaced {laid.Unplaced:0}, washload {laid.Washload:0})" +
                $", grain cells >0.05m: silty {silty}, mid {mid}, coarse {coarse}" + classLine;
     }
 }

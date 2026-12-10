@@ -140,19 +140,29 @@ public class DepositLedgerTests
         double expected = 0.01 * 1.7e-5 * 11700 * 365.25 * 24 * 3600 / (1.65 * 1 * 4000 * 0.6 * 1);
         Assert.Equal(expected, DepositLedger.KappaOf(p), 2);
         Assert.Equal(15.85, DepositLedger.KappaOf(p), 2);
-        // A small deposit and a large one convert at the same kappa: nothing is scaled per map or per call.
+        // A small deposit and a large one convert at the same kappa: nothing is scaled per map or per call. With no cap and no
+        // accommodation, every cell of a deposit 1000 times larger is 1000 times thicker (the old per-map scale fixed the 90th
+        // percentile at 1 m, so both would have come out the same thickness).
         var channel = new Channel(true);
-        var wide = new SedimentSettings { maxThickness = 1e6f, minThickness = 0f };
+        var wide = new SedimentSettings { maxThickness = 1e6f, minThickness = 0f, accommodation = false };
         channel.Deposits(wide, out float[] deposit, out float[] grain, out _, out _, out _, out _);
         var big = new float[deposit.Length];
         for (int i = 0; i < big.Length; i++)
             big[i] = deposit[i] * 1000f;
         var a = new DepositLedger(wide);
         var b = new DepositLedger(wide);
-        LayTotals small = channel.Spread(deposit, grain, wide, a, out _, out _);
-        LayTotals large = channel.Spread(big, grain, wide, b, out _, out _);
+        channel.Spread(deposit, grain, wide, a, out float[] thin, out _);
+        channel.Spread(big, grain, wide, b, out float[] thick, out _);
         Assert.Equal(a.Kappa, b.Kappa);
-        Assert.Equal(1000f * small.Offered, large.Offered, 0);
+        int laid = 0;
+        for (int i = 0; i < thin.Length; i++)
+        {
+            if (thin[i] <= 0f)
+                continue;
+            laid++;
+            Assert.Equal(1000.0, thick[i] / thin[i], 2);
+        }
+        Assert.True(laid > 0, "the fixture must lay something");
     }
 
     [Fact]

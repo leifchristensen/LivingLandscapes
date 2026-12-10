@@ -70,13 +70,16 @@ public class SedimentSettings
     public float transportEfficiency = 0.01f;
 
     /// <summary>
-    /// Calibration constant (the one tuning value of the real units): the share of the accumulation time the budget's transport
-    /// rate is sustained. Calibrated once, so that the 90th percentile of the alluvium on the stack's flat maps with a large
-    /// lowland river (r1, d1, f1, h1; median about 2 m with the per-map kappas measured at layer 13) lies in the published range
-    /// of Holocene floodplain alluvium of lowland rivers, 1 to 3 m of overbank fines (Brown 1997, Alluvial Geoarchaeology,
-    /// Cambridge University Press, chapter 2; Notebaert and Verstraeten 2010, Earth-Science Reviews 103, 163-182). Far below a
-    /// flood intermittency (0.01-0.05): the budget's rate is the capacity excess of the graded network, which a real river works
-    /// off by grading itself, so it is not sustained for the whole Holocene. kappa = 15.9 m per budget unit.
+    /// Calibration constant (the one tuning value of the real units). Plainly: an empirical scale factor for the model budget, not a
+    /// measured intermittency. It stands for everything the conversion leaves out: the budget's capacity k q S is a stream-power
+    /// index, not a flux, so Bagnold's suspended-load factor u / w_s (10 to 1000 for sand and fines) is dropped, and the model's
+    /// discharge units per m^3/s vary with slope (about 1500 at S = 0.01 against 4000 to 4900 at S = 0.001) while M is one number.
+    /// 1.7e-5 of the Holocene is about 73 days of sustained transport. Fitted once, never per map, so that the 90th percentile of the
+    /// covered ground on the stack's flat maps with a large lowland river lies in the published range of Holocene floodplain
+    /// alluvium of lowland rivers, 1 to 3 m of overbank fines (Brown 1997, Alluvial Geoarchaeology, Cambridge University Press,
+    /// chapter 2; Notebaert and Verstraeten 2010, Earth-Science Reviews 103, 163-182; both cited from memory). Measured at the layer
+    /// 14 review (battery st14-exp3, kappa 15.85 m per budget unit): 90th percentile of covered ground d1 2.61 m, r1 1.58 m,
+    /// f1 1.71 m, h1 1.03 m (median 1.65 m).
     /// </summary>
     public float activeShare = 1.7e-5f;
 
@@ -136,7 +139,10 @@ public class SedimentSettings
     /// among the classes the water is fast enough to carry. Coarsest first (the middle row is the reference grain: sand). <c>index</c> is the grain size the layers report
     /// for a pure class (inside the ground-rule bands of GroundRules.xml: gravel from 0.53, sand from 0.285), <c>diameter</c> the grain diameter in millimetres (the fall
     /// speed comes from the shared law, <see cref="GrainClass.FallSpeed"/>), and <c>criticalSpeed</c> the flow speed (m/s) at which
-    /// the class starts to move (Hjulstrom/Shields).
+    /// the class starts to move (Hjulstrom/Shields). With <see cref="motionThreshold"/> on (the default), the
+    /// one threshold of motion is the Shields critical stress of the diameter (<see cref="GrainClass.CriticalStress"/>), which takes the
+    /// place of the speed logistic on criticalSpeed in the capacity share and the entry mix (L14 review: two thresholds disagreed,
+    /// gravel 0.9 m/s against 14 Pa); criticalSpeed then only rules with the threshold off.
     /// </summary>
     public System.Collections.Generic.List<GrainClass> grains = new System.Collections.Generic.List<GrainClass>
     {

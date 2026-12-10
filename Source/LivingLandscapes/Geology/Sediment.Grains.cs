@@ -23,6 +23,12 @@ public sealed class GrainLoads
     /// <summary>Per class, the budget's units supplied (eroded and entering), deposited, and left the network at its end.</summary>
     public float[] Supplied, Deposited, Exits;
 
+    /// <summary>
+    /// Measurement only (L14 review): the supply split by where it came from, in the budget's units, after the threshold of motion:
+    /// the bed and banks (stream-power erosion), loose sand taken up, ground the impact gouged, and rivers entering the map loaded.
+    /// </summary>
+    public float SuppliedByBed, SuppliedByLooseSand, SuppliedByGouging, SuppliedByEntry;
+
     /// <summary>Budget units that left the map as washload (set by <see cref="Sediment.Spread"/>: the part of a class that would settle beyond the jet's reach).</summary>
     public float Washload;
 
@@ -80,7 +86,13 @@ public sealed class GrainLoads
         Depth = depth;
         WashloadByClass = new float[P.grains.Count];
         Overbanked = new float[P.grains.Count];
+        // The classes' critical stresses depend on the grain table only: computed once, not per cell and pass.
+        criticalStress = new float[P.grains.Count];
+        for (int i = 0; i < criticalStress.Length; i++)
+            criticalStress[i] = P.grains[i].CriticalStress;
     }
+
+    private readonly float[] criticalStress;
 
     /// <summary>
     /// Switches the overbank floods on for the next walks (we-8): <paramref name="ground"/> the ground the floodplain spread lays on
@@ -217,9 +229,11 @@ public sealed class GrainLoads
     public void Excess(float[] load, float capacity, float u, float[] excess) => Excess(load, capacity, u, null, excess);
 
     /// <summary>
-    /// <see cref="Excess(float[],float,float,float[])"/> with the threshold of motion: each class's share of the capacity is scaled by
-    /// its excess-shear factor (<paramref name="motion"/>, 0..1 per class; null for none), so water below a class's threshold can
-    /// carry none of it, and water far above it carries as before (owner 2026-12-10).
+    /// <see cref="Excess(float[],float,float,float[])"/> with the threshold of motion (owner 2026-12-10): with <paramref name="motion"/>
+    /// (each class's excess-shear factor 0..1, <see cref="MotionFactors"/>) the factor takes the place of the speed logistic
+    /// <see cref="Competence"/>, so there is one threshold of motion per class, the Shields stress of its grain size: water below a
+    /// class's critical stress gives it no share of the capacity, and water far above it shares the capacity as the logistic did.
+    /// Null: the competence by speed, as before.
     /// </summary>
     public void Excess(float[] load, float capacity, float u, float[] motion, float[] excess)
     {
@@ -229,19 +243,20 @@ public sealed class GrainLoads
         {
             if (load[i] <= 0f)
                 continue;
-            float c = Competence(i, u);
+            float c = CompetenceOf(i, u, motion);
             sum += c * load[i];
             best = Mathf.Max(best, c);
         }
         for (int i = 0; i < k; i++)
         {
             float share = sum > 0f && load[i] > 0f
-                ? Principles.SedimentTransport.ClassShareFloat(capacity, best, Competence(i, u), load[i], sum) : 0f;
-            if (motion != null)
-                share *= motion[i];
+                ? Principles.SedimentTransport.ClassShareFloat(capacity, best, CompetenceOf(i, u, motion), load[i], sum) : 0f;
             excess[i] = Mathf.Max(0f, load[i] - share);
         }
     }
+
+    /// <summary>The one threshold of motion of class <paramref name="i"/>: its excess-shear factor when given, else the speed logistic.</summary>
+    private float CompetenceOf(int i, float u, float[] motion) => motion != null ? motion[i] : Competence(i, u);
 
     /// <summary>
     /// Threshold of motion per class (<see cref="SedimentSettings.motionThreshold"/>): the excess-shear factor 1 - tau_c / tau of each
@@ -250,7 +265,7 @@ public sealed class GrainLoads
     public void MotionFactors(float stress, float[] factors)
     {
         for (int i = 0; i < Count; i++)
-            factors[i] = P.motionThreshold ? Principles.SedimentTransport.ExcessShearFactorFloat(stress, P.grains[i].CriticalStress) : 1f;
+            factors[i] = P.motionThreshold ? Principles.SedimentTransport.ExcessShearFactorFloat(stress, criticalStress[i]) : 1f;
     }
 
     /// <summary>Bed shear stress (Pa) of water <paramref name="depth"/> m deep on slope <paramref name="slope"/> (m/m): rho g d S.</summary>
@@ -400,6 +415,7 @@ public static partial class Sediment
         grains.Supplied = new float[k];
         grains.Deposited = new float[k];
         grains.Exits = new float[k];
+        grains.SuppliedByBed = grains.SuppliedByLooseSand = grains.SuppliedByGouging = grains.SuppliedByEntry = 0f;
         var walked = new bool[n];
         // Measurement only (#186 grain order 4): what the walk saw at each cell, for the invariant 9 diagnosis table.
         grains.Walked = walked;
@@ -448,6 +464,9 @@ public static partial class Sediment
             bool still = baseLevel != null && baseLevel[c];
             float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, q, slope);
             float rock = rockStrength != null ? rockStrength[c] : 0.5f;
+            float loadHere = 0f;
+            for (int i = 0; i < k; i++)
+                loadHere += load[i][c];
             float erosion = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
             float supply = erosion;
             float entry = 0f, entrySlope = 0f;
@@ -457,38 +476,54 @@ public static partial class Sediment
                 entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale, entrySlope, p.entryGrade);
                 supply += entry;
             }
-            if (gouged != null)
-                supply += gouged[c];
-            float loadHere = 0f;
-            for (int i = 0; i < k; i++)
-                loadHere += load[i][c];
-            // Loose sand is limited only by transport: the flow takes up as much as it can carry (the same rule, on the total).
+            float gougedHere = gouged != null ? gouged[c] : 0f;
+            supply += gougedHere;
+            // Loose sand is limited only by transport: the flow takes up as much as it can carry (the same rule, on the total). The
+            // top-up is kept apart so the threshold of motion can act on it (it is loose, but Shields is the criterion for loose grains).
+            float sandTopUp = 0f;
             if (sand != null && sand[c] && !still)
-                supply = Mathf.Max(supply, capacity - loadHere);
+            {
+                sandTopUp = Mathf.Max(0f, capacity - loadHere - supply);
+                supply += sandTopUp;
+            }
             float grainSupply = Principles.SedimentTransport.SupplyGrainFloat(slope, p.coarseSlope, rock, 1e-4f);
             grains.Mix(grainSupply, mix);
             // S3c: a river entering the map brings the classes its speed can carry; everything else arrives with the supply's mix.
             bool entryByCompetence = entry > 0f;
             if (entryByCompetence)
                 grains.EntryMix(grainSupply, grains.Speed[c], entryMix);
-            // Threshold of motion: the bed and banks give up only the classes the bed stress here can move (excess shear,
-            // 1 - tau_c / tau), and a graded river entering the map carries only what its stress on the mean slope can move. Ground
-            // the impact gouged and loose sand are already loose: they join with the plain mix. With the threshold off the supply
-            // is split exactly as before.
+            // Threshold of motion: the bed, the banks and loose sand give up only the classes the bed stress here can move (excess
+            // shear, 1 - tau_c / tau; Shields is the criterion for loose, non-cohesive grains, so loose sand is no exception), and a
+            // graded river entering the map carries only what its stress on the mean slope can move (its plain mix times the factor:
+            // the factor is its one threshold, so the speed logistic of EntryMix is not applied as well). Only the ground the impact
+            // gouged joins with the plain mix: the impact, not the flow, broke it loose. With the threshold off the supply is split
+            // exactly as before. Each part is added on its own (no subtraction), so a cell with nothing gouged adds exactly nothing.
             bool threshold = p.motionThreshold && !still;
             if (threshold)
             {
                 grains.MotionFactors(GrainLoads.BedStress(grains.Depth[c], slope), motion);
                 if (entry > 0f)
                     grains.MotionFactors(GrainLoads.BedStress(grains.Depth[c], entrySlope), entryMotion);
-                float loose = supply - erosion - entry, sum = 0f;
+                float sum = 0f;
                 for (int i = 0; i < k; i++)
                 {
-                    addedByClass[i] = loose * mix[i] + erosion * mix[i] * motion[i]
-                                      + (entry > 0f ? entry * (entryByCompetence ? entryMix[i] : mix[i]) * entryMotion[i] : 0f);
+                    addedByClass[i] = gougedHere * mix[i] + (erosion + sandTopUp) * mix[i] * motion[i]
+                                      + (entry > 0f ? entry * mix[i] * entryMotion[i] : 0f);
                     sum += addedByClass[i];
+                    // Measurement only: the supply by source.
+                    grains.SuppliedByBed += erosion * mix[i] * motion[i];
+                    grains.SuppliedByLooseSand += sandTopUp * mix[i] * motion[i];
+                    grains.SuppliedByEntry += entry > 0f ? entry * mix[i] * entryMotion[i] : 0f;
                 }
+                grains.SuppliedByGouging += gougedHere;
                 supply = sum;
+            }
+            else
+            {
+                grains.SuppliedByBed += erosion;
+                grains.SuppliedByLooseSand += sandTopUp;
+                grains.SuppliedByGouging += gougedHere;
+                grains.SuppliedByEntry += entry;
             }
             eroded += supply;
             grains.Slope[c] = slope;
@@ -532,10 +567,12 @@ public static partial class Sediment
                 }
                 if (threshold)
                 {
-                    // Each side's stress follows its speed squared (tau = rho Cf u^2): the slow side's threshold is harder to pass.
-                    float tau = GrainLoads.BedStress(d, slope), uRef = Mathf.Max(u, p.uMin);
-                    grains.MotionFactors(tau * (uSlow / uRef) * (uSlow / uRef), motionSlow);
-                    grains.MotionFactors(tau * (uFast / uRef) * (uFast / uRef), motionFast);
+                    // Each side's stress follows its speed squared (tau = rho Cf u^2, shared law): the slow side runs sqrt(slowCap)
+                    // times the mean speed and the fast side SpeedUp times it, so the slow side's threshold is harder to pass.
+                    float tau = GrainLoads.BedStress(d, slope);
+                    grains.MotionFactors((float)Principles.SedimentTransport.StressAtSpeedRatio(tau, Mathf.Sqrt(Mathf.Max(slowCap, 0f))), motionSlow);
+                    grains.MotionFactors((float)Principles.SedimentTransport.StressAtSpeedRatio(tau,
+                        Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05)), motionFast);
                 }
                 grains.Excess(slowLoad, a * capacity * slowCap, uSlow, threshold ? motionSlow : null, excessSlow);
                 grains.Excess(fastLoad, capacity / (1f - a), uFast, threshold ? motionFast : null, excess);

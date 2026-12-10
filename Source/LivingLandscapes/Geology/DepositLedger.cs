@@ -23,6 +23,9 @@ public struct LayTotals
 
     /// <summary>Volume of the fines that settle beyond the jet's reach and leave the map (S3c, P28); part of <c>Offered</c>, not laid.</summary>
     public float Washload;
+
+    /// <summary>Measurement only (L14 review): cells whose deposit the maxThickness stand-in cut, and cells the room under the flood surface cut (the physical limit), counting each cell by the limit that bound it.</summary>
+    public int CappedCells, RoomCells;
 }
 
 /// <summary>
@@ -90,8 +93,18 @@ public sealed class DepositLedger
                 continue;
             float wanted = raw[i] * Kappa;
             float thickness = Mathf.Min(wanted, p.maxThickness);
-            if (top != null && ground != null && !float.IsNaN(top[i]))
-                thickness = Mathf.Min(thickness, Principles.SedimentBudget.RoomFloat(top[i], ground[i], 0f, 0f)); // accommodation: the room under the flood surface
+            float room = top != null && ground != null && !float.IsNaN(top[i])
+                ? Principles.SedimentBudget.RoomFloat(top[i], ground[i], 0f, 0f) // accommodation: the room under the flood surface
+                : float.PositiveInfinity;
+            thickness = Mathf.Min(thickness, room);
+            // Measurement only: which limit bound this cell (the room when it is the tighter one).
+            if (wanted > thickness && thickness >= p.minThickness)
+            {
+                if (room < p.maxThickness && room < wanted)
+                    totals.RoomCells++;
+                else
+                    totals.CappedCells++;
+            }
             if (thickness >= p.minThickness)
             {
                 grainSize[i] = Mathf.Clamp01(grainSum[i] / raw[i]);

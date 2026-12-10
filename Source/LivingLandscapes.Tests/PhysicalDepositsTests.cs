@@ -37,6 +37,13 @@ public class PhysicalDepositsTests
             previous = f;
         }
         Assert.True(SedimentTransport.ExcessShearFactor(1e6, 10.0) > 0.9999);
+        // A stress that is not a number (a NaN depth) moves nothing.
+        Assert.Equal(0.0, SedimentTransport.ExcessShearFactor(double.NaN, 10.0));
+        Assert.Equal(0f, SedimentTransport.ExcessShearFactorFloat(float.NaN, 10f));
+        // The two sides of a junction: stress scales with the speed squared (tau = rho Cf u^2); a negative ratio counts as 0.
+        Assert.Equal(40.0, SedimentTransport.StressAtSpeedRatio(10.0, 2.0), 12);
+        Assert.Equal(2.5, SedimentTransport.StressAtSpeedRatio(10.0, 0.5), 12);
+        Assert.Equal(0.0, SedimentTransport.StressAtSpeedRatio(10.0, -1.0));
     }
 
     [Fact]
@@ -161,30 +168,35 @@ public class PhysicalDepositsTests
     }
 
     /// <summary>
-    /// A short rivulet on gentle ground (0.01 m^3/s, 0.2 m deep, 1 in 500, twelve cells, no water from upstream): in real units it
-    /// lays nothing that reaches the visible deposit line, so the ground beside it stays the ground it was. A large lowland river
-    /// fixture with load entering from upstream does lay visible ground (the comparison keeps this from passing for nothing).
+    /// A straight channel of <paramref name="length"/> cells on ground falling <paramref name="slope"/> per cell, carrying
+    /// <paramref name="cubicMetres"/> m^3/s at <paramref name="depth"/> m deep, <paramref name="speed"/> m/s and <paramref name="width"/>
+    /// cells wide; <paramref name="entering"/> m^3/s of it arrives at the head from upstream (loaded as a graded river), and
+    /// <paramref name="sand"/> makes the bed loose sand. Returns the alluvium and the per-class supply.
     /// </summary>
-    [Fact]
-    public void AShortRivuletOnGentleGroundLaysNoVisibleDeposit()
+    private static float[] RunChannel(SedimentSettings p, float cubicMetres, float depth, float speed, float width, float slope, int length,
+        float entering, bool sand, out GrainLoads grains)
     {
-        const int sizeX = 20, sizeZ = 9, row = 4, length = 12;
-        var p = new SedimentSettings();
-        float q = 0.01f * p.dischargePerCubicMetre;
+        const int sizeX = 64, sizeZ = 41, row = 20;
+        int n = sizeX * sizeZ;
+        float q = cubicMetres * p.dischargePerCubicMetre;
         var cells = new List<int>();
-        var receiver = new int[sizeX * sizeZ];
-        var filled = new float[sizeX * sizeZ];
-        var discharge = new float[sizeX * sizeZ];
-        var width = new float[sizeX * sizeZ];
-        var speed = new float[sizeX * sizeZ];
-        var depth = new float[sizeX * sizeZ];
-        for (int i = 0; i < receiver.Length; i++)
+        var receiver = new int[n];
+        var filled = new float[n];
+        var discharge = new float[n];
+        var widths = new float[n];
+        var speeds = new float[n];
+        var depths = new float[n];
+        var inflow = new float[n];
+        var loose = sand ? new bool[n] : null;
+        for (int i = 0; i < n; i++)
         {
             receiver[i] = -1;
-            width[i] = 1f;
-            speed[i] = 0.2f;
-            depth[i] = 0.2f;
-            filled[i] = 2f - 0.002f * (i % sizeX);
+            widths[i] = width;
+            speeds[i] = speed;
+            depths[i] = depth;
+            filled[i] = 10f - slope * (i % sizeX);
+            if (loose != null)
+                loose[i] = true;
         }
         for (int x = 0; x < length; x++)
         {
@@ -193,16 +205,64 @@ public class PhysicalDepositsTests
             discharge[c] = q;
             receiver[c] = x < length - 1 ? c + 1 : -1;
         }
-        var grains = new GrainLoads(p, speed, depth);
-        Sediment.Deposits(cells, receiver, discharge, 1f, filled, new float[sizeX * sizeZ], null, null, sizeX, p,
-            out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains);
-        Sediment.Spread(cells, receiver, null, deposit, grain, width, filled, filled, sizeX, sizeZ, p, new DepositLedger(p),
+        inflow[row * sizeX] = entering * p.dischargePerCubicMetre;
+        grains = new GrainLoads(p, speeds, depths);
+        Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, null, null, sizeX, p,
+            out float[] deposit, out float[] grain, out _, out _, out _, out _, sand: loose, grains: grains);
+        Sediment.Spread(cells, receiver, null, deposit, grain, widths, filled, filled, sizeX, sizeZ, p, new DepositLedger(p),
             out float[] alluvium, out _, grains: grains);
+        return alluvium;
+    }
+
+    private static float Thickest(float[] alluvium)
+    {
         float thickest = 0f;
         foreach (float a in alluvium)
             thickest = Math.Max(thickest, a);
-        Assert.True(thickest < p.visibleThickness, $"a gentle rivulet must lay no visible ground: thickest {thickest:F3} m");
-        Assert.Equal(0f, grains.Supplied[0]); // and it picks up no gravel at all: its bed stress is below gravel's threshold
+        return thickest;
+    }
+
+    /// <summary>
+    /// A short rivulet on gentle ground (0.01 m^3/s, 0.2 m deep, 1 in 500, one cell wide, twelve cells, no water from upstream) lays
+    /// nothing that reaches the visible deposit line, so the ground beside it stays the ground it was. The control: a large lowland
+    /// river on the same ground (50 m^3/s, 2 m deep, 10 cells wide, arriving loaded from upstream) does lay visible ground, so the
+    /// rivulet's result is not a fixture that lays nothing at all. What keeps the rivulet invisible is the real-unit amount, not the
+    /// threshold: its bed stress (about 3.9 Pa) is below gravel's critical stress (14 Pa) but above sand's (0.25 Pa) and the fines'
+    /// (0.08 Pa), so it still moves a little sand and mud (the next test shows what the threshold itself stops).
+    /// </summary>
+    [Fact]
+    public void AShortRivuletOnGentleGroundLaysNoVisibleDeposit_WhileALowlandRiverDoes()
+    {
+        var p = new SedimentSettings();
+        float[] rivulet = RunChannel(p, 0.01f, 0.2f, 0.2f, 1f, 0.002f, 12, 0f, false, out GrainLoads rivuletGrains);
+        Assert.True(Thickest(rivulet) < p.visibleThickness, $"a gentle rivulet must lay no visible ground: thickest {Thickest(rivulet):F3} m");
+        Assert.Equal(0f, rivuletGrains.Supplied[0]); // and it picks up no gravel at all: its bed stress is below gravel's threshold
+
+        float[] river = RunChannel(p, 50f, 2f, 1f, 10f, 0.002f, 40, 50f, false, out _);
+        Assert.True(Thickest(river) >= p.visibleThickness,
+            $"the control, a large lowland river arriving loaded, must lay visible ground: thickest {Thickest(river):F3} m");
+    }
+
+    /// <summary>
+    /// What the threshold of motion itself stops: a film-thin rivulet on a steep bed (0.01 m deep, 1 in 10, about 9.8 Pa, below
+    /// gravel's 14 Pa) whose ground supplies a gravelly mix (about half gravel at that slope). With the threshold on it takes up no gravel, from its bed or from loose
+    /// sand (Shields is the criterion for loose grains too: the loose-sand top-up obeys it); switched off, the same rivulet takes up
+    /// gravel from both.
+    /// </summary>
+    [Fact]
+    public void BelowGravelsThresholdNoGravelMoves_FromTheBedOrFromLooseSand_AndItDoesWithTheThresholdOff()
+    {
+        var on = new SedimentSettings();
+        var off = new SedimentSettings { motionThreshold = false };
+        foreach (bool sand in new[] { false, true })
+        {
+            RunChannel(on, 0.02f, 0.01f, 0.4f, 1f, 0.1f, 12, 0f, sand, out GrainLoads withThreshold);
+            RunChannel(off, 0.02f, 0.01f, 0.4f, 1f, 0.1f, 12, 0f, sand, out GrainLoads withoutThreshold);
+            Assert.Equal(0f, withThreshold.Supplied[0]);
+            Assert.True(withoutThreshold.Supplied[0] > 0f,
+                $"the contrast (sand {sand}): with the threshold off the same flow must take up gravel, got {withoutThreshold.Supplied[0]}");
+            Assert.True(withThreshold.Supplied[1] > 0f, $"sand still moves at this stress (sand bed {sand})");
+        }
     }
 
     // ---- Rich soil cap ----

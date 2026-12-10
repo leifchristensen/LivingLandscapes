@@ -15,8 +15,9 @@ public static class RichSoilCap
 
     /// <summary>
     /// Caps the rich soil cells. <paramref name="rule"/> holds each cell's rule index and is changed in place; <paramref name="isRich"/>
-    /// says which rules are rich soil; <paramref name="rank"/> is each cell's deposit thickness (the thickest keep rich soil; ties by
-    /// cell index); <paramref name="matches"/>(rule, cell) says whether a rule holds for a cell. A moved cell takes the first later
+    /// says which rules are rich soil; <paramref name="rank"/> is each cell's deposit thickness (the thickest keep rich soil; equal
+    /// thicknesses, common because the layer is stored in 16-bit steps, are ordered by a scrambled cell index, so no side of the map is
+    /// favoured); <paramref name="matches"/>(rule, cell) says whether a rule holds for a cell. A moved cell takes the first later
     /// rule that holds and is not rich soil, else the last rule (the default ground). Returns the number of cells moved.
     /// </summary>
     public static int Apply(int[] rule, bool[] isRich, Func<int, float> rank, int cellCount, float share, Func<int, int, bool> matches)
@@ -39,7 +40,7 @@ public static class RichSoilCap
         rich.Sort((a, b) =>
         {
             int byThickness = thickness[b].CompareTo(thickness[a]);
-            return byThickness != 0 ? byThickness : a.CompareTo(b);
+            return byThickness != 0 ? byThickness : Scramble(a) != Scramble(b) ? Scramble(a).CompareTo(Scramble(b)) : a.CompareTo(b);
         });
         int last = isRich.Length - 1;
         for (int k = limit; k < rich.Count; k++)
@@ -58,4 +59,7 @@ public static class RichSoilCap
         }
         return rich.Count - limit;
     }
+
+    /// <summary>A fixed, direction-free order of the cells for ties (Knuth's multiplicative hash of the index).</summary>
+    private static uint Scramble(int cell) => unchecked((uint)cell * 2654435761u);
 }

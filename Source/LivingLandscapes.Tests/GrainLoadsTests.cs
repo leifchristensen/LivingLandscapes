@@ -807,7 +807,10 @@ public class GrainLoadsTests
     /// the settings above must never alter by accident. Re-measured once at layer 14 (owner-approved law change 2026-12-10: real-unit
     /// kappa 15.85 m per unit instead of the fixture's own 15.60, the threshold of motion, flood stage from bankfull depth and the
     /// room under the flood surface); before that: total 4.0420 / 4.2442, kappa 15.5958, alluvium beside the channel 2.0860 and
-    /// 1.6120, laid 62.67 / 62.74, clipped 0.37 / 0.30.
+    /// 1.6120, laid 62.67 / 62.74, clipped 0.37 / 0.30. Re-measured again in the layer 14 review (same approval): the threshold of
+    /// motion became the one threshold per class (the excess-shear factor replaces the speed logistic where it is on) and loose
+    /// sand taken up obeys it too; before that: total 4.0262, exits 0.1967, deposits 0.4548 / 0.2261 / 0.0749 / 0.0402 (mouth
+    /// 0.2369 at base level), alluvium beside the channel 1.6813, laid 61.43 / 61.39, clipped 2.39 / 2.43, washload 3.1182.
     /// </summary>
     [Fact]
     public void EveryConsumerOfTheSettlingConstantsIsPinned()
@@ -840,15 +843,16 @@ public class GrainLoadsTests
 
         // The fixture river on the grain path: deposits/grain at channel cells x = 6, 12, 18, 23; alluvium/grainSize beside the
         // channel (in the channel at x=6, one row over, four rows over) and at the mouth x = 23.
-        PinFixture(baseLevel: false, total: 4.0262f, atBase: 0f, eroded: 4.2230f, exits: 0.1967f, kappa: 15.8505f,
-            dep: new[] { 0.4548f, 0.2261f, 0.0749f, 0.0402f }, grn: new[] { 0.8000f, 0.7974f, 0.7826f, 0.7394f },
-            all: new[] { 1.8888f, 1.6813f, 0.0000f, 0.1381f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7840f },
-            offered: 63.82f, laid: 61.43f, clipped: 2.39f, unplaced: 0f, washload: 0f);
-        PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2369f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
-            dep: new[] { 0.4548f, 0.2261f, 0.0749f, 0.2369f }, grn: new[] { 0.8000f, 0.7974f, 0.7826f, 0.5163f },
-            all: new[] { 1.8888f, 1.6813f, 0.0000f, 0.3098f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7460f },
-            offered: 66.94f, laid: 61.39f, clipped: 2.43f, unplaced: 0f, washload: 3.1182f);
+        PinFixture(baseLevel: false, total: 4.0211f, atBase: 0f, eroded: 4.2230f, exits: 0.2019f, kappa: 15.8505f,
+            dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.0450f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.7473f },
+            all: new[] { 1.8888f, 1.5322f, 0.0000f, 0.1528f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7853f },
+            offered: 63.74f, laid: 61.15f, clipped: 2.59f, unplaced: 0f, washload: 0f);
+        PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2469f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
+            dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.2469f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.5323f },
+            all: new[] { 1.8888f, 1.5322f, 0.0000f, 0.3433f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7523f },
+            offered: 66.94f, laid: 61.11f, clipped: 2.62f, unplaced: 0f, washload: 3.2004f);
     }
+
 
     private static void PinFixture(bool baseLevel, float total, float atBase, float eroded, float exits, float kappa,
         float[] dep, float[] grn, float[] all, float[] gs, float offered, float laid, float clipped, float unplaced, float washload)
@@ -1327,9 +1331,17 @@ public class GrainLoadsTests
         Assert.True(climb > tolerance,
             $"this fixture must reproduce the map failure (invariant 9 flagging a bed the slope-graded scour coarsened): measured a " +
             $"climb of {climb:F3} against the tolerance {tolerance:F2}");
-        // 5. And it is the river, not the valley: the bed is coarser than the mix handed at the same cell.
-        Assert.True(grain[coarsest] > supply[coarsest] + tolerance,
-            $"the bug this pins: laid {grain[coarsest]:F2} at x={coarsest} against a mix of {supply[coarsest]:F2}");
+        // 5. And it is the river, not the valley: somewhere on the steep stretch the bed is coarser than the mix handed at the same
+        // cell. (Layer 14 review: with the threshold of motion on, the scour is graded per class by the bed stress, and the bed at the
+        // steepest cells, x=9 and 10, is now finer than the mix there (0.80 against 0.85); the bed at x=7 is still 0.80 against a
+        // mix of 0.56, so the bug is still here, at the head of the steep stretch. The cell is found by the largest excess over the
+        // mix, not by the coarsest grain, which ties at 0.80 over x=7..9.)
+        int worstExcessAt = 0;
+        for (int x = 1; x < n; x++)
+            if (deposit[x] > 0f && grain[x] - supply[x] > grain[worstExcessAt] - supply[worstExcessAt])
+                worstExcessAt = x;
+        Assert.True(grain[worstExcessAt] > supply[worstExcessAt] + tolerance,
+            $"the bug this pins: laid {grain[worstExcessAt]:F2} at x={worstExcessAt} against a mix of {supply[worstExcessAt]:F2}");
         // The excess also grows downstream. With real fall speeds it measures 0.125, under the tolerance (0.197, over it, with the
         // former relative fall speeds); pinned so that a change in the model shows up here.
         Assert.InRange(relative, 0.11f, 0.14f);

@@ -1425,12 +1425,13 @@ internal static class SedimentTransport
     /// 0 at or below it. A rate written k omega (stream power) times this factor is k omega (tau - tau_c) / tau, the excess
     /// stream power omega - omega_c with omega_c = omega tau_c / tau (Bagnold 1980; Meyer-Peter and Mueller 1948 for the
     /// excess-shear form). It is 0 for every stress up to tau_c and rises continuously from 0 above it, to 1 for a stress far
-    /// above the threshold. A critical stress of 0 or less means no threshold: the factor is 1 (the rate as it was).
+    /// above the threshold. A critical stress of 0 or less means no threshold: the factor is 1 (the rate as it was). A stress
+    /// that is not a number (NaN depth or slope) moves nothing: the factor is 0.
     /// </summary>
     /// <param name="stress">tau: bed shear stress (Pa), <see cref="BedShearStress"/>.</param>
     /// <param name="criticalStress">tau_c: critical stress of the grain (Pa), <see cref="BankStress.ShieldsCriticalStress"/>.</param>
     public static double ExcessShearFactor(double stress, double criticalStress) =>
-        criticalStress <= 0 ? 1 : stress <= criticalStress ? 0 : 1 - criticalStress / stress;
+        criticalStress <= 0 ? 1 : stress > criticalStress ? 1 - criticalStress / stress : 0;
 
     /// <summary>
     /// Float twin of <see cref="ExcessShearFactor"/> for the terrain core: the same law with the division and subtraction in float, as
@@ -1439,7 +1440,20 @@ internal static class SedimentTransport
     /// <param name="stress">tau (Pa).</param>
     /// <param name="criticalStress">tau_c (Pa).</param>
     public static float ExcessShearFactorFloat(float stress, float criticalStress) =>
-        criticalStress <= 0f ? 1f : stress <= criticalStress ? 0f : 1f - criticalStress / stress;
+        criticalStress <= 0f ? 1f : stress > criticalStress ? 1f - criticalStress / stress : 0f;
+
+    /// <summary>
+    /// Bed shear stress of a flow running at a different mean speed over the same bed: tau = rho Cf u^2 (the quadratic drag law,
+    /// Chow 1959, section 8-1), so with the same drag coefficient the stress scales with the speed squared, tau x r^2 for a
+    /// speed ratio r. Used for the two sides of a channel below a junction, whose water runs slower and faster than the mean.
+    /// </summary>
+    /// <param name="stress">tau: bed shear stress at the reference speed (Pa).</param>
+    /// <param name="speedRatio">r: the side's speed over the reference speed (a negative ratio counts as 0).</param>
+    public static double StressAtSpeedRatio(double stress, double speedRatio)
+    {
+        double r = Math.Max(speedRatio, 0);
+        return stress * r * r;
+    }
 
     /// <summary>
     /// Flood stage of a channel: how high above its bankfull water surface a flood stands, as a multiple of the channel's own
