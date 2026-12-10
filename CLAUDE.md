@@ -16,6 +16,9 @@ rules bind every agent and session that works on this repository: architects, bu
   cause is upstream; report the change with numbers instead of avoiding it.
 - **Map scale** compresses lengths: feature sizes are chosen in map cells, so one map holds several distinct areas.
   It never rescales physical magnitudes per map. It never changes how strong one process is relative to another.
+  Exceptions are authorized rules in the register (for example the temperature-with-height scaling).
+- **Time compression** is allowed: generation may run a law over fast-forwarded time (ages of erosion, years of plant
+  spread) to show its effect when the map is made. The law's equations and relative strengths stay the same.
 
 ## 2. Rules are exceptions, and they are tracked
 A rule is anything not derived from a law: a fixed threshold, cap, distance limit, per-map normalisation, drawn shape or
