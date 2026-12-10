@@ -271,7 +271,7 @@ internal static class FlowMomentum
 
     /// <summary>
     /// Speed after a step of channel, from the momentum balance u du/dx = g S - Cf u^2 / d: gravity pushes, the bed resists.
-    /// u^2 relaxes towards un^2 over the length d / (2 Cf). un is the uniform (Manning) speed g d S / Cf; on a flat un = 0 and
+    /// u^2 relaxes towards un^2 over the length d / (2 Cf). un is the uniform (Manning) speed sqrt(g d S / Cf); on a flat un = 0 and
     /// the speed decays as exp(-Cf x / d). Holds for constant depth, slope and drag over the step.
     /// </summary>
     public static double SpeedAfterStep(double speed, double uniformSpeed, double depth, double dragCoefficient, double step)
