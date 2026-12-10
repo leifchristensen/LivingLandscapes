@@ -57,8 +57,8 @@ public static partial class Sediment
                            $"impact {grains.SuppliedByGouging:0}, entering rivers {grains.SuppliedByEntry:0}";
         return $"sediment: {eroded:0} supplied, {total:0} deposited ({(total > 0f ? 100f * atBase / total : 0f):0}% at base level), " +
                $"alluvium over {100f * covered / filled.Length:0.0}% of the map ({100f * visible / filled.Length:0.0}% at least {p.visibleThickness:0.00} m, the visible line), thickest {thickest:0.00} m " +
-               $"(kappa {ledger.Kappa:0.####} m per unit, real units: e {p.transportEfficiency:0.###}, share {p.activeShare:0.###E+0}, {p.accumulationYears:0} yr, k {p.capacityPerPower:0.###}, M {p.dischargePerCubicMetre:0}, porosity {p.porosity:0.##}; ledger: offered {laid.Offered:0} m3 = laid {laid.Laid:0} (of which on still-water beds {laid.LaidInStillWater:0}) + trace {laid.Trace:0} + sea {laid.Sea:0} + lake {laid.Lake:0} + exit {laid.Exit:0} + washload {laid.Washload:0} + unplaced {laid.Unplaced:0}, " +
-               $"closes to {laid.Offered - (laid.Laid + laid.Trace + laid.Sea + laid.Lake + laid.Exit + laid.Washload + laid.Unplaced):0.###}; {laid.RoomCells} cells had no room for part of a deposit, which travelled on)" +
+               $"(kappa {ledger.Kappa:0.####} m per unit, real units: e {p.transportEfficiency:0.###}, share {p.activeShare:0.###E+0}, {p.accumulationYears:0} yr, k {p.capacityPerPower:0.###}, M {p.dischargePerCubicMetre:0}, porosity {p.porosity:0.##}; ledger: offered {laid.Offered:0} m3 = laid {laid.Laid:0} (of which on still-water beds {laid.LaidInStillWater:0}, thinner than the layer's {p.minThickness:0.00} m {laid.Trace:0}) + sea {laid.Sea:0} + lake {laid.Lake:0} + exit {laid.Exit:0} + washload {laid.Washload:0} + unplaced {laid.Unplaced:0}, " +
+               $"closes to {laid.Offered - (laid.Laid + laid.Sea + laid.Lake + laid.Exit + laid.Washload + laid.Unplaced):0.###}; {laid.RoomCells} cells had no room for part of a deposit, which travelled on)" +
                $", grain cells >0.05m: silty {silty}, mid {mid}, coarse {coarse}" + classLine;
     }
 }

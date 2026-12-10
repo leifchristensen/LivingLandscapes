@@ -459,7 +459,7 @@ public class GrainLoadsTests
         LayTotals totals = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, channel.Filled, SizeX, SizeZ, p,
             ledger, out float[] alluvium, out float[] grainSize, channel.Discharge, channel.BaseLevel, grains: grains);
         Assert.True(totals.Washload > 0f, "the fines settle beyond the jet's reach and leave");
-        Assert.Equal(totals.Offered, totals.Laid + totals.Trace + totals.Sea + totals.Lake + totals.Exit + totals.Unplaced + totals.Washload, 2);
+        Assert.Equal(totals.Offered, totals.Laid + totals.Sea + totals.Lake + totals.Exit + totals.Unplaced + totals.Washload, 2);
         Assert.Equal(grains.Washload * ledger.Kappa, totals.Washload, 3);
         foreach (float g in grainSize)
             Assert.InRange(g, 0f, 0.8001f);
@@ -553,7 +553,7 @@ public class GrainLoadsTests
         LayTotals combined = Sediment.Spread(cells, receiver, null, deposit, grain, width, filled, filled, SizeX, SizeZ, p,
             combinedLedger, out float[] alluviumAll, out _, discharge, baseLevel, grains: grains);
         Assert.Equal(0f, combined.Unplaced, 2);
-        Assert.Equal(combined.Offered, combined.Laid + combined.Trace + combined.Sea + combined.Lake + combined.Exit + combined.Unplaced + combined.Washload, 2);
+        Assert.Equal(combined.Offered, combined.Laid + combined.Sea + combined.Lake + combined.Exit + combined.Unplaced + combined.Washload, 2);
         AssertThinsAlongAxis(alluviumAll, Mouth, "all classes together");
 
         // One class at a time: the same jet fed only that class's load. Then the volume laid on the map plus the washload that
@@ -812,6 +812,10 @@ public class GrainLoadsTests
     /// numbers (deposits, grain, kappa) are unchanged; before: alluvium in the channel at x = 6 1.8888 (now 1.0000, its own flood
     /// room), one row over 1.5322, at the mouth 0.1528 / 0.3433 (grain 0.7853 / 0.7523), laid 61.15 / 61.11, clipped 2.59 / 2.62
     /// (now trace 0.39 / 0.35 and exit 0.28 / 0), washload 3.2004.
+    /// Re-measured in the L14b review: load carried on is offered to the walk's capacity (only the excess settles), it divides with a
+    /// second way as the walk's load does, and traces thinner than minThickness count as laid (they raise the ground; the layer
+    /// still leaves them out). The walk is unchanged; before: mouth alluvium 0.2039 / 0.4292 (grain 0.7884 / 0.7603), laid 63.07 /
+    /// 63.11 (traces 0.39 / 0.35 were booked apart), exit 0.28 / 0, washload 3.4743.
     /// </summary>
     [Fact]
     public void EveryConsumerOfTheSettlingConstantsIsPinned()
@@ -846,12 +850,12 @@ public class GrainLoadsTests
         // channel (in the channel at x=6, one row over, four rows over) and at the mouth x = 23.
         PinFixture(baseLevel: false, total: 4.0211f, atBase: 0f, eroded: 4.2230f, exits: 0.2019f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.0450f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.7473f },
-            all: new[] { 1.0000f, 0.9193f, 0.0000f, 0.2039f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7884f },
-            offered: 63.74f, laid: 63.07f, trace: 0.39f, sea: 0f, lake: 0f, exit: 0.28f, unplaced: 0f, washload: 0f);
+            all: new[] { 1.0000f, 0.9193f, 0.0000f, 0.2197f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7889f },
+            offered: 63.74f, laid: 63.38f, trace: 0.42f, sea: 0f, lake: 0f, exit: 0.35f, unplaced: 0f, washload: 0f);
         PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2469f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.2469f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.5323f },
-            all: new[] { 1.0000f, 0.9193f, 0.0000f, 0.4292f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7603f },
-            offered: 66.94f, laid: 63.11f, trace: 0.35f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.4743f);
+            all: new[] { 1.0000f, 0.9193f, 0.0000f, 0.4649f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7643f },
+            offered: 66.94f, laid: 63.39f, trace: 0.39f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.5499f);
     }
 
 
@@ -886,7 +890,7 @@ public class GrainLoadsTests
         Assert.Equal(sea, t.Sea, 2);
         Assert.Equal(lake, t.Lake, 2);
         Assert.Equal(exit, t.Exit, 2);
-        Assert.Equal(offered, t.Laid + t.Trace + t.Sea + t.Lake + t.Exit + t.Unplaced + t.Washload, 2); // the ledger closes: nothing is cut off
+        Assert.Equal(offered, t.Laid + t.Sea + t.Lake + t.Exit + t.Unplaced + t.Washload, 2); // the ledger closes: nothing is cut off
         Assert.Equal(unplaced, t.Unplaced, 2);
         Assert.Equal(washload, t.Washload, 2); // what the jet could not lay leaves the map where the still water touches its edge
     }
@@ -1445,7 +1449,7 @@ public class GrainLoadsTests
         LayTotals totals = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, channel.Filled, SizeX, SizeZ, p,
             ledger, out float[] alluvium, out float[] grainSize, channel.Discharge, channel.BaseLevel, grains: grains);
         AssertClose((total + grains.Overbanked[fines]) * ledger.Kappa, totals.Offered, "the spread is offered the flood mud too");
-        AssertClose(totals.Offered, totals.Laid + totals.Trace + totals.Sea + totals.Lake + totals.Exit + totals.Unplaced + totals.Washload, "offered = laid + trace + sea + lake + exit + unplaced + washload");
+        AssertClose(totals.Offered, totals.Laid + totals.Sea + totals.Lake + totals.Exit + totals.Unplaced + totals.Washload, "offered = laid + sea + lake + exit + unplaced + washload");
         // Ground beside the channel (off its row): the same channel with floodShare 0 is the baseline, so the flood mud (not the ordinary
         // spread) is what makes the ground finer or adds ground.
         float finest = FinestBesideTheChannel(alluvium, grainSize);
@@ -1596,7 +1600,7 @@ public class GrainLoadsTests
             new DepositLedger(), out _, out _, channel.Discharge, channel.BaseLevel, grains: grains);
         Assert.True(totals.Offered > 0f);
         Assert.Equal(0f, totals.Washload);
-        Assert.Equal(totals.Offered, totals.Laid + totals.Trace + totals.Sea + totals.Lake + totals.Exit + totals.Unplaced, 2);
+        Assert.Equal(totals.Offered, totals.Laid + totals.Sea + totals.Lake + totals.Exit + totals.Unplaced, 2);
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace LivingLandscapes.Geology;
 /// <summary>
 /// Where the volume of one <see cref="Sediment.Spread"/> went, in metres times cells (thickness times one cell's area), so it
 /// can be added up (sediment budget conservation, P28; L14b bypass, #186):
-/// <c>Offered = Laid + Trace + Sea + Lake + Exit + Washload + Unplaced</c>. Nothing is cut off: a deposit that finds no room under
+/// <c>Offered = Laid + Sea + Lake + Exit + Washload + Unplaced</c>. Nothing is cut off: a deposit that finds no room under
 /// the flood surface travels on downstream until it is laid or leaves.
 /// </summary>
 public struct LayTotals
@@ -14,19 +14,22 @@ public struct LayTotals
     /// <summary>Everything the budget's deposits offered, converted at the ledger's kappa.</summary>
     public float Offered;
 
-    /// <summary>Volume that is now alluvium (in the layer).</summary>
+    /// <summary>Volume laid on the ground (all of it raises the ground in the aggradation passes).</summary>
     public float Laid;
 
-    /// <summary>Volume laid thinner than <c>minThickness</c> on its cell: on the ground, but too thin to count as alluvium in the layer.</summary>
+    /// <summary>
+    /// Measurement only: of <see cref="Laid"/>, the volume on cells where the deposit is thinner than <c>minThickness</c>. It is on the
+    /// ground (the aggradation passes raise the ground by it) but the alluvium layer does not show it (L14b review: no longer lost).
+    /// </summary>
     public float Trace;
 
     /// <summary>Volume carried into the sea: a still region open to the map's edge that the jet's reach had no room for, or the load a channel ending in it still carried.</summary>
     public float Sea;
 
-    /// <summary>Volume a closed still region (a lake inside the map) had no room for under the mouth's flood surface.</summary>
+    /// <summary>Volume held inside the map with no room left: a closed still region (a lake) had no room for it under the mouth's flood surface, or a channel ending inside the map carried it to its low point.</summary>
     public float Lake;
 
-    /// <summary>Volume carried off the map by a channel with no receiver, after finding no room on the way.</summary>
+    /// <summary>Volume carried off the map by a channel ending at the map's edge, after finding no room on the way.</summary>
     public float Exit;
 
     /// <summary>Volume of the fines that settle beyond the jet's reach and leave the map (S3c, P28); part of <c>Offered</c>, not laid.</summary>
@@ -90,26 +93,29 @@ public sealed class DepositLedger
     /// <summary>
     /// Turns the budget's units laid on the ground (<paramref name="raw"/>, with their grain sums) into alluvium thickness in
     /// metres and grain size, at kappa. The room under the flood surface was already kept while laying (<see cref="Sediment.Spread"/>
-    /// passes on what has no room), so nothing is cut here. One under <c>minThickness</c> counts as no alluvium and is booked as
-    /// <see cref="LayTotals.Trace"/>.
+    /// passes on what has no room), so nothing is cut here. <paramref name="onGround"/> is every cell's thickness; the alluvium layer
+    /// (<paramref name="alluvium"/>) leaves out cells under <c>minThickness</c> (a display threshold of the layer only; their volume
+    /// is booked as <see cref="LayTotals.Trace"/>, part of <see cref="LayTotals.Laid"/>).
     /// </summary>
     public void Lay(float[] raw, float[] grainSum, SedimentSettings p, float offeredUnits, out float[] alluvium, out float[] grainSize,
-        out LayTotals totals)
+        out float[] onGround, out LayTotals totals)
     {
         int n = raw.Length;
         alluvium = new float[n];
         grainSize = new float[n];
+        onGround = new float[n];
         totals = new LayTotals { Offered = offeredUnits * Kappa };
         for (int i = 0; i < n; i++)
         {
             if (raw[i] <= 0f)
                 continue;
             float thickness = raw[i] * Kappa;
+            onGround[i] = thickness;
+            totals.Laid += thickness;
             if (thickness >= p.minThickness)
             {
                 grainSize[i] = Mathf.Clamp01(grainSum[i] / raw[i]);
                 alluvium[i] = thickness;
-                totals.Laid += thickness;
             }
             else
                 totals.Trace += thickness;

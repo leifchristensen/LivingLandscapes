@@ -285,6 +285,121 @@ public sealed class GrainLoads
         (float)Principles.SedimentTransport.Settled(1, 0, dx, Length(k, u, d));
 
     /// <summary>
+    /// Per cell of the last <see cref="Sediment.DepositsByClass"/> walk, what its drop rule needs to run again on another load (L14b
+    /// review: load bypassed in <see cref="Sediment.Spread"/> is offered to the same capacity, not settled regardless of it): the
+    /// capacity, the slow-side share below a junction and the slow side's capacity factor, the step length, whether the cell was
+    /// base level, whether the threshold of motion applied, and the load of each class there before it settled ([class][cell]).
+    /// Null until a walk fills them.
+    /// </summary>
+    public float[] DropCapacity, DropSlowShare, DropSlowCap, DropStep;
+
+    /// <inheritdoc cref="DropCapacity"/>
+    public bool[] DropStill, DropThreshold;
+
+    /// <inheritdoc cref="DropCapacity"/>
+    public float[][] DropLoad;
+
+    /// <summary>The second ways and their shares the last walk divided its load by (null when it had none); the bypass divides the same way.</summary>
+    public int[] WalkSecondary;
+
+    /// <inheritdoc cref="WalkSecondary"/>
+    public float[] WalkSecondaryShare;
+
+    private float[] dropMotion, dropSlow, dropFast, dropExcessSlow, dropExcess, dropMotionSlow, dropMotionFast;
+
+    /// <summary>
+    /// The walk's drop rule at cell <paramref name="c"/> (P27 with the threshold of motion): of the load <paramref name="avail"/>,
+    /// each class drops its excess over its share of the capacity times the settling share 1 - exp(-dx / ell); below a junction
+    /// (slow-side share <paramref name="a"/> above 0) the slow and fast sides each do so at their own speed; at base level all of it
+    /// drops. The one definition, used by the walk and by the bypass (<see cref="DropAgain"/>).
+    /// </summary>
+    internal void DropAt(int c, float[] avail, float capacity, float a, float slowCap, float dx, float slope, bool still, bool threshold, float[] drop)
+    {
+        int k = Count;
+        dropMotion ??= new float[k];
+        dropSlow ??= new float[k];
+        dropFast ??= new float[k];
+        dropExcessSlow ??= new float[k];
+        dropExcess ??= new float[k];
+        dropMotionSlow ??= new float[k];
+        dropMotionFast ??= new float[k];
+        for (int i = 0; i < k; i++)
+            drop[i] = 0f;
+        if (still)
+        {
+            // Base level: all of it settles (the jet lays it out in Spread).
+            for (int i = 0; i < k; i++)
+                drop[i] = avail[i];
+            return;
+        }
+        float u = Speed[c], d = Depth[c];
+        if (a > 0f)
+        {
+            // Below a junction the flow splits across the channel: the slow side (share a) gets (u_slow / u)^2 of the
+            // capacity and the fast side gets the capacity times 1 / (1 - a); each side is shared among the classes it can
+            // move, at its own speed. The fast side's capacity factor matched the old square-root speed; it was left as it
+            // is (and without a floor) when the speed below became the full 1 / (1 - a) - an open question for the owner.
+            // The fast side's speed follows conservation of water (owner, 2026-12-04): the same discharge through the
+            // narrowed width (1 - a) runs 1 / (1 - a) faster in full (shared law, channel width 1, the fast side kept at
+            // least 5% of it; a is at most 1 - 1/w3 here, so the floor is a safety guard only).
+            float uSlow = u * Mathf.Sqrt(Mathf.Max(slowCap, 0f));
+            float uFast = u * (float)Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05);
+            for (int i = 0; i < k; i++)
+            {
+                dropSlow[i] = a * avail[i];
+                dropFast[i] = (1f - a) * avail[i];
+            }
+            if (threshold)
+            {
+                // Each side's stress follows its speed squared (tau = rho Cf u^2, shared law): the slow side runs sqrt(slowCap)
+                // times the mean speed and the fast side SpeedUp times it, so the slow side's threshold is harder to pass.
+                float tau = BedStress(d, slope);
+                MotionFactors((float)Principles.SedimentTransport.StressAtSpeedRatio(tau, Mathf.Sqrt(Mathf.Max(slowCap, 0f))), dropMotionSlow);
+                MotionFactors((float)Principles.SedimentTransport.StressAtSpeedRatio(tau,
+                    Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05)), dropMotionFast);
+            }
+            Excess(dropSlow, a * capacity * slowCap, uSlow, threshold ? dropMotionSlow : null, dropExcessSlow);
+            Excess(dropFast, capacity / (1f - a), uFast, threshold ? dropMotionFast : null, dropExcess);
+            for (int i = 0; i < k; i++)
+                drop[i] = dropExcessSlow[i] * Settled(i, uSlow, d, dx) + dropExcess[i] * Settled(i, uFast, d, dx);
+        }
+        else
+        {
+            if (threshold)
+                MotionFactors(BedStress(d, slope), dropMotion);
+            Excess(avail, capacity, u, threshold ? dropMotion : null, dropExcess);
+            for (int i = 0; i < k; i++)
+                drop[i] = dropExcess[i] * Settled(i, u, d, dx);
+        }
+    }
+
+    private float[] againLoad, againDrop;
+
+    /// <summary>
+    /// How much of the load <paramref name="carried"/> (per class, bypassed from upstream in <see cref="Sediment.Spread"/>) settles at
+    /// walked cell <paramref name="c"/> (L14b review): the walk's drop rule (<see cref="DropAt"/>) runs again on the walk's own load
+    /// there plus the carried load, against the same capacity, and each class settles what that adds to its drop, at most what it
+    /// carried. A competent reach with spare capacity carries the bypassed load on as it carries its own; only the excess settles.
+    /// Modelling choice: the walk's own load is not re-deposited (where the extra load takes capacity from another class, that class
+    /// keeps what the walk laid), so the bypass never changes the walk's deposit. Returns false, leaving <paramref name="settles"/>
+    /// alone, where the walk did not visit <paramref name="c"/>.
+    /// </summary>
+    internal bool DropAgain(int c, float[] carried, float[] settles)
+    {
+        if (DropLoad == null || Walked == null || !Walked[c])
+            return false;
+        int k = Count;
+        againLoad ??= new float[k];
+        againDrop ??= new float[k];
+        for (int i = 0; i < k; i++)
+            againLoad[i] = DropLoad[i][c] + carried[i];
+        DropAt(c, againLoad, DropCapacity[c], DropSlowShare[c], DropSlowCap[c], DropStep[c], Slope[c], DropStill[c], DropThreshold[c], againDrop);
+        for (int i = 0; i < k; i++)
+            settles[i] = Mathf.Clamp(againDrop[i] - Deposit[i][c], 0f, carried[i]);
+        return true;
+    }
+
+    /// <summary>
     /// The mix of a river entering the map: the supply's mix weighted by what the entry's speed can carry (a graded river carries the
     /// classes it is competent to move). Falls back to the finest class if none can be moved.
     /// </summary>
@@ -423,6 +538,18 @@ public static partial class Sediment
         grains.PickedUp = new float[n];
         grains.CarriedIn = new float[n];
         grains.Donors = new int[n];
+        // What the drop rule saw at each cell, so the bypass in Spread can offer its load to the same capacity (L14b review).
+        grains.DropCapacity = new float[n];
+        grains.DropSlowShare = new float[n];
+        grains.DropSlowCap = new float[n];
+        grains.DropStep = new float[n];
+        grains.DropStill = new bool[n];
+        grains.DropThreshold = new bool[n];
+        grains.DropLoad = new float[k][];
+        for (int i = 0; i < k; i++)
+            grains.DropLoad[i] = new float[n];
+        grains.WalkSecondary = secondary;
+        grains.WalkSecondaryShare = secondaryShare;
         deposit = new float[n];
         depositGrain = new float[n];
         total = 0f;
@@ -540,51 +667,18 @@ public static partial class Sediment
             int r = receiver[c];
             float dx = r >= 0 ? Hydraulics.StepLength(c, r, sizeX) : 1f;
             float a = zones != null && !still ? zones.SlowShare[c] : 0f;
+            float slowCap = a > 0f ? (zones.SlowCapacityAt != null ? zones.SlowCapacityAt[c] : zones.SlowCapacity) : 0f;
+            // The drop rule (GrainLoads.DropAt, the one definition the bypass in Spread reuses): the excess over each class's share
+            // of the capacity settles by 1 - exp(-dx / ell); below a junction each side at its own speed; at base level all of it.
+            grains.DropAt(c, avail, capacity, a, slowCap, dx, slope, still, threshold, drop);
+            grains.DropCapacity[c] = capacity;
+            grains.DropSlowShare[c] = a;
+            grains.DropSlowCap[c] = slowCap;
+            grains.DropStep[c] = dx;
+            grains.DropStill[c] = still;
+            grains.DropThreshold[c] = threshold;
             for (int i = 0; i < k; i++)
-                drop[i] = 0f;
-            if (still)
-            {
-                // Base level: all of it settles (the jet lays it out in Spread).
-                for (int i = 0; i < k; i++)
-                    drop[i] = avail[i];
-            }
-            else if (a > 0f)
-            {
-                // Below a junction the flow splits across the channel: the slow side (share a) gets (u_slow / u)^2 of the
-                // capacity and the fast side gets the capacity times 1 / (1 - a); each side is shared among the classes it can
-                // move, at its own speed. The fast side's capacity factor matched the old square-root speed; it was left as it
-                // is (and without a floor) when the speed below became the full 1 / (1 - a) - an open question for the owner.
-                // The fast side's speed follows conservation of water (owner, 2026-12-04): the same discharge through the
-                // narrowed width (1 - a) runs 1 / (1 - a) faster in full (shared law, channel width 1, the fast side kept at
-                // least 5% of it; a is at most 1 - 1/w3 here, so the floor is a safety guard only).
-                float slowCap = zones.SlowCapacityAt != null ? zones.SlowCapacityAt[c] : zones.SlowCapacity;
-                float uSlow = u * Mathf.Sqrt(Mathf.Max(slowCap, 0f));
-                float uFast = u * (float)Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05);
-                for (int i = 0; i < k; i++)
-                {
-                    slowLoad[i] = a * avail[i];
-                    fastLoad[i] = (1f - a) * avail[i];
-                }
-                if (threshold)
-                {
-                    // Each side's stress follows its speed squared (tau = rho Cf u^2, shared law): the slow side runs sqrt(slowCap)
-                    // times the mean speed and the fast side SpeedUp times it, so the slow side's threshold is harder to pass.
-                    float tau = GrainLoads.BedStress(d, slope);
-                    grains.MotionFactors((float)Principles.SedimentTransport.StressAtSpeedRatio(tau, Mathf.Sqrt(Mathf.Max(slowCap, 0f))), motionSlow);
-                    grains.MotionFactors((float)Principles.SedimentTransport.StressAtSpeedRatio(tau,
-                        Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05)), motionFast);
-                }
-                grains.Excess(slowLoad, a * capacity * slowCap, uSlow, threshold ? motionSlow : null, excessSlow);
-                grains.Excess(fastLoad, capacity / (1f - a), uFast, threshold ? motionFast : null, excess);
-                for (int i = 0; i < k; i++)
-                    drop[i] = excessSlow[i] * grains.Settled(i, uSlow, d, dx) + excess[i] * grains.Settled(i, uFast, d, dx);
-            }
-            else
-            {
-                grains.Excess(avail, capacity, u, threshold ? motion : null, excess);
-                for (int i = 0; i < k; i++)
-                    drop[i] = excess[i] * grains.Settled(i, u, d, dx);
-            }
+                grains.DropLoad[i][c] = avail[i];
             float dropped = 0f, indexSum = 0f;
             for (int i = 0; i < k; i++)
             {
