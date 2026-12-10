@@ -23,6 +23,7 @@
     <Compile Include="..\LivingLandscapes\Geology\WaterFeatureMath.cs" Link="Linked\WaterFeatureMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\GroundCover.cs" Link="Linked\GroundCover.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ScatterPlacement.cs" Link="Linked\ScatterPlacement.cs" />
+    <Compile Include="..\LivingLandscapes\DevTools\ForcedTileNotes.cs" Link="Linked\ForcedTileNotes.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WaterDefinition.cs" Link="Linked\WaterDefinition.cs" />
     <Compile Include="..\LivingLandscapes\Geology\BoundaryMath.cs" Link="Linked\BoundaryMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WaterBalanceMath.cs" Link="Linked\WaterBalanceMath.cs" />
