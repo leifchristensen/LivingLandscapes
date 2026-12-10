@@ -49,8 +49,11 @@ public struct LayTotals
     /// </summary>
     public float ThroughOutlets;
 
-    /// <summary>Measurement only: still regions that sent load on through their outlet, and sinks that kept load (L14c).</summary>
+    /// <summary>Measurement only: still regions that sent load on through their outlet, and sinks with standing water that kept load (L14c).</summary>
     public int OutletRegions, SinkRegions;
+
+    /// <summary>Measurement only: dry low points inside the map (sinks with no standing water) that kept load (L14c).</summary>
+    public int LowPointSinks;
 
     /// <summary>Volume carried off the map by a channel ending at the map's edge, after finding no room on the way.</summary>
     public float Exit;
