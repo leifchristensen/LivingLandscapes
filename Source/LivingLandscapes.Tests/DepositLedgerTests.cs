@@ -108,7 +108,7 @@ public class DepositLedgerTests
     public void SameDepositIsTheSameThicknessInEveryCall()
     {
         var channel = new Channel(true);
-        // Linearity of the conversion is the point: the room under the flood surface (a cap like maxThickness) is left out.
+        // Linearity of the conversion is the point: the room under the flood surface (which passes load on) is left out.
         var p = new SedimentSettings { accommodation = false };
         channel.Deposits(p, out float[] deposit, out float[] grain, out _, out _, out _, out _);
         var ledger = new DepositLedger();
@@ -126,7 +126,7 @@ public class DepositLedgerTests
         Assert.Equal(kappa, ledger.Kappa);
         for (int i = 0; i < first.Length; i++)
         {
-            if (first[i] > 0f && first[i] < p.maxThickness && quarter[i] >= p.minThickness)
+            if (first[i] > 0f && quarter[i] >= p.minThickness)
                 Assert.Equal(first[i] * 0.25f, quarter[i], 4);
         }
     }
@@ -144,7 +144,7 @@ public class DepositLedgerTests
         // accommodation, every cell of a deposit 1000 times larger is 1000 times thicker (the old per-map scale fixed the 90th
         // percentile at 1 m, so both would have come out the same thickness).
         var channel = new Channel(true);
-        var wide = new SedimentSettings { maxThickness = 1e6f, minThickness = 0f, accommodation = false };
+        var wide = new SedimentSettings { minThickness = 0f, accommodation = false };
         channel.Deposits(wide, out float[] deposit, out float[] grain, out _, out _, out _, out _);
         var big = new float[deposit.Length];
         for (int i = 0; i < big.Length; i++)
@@ -177,52 +177,142 @@ public class DepositLedgerTests
         Assert.Equal(kappa * 0.6f / 0.8f, DepositLedger.KappaOf(new SedimentSettings { porosity = 0.2f }), 3);
     }
 
-    [Fact]
-    public void ADepositCannotBuildAboveTheFloodSurfaceThatLaidIt()
+    /// <summary>The terms of the ledger that say where the offered volume went (L14b: nothing is cut off).</summary>
+    private static float Booked(LayTotals t) => t.Laid + t.Trace + t.Sea + t.Lake + t.Exit + t.Washload + t.Unplaced;
+
+    /// <summary>
+    /// A flat little map for the bypass (L14b): a channel along <see cref="Row"/> from x = 0, receivers to x + 1, with cells
+    /// x &gt;= <paramref name="stillFrom"/> still water (a sea strip to the map's edge, its bed <paramref name="seaDepth"/> below the
+    /// water). The channel cells before it have no flood room (bankfull depth 0, so the flood surface is their own water and the
+    /// ground). Sand only, deposits as given.
+    /// </summary>
+    private static LayTotals FlatSpread(int lastCell, int stillFrom, float seaDepth, float width, Dictionary<int, float> sandAt, float[] discharge,
+        SedimentSettings p, out float[] alluvium, out float[] natural, out bool[] still)
     {
-        // Accommodation: with a flood surface (top) over the ground, the thickness is at most top - ground; the rest is clipped
-        // and booked, never lost.
-        var p = new SedimentSettings { maxThickness = 100f, minThickness = 0.05f };
-        var ledger = new DepositLedger(p);
-        float[] raw = { 1f, 1f, 1f, 1f };
-        float[] grainSum = { 0.5f, 0.5f, 0.5f, 0.5f };
-        float[] ground = { 0f, 0f, 0f, 0f };
-        float[] top = { 0.5f, 2f, 1e6f, float.NaN };
-        ledger.Lay(raw, grainSum, p, 0f, 4f, out float[] alluvium, out _, out LayTotals totals, top, ground);
-        Assert.Equal(0.5f, alluvium[0]);
-        Assert.Equal(2f, alluvium[1]);
-        Assert.Equal(ledger.Kappa, alluvium[2], 3);
-        Assert.Equal(ledger.Kappa, alluvium[3], 3); // no flood surface known: only maxThickness applies
-        Assert.Equal(totals.Offered, totals.Laid + totals.Clipped + totals.Unplaced, 2);
+        int n = SizeX * SizeZ;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        var filled = new float[n];
+        natural = new float[n];
+        var widths = new float[n];
+        var speed = new float[n];
+        var depth = new float[n];
+        still = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = -1;
+            widths[i] = width;
+            speed[i] = 1.2f;
+        }
+        for (int x = 0; x <= lastCell; x++)
+        {
+            int c = Row * SizeX + x;
+            cells.Add(c);
+            receiver[c] = x < lastCell ? c + 1 : -1;
+            if (x >= stillFrom)
+            {
+                still[c] = true;
+                depth[c] = 1f;
+            }
+        }
+        for (int z = 0; z < SizeZ; z++)
+        {
+            for (int x = stillFrom; x < SizeX; x++)
+            {
+                still[z * SizeX + x] = true;
+                natural[z * SizeX + x] = -seaDepth;
+            }
+        }
+        var grains = new GrainLoads(p, speed, depth) { Deposit = new float[p.grains.Count][] };
+        for (int k = 0; k < p.grains.Count; k++)
+            grains.Deposit[k] = new float[n];
+        var deposit = new float[n];
+        foreach (KeyValuePair<int, float> d in sandAt)
+        {
+            deposit[d.Key] = d.Value;
+            grains.Deposit[1][d.Key] = d.Value;
+        }
+        return Sediment.Spread(cells, receiver, null, deposit, new float[n], widths, filled, natural, SizeX, SizeZ, p, new DepositLedger(p), out alluvium,
+            out _, discharge, still, grains: grains);
     }
 
     [Fact]
-    public void VolumeIsLaidClippedOrUnplacedNeverLost()
+    public void AReachWithNoRoomPassesAllItsLoadToTheNextCell()
     {
+        // L14b bypass (P28): cell A's flood surface is at the ground, so it has no room; its whole load goes on to B (still water,
+        // where everything settles), and the result is exactly what B lays when the same load is B's own deposit.
+        var p = new SedimentSettings { minThickness = 0f };
+        int a = Row * SizeX + 5, b = a + 1;
+        LayTotals passed = FlatSpread(6, 6, 0f, 2f, new Dictionary<int, float> { [a] = 0.01f }, null, p, out float[] fromA, out _, out _);
+        LayTotals direct = FlatSpread(6, 6, 0f, 2f, new Dictionary<int, float> { [b] = 0.01f }, null, p, out float[] atB, out _, out _);
+        Assert.True(passed.RoomCells > 0, "A's ground had no room");
+        Assert.True(Sum(atB) > 0f, "B has room under its flood surface");
+        for (int i = 0; i < fromA.Length; i++)
+            Assert.Equal(atB[i], fromA[i], 6);
+        Assert.Equal(direct.Laid, passed.Laid, 4);
+        Assert.Equal(passed.Offered, Booked(passed), 4);
+        Assert.Equal(0f, passed.Exit + passed.Unplaced + passed.Sea + passed.Lake, 6);
+    }
+
+    [Fact]
+    public void AChainEndingAtTheSeaDeliversWhatTheUpperCellsCouldNotHold()
+    {
+        // L14b bypass (P28): a narrow channel (x = 0..11) with no flood room above a sea strip (x >= 12, 2 m deep, open to the map's
+        // edge). The deposits laid upstream find no room on land: all of it travels on and ends in the sea, laid on the sea bed by
+        // the jet, or carried on into the open sea or off as washload. None of it is cut off and none is laid on land.
+        var p = new SedimentSettings { minThickness = 0f };
+        int n = SizeX * SizeZ;
+        var discharge = new float[n];
+        for (int x = 0; x < SizeX; x++)
+            discharge[Row * SizeX + x] = 10f;
+        var sand = new Dictionary<int, float> { [Row * SizeX + 2] = 0.02f, [Row * SizeX + 3] = 0.02f, [Row * SizeX + 5] = 0.02f };
+        LayTotals t = FlatSpread(SizeX - 1, 12, 2f, 0.25f, sand, discharge, p, out float[] alluvium, out float[] natural, out bool[] still);
+        float onLand = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            if (!still[i])
+                onLand += alluvium[i];
+        }
+        Assert.Equal(0f, onLand);
+        Assert.True(t.Laid > 0f, "the sea bed takes what the land could not hold");
+        Assert.Equal(t.Laid, t.LaidInStillWater, 4);
+        Assert.Equal(0f, t.Exit + t.Lake + t.Unplaced, 6);
+        Assert.Equal(t.Offered, Booked(t), 4);
+        Assert.Equal(0.06f * new DepositLedger(p).Kappa, t.Offered, 3);
+    }
+
+    [Fact]
+    public void VolumeIsLaidOrCarriedOnNeverLost()
+    {
+        // With the default settings the fixture's deposits fill the room under the flood surface on some cells; what has no room
+        // travels on, and the ledger closes term by term.
         var channel = new Channel(true);
-        var p = new SedimentSettings { maxThickness = 0.8f, minThickness = 0.05f };
+        var p = new SedimentSettings();
         channel.Deposits(p, out float[] deposit, out float[] grain, out _, out _, out _, out _);
         LayTotals totals = channel.Spread(deposit, grain, p, new DepositLedger(), out float[] alluvium, out _);
         Assert.Equal(Sum(alluvium), totals.Laid, 3);
-        Assert.True(totals.Clipped > 0f, "the thick deposits at the base level are cut at maxThickness");
-        Assert.Equal(totals.Offered, totals.Laid + totals.Clipped + totals.Unplaced, 2);
+        Assert.True(totals.RoomCells > 0, "the thick deposits fill the room under the flood surface somewhere");
+        Assert.Equal(totals.Offered, Booked(totals), 2);
+        Assert.Equal(0f, totals.Unplaced, 4);
     }
 
     [Fact]
-    public void ADepositWithNoGroundToSettleOnIsBookedAsUnplaced()
+    public void ADepositWithNoGroundToSettleOnTravelsToTheExit()
     {
         var channel = new Channel(true);
         var p = new SedimentSettings();
         channel.Deposits(p, out float[] deposit, out float[] grain, out _, out _, out _, out _);
-        // Every cell of the map lies far above its channel's water: the floodplain kernel has no ground at all.
+        // Every cell of the map lies far above its channel's water: the floodplain kernel has no ground at all, so the load stays in
+        // the water down to the channel's end (no still water is given, so that end is the map exit).
         var high = new float[channel.Filled.Length];
         for (int i = 0; i < high.Length; i++)
             high[i] = 100f;
         LayTotals totals = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, high, SizeX, SizeZ, p,
             new DepositLedger(), out float[] alluvium, out _, grains: channel.Grains);
         Assert.Equal(0f, Sum(alluvium));
-        Assert.True(totals.Unplaced > 0f);
-        Assert.Equal(totals.Offered, totals.Unplaced, 3);
+        Assert.True(totals.Exit > 0f);
+        Assert.Equal(0f, totals.Unplaced);
+        Assert.Equal(totals.Offered, totals.Exit, 3);
     }
 
     [Fact]
