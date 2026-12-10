@@ -54,9 +54,10 @@ public class GroundAlluviumRulesTests
     }
 
     /// <summary>
-    /// The grain lines are Folk's (1954) class boundaries applied to the grain table's indices: gravel where gravel is at
-    /// least 30% of the gravel and sand, sand where sand is at least half of the sand and mud. Sandy bank and alluvial soil
-    /// share their line, so no grain falls between them.
+    /// The grain lines are a stand-in for Folk's (1954) class boundaries, projected onto the grain table's single index and
+    /// exact only for two-class mixes: gravel where gravel is about 30% of a gravel-sand mix (0.534, written 0.53, hence the
+    /// 2-decimal tolerance), sand where sand is at least half of a sand-mud mix. With all three classes present one index
+    /// cannot represent Folk's classes. Sandy bank and alluvial soil share their line, so no grain falls between them.
     /// </summary>
     [Fact]
     public void GrainLines_AreFolkBoundaries_OfTheGrainTable_WithNoGap()

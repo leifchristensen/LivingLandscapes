@@ -28,13 +28,30 @@ public class ForcedTileNotesTests
     }
 
     [Theory]
-    [InlineData("Headwater", "exactly one river link")]
-    [InlineData("River", "exactly two river links")]
-    [InlineData("Coast", "needs -ll-coast")]
-    [InlineData("SomethingElse", "shares a category")]
-    public void OtherMutators_GiveTheirReason(string forced, string reason)
+    [InlineData("Headwater", 2, "exactly one river link")]
+    [InlineData("River", 3, "exactly two river links")]
+    [InlineData("River", 1, "exactly two river links")]
+    [InlineData("Coast", 2, "needs -ll-coast")]
+    [InlineData("SomethingElse", 2, "shares a category")]
+    public void OtherMutators_GiveTheirReason(string forced, int links, string reason)
     {
-        Assert.Contains(reason, ForcedTileNotes.MissingMutatorWarning(forced, false, 2, 0, new[] { "River" }));
+        Assert.Contains(reason, ForcedTileNotes.MissingMutatorWarning(forced, false, links, 0, new[] { "River" }));
+    }
+
+    [Fact]
+    public void MixedBiome_SaysItNeedsANeighbourOfAnotherBiome_NotASharedCategory()
+    {
+        string warning = ForcedTileNotes.MissingMutatorWarning("MixedBiome", true, 0, 0, new[] { "Coast" }, mixedBiome: true);
+        Assert.Contains("neighbouring tile of another biome", warning);
+        Assert.DoesNotContain("shares a category", warning);
+    }
+
+    [Theory]
+    [InlineData("Headwater", 1, "exactly one river link")]
+    [InlineData("River", 2, "exactly two river links")]
+    public void LinkCountReasons_OnlyWhenTheLinkCountIsWrong(string forced, int links, string reason)
+    {
+        Assert.DoesNotContain(reason, ForcedTileNotes.MissingMutatorWarning(forced, false, links, 0, new[] { "PlantGrove" }));
     }
 
     [Fact]

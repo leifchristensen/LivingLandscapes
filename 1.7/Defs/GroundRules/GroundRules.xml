@@ -60,7 +60,10 @@
       <!-- Bare rock and outcrop are rock with nothing on it: where the rivers laid alluvium (LL_Alluvium at or above the
            sediment model's minThickness, 0.05 m, its own "there is a deposit" line) the ground is that deposit, and the
            alluvium rules below decide it. Measured on the stack's maps (#186, layer 13): 30-50% of the dry deposit within
-           3 cells of moving water lay on bare rock or outcrop and was drawn as rock. -->
+           3 cells of moving water lay on bare rock or outcrop and was drawn as rock.
+           Accepted gap: a coarse deposit (grain index 0.285 or more) on rock 8 or more cells from water matches no alluvium
+           class either (gravel and sand have distance limits), so it falls through to scree, wash or soil instead of rough
+           stone. Measured on the layer-12 maps: 0-36 such cells on rock per map. -->
       <li>
         <label>bare rock</label>
         <conditions>
@@ -142,11 +145,17 @@
            none). The thickness is scaled per map so the 90th percentile of covered ground is 1 m, and that percentile is
            set by the thick deposits in the channels; the dry bank and floodplain deposit has a median of 0.1-0.3 m, so the
            old 0.15 m and 0.5 m lines hid most of it (layer 13 measurement, #186).
-           Grain (LL_GrainSize is the mass-weighted index of the grain table: gravel 0.8, sand 0.42, fines 0.15), with
-           Folk's (1954) class boundaries: gravel where gravel is at least 30% of the gravel and sand (index 0.53), sand
-           where sand is at least half of the sand and mud (index 0.285), finer is mud: fertile alluvial soil.
-           Distance: gravel within 3 cells of water, sand within 8 (the measured reach of the bank deposit; beyond it only
-           fines are laid in quantity). -->
+           Grain (LL_GrainSize is the mass-weighted index of the grain table: gravel 0.8, sand 0.42, fines 0.15). The lines
+           are a stand-in for Folk's (1954) classes projected onto that one index, exact only for two-class mixes: gravel
+           where gravel is about 30% of a gravel-sand mix (index 0.53; 30% gives 0.534), sand where sand is at least half of
+           a sand-mud mix (index 0.285). With all three classes present one index cannot tell them apart (half gravel and
+           half fines gives 0.475 and is drawn as sandy bank, where Folk would say muddy gravel). Finer is mud: fertile
+           alluvial soil.
+           Distance (WaterDistance is the straight-line distance between cell centres; max is exclusive): gravel under 3
+           cells from water (so the cells straight out at exactly 3 are not included), sand under 8 (the measured reach of
+           the bank deposit; beyond it only fines are laid in quantity).
+           Thickness line and rounding: the layer is stored in 16-bit steps over the map's own range, so a deposit of
+           exactly 0.05 m can read back a hair below the line and fall to the rule below (0-1 cells per measured map). -->
       <li>
         <label>gravel bar</label>
         <conditions>

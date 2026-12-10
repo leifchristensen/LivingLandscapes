@@ -118,9 +118,11 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
         var rivers = (tile as SurfaceTile)?.Rivers;
         int links = rivers?.Count ?? 0;
         int mouths = rivers?.Count(r => r.neighbor.Valid && Find.WorldGrid[r.neighbor].PrimaryBiome == BiomeDefOf.Ocean) ?? 0;
+        // The bare flag "-ll-coast" and "-ll-coast=West" are matched by different calls, so both are needed (as in ForceNeighbours).
         bool coast = GenCommandLine.CommandLineArgPassed("ll-coast") || GenCommandLine.TryGetCommandLineArg("ll-coast", out _);
         foreach (TileMutatorDef mutator in forced.Where(m => !tile.Mutators.Contains(m)))
-            Log.Warning(DevTools.ForcedTileNotes.MissingMutatorWarning(mutator.defName, coast, links, mouths, tile.Mutators.Select(m => m.defName)));
+            Log.Warning(DevTools.ForcedTileNotes.MissingMutatorWarning(mutator.defName, coast, links, mouths, tile.Mutators.Select(m => m.defName),
+                mutator.Worker is TileMutatorWorker_MixedBiome));
         if (GenCommandLine.TryGetCommandLineArg("ll-rivers", out string riverList) && !riverList.NullOrEmpty()
             && DevTools.ForcedTileNotes.HeadwaterNote(links, mouths) is { } note)
             Log.Message(note);

@@ -21,7 +21,9 @@
         <chance>0.06</chance>
       </li>
       <!-- Gravel reaches: the same cobbles on the bed of shallow water where the river laid gravel, sparser than on the bars
-           (a chunk slows a pawn wading through but never blocks it), so a gravel reach reads as gravel from the bank. -->
+           (a chunk slows a pawn wading through but never blocks it), so a gravel reach reads as gravel from the bank. Any
+           water a pawn can stand in qualifies, still or moving: the edge of a lake, or the sea shallows over a gravelly
+           mouth bar, take the odd chunk too. -->
       <li>
         <label>chunks in gravel shallows</label>
         <conditions>
