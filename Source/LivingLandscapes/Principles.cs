@@ -525,6 +525,22 @@ internal static class BankStress
         * PhysicalConstants.Gravity * grainDiameter;
 
     /// <summary>
+    /// Critical Shields number of a grain from its size (Soulsby and Whitehouse 1997, Proc. Pacific Coasts and Ports 1, 149-154;
+    /// Soulsby 1997, Dynamics of Marine Sands, eq. 77): theta_c = 0.30 / (1 + 1.2 D*) + 0.055 (1 - exp(-0.020 D*)), with the
+    /// dimensionless grain size D* = d (g R / nu^2)^(1/3), R = rho_s / rho - 1. Fine grains need a higher Shields number than
+    /// coarse ones (the viscous sublayer shelters them); for gravel it tends to 0.055, close to the constant 0.045 to 0.06 of
+    /// the classic curve. Fitted for non-cohesive grains: for mud (cohesive) it is a lower bound.
+    /// </summary>
+    /// <param name="grainDiameter">d (m).</param>
+    public static double ShieldsParameter(double grainDiameter)
+    {
+        double r = PhysicalConstants.SedimentDensity / PhysicalConstants.WaterDensity - 1;
+        double nu = PhysicalConstants.WaterKinematicViscosity;
+        double dStar = Math.Max(grainDiameter, 0) * Math.Pow(PhysicalConstants.Gravity * r / (nu * nu), 1.0 / 3.0);
+        return 0.30 / (1 + 1.2 * dStar) + 0.055 * (1 - Math.Exp(-0.020 * dStar));
+    }
+
+    /// <summary>
     /// Mean speed at which a bed stress is reached, from tau = rho Cf u^2 (so u = sqrt(tau / (rho Cf))). Links the stress
     /// table (Pa) and the speed table (m / s) so there is one threshold system.
     /// </summary>
@@ -1393,6 +1409,62 @@ internal static class SedimentTransport
     /// <param name="reachWidths">Reach of the deposit in channel widths (4 in the code).</param>
     public static double FloodplainDeposit(double distanceFromChannel, double channelWidth, double reachWidths) =>
         PrincipleMath.Gaussian(distanceFromChannel, reachWidths * channelWidth / 2);
+
+    /// <summary>
+    /// Mean bed shear stress of a steady uniform flow, the depth-slope product tau = rho g d S (Chow 1959, Open-Channel
+    /// Hydraulics, section 8-1; the hydraulic radius taken as the depth, as for a wide channel).
+    /// </summary>
+    /// <param name="depth">d: flow depth (m).</param>
+    /// <param name="slope">S: energy slope, taken as the reach slope (m / m); a negative slope counts as 0.</param>
+    /// <returns>tau (Pa).</returns>
+    public static double BedShearStress(double depth, double slope) =>
+        PhysicalConstants.WaterDensity * PhysicalConstants.Gravity * Math.Max(depth, 0) * Math.Max(slope, 0);
+
+    /// <summary>
+    /// Threshold of motion as a factor on a transport or erosion rate, the excess-shear form: 1 - tau_c / tau above the threshold,
+    /// 0 at or below it. A rate written k omega (stream power) times this factor is k omega (tau - tau_c) / tau, the excess
+    /// stream power omega - omega_c with omega_c = omega tau_c / tau (Bagnold 1980; Meyer-Peter and Mueller 1948 for the
+    /// excess-shear form). It is 0 for every stress up to tau_c and rises continuously from 0 above it, to 1 for a stress far
+    /// above the threshold. A critical stress of 0 or less means no threshold: the factor is 1 (the rate as it was).
+    /// </summary>
+    /// <param name="stress">tau: bed shear stress (Pa), <see cref="BedShearStress"/>.</param>
+    /// <param name="criticalStress">tau_c: critical stress of the grain (Pa), <see cref="BankStress.ShieldsCriticalStress"/>.</param>
+    public static double ExcessShearFactor(double stress, double criticalStress) =>
+        criticalStress <= 0 ? 1 : stress <= criticalStress ? 0 : 1 - criticalStress / stress;
+
+    /// <summary>
+    /// Float twin of <see cref="ExcessShearFactor"/> for the terrain core: the same law with the division and subtraction in float, as
+    /// the sediment walk computes in float (#262). Keep the two in step: a change to one is a change to both.
+    /// </summary>
+    /// <param name="stress">tau (Pa).</param>
+    /// <param name="criticalStress">tau_c (Pa).</param>
+    public static float ExcessShearFactorFloat(float stress, float criticalStress) =>
+        criticalStress <= 0f ? 1f : stress <= criticalStress ? 0f : 1f - criticalStress / stress;
+
+    /// <summary>
+    /// Flood stage of a channel: how high above its bankfull water surface a flood stands, as a multiple of the channel's own
+    /// bankfull depth. Rosgen (1994, Catena 22, 169-199) defines the flood-prone area as the ground below twice the maximum bankfull
+    /// depth measured from the thalweg, about the 50-year flood: one bankfull depth above the bankfull surface. A big river floods
+    /// metres above its banks, a rivulet a hand's breadth.
+    /// </summary>
+    /// <param name="bankfullDepth">d: the channel's bankfull depth (m).</param>
+    /// <param name="depthsAboveBankfull">Flood stage above the bankfull surface in bankfull depths (1 for Rosgen's flood-prone area).</param>
+    /// <returns>Height of the flood surface above the bankfull water surface (m).</returns>
+    public static double FloodStage(double bankfullDepth, double depthsAboveBankfull) =>
+        depthsAboveBankfull * Math.Max(bankfullDepth, 0);
+
+    /// <summary>
+    /// Flood reach of a channel: how far across the floodplain its deposit is carried, in the same units as the width:
+    /// reachWidths x width x lateral, where lateral is the grain's settling reach relative to the reference grain
+    /// (<see cref="LateralLengthRatio"/>): a floodplain scales with the channel that builds it (Leopold, Wolman and Miller 1964,
+    /// Fluvial Processes in Geomorphology; Rosgen's entrenchment ratio of floodplain to bankfull width, above 2.2 for an unconfined
+    /// river). No floor: a narrow channel has a narrow floodplain.
+    /// </summary>
+    /// <param name="width">Bankfull width of the channel (cells).</param>
+    /// <param name="reachWidths">Floodplain half-reach in channel widths (4 in the code).</param>
+    /// <param name="lateral">The grain's lateral length ratio (1 for the reference grain).</param>
+    public static double FloodReach(double width, double reachWidths, double lateral) =>
+        reachWidths * Math.Max(width, 0) * Math.Max(lateral, 0);
 }
 
 /// <summary>
@@ -1416,6 +1488,33 @@ internal static class SedimentBudget
     /// <param name="volume">Volume (model units) deposited on the cell.</param>
     /// <param name="kappa">Metres of deposit per unit of volume (set once per map).</param>
     public static double Thickness(double volume, double kappa) => volume * kappa;
+
+    /// <summary>Seconds in a Julian year (365.25 days).</summary>
+    public const double SecondsPerYear = 365.25 * 24 * 3600;
+
+    /// <summary>
+    /// Kappa in real units: the metres of deposit one unit of the sediment budget makes on one cell, the same on every map. The
+    /// budget's units are capacity units, k x q x S, with q the model's discharge (about <paramref name="dischargePerCubicMetre"/>
+    /// times the discharge in m^3/s). Bagnold's (1966, USGS Professional Paper 422-I) transport law gives the volume of solids a
+    /// stream power carries: the immersed weight rate i = e omega, with omega = rho g Q S per metre of stream, so the volume rate is
+    /// Q_s = e Q S / R (m^3/s), R = rho_s / rho - 1. One budget unit is k M Q S, so it is Q_s = e / (R k M) m^3/s. Over the time the
+    /// rate runs, T x (share of the time it runs), and laid at porosity p on a cell of area A, its thickness is
+    /// kappa = e x share x T / (R k M (1 - p) A).
+    /// </summary>
+    /// <param name="efficiency">e: Bagnold's transport efficiency (dimensionless).</param>
+    /// <param name="activeShare">Share of the accumulation time the budget's rate is sustained (intermittency; calibration).</param>
+    /// <param name="years">T: accumulation time (years).</param>
+    /// <param name="capacityPerPower">k: the budget's units per unit of model stream power (q S).</param>
+    /// <param name="dischargePerCubicMetre">M: model discharge units per m^3/s.</param>
+    /// <param name="porosity">p: pore fraction of the deposit.</param>
+    /// <param name="cellArea">A: area of one map cell (m^2).</param>
+    /// <returns>Metres of deposit per budget unit on one cell.</returns>
+    public static double MetresPerBudgetUnit(double efficiency, double activeShare, double years, double capacityPerPower,
+        double dischargePerCubicMetre, double porosity, double cellArea)
+    {
+        double r = PhysicalConstants.SedimentDensity / PhysicalConstants.WaterDensity - 1;
+        return efficiency * activeShare * years * SecondsPerYear / (r * capacityPerPower * dischargePerCubicMetre * (1 - porosity) * cellArea);
+    }
 
     /// <summary>
     /// Room left to fill under a water level: max(0, level - bed - (depth + tolerance)). A deposit cannot rise above the water surface.

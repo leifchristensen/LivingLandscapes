@@ -108,11 +108,12 @@ public class DepositLedgerTests
     public void SameDepositIsTheSameThicknessInEveryCall()
     {
         var channel = new Channel(true);
-        var p = new SedimentSettings();
+        // Linearity of the conversion is the point: the room under the flood surface (a cap like maxThickness) is left out.
+        var p = new SedimentSettings { accommodation = false };
         channel.Deposits(p, out float[] deposit, out float[] grain, out _, out _, out _, out _);
         var ledger = new DepositLedger();
         channel.Spread(deposit, grain, p, ledger, out float[] first, out _);
-        Assert.True(ledger.IsFixed);
+        Assert.Equal(DepositLedger.KappaOf(p), ledger.Kappa);
         float kappa = ledger.Kappa;
         // A second call with the same deposit gives the same thickness, cell for cell.
         channel.Spread(deposit, grain, p, ledger, out float[] again, out _);
@@ -131,21 +132,58 @@ public class DepositLedgerTests
     }
 
     [Fact]
-    public void FirstPassFixesKappaSoTheNinetiethPercentileIsTheTypicalThickness()
+    public void KappaIsTheRealUnitConversionAndTheSameWhateverTheDeposit()
     {
+        // Real units (owner 2026-12-10): kappa = e x share x T / (R k M (1 - p) A), with T in seconds. The shipped settings:
+        // 0.01 x 1.7e-5 x 11700 yr x 31,557,600 s/yr / (1.65 x 1 x 4000 x 0.6 x 1 m^2) = 15.85 m per budget unit.
+        var p = new SedimentSettings();
+        double expected = 0.01 * 1.7e-5 * 11700 * 365.25 * 24 * 3600 / (1.65 * 1 * 4000 * 0.6 * 1);
+        Assert.Equal(expected, DepositLedger.KappaOf(p), 2);
+        Assert.Equal(15.85, DepositLedger.KappaOf(p), 2);
+        // A small deposit and a large one convert at the same kappa: nothing is scaled per map or per call.
         var channel = new Channel(true);
-        var p = new SedimentSettings { typicalThickness = 1f, maxThickness = 100f, minThickness = 0f };
-        channel.Deposits(p, out float[] deposit, out float[] grain, out _, out _, out _, out _);
-        var ledger = new DepositLedger();
-        channel.Spread(deposit, grain, p, ledger, out float[] alluvium, out _);
-        var covered = new List<float>();
-        foreach (float a in alluvium)
-        {
-            if (a > 0f)
-                covered.Add(a);
-        }
-        covered.Sort();
-        Assert.Equal(p.typicalThickness, covered[(int)(covered.Count * 0.9f)], 3);
+        var wide = new SedimentSettings { maxThickness = 1e6f, minThickness = 0f };
+        channel.Deposits(wide, out float[] deposit, out float[] grain, out _, out _, out _, out _);
+        var big = new float[deposit.Length];
+        for (int i = 0; i < big.Length; i++)
+            big[i] = deposit[i] * 1000f;
+        var a = new DepositLedger(wide);
+        var b = new DepositLedger(wide);
+        LayTotals small = channel.Spread(deposit, grain, wide, a, out _, out _);
+        LayTotals large = channel.Spread(big, grain, wide, b, out _, out _);
+        Assert.Equal(a.Kappa, b.Kappa);
+        Assert.Equal(1000f * small.Offered, large.Offered, 0);
+    }
+
+    [Fact]
+    public void KappaFollowsEachTermOfTheConversion()
+    {
+        var p = new SedimentSettings();
+        float kappa = DepositLedger.KappaOf(p);
+        // Linear in the time and the efficiency, inverse in the discharge units and the solid fraction (1 - porosity).
+        Assert.Equal(2f * kappa, DepositLedger.KappaOf(new SedimentSettings { accumulationYears = 2f * p.accumulationYears }), 3);
+        Assert.Equal(2f * kappa, DepositLedger.KappaOf(new SedimentSettings { transportEfficiency = 2f * p.transportEfficiency }), 3);
+        Assert.Equal(0.5f * kappa, DepositLedger.KappaOf(new SedimentSettings { dischargePerCubicMetre = 2f * p.dischargePerCubicMetre }), 3);
+        Assert.Equal(kappa * 0.6f / 0.8f, DepositLedger.KappaOf(new SedimentSettings { porosity = 0.2f }), 3);
+    }
+
+    [Fact]
+    public void ADepositCannotBuildAboveTheFloodSurfaceThatLaidIt()
+    {
+        // Accommodation: with a flood surface (top) over the ground, the thickness is at most top - ground; the rest is clipped
+        // and booked, never lost.
+        var p = new SedimentSettings { maxThickness = 100f, minThickness = 0.05f };
+        var ledger = new DepositLedger(p);
+        float[] raw = { 1f, 1f, 1f, 1f };
+        float[] grainSum = { 0.5f, 0.5f, 0.5f, 0.5f };
+        float[] ground = { 0f, 0f, 0f, 0f };
+        float[] top = { 0.5f, 2f, 1e6f, float.NaN };
+        ledger.Lay(raw, grainSum, p, 0f, 4f, out float[] alluvium, out _, out LayTotals totals, top, ground);
+        Assert.Equal(0.5f, alluvium[0]);
+        Assert.Equal(2f, alluvium[1]);
+        Assert.Equal(ledger.Kappa, alluvium[2], 3);
+        Assert.Equal(ledger.Kappa, alluvium[3], 3); // no flood surface known: only maxThickness applies
+        Assert.Equal(totals.Offered, totals.Laid + totals.Clipped + totals.Unplaced, 2);
     }
 
     [Fact]
@@ -235,32 +273,27 @@ public class DepositLedgerTests
     }
 
     [Fact]
-    public void NoDepositsLeavesKappaAtOneWithoutNaN()
+    public void NoDepositsLeaveKappaAtItsConversionWithoutNaN()
     {
         var channel = new Channel(true);
         var p = new SedimentSettings();
         var none = new float[channel.Filled.Length];
         var ledger = new DepositLedger();
         LayTotals totals = channel.Spread(none, none, p, ledger, out float[] alluvium, out float[] grainSize);
-        Assert.False(ledger.IsFixed);
-        Assert.Equal(1f, ledger.Kappa);
+        Assert.Equal(DepositLedger.KappaOf(p), ledger.Kappa);
+        Assert.False(float.IsNaN(ledger.Kappa));
         Assert.Equal(0f, Sum(alluvium));
         Assert.Equal(0f, Sum(grainSize));
         Assert.Equal(0f, totals.Offered);
     }
 
     [Fact]
-    public void KappaIsClampedToItsRange()
+    public void KappaIsTheSameForEveryLedgerOfTheSameSettings()
     {
-        var p = new SedimentSettings { kappaMin = 0.5f, kappaMax = 2f };
-        var tiny = new float[] { 1e-6f, 2e-6f, 3e-6f };
-        var ledger = new DepositLedger();
-        ledger.FixFrom(tiny, p);
-        Assert.Equal(2f, ledger.Kappa);
-        Assert.True(ledger.KappaClamped);
-        // Held: a later, much larger deposit does not move it.
-        ledger.FixFrom(new float[] { 100f, 200f }, p);
-        Assert.Equal(2f, ledger.Kappa);
+        // The old per-map kappa (rule R24) depended on the first pass's deposits; the real-unit kappa depends on the settings alone.
+        var p = new SedimentSettings();
+        Assert.Equal(new DepositLedger(p).Kappa, new DepositLedger().Kappa);
+        Assert.Equal(new DepositLedger(p).Kappa, new DepositLedger(new SedimentSettings()).Kappa);
     }
 
     // D5 measurement (#186, step W1b, measured here instead of on a map because map tests cannot get memory today): does the

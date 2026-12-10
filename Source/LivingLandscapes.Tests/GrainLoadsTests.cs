@@ -450,7 +450,6 @@ public class GrainLoadsTests
     {
         var channel = new Channel(true);
         var p = Classes();
-        p.typicalThickness = 1f;
         p.maxThickness = 100f;
         p.minThickness = 0f;
         GrainLoads grains = channel.Grains(p);
@@ -543,9 +542,9 @@ public class GrainLoadsTests
         var baseLevel = f.BaseLevel;
 
         var p = Classes();
-        p.typicalThickness = 1f;
         p.maxThickness = 1e6f; // no clipping: the closure must be the jet's, not the ledger's cap
         p.minThickness = 0f;
+        p.accommodation = false; // nor the room under the flood surface (the fixture's lake bed is its water surface)
         GrainLoads grains = new GrainLoads(p, speed, depth);
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, null, baseLevel, SizeX, p,
             out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains);
@@ -615,9 +614,9 @@ public class GrainLoadsTests
     private static SedimentSettings JetSettings()
     {
         var p = Classes();
-        p.typicalThickness = 1f;
         p.maxThickness = 1e6f; // no clipping: the closure must be the jet's, not the ledger's cap
         p.minThickness = 0f;
+        p.accommodation = false; // nor the room under the flood surface (the fixture's lake bed is its water surface)
         return p;
     }
 
@@ -759,7 +758,6 @@ public class GrainLoadsTests
     {
         var channel = new Channel(false);
         var p = Classes();
-        p.typicalThickness = 1f;
         p.maxThickness = 100f;
         p.minThickness = 0f;
         GrainLoads grains = channel.Grains(p);
@@ -806,7 +804,10 @@ public class GrainLoadsTests
     ///   FloorSeepageGrid.cs:19/33), and checked downstream by invariant 9 (Invariants.cs:205).
     ///
     /// The fixture numbers are the grain path's as measured when the old one-load path was deleted (grain-6, #186): they pin what
-    /// the settings above must never alter by accident.
+    /// the settings above must never alter by accident. Re-measured once at layer 14 (owner-approved law change 2026-12-10: real-unit
+    /// kappa 15.85 m per unit instead of the fixture's own 15.60, the threshold of motion, flood stage from bankfull depth and the
+    /// room under the flood surface); before that: total 4.0420 / 4.2442, kappa 15.5958, alluvium beside the channel 2.0860 and
+    /// 1.6120, laid 62.67 / 62.74, clipped 0.37 / 0.30.
     /// </summary>
     [Fact]
     public void EveryConsumerOfTheSettlingConstantsIsPinned()
@@ -839,14 +840,14 @@ public class GrainLoadsTests
 
         // The fixture river on the grain path: deposits/grain at channel cells x = 6, 12, 18, 23; alluvium/grainSize beside the
         // channel (in the channel at x=6, one row over, four rows over) and at the mouth x = 23.
-        PinFixture(baseLevel: false, total: 4.0420f, atBase: 0f, eroded: 4.2442f, exits: 0.2022f, kappa: 15.5958f,
-            dep: new[] { 0.4559f, 0.2263f, 0.0755f, 0.0440f }, grn: new[] { 0.8000f, 0.7973f, 0.7824f, 0.7450f },
-            all: new[] { 2.0860f, 1.6120f, 0.0000f, 0.1462f }, gs: new[] { 0.7999f, 0.7999f, 0.0000f, 0.7849f },
-            offered: 63.04f, laid: 62.67f, clipped: 0.37f, unplaced: 0f, washload: 0f);
-        PinFixture(baseLevel: true, total: 4.2442f, atBase: 0.2462f, eroded: 4.2442f, exits: 0f, kappa: 15.5958f,
-            dep: new[] { 0.4559f, 0.2263f, 0.0755f, 0.2462f }, grn: new[] { 0.8000f, 0.7973f, 0.7824f, 0.5280f },
-            all: new[] { 2.0860f, 1.6120f, 0.0000f, 0.3300f }, gs: new[] { 0.7999f, 0.7999f, 0.0000f, 0.7503f },
-            offered: 66.19f, laid: 62.74f, clipped: 0.30f, unplaced: 0f, washload: 3.1534f);
+        PinFixture(baseLevel: false, total: 4.0262f, atBase: 0f, eroded: 4.2230f, exits: 0.1967f, kappa: 15.8505f,
+            dep: new[] { 0.4548f, 0.2261f, 0.0749f, 0.0402f }, grn: new[] { 0.8000f, 0.7974f, 0.7826f, 0.7394f },
+            all: new[] { 1.8888f, 1.6813f, 0.0000f, 0.1381f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7840f },
+            offered: 63.82f, laid: 61.43f, clipped: 2.39f, unplaced: 0f, washload: 0f);
+        PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2369f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
+            dep: new[] { 0.4548f, 0.2261f, 0.0749f, 0.2369f }, grn: new[] { 0.8000f, 0.7974f, 0.7826f, 0.5163f },
+            all: new[] { 1.8888f, 1.6813f, 0.0000f, 0.3098f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7460f },
+            offered: 66.94f, laid: 61.39f, clipped: 2.43f, unplaced: 0f, washload: 3.1182f);
     }
 
     private static void PinFixture(bool baseLevel, float total, float atBase, float eroded, float exits, float kappa,
@@ -1408,7 +1409,6 @@ public class GrainLoadsTests
         var channel = new Channel(true);
         var p = Classes();
         p.floodShare = 1f;
-        p.typicalThickness = 1f;
         p.maxThickness = 100f;
         p.minThickness = 0f;
         GrainLoads grains = channel.Grains(p);
@@ -1435,7 +1435,6 @@ public class GrainLoadsTests
         float finest = FinestBesideTheChannel(alluvium, grainSize);
         var dry = Classes();
         dry.floodShare = 0f;
-        dry.typicalThickness = 1f;
         dry.maxThickness = 100f;
         dry.minThickness = 0f;
         var dryChannel = new Channel(true);

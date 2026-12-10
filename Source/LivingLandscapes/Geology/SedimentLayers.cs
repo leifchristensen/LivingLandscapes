@@ -19,7 +19,7 @@ public static partial class Sediment
         system.Alluvium = alluvium;
         system.GrainSize = grainSize;
         system.Aggraded = ledger.Aggraded;
-        int covered = 0, silty = 0, mid = 0, coarse = 0;
+        int covered = 0, visible = 0, silty = 0, mid = 0, coarse = 0;
         float thickest = 0f;
         for (int i = 0; i < alluvium.Length; i++)
         {
@@ -27,6 +27,8 @@ public static partial class Sediment
             if (a > 0.05f)
             {
                 covered++;
+                if (a >= p.visibleThickness)
+                    visible++;
                 if (grainSize[i] < 0.33f) silty++;
                 else if (grainSize[i] <= 0.5f) mid++;
                 else coarse++;
@@ -52,8 +54,8 @@ public static partial class Sediment
         }
         string classLine = ", classes: " + string.Join("; ", parts);
         return $"sediment: {eroded:0} supplied, {total:0} deposited ({(total > 0f ? 100f * atBase / total : 0f):0}% at base level), " +
-               $"alluvium over {100f * covered / filled.Length:0.0}% of the map, thickest {thickest:0.00} m " +
-               $"(kappa {ledger.Kappa:0.####}{(ledger.KappaClamped ? " clamped" : "")}, laid {laid.Laid:0} m3, clipped {laid.Clipped:0}, unplaced {laid.Unplaced:0}, washload {laid.Washload:0})" +
+               $"alluvium over {100f * covered / filled.Length:0.0}% of the map ({100f * visible / filled.Length:0.0}% at least {p.visibleThickness:0.00} m, the visible line), thickest {thickest:0.00} m " +
+               $"(kappa {ledger.Kappa:0.####} m per unit, real units, laid {laid.Laid:0} m3, clipped {laid.Clipped:0}, unplaced {laid.Unplaced:0}, washload {laid.Washload:0})" +
                $", grain cells >0.05m: silty {silty}, mid {mid}, coarse {coarse}" + classLine;
     }
 }

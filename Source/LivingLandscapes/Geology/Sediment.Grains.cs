@@ -100,8 +100,8 @@ public sealed class GrainLoads
     internal bool FloodsAt(int c) =>
         floodGround != null && P.floodShare > 0f && Count > 1 && (c < 0 || floodMoving == null || floodMoving[c]);
 
-    /// <summary>The channel width (cells, at least 1) the floods were given for cell <paramref name="c"/>.</summary>
-    internal float FloodWidthAt(int c) => Mathf.Max(floodWidth[c], 1f);
+    /// <summary>The channel width (cells) the floods were given for cell <paramref name="c"/>; no floor (a narrow channel floods a narrow strip).</summary>
+    internal float FloodWidthAt(int c) => floodWidth[c];
 
     /// <summary>
     /// Share of the passing fines a flood leaves on the floodplain of one channel cell: floodShare x (1 - exp(-w A / Q)), the
@@ -116,7 +116,8 @@ public sealed class GrainLoads
 
     /// <summary>
     /// The floodable area (m^2, one cell = 1 m) belonging to one channel cell: 2 x reach x stepLength x floodable fraction, with
-    /// reach = min(floodplainWidths widths x <paramref name="lateral"/>, maxReach) cells (the disc the floodplain spread searches for the fines: their
+    /// reach = min(floodplainWidths widths x <paramref name="lateral"/>, maxReach) cells (<see cref="Principles.SedimentTransport.FloodReach"/>,
+    /// the disc the floodplain spread searches for the fines: their
     /// lateral length ratio, 1 without settling lengths) and
     /// the fraction the share of map cells in that disc that are not the channel (outside half its width, not a network cell),
     /// not still water and no higher than the water level + <paramref name="aboveWater"/> m. Counting the whole disc for every
@@ -125,7 +126,7 @@ public sealed class GrainLoads
     internal float FloodableArea(int c, float waterLevel, float stepLength, bool[] network, bool[] still, int sizeX, float aboveWater, float lateral = 1f)
     {
         float w = FloodWidthAt(c);
-        float reach = Mathf.Min(P.floodplainWidths * w * lateral, P.maxReach);
+        float reach = Mathf.Min((float)Principles.SedimentTransport.FloodReach(w, P.floodplainWidths, lateral), P.maxReach);
         float half = 0.5f * w, top = waterLevel + aboveWater;
         int cx = c % sizeX, cz = c / sizeX, r = Mathf.CeilToInt(reach);
         int all = 0, floodable = 0;
@@ -213,7 +214,14 @@ public sealed class GrainLoads
     /// shared among the classes with load by competence times load; the water can use no more of it than its most competent class
     /// present can move, so a load of gravel alone in slow water is carried by none of it. The shares add to at most the capacity.
     /// </summary>
-    public void Excess(float[] load, float capacity, float u, float[] excess)
+    public void Excess(float[] load, float capacity, float u, float[] excess) => Excess(load, capacity, u, null, excess);
+
+    /// <summary>
+    /// <see cref="Excess(float[],float,float,float[])"/> with the threshold of motion: each class's share of the capacity is scaled by
+    /// its excess-shear factor (<paramref name="motion"/>, 0..1 per class; null for none), so water below a class's threshold can
+    /// carry none of it, and water far above it carries as before (owner 2026-12-10).
+    /// </summary>
+    public void Excess(float[] load, float capacity, float u, float[] motion, float[] excess)
     {
         int k = Count;
         float sum = 0f, best = 0f;
@@ -229,9 +237,24 @@ public sealed class GrainLoads
         {
             float share = sum > 0f && load[i] > 0f
                 ? Principles.SedimentTransport.ClassShareFloat(capacity, best, Competence(i, u), load[i], sum) : 0f;
+            if (motion != null)
+                share *= motion[i];
             excess[i] = Mathf.Max(0f, load[i] - share);
         }
     }
+
+    /// <summary>
+    /// Threshold of motion per class (<see cref="SedimentSettings.motionThreshold"/>): the excess-shear factor 1 - tau_c / tau of each
+    /// class at bed stress <paramref name="stress"/> (Pa), 0 where the flow cannot move the class. All 1 with the threshold off.
+    /// </summary>
+    public void MotionFactors(float stress, float[] factors)
+    {
+        for (int i = 0; i < Count; i++)
+            factors[i] = P.motionThreshold ? Principles.SedimentTransport.ExcessShearFactorFloat(stress, P.grains[i].CriticalStress) : 1f;
+    }
+
+    /// <summary>Bed shear stress (Pa) of water <paramref name="depth"/> m deep on slope <paramref name="slope"/> (m/m): rho g d S.</summary>
+    public static float BedStress(float depth, float slope) => (float)Principles.SedimentTransport.BedShearStress(depth, slope);
 
     /// <summary>
     /// Settling length (cells) of class <paramref name="k"/> in water of speed <paramref name="u"/> and depth <paramref name="d"/>: the
@@ -398,6 +421,13 @@ public static partial class Sediment
         var excessSlow = new float[k];
         var mix = new float[k];
         var entryMix = new float[k];
+        // Threshold of motion (owner 2026-12-10): per class, the excess-shear factor of the bed stress here, at the entry and on
+        // the two sides below a junction; and the per-class supply when the threshold is on.
+        var motion = new float[k];
+        var entryMotion = new float[k];
+        var motionSlow = new float[k];
+        var motionFast = new float[k];
+        var addedByClass = new float[k];
         // Overbank floods (we-8): only the finest class floods; the network's own cells are channel, not floodplain.
         System.Array.Clear(grains.Overbanked, 0, grains.Overbanked.Length);
         grains.Overbank = null;
@@ -418,12 +448,13 @@ public static partial class Sediment
             bool still = baseLevel != null && baseLevel[c];
             float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, q, slope);
             float rock = rockStrength != null ? rockStrength[c] : 0.5f;
-            float supply = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
-            float entry = 0f;
+            float erosion = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
+            float supply = erosion;
+            float entry = 0f, entrySlope = 0f;
             if (inflow[c] > 0f && !still)
             {
-                entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale,
-                    Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel), p.entryGrade);
+                entrySlope = Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel);
+                entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale, entrySlope, p.entryGrade);
                 supply += entry;
             }
             if (gouged != null)
@@ -440,13 +471,33 @@ public static partial class Sediment
             bool entryByCompetence = entry > 0f;
             if (entryByCompetence)
                 grains.EntryMix(grainSupply, grains.Speed[c], entryMix);
+            // Threshold of motion: the bed and banks give up only the classes the bed stress here can move (excess shear,
+            // 1 - tau_c / tau), and a graded river entering the map carries only what its stress on the mean slope can move. Ground
+            // the impact gouged and loose sand are already loose: they join with the plain mix. With the threshold off the supply
+            // is split exactly as before.
+            bool threshold = p.motionThreshold && !still;
+            if (threshold)
+            {
+                grains.MotionFactors(GrainLoads.BedStress(grains.Depth[c], slope), motion);
+                if (entry > 0f)
+                    grains.MotionFactors(GrainLoads.BedStress(grains.Depth[c], entrySlope), entryMotion);
+                float loose = supply - erosion - entry, sum = 0f;
+                for (int i = 0; i < k; i++)
+                {
+                    addedByClass[i] = loose * mix[i] + erosion * mix[i] * motion[i]
+                                      + (entry > 0f ? entry * (entryByCompetence ? entryMix[i] : mix[i]) * entryMotion[i] : 0f);
+                    sum += addedByClass[i];
+                }
+                supply = sum;
+            }
             eroded += supply;
             grains.Slope[c] = slope;
             grains.PickedUp[c] = supply;
             grains.CarriedIn[c] = loadHere;
             for (int i = 0; i < k; i++)
             {
-                float added = entryByCompetence ? (supply - entry) * mix[i] + entry * entryMix[i] : supply * mix[i];
+                float added = threshold ? addedByClass[i]
+                    : entryByCompetence ? (supply - entry) * mix[i] + entry * entryMix[i] : supply * mix[i];
                 avail[i] = load[i][c] + added;
                 grains.Supplied[i] += added;
             }
@@ -479,14 +530,21 @@ public static partial class Sediment
                     slowLoad[i] = a * avail[i];
                     fastLoad[i] = (1f - a) * avail[i];
                 }
-                grains.Excess(slowLoad, a * capacity * slowCap, uSlow, excessSlow);
-                grains.Excess(fastLoad, capacity / (1f - a), uFast, excess);
+                if (threshold)
+                {
+                    // Each side's stress follows its speed squared (tau = rho Cf u^2): the slow side's threshold is harder to pass.
+                    float tau = GrainLoads.BedStress(d, slope), uRef = Mathf.Max(u, p.uMin);
+                    grains.MotionFactors(tau * (uSlow / uRef) * (uSlow / uRef), motionSlow);
+                    grains.MotionFactors(tau * (uFast / uRef) * (uFast / uRef), motionFast);
+                }
+                grains.Excess(slowLoad, a * capacity * slowCap, uSlow, threshold ? motionSlow : null, excessSlow);
+                grains.Excess(fastLoad, capacity / (1f - a), uFast, threshold ? motionFast : null, excess);
                 for (int i = 0; i < k; i++)
                     drop[i] = excessSlow[i] * grains.Settled(i, uSlow, d, dx) + excess[i] * grains.Settled(i, uFast, d, dx);
             }
             else
             {
-                grains.Excess(avail, capacity, u, excess);
+                grains.Excess(avail, capacity, u, threshold ? motion : null, excess);
                 for (int i = 0; i < k; i++)
                     drop[i] = excess[i] * grains.Settled(i, u, d, dx);
             }
@@ -511,8 +569,9 @@ public static partial class Sediment
             // Overbank floods (we-8, WATER-ENERGY.md section 7): of the fines passing on, a flood leaves floodShare x
             // (1 - exp(-w A / Q)) on this cell's floodplain. A is the floodable strip of this one step (both banks, out to the
             // floodplain spread's reach); Q is the water passing in m^3/s, u d width at the cell (the walk's discharge is the
-            // model's relative discharge, about three thousand times m^3/s, which the settling law cannot take). The water level is
-            // the routing surface plus the flow depth; ground up to 1 m above it floods. Spread lays the mud with the fines' grain.
+            // model's relative discharge, about four thousand times m^3/s, which the settling law cannot take). Ground up to the
+            // flood stage above the channel's water floods (one bankfull depth, Rosgen's flood-prone area, the same surface the
+            // floodplain spread lays on). Spread lays the mud with the fines' grain.
             float flood = 0f;
             if (network != null && !still && grains.FloodsAt(c))
             {
@@ -521,7 +580,7 @@ public static partial class Sediment
                 {
                     // The mud is laid with the fines' lateral reach (as Sediment.Spread does), so the area is counted over that reach.
                     float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
-                    float area = grains.FloodableArea(c, filled[c] + d, dx, network, baseLevel, sizeX, 1f, lateral);
+                    float area = grains.FloodableArea(c, filled[c], dx, network, baseLevel, sizeX, FloodStage(d, p), lateral);
                     float flow = Mathf.Max(u, p.uMin) * Mathf.Max(d, p.dMin) * grains.FloodWidthAt(c);
                     flood = passing * GrainLoads.OverbankShare(p.floodShare, p.grains[fines].FallSpeed, area, flow);
                     grains.Overbank[c] = flood;

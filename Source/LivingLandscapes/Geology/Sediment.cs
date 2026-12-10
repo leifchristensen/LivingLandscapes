@@ -24,11 +24,20 @@ public class SedimentSettings
     public float coarseSlope = 0.15f;
 
     /// <summary>
-    /// Floodplain: a channel cell's deposit spreads over ground no higher than this (metres) above its water, out to
-    /// <see cref="floodplainWidths"/> channel widths (Gaussian, most near the channel), at most <see cref="maxReach"/> cells.
+    /// Floodplain: a channel cell's deposit spreads over ground no higher than its flood stage above its water, out to
+    /// <see cref="floodplainWidths"/> channel widths times the grain's lateral reach (Gaussian, most near the channel), at most
+    /// <see cref="maxReach"/> cells. The flood stage is this many of the channel's own bankfull depths above its water
+    /// (<see cref="Principles.SedimentTransport.FloodStage"/>): 1 is Rosgen's (1994) flood-prone area, the ground below twice the
+    /// bankfull depth from the thalweg, about the 50-year flood (owner 2026-12-10: flood reach follows each channel, not one
+    /// height for every river). It replaced one flood height of 1.5 m for every channel.
     /// </summary>
-    public float floodHeight = 1.5f;
+    public float floodStageDepths = 1f;
     public float floodplainWidths = 4f;
+
+    /// <summary>
+    /// Stand-in (a cost cap, not a law): the floodplain search never looks further than this many cells. With the flood reach
+    /// following the channel width the fines' reach on the widest rivers would otherwise search hundreds of cells per channel cell.
+    /// </summary>
     public float maxReach = 30f;
 
     /// <summary>
@@ -45,21 +54,79 @@ public class SedimentSettings
     public float jetSpreadRate = 0.12f;
 
     /// <summary>
-    /// Map scale over physics (owner, 2026-10-20): deposits are scaled so the alluvium of the 90th percentile of covered ground is
-    /// this many metres, so every map that has deposition shows it; the pattern within the map stays the budget's.
+    /// Real units (owner 2026-12-10, reversing the per-map scale of 2026-10-20): one conversion from the budget's units to metres,
+    /// the same on every map (<see cref="Principles.SedimentBudget.MetresPerBudgetUnit"/>, <see cref="DepositLedger.Kappa"/>). A map
+    /// with only small streams may show little or no alluvium; a big lowland river shows metres.
+    ///
+    /// accumulationYears: the time the deposits gathered over, the Holocene, 11,700 years (Walker et al. 2009, J. Quaternary
+    /// Science 24, 3-17, the GSSP of the Holocene base). Tuning value.
     /// </summary>
-    public float typicalThickness = 1f;
+    public float accumulationYears = 11700f;
+
+    /// <summary>
+    /// Bagnold's transport efficiency e (immersed weight rate over stream power) for the load the budget carries: about 0.01 for
+    /// the suspended load of sand-bed rivers, e_s (1 - e_b) = 0.015 x 0.85 in Bagnold (1966, USGS Professional Paper 422-I).
+    /// </summary>
+    public float transportEfficiency = 0.01f;
+
+    /// <summary>
+    /// Calibration constant (the one tuning value of the real units): the share of the accumulation time the budget's transport
+    /// rate is sustained. Calibrated once, so that the 90th percentile of the alluvium on the stack's flat maps with a large
+    /// lowland river (r1, d1, f1, h1; median about 2 m with the per-map kappas measured at layer 13) lies in the published range
+    /// of Holocene floodplain alluvium of lowland rivers, 1 to 3 m of overbank fines (Brown 1997, Alluvial Geoarchaeology,
+    /// Cambridge University Press, chapter 2; Notebaert and Verstraeten 2010, Earth-Science Reviews 103, 163-182). Far below a
+    /// flood intermittency (0.01-0.05): the budget's rate is the capacity excess of the graded network, which a real river works
+    /// off by grading itself, so it is not sustained for the whole Holocene. kappa = 15.9 m per budget unit.
+    /// </summary>
+    public float activeShare = 1.7e-5f;
+
+    /// <summary>
+    /// The model's discharge units per m^3/s (M): the hydraulic geometry (TerrainChannelSettings: width 0.04 sqrt(q) cells, depth
+    /// 0.045 q^0.3 m) with Manning's speed (n 0.035) gives Q = u d w of about q / 3800 at a channel head and q / 4900 for a 15-cell
+    /// river at slope 0.001; 4000 is the round middle. A model fact, not a tuning value.
+    /// </summary>
+    public float dischargePerCubicMetre = 4000f;
+
+    /// <summary>Pore fraction of a fresh alluvial deposit, 0.4 (sand and gravel 0.25-0.45, Wu and Wang 2006, J. Hydraulic Engineering 132, 1015-1016).</summary>
+    public float porosity = 0.4f;
+
+    /// <summary>Area of one map cell (m^2): one tile is one metre (owner decision 2026-12-04).</summary>
+    public float cellArea = 1f;
+
+    /// <summary>
+    /// Stand-in (a safety cap, not a law): no cell takes more than this many metres of alluvium from one spread. The flood stage
+    /// already limits vertical accretion (a deposit cannot build above the flood surface that brings it); this cap also bounds the
+    /// aggradation passes' rise to 0.6 x 3 = 1.8 m per pass, which keeps a world river's course to its exit open (invariant 7)
+    /// on the steep maps, where the real-unit budget lays far more than that on the ground the jet and the flood reach.
+    /// </summary>
     public float maxThickness = 3f;
 
     /// <summary>
-    /// The ledger's kappa (metres per unit of the budget, see <see cref="DepositLedger"/>) is clamped to this range, so a map with
-    /// almost no deposit does not blow a trace up to <see cref="typicalThickness"/>.
+    /// Accommodation on land: a deposit fills at most the room under the highest flood surface that laid it (flood stage above the
+    /// channel's water, or the mouth's for the jet), top - ground; the rest is clipped and booked (<see cref="LayTotals.Clipped"/>).
+    /// Vertical accretion of a floodplain slows to nothing as it nears the flood level (Wolman and Leopold 1957, USGS Professional
+    /// Paper 282-C). False: only <see cref="maxThickness"/> caps the thickness.
     /// </summary>
-    public float kappaMin = 1e-3f;
-    public float kappaMax = 1e3f;
+    public bool accommodation = true;
 
-    /// <summary>Thinner than this (metres, after scaling) counts as no alluvium.</summary>
+    /// <summary>Thinner than this (metres) counts as no alluvium in the layer (a trace, too thin to keep).</summary>
     public float minThickness = 0.05f;
+
+    /// <summary>
+    /// The visible deposit line (metres): the ground rules draw alluvium (gravel bar, sandy bank, alluvial soil) and let rock give
+    /// way only where the deposit is at least this thick. A deposit thinner than the plough layer (the Ap horizon, 20-30 cm; Soil
+    /// Survey Staff 1999, Soil Taxonomy, USDA Agriculture Handbook 436) is mixed into the soil below it and does not make ground
+    /// of its own. GroundRules.xml and GroundScatter.xml use the same number (a unit test checks it).
+    /// </summary>
+    public float visibleThickness = 0.25f;
+
+    /// <summary>
+    /// Threshold of motion (owner 2026-12-10, bank logic review): erosion and transport capacity act per grain class only on the
+    /// shear stress above the class's critical stress (Shields), through the excess-shear factor 1 - tau_c / tau
+    /// (<see cref="Principles.SedimentTransport.ExcessShearFactorFloat"/>); a flow below a class's threshold neither picks that class
+    /// up nor carries it. False: the old stream-power laws without a threshold.
+    /// </summary>
+    public bool motionThreshold = true;
 
     /// <summary>Main river network for the log's branch count: channels carrying at least this share of the world river's water.</summary>
     public float mainRiverShare = 0.12f;
@@ -150,6 +217,19 @@ public class GrainClass
     /// <summary>Fall velocity (m/s) of this class in still water, from the shared law (Ferguson and Church 2004).</summary>
     public float FallSpeed => (float)Principles.SedimentTransport.FallVelocity(diameter / 1000.0);
     public float criticalSpeed;
+
+    /// <summary>
+    /// Critical bed shear stress (Pa) of this class: the Shields criterion with the Shields number from the grain size
+    /// (Soulsby and Whitehouse 1997): gravel 16 mm about 14 Pa, sand 0.5 mm about 0.25 Pa, fines 0.03 mm about 0.08 Pa.
+    /// </summary>
+    public float CriticalStress
+    {
+        get
+        {
+            double d = diameter / 1000.0;
+            return (float)Principles.BankStress.ShieldsCriticalStress(d, Principles.BankStress.ShieldsParameter(d));
+        }
+    }
 }
 
 /// <summary>
@@ -195,16 +275,18 @@ public static partial class Sediment
     /// Lays one deposit of a channel cell over the floodplain: ground near its water, within reach, Gaussian, leaning to the inside
     /// of a bend or the slow side of a junction. The deposit is one grain class: <paramref name="classGrain"/> is its grain index and
     /// its lateral reach is <paramref name="lateral"/> times the common one (S3b): coarse stays by the channel, fines are carried
-    /// across the plain. Returns false when there was no ground to lay it on.
+    /// across the plain. The flood surface stands <paramref name="stage"/> metres above the channel's water and its reach follows the
+    /// channel's width with no floor (<see cref="Principles.SedimentTransport.FloodReach"/>); <paramref name="top"/> keeps, per cell,
+    /// the highest flood surface that laid anything there (the room the ledger lets a deposit fill). Returns false when there was no
+    /// ground to lay it on.
     /// </summary>
     private static bool Floodplain(int c, float amount, float width, Vector2[] flow, int[] receiver, ConfluenceZones zones, float[] filled,
         float[] natural, int sizeX, int sizeZ, SedimentSettings p, float[] raw, float[] grainSum, List<(int cell, float weight, float d)> weights,
-        float classGrain, float lateral)
+        float classGrain, float lateral, float stage, float[] top)
     {
-        float w = Mathf.Max(width, 1f);
-        float reach = Mathf.Min(p.floodplainWidths * w * lateral, p.maxReach);
-        float sigma = Mathf.Max(reach * 0.5f, 1f);
-        float level = filled[c] + p.floodHeight;
+        float reach = Mathf.Min((float)Principles.SedimentTransport.FloodReach(width, p.floodplainWidths, lateral), p.maxReach);
+        float sigma = reach * 0.5f;
+        float level = filled[c] + stage;
         // The inside of the bend: the side the flow turns toward over the next few cells, and how sharply.
         Vector2 inner = Vector2.zero;
         if (flow != null && flow[c] != Vector2.zero)
@@ -248,9 +330,19 @@ public static partial class Sediment
             float thickness = amount * weight / sum;
             raw[i] += thickness;
             grainSum[i] += thickness * classGrain;
+            Raise(top, i, level);
         }
         return true;
     }
+
+    /// <summary>The highest flood surface that laid a deposit on cell <paramref name="i"/> (NaN: none yet).</summary>
+    private static void Raise(float[] top, int i, float level) => top[i] = float.IsNaN(top[i]) ? level : Mathf.Max(top[i], level);
+
+    /// <summary>
+    /// Flood stage (metres above the channel's water) of a channel of bankfull depth <paramref name="depth"/>: the shared law with the
+    /// settings' stage in bankfull depths (Rosgen's flood-prone area).
+    /// </summary>
+    public static float FloodStage(float depth, SedimentSettings p) => (float)Principles.SedimentTransport.FloodStage(depth, p.floodStageDepths);
 
     /// <summary>
     /// Spreads each channel cell's deposit over the floodplain: ground near its water, within reach, Gaussian. Each grain
@@ -269,6 +361,9 @@ public static partial class Sediment
         var raw = new float[n];
         float offered = 0f, unplaced = 0f, washload = 0f;
         var grainSum = new float[n];
+        // Per cell, the highest flood surface that laid anything there: a deposit fills at most the room under it (accommodation).
+        var top = new float[n];
+        System.Array.Fill(top, float.NaN);
         var weights = new List<(int cell, float weight, float d)>();
         var jetShape = new List<(int cell, int bin, float gauss)>();
         if (grains == null || grains.Deposit == null)
@@ -319,7 +414,7 @@ public static partial class Sediment
                 offered += mud;
                 float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
                 if (!Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights,
-                        p.grains[fines].index, lateral))
+                        p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p), top))
                     unplaced += mud;
             }
             if (deposit[c] <= 0f)
@@ -339,7 +434,7 @@ public static partial class Sediment
             // The jet marches once per mouth cell, not once per class: the speed and half-width profile are shared.
             float[] jetSpeed = null, jetHalfWidth = null, jetLaid = null, jetBinSum = null;
             int jetSteps = 0;
-            float jetDepth = 0f;
+            float jetDepth = 0f, jetLevel = 0f;
             Vector2 jetAxis = Vector2.zero;
             if (jet)
             {
@@ -355,7 +450,9 @@ public static partial class Sediment
                 jetAxis = momentum[c].normalized;
                 // Where the jet can lay depends on the mouth, not the class: find the cells and their Gaussians once.
                 jetBinSum = new float[jetSteps];
-                JetKernel.ProfileShape(c, jetAxis.x, jetAxis.y, filled[c] + p.floodHeight, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum);
+                // The jet lays on ground up to the mouth's flood surface: one bankfull depth of the mouth above the still water (as a floodplain).
+                jetLevel = filled[c] + FloodStage(jetDepth, p);
+                JetKernel.ProfileShape(c, jetAxis.x, jetAxis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum);
             }
             for (int k = 0; k < classes; k++)
             {
@@ -373,6 +470,7 @@ public static partial class Sediment
                     {
                         raw[i] += amount * weight;
                         grainSum[i] += amount * weight * g.index;
+                        Raise(top, i, jetLevel);
                     }
                     float left = amount * (remaining + unlaid);
                     if (left > 0f)
@@ -390,6 +488,7 @@ public static partial class Sediment
                             {
                                 raw[i] += per;
                                 grainSum[i] += per * g.index;
+                                Raise(top, i, jetLevel);
                             }
                         }
                     }
@@ -397,12 +496,13 @@ public static partial class Sediment
                 else
                 {
                     float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
-                    if (!Floodplain(c, amount, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index, lateral))
+                    if (!Floodplain(c, amount, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, raw, grainSum, weights, g.index, lateral,
+                            FloodStage(grains.Depth[c], p), top))
                         unplaced += amount;
                 }
             }
         }
-        ledger.Lay(raw, grainSum, p, unplaced, offered, out alluvium, out grainSize, out LayTotals totals);
+        ledger.Lay(raw, grainSum, p, unplaced, offered, out alluvium, out grainSize, out LayTotals totals, p.accommodation ? top : null, natural);
         totals.Washload = washload * ledger.Kappa;
         grains.Washload = washload;
         return totals;

@@ -74,6 +74,17 @@ public class GroundRulesDef : Def
 {
     public List<GroundRule> rules = new List<GroundRule>();
 
+    /// <summary>
+    /// Rule stand-in (owner 2026-12-10: rich alluvial soil is at most 10% of any map): the cells the rules make rich soil
+    /// (<see cref="GroundCover.RichSoil"/>) are at most this share of the map; past it the thickest deposits keep it
+    /// (<see cref="GroundFields.CapRichSoil"/>). Stands in for a soil model in which only the thickest, longest-built floodplain
+    /// carries a mature fertile soil. 1: no cap.
+    /// </summary>
+    public float maxRichSoilShare = RichSoilCap.OwnerShare;
+
+    /// <summary>The field whose thickness ranks the rich soil cells for <see cref="maxRichSoilShare"/>.</summary>
+    public string richSoilRankField = "LL_Alluvium";
+
     public override IEnumerable<string> ConfigErrors()
     {
         foreach (string error in base.ConfigErrors())
@@ -137,6 +148,20 @@ public class GroundFields
             result[i] = chosen;
         }
         return result;
+    }
+
+    /// <summary>
+    /// The rich soil cap (<see cref="GroundRulesDef.maxRichSoilShare"/>, <see cref="RichSoilCap"/>): when the cells classified as rich
+    /// soil are more than that share of <paramref name="cellCount"/>, the thickest of them by <see cref="GroundRulesDef.richSoilRankField"/>
+    /// keep it and the rest take the first later rule that matches and is not rich soil. Returns the number of cells moved.
+    /// </summary>
+    public int CapRichSoil(GroundRulesDef def, int[] rule, int cellCount)
+    {
+        var isRich = new bool[def.rules.Count];
+        for (int r = 0; r < isRich.Length; r++)
+            isRich[r] = def.rules[r].cover == GroundCover.RichSoil;
+        string field = def.richSoilRankField;
+        return RichSoilCap.Apply(rule, isRich, i => Value(field, i), cellCount, def.maxRichSoilShare, (r, i) => Matches(def.rules[r], i));
     }
 
     private bool Matches(GroundRule rule, int cell)

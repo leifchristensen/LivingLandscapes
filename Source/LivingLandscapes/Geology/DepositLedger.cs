@@ -15,7 +15,7 @@ public struct LayTotals
     /// <summary>Volume that is now alluvium (the thickness that was kept).</summary>
     public float Laid;
 
-    /// <summary>Volume cut off by <c>maxThickness</c> (a thicker deposit) or <c>minThickness</c> (a thinner one counts as none).</summary>
+    /// <summary>Volume cut off by <c>maxThickness</c> or the room under the flood surface (a thicker deposit), or <c>minThickness</c> (a thinner one counts as none).</summary>
     public float Clipped;
 
     /// <summary>Volume of deposits that had no ground to settle on (all of it above its own level); booked here, not lost silently.</summary>
@@ -27,23 +27,17 @@ public struct LayTotals
 
 /// <summary>
 /// The deposit ledger of one map (HYDRO-UNIFICATION E3 and D2, issue #186 step S4): the one conversion from the sediment
-/// budget's relative units to metres of alluvium (<see cref="Kappa"/>, R24 "one deposit map scale per map"), and the one place
-/// the aggradation passes' rise is kept. It is an instance made in <c>TerrainChannels.Build</c> and passed down, not a static.
+/// budget's units to metres of alluvium (<see cref="Kappa"/>), and the one place the aggradation passes' rise is kept. It is an
+/// instance made in <c>TerrainChannels.Build</c> and passed down, not a static.
 ///
-/// Kappa is fixed by the first pass that has deposits, so that the 90th percentile of the ground it covers is
-/// <c>typicalThickness</c> (owner 2026-10-20: every map with deposition shows it), and is then held: later passes and the final
-/// layers convert at the same factor, so the same deposit is the same thickness in every call and the passes accumulate.
+/// Kappa is in real units (owner 2026-12-10): the same on every map, from the physical conversion of the settings
+/// (<see cref="Principles.SedimentBudget.MetresPerBudgetUnit"/>), so the same deposit is the same thickness in every call, every pass
+/// and on every map. It replaced a per-map kappa that scaled the 90th percentile of covered ground to 1 m (rule R24, 2026-10-20).
 /// </summary>
 public sealed class DepositLedger
 {
-    /// <summary>Metres of alluvium per unit of the sediment budget; 1 until a pass with deposits fixes it.</summary>
-    public float Kappa { get; private set; } = 1f;
-
-    /// <summary>True once a pass with deposits has set <see cref="Kappa"/>.</summary>
-    public bool IsFixed { get; private set; }
-
-    /// <summary>True when the first pass wanted a kappa outside [kappaMin, kappaMax] and it was clamped.</summary>
-    public bool KappaClamped { get; private set; }
+    /// <summary>Metres of alluvium per unit of the sediment budget on one cell (real units, the same on every map).</summary>
+    public float Kappa { get; }
 
     /// <summary>
     /// The rise the aggradation passes gave the ground, per cell (metres), summed over the passes. It is kept for the height only:
@@ -54,42 +48,38 @@ public sealed class DepositLedger
     /// <summary>Total of <see cref="Aggraded"/> (metres times cells).</summary>
     public float AggradedVolume { get; private set; }
 
-    /// <summary>
-    /// Fixes kappa from <paramref name="raw"/> (the budget's units laid on the ground) if it is not fixed yet: the 90th percentile
-    /// of the covered ground becomes <c>typicalThickness</c>, within [kappaMin, kappaMax]. Nothing covered leaves kappa at 1 and
-    /// unfixed (nothing is shown, no NaN).
-    /// </summary>
-    public void FixFrom(float[] raw, SedimentSettings p)
+    /// <summary>The ledger of the default settings.</summary>
+    public DepositLedger() : this(new SedimentSettings())
     {
-        if (IsFixed)
-            return;
-        var covered = new List<float>();
-        foreach (float a in raw)
-        {
-            if (a > 0f)
-                covered.Add(a);
-        }
-        if (covered.Count == 0)
-            return;
-        covered.Sort();
-        float wanted = p.typicalThickness / Mathf.Max(covered[(int)(covered.Count * 0.9f)], 1e-6f);
-        Kappa = Mathf.Clamp(wanted, p.kappaMin, p.kappaMax);
-        KappaClamped = Kappa != wanted;
-        IsFixed = true;
     }
+
+    /// <summary>The ledger of <paramref name="p"/>: kappa from its physical conversion.</summary>
+    public DepositLedger(SedimentSettings p)
+    {
+        Kappa = KappaOf(p);
+    }
+
+    /// <summary>
+    /// Kappa (metres per budget unit) of the settings: Bagnold's volume of solids per unit of stream power over the accumulation time,
+    /// laid at the deposit's porosity on one cell (<see cref="Principles.SedimentBudget.MetresPerBudgetUnit"/>).
+    /// </summary>
+    public static float KappaOf(SedimentSettings p) =>
+        (float)Principles.SedimentBudget.MetresPerBudgetUnit(p.transportEfficiency, p.activeShare, p.accumulationYears, p.capacityPerPower,
+            p.dischargePerCubicMetre, p.porosity, p.cellArea);
 
     /// <summary>The thickness (metres) a deposit of <paramref name="units"/> of the budget makes before clipping.</summary>
     public float Metres(float units) => units * Kappa;
 
     /// <summary>
     /// Turns the budget's units laid on the ground (<paramref name="raw"/>, with their grain sums) into alluvium thickness in
-    /// metres and grain size, at kappa (fixing it first if no pass has). A thickness over <c>maxThickness</c> is cut to it, one
-    /// under <c>minThickness</c> counts as none; the volume cut is returned in <paramref name="totals"/>.
+    /// metres and grain size, at kappa. A thickness over <c>maxThickness</c> is cut to it, and, where <paramref name="top"/> and
+    /// <paramref name="ground"/> are given, to the room under the highest flood surface that laid it (accommodation: a deposit
+    /// cannot build above the water that brings it, top - ground). One under <c>minThickness</c> counts as none; the volume cut is
+    /// returned in <paramref name="totals"/>.
     /// </summary>
     public void Lay(float[] raw, float[] grainSum, SedimentSettings p, float unplacedUnits, float offeredUnits, out float[] alluvium, out float[] grainSize,
-        out LayTotals totals)
+        out LayTotals totals, float[] top = null, float[] ground = null)
     {
-        FixFrom(raw, p);
         int n = raw.Length;
         alluvium = new float[n];
         grainSize = new float[n];
@@ -100,6 +90,8 @@ public sealed class DepositLedger
                 continue;
             float wanted = raw[i] * Kappa;
             float thickness = Mathf.Min(wanted, p.maxThickness);
+            if (top != null && ground != null && !float.IsNaN(top[i]))
+                thickness = Mathf.Min(thickness, Principles.SedimentBudget.RoomFloat(top[i], ground[i], 0f, 0f)); // accommodation: the room under the flood surface
             if (thickness >= p.minThickness)
             {
                 grainSize[i] = Mathf.Clamp01(grainSum[i] / raw[i]);
