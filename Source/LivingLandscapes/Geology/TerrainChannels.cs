@@ -332,7 +332,18 @@ public static partial class TerrainChannels
                     && (shapeMouth < 0 || discharge[c] > discharge[shapeMouth]) && (sea != null ? TouchesSea(sea, c, sizeX, sizeZ) : false))
                     shapeMouth = c;
             }
-            Log.Message($"[LivingLandscapes] Delta report: {DeltaReport(mouth, coast, hilliness, cells, receiver, main, world, discharge, filled, height, width, depth, sea, seaLevel, system, sizeX, sizeZ, p, branchesToSea, 0)}; " +
+            // Sea cells the final alluvium covers (the jet's mouth bar and lobe). Read-only; this count was a fixed 0 before
+            // layer 13 (#186), which read as "nothing is laid offshore" although the jet lays deposit there.
+            int seaDeposited = 0;
+            if (sea != null && system.Alluvium != null)
+            {
+                for (int i = 0; i < sea.Length; i++)
+                {
+                    if (sea[i] && system.Alluvium[i] > 0f)
+                        seaDeposited++;
+                }
+            }
+            Log.Message($"[LivingLandscapes] Delta report: {DeltaReport(mouth, coast, hilliness, cells, receiver, main, world, discharge, filled, height, width, depth, sea, seaLevel, system, sizeX, sizeZ, p, branchesToSea, seaDeposited)}; " +
                         $"shape: {DeltaShape(Coastline.LastBuilt, Coastline.OriginalWater, height, seaLevel, sizeX, sizeZ, shapeMouth, shapeMouth >= 0 ? depth[shapeMouth] : 0f, mouth.SeaDirection, LandscapeGenerator.LastLedger)}");
         }
         return system;

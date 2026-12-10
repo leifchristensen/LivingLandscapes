@@ -67,7 +67,7 @@ public class SedimentSettings
     /// <summary>
     /// The grain table (HYDRO-UNIFICATION S3, #186): the load is carried as one number per grain class, and the capacity is shared
     /// among the classes the water is fast enough to carry. Coarsest first (the middle row is the reference grain: sand). <c>index</c> is the grain size the layers report
-    /// for a pure class (inside the ground-rule bands 0.5 and 0.33), <c>diameter</c> the grain diameter in millimetres (the fall
+    /// for a pure class (inside the ground-rule bands of GroundRules.xml: gravel from 0.53, sand from 0.285), <c>diameter</c> the grain diameter in millimetres (the fall
     /// speed comes from the shared law, <see cref="GrainClass.FallSpeed"/>), and <c>criticalSpeed</c> the flow speed (m/s) at which
     /// the class starts to move (Hjulstrom/Shields).
     /// </summary>

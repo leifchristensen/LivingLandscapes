@@ -3,27 +3,43 @@
 
   <!-- Loose material on the ground (Geology/GroundScatter.cs), placed after plants. Conditions test environment layers.
        thing: a ThingDef defName (skipped if not installed) or LocalRockChunk (a chunk of the nearest rock).
+       inShallowWater: lay it in shallow water instead of on dry ground (never in deep water).
        biomes limits a rule to biomes; patchScale and patchShare gather it into fields. -->
   <LivingLandscapes.Geology.GroundScatterDef>
     <defName>LL_GroundScatter</defName>
     <rules>
-      <!-- Gravel bars: the coarsest alluvium carries cobbles and boulders. -->
+      <!-- Gravel bars: the coarsest alluvium carries cobbles and boulders. Grain and thickness lines are the gravel bar's
+           in GroundRules.xml (gravel at least 30% of the gravel and sand, any deposit), so every gravel bar can carry them. -->
       <li>
         <label>chunks on gravel bars</label>
         <conditions>
-          <li><field>LL_GrainSize</field><min>0.55</min></li>
-          <li><field>LL_Alluvium</field><min>0.15</min></li>
+          <li><field>LL_GrainSize</field><min>0.53</min></li>
+          <li><field>LL_Alluvium</field><min>0.05</min></li>
         </conditions>
         <terrains><li>Gravel</li></terrains>
         <thing>LocalRockChunk</thing>
         <chance>0.06</chance>
       </li>
+      <!-- Gravel reaches: the same cobbles on the bed of shallow water where the river laid gravel, sparser than on the bars
+           (a chunk slows a pawn wading through but never blocks it), so a gravel reach reads as gravel from the bank. Any
+           water a pawn can stand in qualifies, still or moving: the edge of a lake, or the sea shallows over a gravelly
+           mouth bar, take the odd chunk too. -->
+      <li>
+        <label>chunks in gravel shallows</label>
+        <conditions>
+          <li><field>LL_GrainSize</field><min>0.53</min></li>
+          <li><field>LL_Alluvium</field><min>0.05</min></li>
+        </conditions>
+        <inShallowWater>true</inShallowWater>
+        <thing>LocalRockChunk</thing>
+        <chance>0.03</chance>
+      </li>
       <!-- Small stones from Scattered Stones (Owlchemist.ScatteredStones), when it is installed. -->
       <li>
         <label>stones on gravel bars</label>
         <conditions>
-          <li><field>LL_GrainSize</field><min>0.5</min></li>
-          <li><field>LL_Alluvium</field><min>0.15</min></li>
+          <li><field>LL_GrainSize</field><min>0.53</min></li>
+          <li><field>LL_Alluvium</field><min>0.05</min></li>
         </conditions>
         <terrains><li>Gravel</li></terrains>
         <thing>Owl_Filth_Rocks</thing>

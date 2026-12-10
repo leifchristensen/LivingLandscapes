@@ -82,6 +82,7 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
         if (!start.Valid)
             return;
         Tile tile = Find.WorldGrid[start];
+        var forced = new System.Collections.Generic.List<TileMutatorDef>();
         if (GenCommandLine.TryGetCommandLineArg("ll-mutators", out string mutators))
         {
             foreach (string name in mutators.Split('+'))
@@ -91,6 +92,7 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
                     Log.Warning($"[LivingLandscapes] -ll-mutators: no tile mutator named {name}.");
                 else
                 {
+                    forced.Add(mutator);
                     // A forced mutator replaces the tile's mutators it conflicts with (a shared category), as world
                     // generation would have chosen one of them.
                     foreach (TileMutatorDef existing in tile.Mutators.Where(m => m.categories.Any(mutator.categories.Contains)).ToList())
@@ -103,6 +105,27 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
             tile.hilliness = value;
         ForceClimate(tile);
         ForceNeighbours(start, tile);
+        ExplainForcedTile(tile, forced);
+    }
+
+    /// <summary>
+    /// Log only, no behaviour change (stack playtest 1, finding F2): a Warning for each mutator forced with -ll-mutators that the
+    /// re-derived river and coast mutators replaced, saying why; and a Message when -ll-rivers gave one link, so the river
+    /// starts on the map (a headwater) rather than flowing through. Text: <see cref="DevTools.ForcedTileNotes"/>.
+    /// </summary>
+    private static void ExplainForcedTile(Tile tile, System.Collections.Generic.List<TileMutatorDef> forced)
+    {
+        var rivers = (tile as SurfaceTile)?.Rivers;
+        int links = rivers?.Count ?? 0;
+        int mouths = rivers?.Count(r => r.neighbor.Valid && Find.WorldGrid[r.neighbor].PrimaryBiome == BiomeDefOf.Ocean) ?? 0;
+        // The bare flag "-ll-coast" and "-ll-coast=West" are matched by different calls, so both are needed (as in ForceNeighbours).
+        bool coast = GenCommandLine.CommandLineArgPassed("ll-coast") || GenCommandLine.TryGetCommandLineArg("ll-coast", out _);
+        foreach (TileMutatorDef mutator in forced.Where(m => !tile.Mutators.Contains(m)))
+            Log.Warning(DevTools.ForcedTileNotes.MissingMutatorWarning(mutator.defName, coast, links, mouths, tile.Mutators.Select(m => m.defName),
+                mutator.Worker is TileMutatorWorker_MixedBiome));
+        if (GenCommandLine.TryGetCommandLineArg("ll-rivers", out string riverList) && !riverList.NullOrEmpty()
+            && DevTools.ForcedTileNotes.HeadwaterNote(links, mouths) is { } note)
+            Log.Message(note);
     }
 
     /// <summary>"-ll-biome=Desert", "-ll-rainfall=300" (mm), "-ll-temperature=25" (C), "-ll-elevation=500" (m).</summary>
