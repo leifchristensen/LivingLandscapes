@@ -57,10 +57,15 @@
         </conditions>
         <elevation>0.75</elevation>
       </li>
+      <!-- Bare rock and outcrop are rock with nothing on it: where the rivers laid alluvium (LL_Alluvium at or above the
+           sediment model's minThickness, 0.05 m, its own "there is a deposit" line) the ground is that deposit, and the
+           alluvium rules below decide it. Measured on the stack's maps (#186, layer 13): 30-50% of the dry deposit within
+           3 cells of moving water lay on bare rock or outcrop and was drawn as rock. -->
       <li>
         <label>bare rock</label>
         <conditions>
           <li><field>RockDepth</field><min>0.5</min></li>
+          <li><field>LL_Alluvium</field><max>0.05</max></li>
         </conditions>
         <elevation>0.65</elevation>
       </li>
@@ -69,6 +74,7 @@
         <conditions>
           <li><field>LL_SoilDepth</field><max>0.3</max></li>
           <li><field>LL_RockStrength</field><min>0.5</min></li>
+          <li><field>LL_Alluvium</field><max>0.05</max></li>
         </conditions>
         <elevation>0.65</elevation>
       </li>
@@ -129,31 +135,41 @@
         </conditions>
         <cover>Mud</cover>
       </li>
-      <!-- Alluvium (Docs/SEDIMENT-PLAN.md): what the rivers laid down, by grain size. Gravel bars by the water, sandy
-           banks and levees, fine fertile floodplain soil farther out. Back swamps are caught by the marsh and mud rules above. -->
+      <!-- Alluvium (Docs/SEDIMENT-PLAN.md, Docs/GRAIN-MODEL.md): what the rivers laid down, by grain size. Gravel bars by the
+           water, sandy banks and levees, fine fertile floodplain soil farther out. Back swamps are caught by the marsh and
+           mud rules above.
+           Thickness: any deposit (LL_Alluvium at or above the sediment model's minThickness, 0.05 m; thinner is written as
+           none). The thickness is scaled per map so the 90th percentile of covered ground is 1 m, and that percentile is
+           set by the thick deposits in the channels; the dry bank and floodplain deposit has a median of 0.1-0.3 m, so the
+           old 0.15 m and 0.5 m lines hid most of it (layer 13 measurement, #186).
+           Grain (LL_GrainSize is the mass-weighted index of the grain table: gravel 0.8, sand 0.42, fines 0.15), with
+           Folk's (1954) class boundaries: gravel where gravel is at least 30% of the gravel and sand (index 0.53), sand
+           where sand is at least half of the sand and mud (index 0.285), finer is mud: fertile alluvial soil.
+           Distance: gravel within 3 cells of water, sand within 8 (the measured reach of the bank deposit; beyond it only
+           fines are laid in quantity). -->
       <li>
         <label>gravel bar</label>
         <conditions>
-          <li><field>LL_Alluvium</field><min>0.15</min></li>
-          <li><field>LL_GrainSize</field><min>0.5</min></li>
-          <li><field>WaterDistance</field><max>2.5</max></li>
+          <li><field>LL_Alluvium</field><min>0.05</min></li>
+          <li><field>LL_GrainSize</field><min>0.53</min></li>
+          <li><field>WaterDistance</field><max>3</max></li>
         </conditions>
         <cover>Gravel</cover>
       </li>
       <li>
         <label>sandy bank</label>
         <conditions>
-          <li><field>LL_Alluvium</field><min>0.15</min></li>
-          <li><field>LL_GrainSize</field><min>0.33</min></li>
-          <li><field>WaterDistance</field><max>5</max></li>
+          <li><field>LL_Alluvium</field><min>0.05</min></li>
+          <li><field>LL_GrainSize</field><min>0.285</min></li>
+          <li><field>WaterDistance</field><max>8</max></li>
         </conditions>
         <cover>Sand</cover>
       </li>
       <li>
         <label>alluvial soil</label>
         <conditions>
-          <li><field>LL_Alluvium</field><min>0.5</min></li>
-          <li><field>LL_GrainSize</field><max>0.33</max></li>
+          <li><field>LL_Alluvium</field><min>0.05</min></li>
+          <li><field>LL_GrainSize</field><max>0.285</max></li>
         </conditions>
         <cover>RichSoil</cover>
       </li>

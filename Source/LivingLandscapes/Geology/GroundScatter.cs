@@ -19,6 +19,12 @@ public class GroundScatterRule
     public List<string> terrains = new List<string>();
 
     /// <summary>
+    /// Lay the thing in shallow water (water a pawn can stand in: shallow still or moving water) instead of on dry ground, e.g.
+    /// cobbles on the bed of a gravel reach. Deep water never takes a thing (<see cref="ScatterPlacement.Allows"/>).
+    /// </summary>
+    public bool inShallowWater;
+
+    /// <summary>
     /// What to place: a ThingDef by defName, looked up when used, so things from optional mods (Scattered Stones'
     /// <c>Owl_Filth_Rocks</c>) are skipped when the mod is absent. "LocalRockChunk" places a chunk of the nearest rock.
     /// </summary>
@@ -88,7 +94,8 @@ public static class GroundScatter
                     if (patches != null && (float)patches.GetValue(cell.x, 0.0, cell.z) < 1f - 2f * rule.patchShare)
                         continue;
                     TerrainDef terrain = cell.GetTerrain(map);
-                    if (terrain == null || terrain.IsWater || !cell.Standable(map) || cell.GetFirstItem(map) != null || cell.GetPlant(map)?.def.plant.IsTree == true)
+                    if (terrain == null || !ScatterPlacement.Allows(rule.inShallowWater, GroundCovers.IsWaterTerrain(terrain), cell.Standable(map))
+                        || cell.GetFirstItem(map) != null || cell.GetPlant(map)?.def.plant.IsTree == true)
                         continue;
                     if (rule.terrains.Count > 0 && !OnTerrain(rule, terrain, map.BiomeAt(cell)))
                         continue;
