@@ -871,6 +871,9 @@ public static class LandscapeGenerator
         bool Land(int i) => sea == null || !sea.Sea[i];
         int regionCount = GridMath.LabelRegions(Land, gx, gz, out int[] regions);
         int regionsVersion = sea?.Version ?? 0;
+        bool[] openSea = null;
+        int openVersion = -1;
+        bool walledLogged = false;
         return (h, b) =>
         {
             if (sea != null && sea.Version != regionsVersion)
@@ -886,6 +889,27 @@ public static class LandscapeGenerator
             float riverSlope = course.Count > 0 ? Mathf.Max(0f, entryLevel) * Mathf.Max(1, entryCells.Count) / course.Count : 0f;
             Outlets.EdgeLevels(b, offset, 0f, rise, valley, toEntry, h, entryLevel, riverSlope, 0f, h.Max(), riverExit, 0f, entryCells);
             Outlets.CloseAboveGround(b, h, gx, gz, riverExit);
+            // Sea level is the base level of the open sea (P1). Once the sea fill walls the river's exit in with new land, the exit is a
+            // pit in that land, not open sea: it is no outlet, so the routing fills it to its spill level and the water leaves over the
+            // lowest gap of its rim to the open sea, where stream-power erosion cuts the outlet down (L15 round 3, #305).
+            if (sea != null && riverExit >= 0 && sea.Promoted > 0 && sea.Sea[riverExit])
+            {
+                if (openVersion != sea.Version)
+                {
+                    openSea = SeaExit.OpenSea(sea);
+                    openVersion = sea.Version;
+                }
+                if (SeaExit.WalledIn(sea, riverExit, openSea))
+                {
+                    b[riverExit] = float.NaN;
+                    if (!walledLogged)
+                    {
+                        walledLogged = true;
+                        Log.Message($"[LivingLandscapes] River exit walled in (D3): the sea fill closed the exit at {riverExit % gx},{riverExit / gx} with new land; " +
+                                    "from now on the erosion model drains it over the lowest gap of its rim to the open sea.");
+                    }
+                }
+            }
             Outlets.KeepOneOutlet(b, h, gx, gz, regions, regionCount);
         };
     }

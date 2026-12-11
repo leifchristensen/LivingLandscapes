@@ -464,12 +464,26 @@ public static class SeaExit
     }
 
     /// <summary>
+    /// Whether the sea fill has walled the river's exit in: the exit is a sea cell (only sea can be walled in; an exit on land keeps its
+    /// world-map exit, invariant 7), new land has been made, and the open sea (<paramref name="open"/>, from <see cref="OpenSea"/>) no
+    /// longer reaches it. The exit is kept as sea (<see cref="SeaState.ReleaseEnclosed"/>), but it is then a pit in the land, not part
+    /// of the sea level that is the base level (P1): its water rises to the pit's spill level and leaves over the lowest gap of the rim.
+    /// The erosion model routes it that way while the land is being shaped (L15 round 3, #305), and <see cref="Extend"/> follows the
+    /// same route afterwards.
+    /// </summary>
+    public static bool WalledIn(SeaState sea, int exit, bool[] open)
+    {
+        return exit >= 0 && sea.Promoted > 0 && sea.Sea[exit] && !open[exit];
+    }
+
+    /// <summary>
     /// When new land walls the exit in (the exit is sea the open sea no longer reaches), the river fills the hollow it ends in up to the
     /// hollow's spill level and leaves over the lowest point of the rim: it follows <see cref="SpillRoutes"/> from the exit to the open sea,
     /// the path whose highest point is lowest (base level P1, closed-basin fill; L15 round 2, #305). Nothing is chosen cell by cell, so the
     /// route never climbs to a rim higher than the hollow's own spill level. The cells on the route get the next cell of the route as their
     /// receiver (the last one the open sea), so the chain from the exit is the route itself and no loop can close, and their drainage area
-    /// is raised to the exit's. The bed along the route is lowered later by the channel stage's own carve, not here.
+    /// is raised to the exit's. Nothing is carved here: while the sea fill builds the land, the erosion model already drains the walled-in
+    /// exit over this gap (<see cref="WalledIn"/>) and its stream-power step cuts the outlet down (L15 round 3), so the route is found cut.
     /// The open sea is joined side by side (<see cref="OpenSea"/>, the same test <see cref="SeaState.ReleaseEnclosed"/> uses to turn
     /// enclosed sea into land), while water moves to all eight neighbours. So an exit that touches the open sea only at a corner is walled in
     /// like any other, and the route is the one diagonal step into that sea: the exit as built moves there, so the river runs into the open
@@ -486,7 +500,7 @@ public static class SeaExit
             return exit; // no new land, or the exit is on land: the world river leaves at its world-map exit
         int gx = sea.Gx, gz = sea.Gz;
         bool[] open = OpenSea(sea);
-        if (open[exit])
+        if (!WalledIn(sea, exit, open))
             return exit; // the river is in the open sea already
         int[] next = SpillRoutes(height, open, gx, gz, out _);
         if (next[exit] < 0)
