@@ -377,6 +377,30 @@ public class SeaStateTests
         Assert.True(extended > 0, "the trials never extended an exit");
     }
 
+    /// <summary>
+    /// A real dead end: no open sea anywhere ahead (all the sea but the exit's pit and one cell became land). The walk finds no way on, so it
+    /// changes nothing: the exit, the receivers and the drainage areas stay as they were (kept from the old test of the blocked case).
+    /// </summary>
+    [Fact]
+    public void Exit_WithNoOpenSeaAnywhere_ChangesNothing()
+    {
+        var depths = new float[GX * GZ];
+        int exit = 15 * GX + 12;
+        depths[exit] = 1f;
+        depths[15 * GX + 13] = 1f;
+        var sea = new SeaState(GX, GZ, depths);
+        Assert.True(sea.Promote(15 * GX + 13, keep: exit));
+        var (_, _, receiver, area) = River(sea, 1f);
+        int[] receiverBefore = (int[])receiver.Clone();
+        float[] areaBefore = (float[])area.Clone();
+        var walked = new List<int>();
+        int built = SeaExit.Extend(sea, receiver, area, new float[GX * GZ].Select(_ => 0.3f).ToArray(), exit, walked);
+        Assert.Equal(exit, built);
+        Assert.Empty(walked);
+        Assert.Equal(receiverBefore, receiver);
+        Assert.Equal(areaBefore, area);
+    }
+
     [Fact]
     public void Exit_StaysWhereItIsWhenTheSeaIsOpen()
     {
