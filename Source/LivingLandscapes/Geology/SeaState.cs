@@ -420,8 +420,12 @@ public static class SeaExit
     /// <summary>
     /// Walks from <paramref name="exit"/> to the first cell that is still sea, one cell at a time: each step is the lowest ground (by
     /// <paramref name="height"/>, so open sea at 0 wins over built land) among the neighbours within <see cref="CourseCone"/> of the held course
-    /// (the way the exit's biggest donor drains into it). A cell is never taken twice, and never one that already drains into the exit or into
-    /// the cells walked (that would close a loop). Receivers of the cells walked are linked into a chain ending at the sea cell and their drainage
+    /// (the way the exit's biggest donor drains into it). A cell is never taken twice. Ground that already drains into the exit or into the
+    /// cells walked is left alone while there is any other way on; when the exit sits in a pit that the new land closed (every cell ahead
+    /// drains into it, as the land of a delta lobe round its mouth does), the lowest of those cells is taken, because the river must cross the
+    /// land that drains to it to reach the sea (L15, #305). That never closes a loop: the walk gives every cell it takes a new receiver
+    /// (the next cell of the walk, the last one the open sea), so the chain from the exit is the walk itself, and no cell's old receiver is
+    /// read on it. Receivers of the cells walked are linked into a chain ending at the sea cell and their drainage
     /// area is raised to the exit's. Returns the new exit (the old one when the sea is next to it already, or no way to open sea was found, in
     /// which case nothing is changed), and the cells walked.
     /// </summary>
@@ -440,8 +444,8 @@ public static class SeaExit
         int last = exit;
         for (int step = 0; step < gx + gz; step++)
         {
-            int lx = last % gx, lz = last / gx, best = -1;
-            float bestHeight = float.MaxValue;
+            int lx = last % gx, lz = last / gx, best = -1, inCatchment = -1;
+            float bestHeight = float.MaxValue, catchmentHeight = float.MaxValue;
             for (int dz = -1; dz <= 1; dz++)
             {
                 for (int dx = -1; dx <= 1; dx++)
@@ -455,9 +459,17 @@ public static class SeaExit
                     int c = z * gx + x;
                     if (taken.Contains(c) || (open[c] && line.Count == 0))
                         continue; // (open sea beside the exit with land straight ahead is not the way out: the walk goes on over the land)
-                    if (!open[c] && DrainsInto(c, receiver, taken))
-                        continue;
                     float hc = open[c] ? float.MinValue : height[c]; // a pond the new land enclosed is ground to cross, not the sea
+                    if (!open[c] && DrainsInto(c, receiver, taken))
+                    {
+                        // Ground that drains to the exit: only if nothing else lies ahead.
+                        if (hc < catchmentHeight || (hc == catchmentHeight && c < inCatchment))
+                        {
+                            catchmentHeight = hc;
+                            inCatchment = c;
+                        }
+                        continue;
+                    }
                     if (hc < bestHeight || (hc == bestHeight && c < best))
                     {
                         bestHeight = hc;
@@ -465,6 +477,8 @@ public static class SeaExit
                     }
                 }
             }
+            if (best < 0)
+                best = inCatchment;
             if (best < 0)
                 return exit;
             if (open[best])
