@@ -435,7 +435,7 @@ public static class LandscapeGenerator
                     courseReceiver[exitAsBuilt] = -1;
                 }
                 Log.Message($"[LivingLandscapes] River exit as built (D3): the sea fill walled in the exit at {riverExit % gx},{riverExit / gx}; the world river runs {crossed.Count + 1} model cells on across the new land to the sea at {exitAsBuilt % gx},{exitAsBuilt / gx}, " +
-                            $"over the barrier's lowest gap (highest ground crossed {crossed.Max(c => h[c]):F3} model height units, exit {h[riverExit]:F3}).");
+                            $"over the barrier's lowest gap (highest ground crossed {crossed.Append(exitAsBuilt).Max(c => h[c]):F3} model height units, exit {h[riverExit]:F3}).");
             }
         }
         ErosionGridExport.Write("BaseLevel", baseLevel, gx, gz);

@@ -407,8 +407,10 @@ public static class SeaExit
     /// <paramref name="outlet"/> cells. A cell's <paramref name="level"/> is the lowest height water must reach to leave it: the highest
     /// point on the path whose highest point is lowest (the spill level of the hollow it lies in, base level P1 and closed-basin fill).
     /// The returned array gives each cell the next cell on that path (-1 for an outlet, or a cell no outlet reaches; its level is then
-    /// +infinity). Of paths with the same spill level the shortest is taken, as water crossing a filled flat runs to its nearest outlet;
-    /// equal lengths go to the lower cell index, so the route never depends on the queue's order. Along the path the level never rises.
+    /// +infinity). The level is exact (tested against <see cref="GridMath.FillDepressions"/>). Among paths with the same spill level the
+    /// length is only a tie-break: the queue orders cells by (level, length so far, index) and each cell keeps the one predecessor that won
+    /// there, so the path found is the first by that order, usually but not always the shortest of the equal-level paths. The order is fixed,
+    /// so the route never depends on the queue's internals. Along the path the level never rises and no loop can form.
     /// </summary>
     public static int[] SpillRoutes(float[] height, bool[] outlet, int gx, int gz, out float[] level)
     {
@@ -467,15 +469,21 @@ public static class SeaExit
     /// the path whose highest point is lowest (base level P1, closed-basin fill; L15 round 2, #305). Nothing is chosen cell by cell, so the
     /// route never climbs to a rim higher than the hollow's own spill level. The cells on the route get the next cell of the route as their
     /// receiver (the last one the open sea), so the chain from the exit is the route itself and no loop can close, and their drainage area
-    /// is raised to the exit's. The bed along the route is lowered later by the channel stage's own carve, not here. Returns the new exit
-    /// (the old one when no new land was made, the exit is open sea or touches it, or no open sea is reached: then nothing is changed), and
-    /// the cells walked.
+    /// is raised to the exit's. The bed along the route is lowered later by the channel stage's own carve, not here.
+    /// The open sea is joined side by side (<see cref="OpenSea"/>, the same test <see cref="SeaState.ReleaseEnclosed"/> uses to turn
+    /// enclosed sea into land), while water moves to all eight neighbours. So an exit that touches the open sea only at a corner is walled in
+    /// like any other, and the route is the one diagonal step into that sea: the exit as built moves there, so the river runs into the open
+    /// sea and not into a pool cut off by a pinch of new land.
+    /// Only a sea cell can be walled in by the sea fill: an exit on land (where the river's way out never met the sea) keeps its world-map
+    /// exit, so the world river still leaves where the world map says (invariant 7).
+    /// Returns the new exit (the old one when no new land was made, the exit is land or open sea, or no open sea is reached: then nothing is
+    /// changed), and the cells of land crossed (none for the corner step).
     /// </summary>
     public static int Extend(SeaState sea, int[] receiver, float[] area, float[] height, int exit, List<int> walked)
     {
         walked.Clear();
-        if (exit < 0 || sea.Promoted == 0)
-            return exit;
+        if (exit < 0 || sea.Promoted == 0 || !sea.Sea[exit])
+            return exit; // no new land, or the exit is on land: the world river leaves at its world-map exit
         int gx = sea.Gx, gz = sea.Gz;
         bool[] open = OpenSea(sea);
         if (open[exit])
@@ -490,8 +498,6 @@ public static class SeaExit
             line.Add(c);
             c = next[c];
         }
-        if (line.Count == 0)
-            return exit; // the exit touches the open sea (diagonally): water leaves there, no land to cross
         int from = exit;
         foreach (int cell in line)
         {

@@ -347,23 +347,58 @@ public class SeaStateTests
         }
     }
 
-    /// <summary>An exit that touches the open sea only diagonally is not walled in: the water leaves there, nothing is changed.</summary>
+    /// <summary>
+    /// L15 round 2 review (#305): the open sea is joined side by side (OpenSea, as ReleaseEnclosed uses), so an exit that touches it only at a
+    /// corner is walled in like any other. Water moves to all eight neighbours, so the way out is the one diagonal step: the exit as built
+    /// moves into that open sea cell, no land is crossed, the exit's receiver is that cell, and no other receiver or area changes. (Round 2
+    /// first left such an exit alone, so on d1 the river ended in a pool cut off from the sea by a pinch of new land.)
+    /// </summary>
     [Fact]
-    public void Exit_TouchingTheOpenSeaDiagonally_ChangesNothing()
+    public void Exit_TouchingTheOpenSeaOnlyAtACorner_StepsIntoIt()
     {
         SeaState sea = NewSea();
         var (_, _, receiver, area) = River(sea, 1f);
         int exit = 15 * GX + 12;
+        int corner = 16 * GX + 13;
         foreach (int c in new[] { 14 * GX + 12, 16 * GX + 12, 15 * GX + 13, 14 * GX + 13 })
             Assert.True(sea.Promote(c, keep: exit));
         bool[] open = SeaExit.OpenSea(sea);
         Assert.False(open[exit]);
-        Assert.True(open[16 * GX + 13]);
+        Assert.True(open[corner]);
         int[] receiverBefore = (int[])receiver.Clone();
+        float[] areaBefore = (float[])area.Clone();
+        var walked = new List<int>();
+        Assert.Equal(corner, SeaExit.Extend(sea, receiver, area, Heights(0.3f), exit, walked));
+        Assert.Empty(walked);
+        Assert.Equal(corner, receiver[exit]);
+        Assert.Equal(-1, receiver[corner]);
+        for (int i = 0; i < receiver.Length; i++)
+        {
+            if (i != exit && i != corner)
+                Assert.Equal(receiverBefore[i], receiver[i]);
+        }
+        Assert.Equal(areaBefore, area);
+    }
+
+    /// <summary>
+    /// Invariant 7 (every world river leaves at its world-map exit): an exit on land (the river's way out never met the sea, so the exit is
+    /// the region's edge cell) is not a walled-in sea cell, even when the sea fill made land elsewhere and open sea lies near. Nothing changes.
+    /// </summary>
+    [Fact]
+    public void Exit_OnLand_KeepsItsWorldMapExit_EvenWithNewLandAndOpenSeaNear()
+    {
+        SeaState sea = NewSea();
+        var (_, _, receiver, area) = River(sea, 1f);
+        int exit = 15 * GX + 11; // land, beside the sea
+        Assert.False(sea.Sea[exit]);
+        Assert.True(sea.Promote(20 * GX + 20));
+        int[] receiverBefore = (int[])receiver.Clone();
+        float[] areaBefore = (float[])area.Clone();
         var walked = new List<int>();
         Assert.Equal(exit, SeaExit.Extend(sea, receiver, area, Heights(0.3f), exit, walked));
         Assert.Empty(walked);
         Assert.Equal(receiverBefore, receiver);
+        Assert.Equal(areaBefore, area);
     }
 
     /// <summary>
