@@ -232,10 +232,6 @@ public class ErosionKeeps
 /// </summary>
 public static class LandscapeGenerator
 {
-    private static readonly int[] DX = { 1, 1, 0, -1, -1, -1, 0, 1 };
-    private static readonly int[] DZ = { 0, 1, 1, 1, 0, -1, -1, -1 };
-    private static readonly float[] Dist = { 1f, 1.4142135f, 1f, 1.4142135f, 1f, 1.4142135f, 1f, 1.4142135f };
-
     /// <param name="rockStrength">Strength (0..1) of the rock beneath each map cell, from <paramref name="strata"/>.</param>
     /// <param name="rock">Rock type beneath each map cell (null where the tile has no rock types).</param>
     /// <param name="channels">The channel network crossing the map, larger channels first (see <see cref="RiverNetwork"/>).</param>
@@ -434,7 +430,8 @@ public static class LandscapeGenerator
                     courseReceiver[prev] = exitAsBuilt;
                     courseReceiver[exitAsBuilt] = -1;
                 }
-                Log.Message($"[LivingLandscapes] River exit as built (D3): the sea fill walled in the exit at {riverExit % gx},{riverExit / gx}; the world river runs {crossed.Count + 1} model cells on across the new land to the sea at {exitAsBuilt % gx},{exitAsBuilt / gx}.");
+                Log.Message($"[LivingLandscapes] River exit as built (D3): the sea fill walled in the exit at {riverExit % gx},{riverExit / gx}; the world river runs {crossed.Count + 1} model cells on across the new land to the sea at {exitAsBuilt % gx},{exitAsBuilt / gx}, " +
+                            $"over the barrier's lowest gap (highest ground crossed {crossed.Append(exitAsBuilt).Max(c => h[c]):F3} model height units, exit {h[riverExit]:F3}).");
             }
         }
         ErosionGridExport.Write("BaseLevel", baseLevel, gx, gz);
@@ -874,6 +871,9 @@ public static class LandscapeGenerator
         bool Land(int i) => sea == null || !sea.Sea[i];
         int regionCount = GridMath.LabelRegions(Land, gx, gz, out int[] regions);
         int regionsVersion = sea?.Version ?? 0;
+        bool[] openSea = null;
+        int openVersion = -1;
+        bool walledLogged = false;
         return (h, b) =>
         {
             if (sea != null && sea.Version != regionsVersion)
@@ -889,6 +889,28 @@ public static class LandscapeGenerator
             float riverSlope = course.Count > 0 ? Mathf.Max(0f, entryLevel) * Mathf.Max(1, entryCells.Count) / course.Count : 0f;
             Outlets.EdgeLevels(b, offset, 0f, rise, valley, toEntry, h, entryLevel, riverSlope, 0f, h.Max(), riverExit, 0f, entryCells);
             Outlets.CloseAboveGround(b, h, gx, gz, riverExit);
+            // Sea level is the base level of the open sea (P1). Once the sea fill walls the river's exit in with new land, the exit is a
+            // pit in that land, not open sea: it is no outlet, so the routing fills it to its spill level and the water leaves over the
+            // lowest gap of its rim to the open sea, where stream-power erosion cuts the outlet down (L15 round 3, #305).
+            // The first test repeats the cheap part of SeaExit.WalledIn, so the open-sea flood below runs only once land has been made.
+            if (sea != null && riverExit >= 0 && sea.Promoted > 0 && sea.Sea[riverExit])
+            {
+                if (openVersion != sea.Version)
+                {
+                    openSea = SeaExit.OpenSea(sea);
+                    openVersion = sea.Version;
+                }
+                if (SeaExit.WalledIn(sea, riverExit, openSea))
+                {
+                    b[riverExit] = float.NaN;
+                    if (!walledLogged)
+                    {
+                        walledLogged = true;
+                        Log.Message($"[LivingLandscapes] River exit walled in (D3, the sea fill stage): the sea fill closed the exit at {riverExit % gx},{riverExit / gx} with new land; " +
+                                    "from now on the erosion model drains it over the lowest gap of its rim to the open sea.");
+                    }
+                }
+            }
             Outlets.KeepOneOutlet(b, h, gx, gz, regions, regionCount);
         };
     }
@@ -1099,6 +1121,7 @@ public static class LandscapeGenerator
         float maxCreepFactor = 0.24f / Mathf.Max(1e-6f, p.hillslopeDiffusion);
 
         int count = 0;
+        int loopsOpened = 0, loopsLeft = 0;
         // A world river's bed is never lifted above its graded height (uplift, deposit or creep): erosion may cut it lower, nothing fills it.
         var ledger = new ErosionLedger();
         void CapAtBed()
@@ -1119,7 +1142,7 @@ public static class LandscapeGenerator
         {
             Array.Copy(h, filled, n);
             Outlets.Fill(filled, gx, gz, baseLevel, 1e-4f);
-            SteepestReceivers(filled, outlet, gx, gz, receiver, receiverDist);
+            ErosionStep.SteepestReceivers(filled, outlet, gx, gz, receiver, receiverDist);
             // A world river's course is a boundary condition (P-boundary-first, #186): its cells drain to the next cell along the course.
             if (courseReceiver != null)
             {
@@ -1134,34 +1157,15 @@ public static class LandscapeGenerator
                 }
             }
 
-            // Order cells from base level upstream (breadth-first over the receiver tree).
-            Array.Clear(donorCount, 0, n);
-            for (int c = 0; c < n; c++)
+            // Order cells from base level upstream (breadth-first over the receiver tree). A loop (the course's fixed steps meeting a
+            // walled-in exit's steepest descent) is opened over the filled surface's lowest way out, so the water reaches a base level.
+            count = ErosionStep.Order(receiver, donorCount, donorStart, donors, stack);
+            if (count < n)
             {
-                if (receiver[c] >= 0)
-                    donorCount[receiver[c]]++;
-            }
-            donorStart[0] = 0;
-            for (int c = 0; c < n; c++)
-                donorStart[c + 1] = donorStart[c] + donorCount[c];
-            Array.Clear(donorCount, 0, n);
-            for (int c = 0; c < n; c++)
-            {
-                int r = receiver[c];
-                if (r >= 0)
-                    donors[donorStart[r] + donorCount[r]++] = c;
-            }
-            count = 0;
-            for (int c = 0; c < n; c++)
-            {
-                if (receiver[c] < 0)
-                    stack[count++] = c;
-            }
-            for (int head = 0; head < count; head++)
-            {
-                int c = stack[head];
-                for (int k = donorStart[c]; k < donorStart[c + 1]; k++)
-                    stack[count++] = donors[k];
+                loopsOpened += ErosionStep.BreakLoops(filled, receiver, receiverDist, stack, count, gx, gz);
+                count = ErosionStep.Order(receiver, donorCount, donorStart, donors, stack);
+                if (count < n)
+                    loopsLeft++;
             }
 
             // Drainage area, accumulated from the top of each tree down.
@@ -1345,26 +1349,8 @@ public static class LandscapeGenerator
                 }
             }
 
-            // Stream-power incision, implicit in the receiver's new height (unconditionally stable).
-            Array.Clear(eroded, 0, n);
-            for (int k = 0; k < count; k++)
-            {
-                int c = stack[k];
-                int r = receiver[c];
-                // Still water (S <= 0, a hollow routed over its fill toward the rim) does not erode (P2); the implicit step would
-                // otherwise raise the cell toward its receiver, filling hollows with ground from nowhere.
-                if (r < 0 || h[c] <= h[r])
-                    continue;
-                // Stream power (P2), the law of StreamPowerErosion.Incision and ImplicitStep, kept as float arithmetic on
-                // purpose: this loop runs hundreds of times and routes water by comparing heights, so a 1-ulp difference
-                // (double evaluation, commit 0d69529) flips routing and changes the map at fixed seeds. See issue #262.
-                float f = p.erodibility * rockK[c] * Mathf.Pow(area[c], p.areaExponent) / receiverDist[c];
-                float before = h[c];
-                h[c] = (h[c] + f * h[r]) / (1f + f);
-                eroded[c] = Mathf.Max(0f, before - h[c]);
-                // Cutting into a cell removes its deposit first.
-                deposited[c] = Mathf.Max(0f, deposited[c] - eroded[c]);
-            }
+            // Stream-power incision, implicit in the receiver's new height (unconditionally stable; ErosionStep, float on purpose, #262).
+            ErosionStep.Incise(h, receiver, receiverDist, area, rockK, stack, count, p.erodibility, p.areaExponent, eroded, deposited);
             if (p.deposition > 0f)
             {
                 // The ledger path hands back what each base-level cell delivers; its arithmetic is Deposit's (pinned by ErosionDepositTests).
@@ -1439,6 +1425,9 @@ public static class LandscapeGenerator
         {
             ErosionGridExport.Write("Sink", sink.Select(b => b ? 1f : 0f).ToArray(), gx, gz);
         }
+        if (loopsOpened > 0 || loopsLeft > 0)
+            Log.Message($"[LivingLandscapes] Erosion model routing: {loopsOpened} loop(s) where a world river's fixed course met the steepest way down " +
+                        $"(a walled-in exit draining back into its own course) were opened over the lowest way out; {loopsLeft} routing(s) still had a loop.");
         if (!float.IsInfinity(lakeShare))
             Log.Message($"[LivingLandscapes] Erosion model closed basins (#99): {sinks} keep their water (lake area {lakeShare:G3} x catchment).");
         keepsOut = null;
@@ -1505,33 +1494,6 @@ public static class LandscapeGenerator
         depositedOut = deposited;
         modelTop = Mathf.Max(1e-6f, h.Max());
         return h;
-    }
-
-    /// <summary>Each non-outlet cell's receiver: the neighbour down the steepest slope of <paramref name="filled"/> (-1 if none).</summary>
-    private static void SteepestReceivers(float[] filled, bool[] outlet, int gx, int gz, int[] receiver, float[] receiverDist)
-    {
-        for (int c = 0; c < receiver.Length; c++)
-        {
-            receiver[c] = -1;
-            if (outlet[c])
-                continue;
-            int cx = c % gx, cz = c / gx;
-            float best = 0f;
-            for (int d = 0; d < 8; d++)
-            {
-                int nx = cx + DX[d], nz = cz + DZ[d];
-                if (nx < 0 || nz < 0 || nx >= gx || nz >= gz)
-                    continue;
-                int nb = nz * gx + nx;
-                float slope = (filled[c] - filled[nb]) / Dist[d];
-                if (slope > best)
-                {
-                    best = slope;
-                    receiver[c] = nb;
-                    receiverDist[c] = Dist[d];
-                }
-            }
-        }
     }
 
     /// <summary>

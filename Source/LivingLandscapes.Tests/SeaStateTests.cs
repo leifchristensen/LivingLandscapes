@@ -172,26 +172,48 @@ public class SeaStateTests
             Assert.True(landHeight[c] > 0f);
     }
 
+    /// <summary>Promotes every sea cell in the box but the exit, so new land walls the exit in.</summary>
+    private static void WallIn(SeaState sea, int exit, int x0, int x1, int z0, int z1)
+    {
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int x = x0; x <= x1; x++)
+            {
+                if (z * GX + x != exit)
+                    sea.Promote(z * GX + x, keep: exit);
+            }
+        }
+    }
+
+    /// <summary>Follows receivers from the exit; fails on a loop. Returns the chain after the exit.</summary>
+    private static List<int> Chain(int[] receiver, int exit)
+    {
+        var chain = new List<int>();
+        int c = exit;
+        while (receiver[c] >= 0)
+        {
+            c = receiver[c];
+            chain.Add(c);
+            Assert.True(chain.Count <= receiver.Length, "the chain from the exit loops");
+        }
+        return chain;
+    }
+
     [Fact]
     public void Exit_RunsOnAcrossNewLandToTheFirstOpenSea()
     {
         SeaState sea = NewSea();
         var (_, _, receiver, area) = River(sea, 1f);
         int exit = 15 * GX + 12;
-        for (int x = 13; x <= 16; x++)
-            Assert.True(sea.Promote(15 * GX + x, keep: exit));
+        WallIn(sea, exit, 12, 16, 14, 16);
+        bool[] open = SeaExit.OpenSea(sea);
+        Assert.False(open[exit]);
         var walked = new List<int>();
         int built = SeaExit.Extend(sea, receiver, area, Heights(0f).Select((_, i) => sea.Sea[i] ? 0f : 0.3f).ToArray(), exit, walked);
-        // The walk takes the first open sea it meets: the diagonal beside the last cell of land, not the straight line out to x = 17.
-        Assert.True(sea.Sea[built]);
-        Assert.True(built % GX <= 17);
-        Assert.True(walked.Count >= 1 && walked.Count <= 4);
-        // The chain from the exit reaches the new exit cell, which stays sea.
-        int c = exit, steps = 0;
-        while (receiver[c] >= 0 && steps++ < 20)
-            c = receiver[c];
-        Assert.Equal(built, c);
-        Assert.True(sea.Sea[built]);
+        // The land is level, so the river crosses the narrowest strip: one cell of new land, then the open sea.
+        Assert.True(open[built]);
+        Assert.Single(walked);
+        Assert.Equal(walked.Concat(new[] { built }).ToList(), Chain(receiver, exit));
     }
 
     [Fact]
@@ -200,12 +222,8 @@ public class SeaStateTests
         SeaState sea = NewSea();
         var (_, _, receiver, area) = River(sea, 1f);
         int exit = 15 * GX + 12;
-        for (int x = 13; x <= 16; x++)
-        {
-            for (int z = 13; z <= 17; z++)
-                Assert.True(sea.Promote(z * GX + x, keep: exit));
-        }
-        // New land 0.3 high everywhere except a gully one row up (z = 14) at 0.05: the river should take it, not run straight east along z = 15.
+        WallIn(sea, exit, 12, 16, 13, 17);
+        // New land 0.3 high everywhere except a gully one row up (z = 14) at 0.05: the river takes it, not the straight line east along z = 15.
         var height = new float[GX * GZ];
         for (int i = 0; i < height.Length; i++)
             height[i] = sea.Sea[i] ? 0f : 0.3f;
@@ -213,55 +231,325 @@ public class SeaStateTests
             height[14 * GX + x] = 0.05f;
         var walked = new List<int>();
         int built = SeaExit.Extend(sea, receiver, area, height, exit, walked);
-        Assert.True(sea.Sea[built]);
+        Assert.True(SeaExit.OpenSea(sea)[built]);
         Assert.Contains(14 * GX + 14, walked);
+        Assert.All(walked, c => Assert.Equal(0.05f, height[c]));
         Assert.Equal(walked.Count, walked.Distinct().Count());
-        int c = exit, steps = 0;
-        while (receiver[c] >= 0 && steps++ < 40)
-            c = receiver[c];
-        Assert.Equal(built, c);
+        Assert.Equal(walked.Concat(new[] { built }).ToList(), Chain(receiver, exit));
     }
 
+    /// <summary>
+    /// A cell of new land that already drains into the exit (a tributary of the pit) and lies on the lowest way out is crossed: every cell
+    /// of the route gets the next cell of the route as its receiver, so its old receiver (the exit) is replaced and no loop closes.
+    /// </summary>
     [Fact]
-    public void Exit_NeverClosesALoop_AndLeavesEverythingUntouchedWhenBlocked()
+    public void Exit_CrossesGroundThatDrainsToIt_AndNeverClosesALoop()
     {
         SeaState sea = NewSea();
         var (_, _, receiver, area) = River(sea, 1f);
         int exit = 15 * GX + 12;
-        for (int x = 13; x <= 16; x++)
-        {
-            for (int z = 14; z <= 16; z++)
-                Assert.True(sea.Promote(z * GX + x, keep: exit));
-        }
-        // A tributary already drains from the new land into the exit: the walk must not step onto it (that would make a loop).
+        WallIn(sea, exit, 12, 16, 14, 16);
         receiver[15 * GX + 13] = exit;
         area[15 * GX + 13] = 9f;
         var height = new float[GX * GZ];
         for (int i = 0; i < height.Length; i++)
             height[i] = sea.Sea[i] ? 0f : 0.3f;
-        height[15 * GX + 13] = 0.0f; // the lowest ground is the tributary itself
+        for (int x = 13; x <= 16; x++)
+            height[15 * GX + x] = 0.0f; // the lowest ground is the tributary's line straight east
         var walked = new List<int>();
         int built = SeaExit.Extend(sea, receiver, area, height, exit, walked);
-        Assert.DoesNotContain(15 * GX + 13, walked);
-        int c = exit, steps = 0;
-        while (receiver[c] >= 0 && steps++ < 100)
-            c = receiver[c];
-        Assert.True(steps < 100, "the chain from the exit loops");
-        Assert.Equal(built, c);
+        Assert.Contains(15 * GX + 13, walked);
+        Assert.Equal(17, built % GX);
+        Assert.Equal(walked.Concat(new[] { built }).ToList(), Chain(receiver, exit));
+        Assert.Equal(15 * GX + 14, receiver[15 * GX + 13]);
+    }
 
-        // Every cell ahead already drains into the exit: no way on without a loop, so nothing changes.
-        SeaState blocked = NewSea();
-        var (_, _, r2, a2) = River(blocked, 1f);
+    /// <summary>
+    /// L15 round 2 (#305): the exit sits in a pit behind a barrier of new land. Straight ahead the ground is lowest next to the exit (a
+    /// trough at 0.01) but the trough ends against a high ridge (2.0); off to the north a gap in the barrier is at 0.2 all the way to the
+    /// sea. A walk that takes the lowest next cell goes down the trough and must then climb the ridge; the water fills the pit to its spill
+    /// level and leaves over the gap. The route's highest point is the gap's 0.2 (the pit's spill level), and the filled surface never rises
+    /// along it.
+    /// </summary>
+    [Fact]
+    public void Exit_InAPitLeavesOverTheBarriersLowestGap_NotTheLowestNextCell()
+    {
+        SeaState sea = NewSea();
+        var (_, _, receiver, area) = River(sea, 1f);
+        int exit = 15 * GX + 12;
+        WallIn(sea, exit, 12, 18, 8, 22);
+        var height = new float[GX * GZ];
+        for (int i = 0; i < height.Length; i++)
+            height[i] = sea.Sea[i] ? 0f : (i % GX < 12 ? 3f : 0.6f);
+        for (int x = 13; x <= 16; x++)
+            height[15 * GX + x] = 0.01f;       // the trough straight ahead
+        for (int z = 12; z <= 18; z++)
+        {
+            for (int x = 17; x <= 18; x++)
+                height[z * GX + x] = 2f;       // the ridge it ends against
+        }
+        for (int z = 8; z <= 14; z++)
+            height[z * GX + 12] = 0.2f;        // the gap north along the old shore, to the sea at z = 7
+        var walked = new List<int>();
+        int built = SeaExit.Extend(sea, receiver, area, height, exit, walked);
+        bool[] open = SeaExit.OpenSea(sea);
+        Assert.True(open[built]);
+        Assert.Equal(7, built / GX);
+        Assert.Equal(0.2f, walked.Max(c => height[c]));
+        Assert.DoesNotContain(15 * GX + 16, walked);
+        int[] next = SeaExit.SpillRoutes(height, open, GX, GZ, out float[] level);
+        Assert.Equal(0.2f, level[exit]);
+        List<int> chain = Chain(receiver, exit);
+        Assert.Equal(walked.Concat(new[] { built }).ToList(), chain);
+        float previous = level[exit];
+        foreach (int c in chain)
+        {
+            Assert.True(level[c] <= previous, "the filled surface rises along the route");
+            previous = level[c];
+        }
+        foreach (int c in walked)
+            Assert.True(area[c] >= area[exit]);
+    }
+
+    /// <summary>
+    /// The spill routes are the closed-basin fill: each cell's level equals the depression fill from the same outlets (no gradient), the
+    /// next cell's level is never higher, and following the next cells always ends at an outlet.
+    /// </summary>
+    [Fact]
+    public void SpillRoutes_AreTheDepressionFill_AndNeverRiseOrLoop()
+    {
+        var rng = new Random(2305);
+        for (int trial = 0; trial < 50; trial++)
+        {
+            int n = GX * GZ;
+            var height = new float[n];
+            var outlet = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                height[i] = (float)rng.NextDouble();
+                outlet[i] = i % GX >= GX - 2 || rng.NextDouble() < 0.01;
+            }
+            int[] next = SeaExit.SpillRoutes(height, outlet, GX, GZ, out float[] level);
+            var filled = (float[])height.Clone();
+            GridMath.FillDepressions(filled, GX, GZ, i => outlet[i], 0f, includeEdges: false);
+            for (int i = 0; i < n; i++)
+            {
+                Assert.Equal(filled[i], level[i]);
+                Assert.True(level[i] >= height[i]);
+                int c = i, steps = 0;
+                while (!outlet[c])
+                {
+                    Assert.True(level[next[c]] <= level[c]);
+                    c = next[c];
+                    Assert.True(++steps <= n, $"trial {trial}: the route from cell {i} loops");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// L15 round 2 review (#305): the open sea is joined side by side (OpenSea, as ReleaseEnclosed uses), so an exit that touches it only at a
+    /// corner is walled in like any other. Water moves to all eight neighbours, so the way out is the one diagonal step: the exit as built
+    /// moves into that open sea cell, no land is crossed, the exit's receiver is that cell, and no other receiver or area changes. (Round 2
+    /// first left such an exit alone, so on d1 the river ended in a pool cut off from the sea by a pinch of new land.)
+    /// </summary>
+    [Fact]
+    public void Exit_TouchingTheOpenSeaOnlyAtACorner_StepsIntoIt()
+    {
+        SeaState sea = NewSea();
+        var (_, _, receiver, area) = River(sea, 1f);
+        int exit = 15 * GX + 12;
+        int corner = 16 * GX + 13;
+        foreach (int c in new[] { 14 * GX + 12, 16 * GX + 12, 15 * GX + 13, 14 * GX + 13 })
+            Assert.True(sea.Promote(c, keep: exit));
+        bool[] open = SeaExit.OpenSea(sea);
+        Assert.False(open[exit]);
+        Assert.True(open[corner]);
+        int[] receiverBefore = (int[])receiver.Clone();
+        float[] areaBefore = (float[])area.Clone();
+        var walked = new List<int>();
+        Assert.Equal(corner, SeaExit.Extend(sea, receiver, area, Heights(0.3f), exit, walked));
+        Assert.Empty(walked);
+        Assert.Equal(corner, receiver[exit]);
+        Assert.Equal(-1, receiver[corner]);
+        for (int i = 0; i < receiver.Length; i++)
+        {
+            if (i != exit && i != corner)
+                Assert.Equal(receiverBefore[i], receiver[i]);
+        }
+        Assert.Equal(areaBefore, area);
+    }
+
+    /// <summary>
+    /// Invariant 7 (every world river leaves at its world-map exit): an exit on land (the river's way out never met the sea, so the exit is
+    /// the region's edge cell) is not a walled-in sea cell, even when the sea fill made land elsewhere and open sea lies near. Nothing changes.
+    /// </summary>
+    [Fact]
+    public void Exit_OnLand_KeepsItsWorldMapExit_EvenWithNewLandAndOpenSeaNear()
+    {
+        SeaState sea = NewSea();
+        var (_, _, receiver, area) = River(sea, 1f);
+        int exit = 15 * GX + 11; // land, beside the sea
+        Assert.False(sea.Sea[exit]);
+        Assert.True(sea.Promote(20 * GX + 20));
+        int[] receiverBefore = (int[])receiver.Clone();
+        float[] areaBefore = (float[])area.Clone();
+        var walked = new List<int>();
+        Assert.Equal(exit, SeaExit.Extend(sea, receiver, area, Heights(0.3f), exit, walked));
+        Assert.Empty(walked);
+        Assert.Equal(receiverBefore, receiver);
+        Assert.Equal(areaBefore, area);
+    }
+
+    /// <summary>
+    /// L15 (#305): the delta lobe the sea fill builds round a river's mouth closes the exit into a pit: the exit is sea at 0, the new land
+    /// round it stands higher, and the land's receivers lead into the exit (the only outlet near). Every cell ahead then drains to the exit.
+    /// The old walk refused those cells as a "loop" and never left the pit, so the river ended in a pool behind its own delta (c1, c2, c3, c4,
+    /// d1, d2, g2, f5: all have the exit walled in with every cell of the cone draining into it). Walking over them closes no loop: each cell
+    /// taken gets the next cell of the walk as its receiver, so the chain from the exit is the walk itself.
+    /// </summary>
+    [Fact]
+    public void Exit_InAPitWalledInByNewLand_RunsOnAcrossTheLandThatDrainsToIt()
+    {
+        SeaState sea = NewSea();
+        var (_, _, receiver, area) = River(sea, 1f);
+        int exit = 15 * GX + 12;
+        for (int z = 13; z <= 17; z++)
+        {
+            for (int x = 12; x <= 16; x++)
+            {
+                if (z * GX + x != exit)
+                    Assert.True(sea.Promote(z * GX + x, keep: exit));
+            }
+        }
+        bool[] open = SeaExit.OpenSea(sea);
+        Assert.False(open[exit]); // enclosed: the river ends in a pool
+        // The ring round the exit drains into it; the land farther out has no receiver of its own. Heights: the lobe is lowest at its front.
+        var height = new float[GX * GZ];
+        for (int i = 0; i < height.Length; i++)
+            height[i] = sea.Sea[i] ? 0f : 0.4f - 0.02f * Math.Max(0, i % GX - 13);
         for (int z = 14; z <= 16; z++)
         {
-            Assert.True(blocked.Promote(z * GX + 13, keep: exit));
-            r2[z * GX + 13] = exit;
+            receiver[z * GX + 13] = exit;
+            area[z * GX + 13] = 1f;
         }
-        int[] before = (int[])r2.Clone();
-        float[] areaBefore = (float[])a2.Clone();
-        Assert.Equal(exit, SeaExit.Extend(blocked, r2, a2, new float[GX * GZ], exit, new List<int>()));
-        Assert.Equal(before, r2);
-        Assert.Equal(areaBefore, a2);
+        var walked = new List<int>();
+        int built = SeaExit.Extend(sea, receiver, area, height, exit, walked);
+        Assert.NotEqual(exit, built);
+        Assert.True(open[built]);                   // the new exit is open sea
+        Assert.True(walked.Count >= 1);
+        Assert.Equal(walked.Count, walked.Distinct().Count());
+        // The chain from the exit is the walk, ends at the new exit, and loops nowhere; the drainage area it carries is the exit's.
+        int c = exit, steps = 0;
+        var chain = new List<int>();
+        while (receiver[c] >= 0 && steps++ < 100)
+        {
+            c = receiver[c];
+            chain.Add(c);
+        }
+        Assert.True(steps < 100, "the chain from the exit loops");
+        Assert.Equal(built, c);
+        Assert.Equal(walked.Concat(new[] { built }).ToList(), chain);
+        foreach (int cell in walked)
+            Assert.True(area[cell] >= area[exit]);
+    }
+
+    /// <summary>
+    /// Whatever the ground and the drainage, the walk leaves every receiver chain on the grid ending (no loop anywhere), whether or not
+    /// it finds a way: it only gives cells a new receiver along a chain that ends in open sea. Random heights, random receivers that always
+    /// run to a lower rank (so the start is a forest), exits walled in by a lobe of new land.
+    /// </summary>
+    [Fact]
+    public void Exit_LeavesNoLoopWhateverTheGroundAndDrainage()
+    {
+        var rng = new Random(305);
+        int extended = 0;
+        for (int trial = 0; trial < 200; trial++)
+        {
+            SeaState sea = NewSea();
+            int exit = 15 * GX + 12;
+            int reach = 1 + rng.Next(4);
+            for (int z = 15 - reach; z <= 15 + reach; z++)
+            {
+                for (int x = 12; x <= 12 + reach; x++)
+                {
+                    if (z * GX + x != exit)
+                        sea.Promote(z * GX + x, keep: exit);
+                }
+            }
+            int n = GX * GZ;
+            var rank = new float[n];
+            var height = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                rank[i] = (float)rng.NextDouble();
+                height[i] = sea.Sea[i] ? 0f : (float)rng.NextDouble();
+            }
+            rank[exit] = -1f; // the exit is the lowest: the land round it drains into it
+            var receiver = new int[n];
+            var area = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                area[i] = 1f;
+                receiver[i] = -1;
+                int x = i % GX, z = i / GX;
+                int best = -1;
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = x + dx, nz = z + dz;
+                        if ((dx == 0 && dz == 0) || nx < 0 || nz < 0 || nx >= GX || nz >= GZ)
+                            continue;
+                        int j = nz * GX + nx;
+                        if (rank[j] < rank[i] && (best < 0 || rank[j] < rank[best]))
+                            best = j;
+                    }
+                }
+                if (sea.Sea[i] && i != exit)
+                    best = -1; // sea cells are outlets
+                receiver[i] = best;
+            }
+            receiver[exit] = -1;
+            area[15 * GX + 11] = 50f;
+            if (receiver[15 * GX + 11] != exit)
+                receiver[15 * GX + 11] = exit; // the river's donor, as in River()
+            int built = SeaExit.Extend(sea, receiver, area, height, exit, new List<int>());
+            if (built != exit)
+                extended++;
+            for (int i = 0; i < n; i++)
+            {
+                int c = i, steps = 0;
+                while (receiver[c] >= 0 && steps++ <= n)
+                    c = receiver[c];
+                Assert.True(steps <= n, $"trial {trial}: the chain from cell {i} loops");
+            }
+        }
+        Assert.True(extended > 0, "the trials never extended an exit");
+    }
+
+    /// <summary>
+    /// A real dead end: no open sea anywhere ahead (all the sea but the exit's pit and one cell became land). The walk finds no way on, so it
+    /// changes nothing: the exit, the receivers and the drainage areas stay as they were (kept from the old test of the blocked case).
+    /// </summary>
+    [Fact]
+    public void Exit_WithNoOpenSeaAnywhere_ChangesNothing()
+    {
+        var depths = new float[GX * GZ];
+        int exit = 15 * GX + 12;
+        depths[exit] = 1f;
+        depths[15 * GX + 13] = 1f;
+        var sea = new SeaState(GX, GZ, depths);
+        Assert.True(sea.Promote(15 * GX + 13, keep: exit));
+        var (_, _, receiver, area) = River(sea, 1f);
+        int[] receiverBefore = (int[])receiver.Clone();
+        float[] areaBefore = (float[])area.Clone();
+        var walked = new List<int>();
+        int built = SeaExit.Extend(sea, receiver, area, new float[GX * GZ].Select(_ => 0.3f).ToArray(), exit, walked);
+        Assert.Equal(exit, built);
+        Assert.Empty(walked);
+        Assert.Equal(receiverBefore, receiver);
+        Assert.Equal(areaBefore, area);
     }
 
     [Fact]

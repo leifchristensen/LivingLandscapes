@@ -48,6 +48,7 @@
     <Compile Include="..\LivingLandscapes\Geology\DepositLedger.cs" Link="Linked\DepositLedger.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RichSoilCap.cs" Link="Linked\RichSoilCap.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ErosionDeposit.cs" Link="Linked\ErosionDeposit.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\ErosionStep.cs" Link="Linked\ErosionStep.cs" />
     <Compile Include="..\LivingLandscapes\Geology\LooseGround.cs" Link="Linked\LooseGround.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WatershedMath.cs" Link="Linked\WatershedMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WorldAltitudeMath.cs" Link="Linked\WorldAltitudeMath.cs" />

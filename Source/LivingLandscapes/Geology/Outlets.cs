@@ -8,7 +8,8 @@ namespace LivingLandscapes.Geology;
 /// erosion model and for the map's routings. Every cell has a base level B: NaN where water cannot leave, otherwise water
 /// standing there leaves once its surface reaches B, so an outlet spills at max(ground, B).
 /// <list type="bullet">
-/// <item>The sea: sea level. The river's exit (and its mouth): always open.</item>
+/// <item>The sea: sea level. The river's exit (and its mouth): always open, except a sea exit the sea fill has walled in with new
+/// land (<see cref="SeaExit.WalledIn"/>): that is a pit, drained over the lowest gap of its rim.</item>
 /// <item>The erosion model's region edge: max(Plane, Bed). Plane is the regional base level beyond it, the surface's own
 /// regional trend continued outward from the most downhill edge (0 there). Bed applies inside a world river's valley: off-map
 /// water there joins the river, so B is at least the highest bed of the course within the valley's half-width, and beside
