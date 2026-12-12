@@ -470,6 +470,9 @@ public static class SeaExit
     /// of the sea level that is the base level (P1): its water rises to the pit's spill level and leaves over the lowest gap of the rim.
     /// The erosion model routes it that way while the land is being shaped (L15 round 3, #305), and <see cref="Extend"/> follows the
     /// same route afterwards.
+    /// The test does not ask where the new land lies: an exit in a pocket of sea that the open sea never reached side by side counts as
+    /// walled in as soon as any land is made. The pocket is then routed like any other closed hollow (over its lowest rim to the open
+    /// sea, or diagonally when it touches the open sea at a corner), which is what <see cref="Extend"/> does with it afterwards too.
     /// </summary>
     public static bool WalledIn(SeaState sea, int exit, bool[] open)
     {

@@ -892,6 +892,7 @@ public static class LandscapeGenerator
             // Sea level is the base level of the open sea (P1). Once the sea fill walls the river's exit in with new land, the exit is a
             // pit in that land, not open sea: it is no outlet, so the routing fills it to its spill level and the water leaves over the
             // lowest gap of its rim to the open sea, where stream-power erosion cuts the outlet down (L15 round 3, #305).
+            // The first test repeats the cheap part of SeaExit.WalledIn, so the open-sea flood below runs only once land has been made.
             if (sea != null && riverExit >= 0 && sea.Promoted > 0 && sea.Sea[riverExit])
             {
                 if (openVersion != sea.Version)
@@ -905,7 +906,7 @@ public static class LandscapeGenerator
                     if (!walledLogged)
                     {
                         walledLogged = true;
-                        Log.Message($"[LivingLandscapes] River exit walled in (D3): the sea fill closed the exit at {riverExit % gx},{riverExit / gx} with new land; " +
+                        Log.Message($"[LivingLandscapes] River exit walled in (D3, the sea fill stage): the sea fill closed the exit at {riverExit % gx},{riverExit / gx} with new land; " +
                                     "from now on the erosion model drains it over the lowest gap of its rim to the open sea.");
                     }
                 }
