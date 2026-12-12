@@ -1120,6 +1120,7 @@ public static class LandscapeGenerator
         float maxCreepFactor = 0.24f / Mathf.Max(1e-6f, p.hillslopeDiffusion);
 
         int count = 0;
+        int loopsOpened = 0, loopsLeft = 0;
         // A world river's bed is never lifted above its graded height (uplift, deposit or creep): erosion may cut it lower, nothing fills it.
         var ledger = new ErosionLedger();
         void CapAtBed()
@@ -1155,34 +1156,15 @@ public static class LandscapeGenerator
                 }
             }
 
-            // Order cells from base level upstream (breadth-first over the receiver tree).
-            Array.Clear(donorCount, 0, n);
-            for (int c = 0; c < n; c++)
+            // Order cells from base level upstream (breadth-first over the receiver tree). A loop (the course's fixed steps meeting a
+            // walled-in exit's steepest descent) is opened over the filled surface's lowest way out, so the water reaches a base level.
+            count = ErosionStep.Order(receiver, donorCount, donorStart, donors, stack);
+            if (count < n)
             {
-                if (receiver[c] >= 0)
-                    donorCount[receiver[c]]++;
-            }
-            donorStart[0] = 0;
-            for (int c = 0; c < n; c++)
-                donorStart[c + 1] = donorStart[c] + donorCount[c];
-            Array.Clear(donorCount, 0, n);
-            for (int c = 0; c < n; c++)
-            {
-                int r = receiver[c];
-                if (r >= 0)
-                    donors[donorStart[r] + donorCount[r]++] = c;
-            }
-            count = 0;
-            for (int c = 0; c < n; c++)
-            {
-                if (receiver[c] < 0)
-                    stack[count++] = c;
-            }
-            for (int head = 0; head < count; head++)
-            {
-                int c = stack[head];
-                for (int k = donorStart[c]; k < donorStart[c + 1]; k++)
-                    stack[count++] = donors[k];
+                loopsOpened += ErosionStep.BreakLoops(filled, receiver, receiverDist, stack, count, gx, gz);
+                count = ErosionStep.Order(receiver, donorCount, donorStart, donors, stack);
+                if (count < n)
+                    loopsLeft++;
             }
 
             // Drainage area, accumulated from the top of each tree down.
@@ -1442,6 +1424,9 @@ public static class LandscapeGenerator
         {
             ErosionGridExport.Write("Sink", sink.Select(b => b ? 1f : 0f).ToArray(), gx, gz);
         }
+        if (loopsOpened > 0 || loopsLeft > 0)
+            Log.Message($"[LivingLandscapes] Erosion model routing: {loopsOpened} loop(s) where a world river's fixed course met the steepest way down " +
+                        $"(a walled-in exit draining back into its own course) were opened over the lowest way out; {loopsLeft} routing(s) still had a loop.");
         if (!float.IsInfinity(lakeShare))
             Log.Message($"[LivingLandscapes] Erosion model closed basins (#99): {sinks} keep their water (lake area {lakeShare:G3} x catchment).");
         keepsOut = null;

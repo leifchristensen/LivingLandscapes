@@ -42,6 +42,106 @@ namespace LivingLandscapes.Geology
         }
 
         /// <summary>
+        /// Orders the cells from base level upstream (breadth-first over the receiver tree) into <paramref name="stack"/> and returns how
+        /// many were ordered. A cell whose receiver chain runs into a loop is never reached, so the count is then below the cell count.
+        /// </summary>
+        public static int Order(int[] receiver, int[] donorCount, int[] donorStart, int[] donors, int[] stack)
+        {
+            int n = receiver.Length;
+            System.Array.Clear(donorCount, 0, n);
+            for (int c = 0; c < n; c++)
+            {
+                if (receiver[c] >= 0)
+                    donorCount[receiver[c]]++;
+            }
+            donorStart[0] = 0;
+            for (int c = 0; c < n; c++)
+                donorStart[c + 1] = donorStart[c] + donorCount[c];
+            System.Array.Clear(donorCount, 0, n);
+            for (int c = 0; c < n; c++)
+            {
+                int r = receiver[c];
+                if (r >= 0)
+                    donors[donorStart[r] + donorCount[r]++] = c;
+            }
+            int count = 0;
+            for (int c = 0; c < n; c++)
+            {
+                if (receiver[c] < 0)
+                    stack[count++] = c;
+            }
+            for (int head = 0; head < count; head++)
+            {
+                int c = stack[head];
+                for (int k = donorStart[c]; k < donorStart[c + 1]; k++)
+                    stack[count++] = donors[k];
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// Water cannot circle: a loop in the receivers (only possible where a world river's fixed course meets steepest-descent routing,
+        /// for example a walled-in river exit whose lowest neighbour on the filled surface is the course cell that drains into it, L15
+        /// round 3, #305) is opened by the closed-basin fill. Each cell of a loop, and each cell on its way out, takes the next cell of
+        /// the path whose highest point on <paramref name="filled"/> is lowest (<see cref="SeaExit.SpillRoutes"/>) to a cell that already
+        /// drains to a base level (the first <paramref name="count"/> cells of <paramref name="stack"/>, from <see cref="Order"/>). Those
+        /// paths form a tree that ends in draining cells, so no loop is left; nothing else changes. Returns the number of loops opened.
+        /// </summary>
+        public static int BreakLoops(float[] filled, int[] receiver, float[] receiverDist, int[] stack, int count, int gx, int gz)
+        {
+            int n = receiver.Length;
+            var drains = new bool[n];
+            for (int k = 0; k < count; k++)
+                drains[stack[k]] = true;
+            // Find the loops: follow each undrained cell's chain until it meets a cell already seen.
+            var state = new byte[n]; // 0 not seen, 1 on the chain being followed, 2 finished
+            var loopCells = new System.Collections.Generic.List<int>();
+            var path = new System.Collections.Generic.List<int>();
+            int loops = 0;
+            for (int c = 0; c < n; c++)
+            {
+                if (drains[c] || state[c] != 0)
+                    continue;
+                path.Clear();
+                int x = c;
+                while (x >= 0 && !drains[x] && state[x] == 0)
+                {
+                    state[x] = 1;
+                    path.Add(x);
+                    x = receiver[x];
+                }
+                if (x >= 0 && !drains[x] && state[x] == 1)
+                {
+                    loops++;
+                    for (int i = path.IndexOf(x); i < path.Count; i++)
+                        loopCells.Add(path[i]);
+                }
+                foreach (int y in path)
+                    state[y] = 2;
+            }
+            if (loops == 0)
+                return 0;
+            int[] next = SeaExit.SpillRoutes(filled, drains, gx, gz, out _);
+            var rerouted = new bool[n];
+            foreach (int start in loopCells)
+            {
+                int c = start;
+                while (!drains[c] && !rerouted[c])
+                {
+                    rerouted[c] = true;
+                    int nb = next[c];
+                    receiver[c] = nb;
+                    if (nb < 0)
+                        break; // no draining cell reachable: the cell becomes a closed basin of its own
+                    float dx = c % gx - nb % gx, dz = c / gx - nb / gx;
+                    receiverDist[c] = Mathf.Sqrt(dx * dx + dz * dz);
+                    c = nb;
+                }
+            }
+            return loops;
+        }
+
+        /// <summary>
         /// Stream-power incision (P2), implicit in the receiver's new height (Braun and Willett 2013, unconditionally stable), over the
         /// first <paramref name="count"/> cells of <paramref name="stack"/> (ordered from base level upstream). <paramref name="eroded"/>
         /// receives what each cell lost; cutting into a cell removes its <paramref name="deposited"/> first.

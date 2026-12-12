@@ -52,10 +52,13 @@ public class ErosionStepTests
 
     /// <summary>
     /// The erosion model's loop without uplift, deposit or creep: base levels (sea level on the sea; the exit only while it is not
-    /// walled in, when <paramref name="exitFollowsOpenSea"/>), routing over the surface filled to the spill levels, drainage area,
-    /// then the stream-power step. Returns the receivers of the last routing and the area.
+    /// walled in, when <paramref name="exitFollowsOpenSea"/>), routing over the surface filled to the spill levels, a world river's
+    /// fixed course (<paramref name="courseReceiver"/>, applied to non-outlet cells as the model does), the ordering with loops opened
+    /// (<see cref="ErosionStep.BreakLoops"/>, unless <paramref name="openLoops"/> is false), drainage area, then the stream-power step.
+    /// Returns the receivers of the last routing, the area, and how many routings had a loop before it was opened.
     /// </summary>
-    private static (int[] receiver, float[] area) Run(SeaState sea, float[] h, float[] inflow, int iterations, bool exitFollowsOpenSea)
+    private static (int[] receiver, float[] area, int routingsWithLoop) Run(SeaState sea, float[] h, float[] inflow, int iterations,
+        bool exitFollowsOpenSea, int[] courseReceiver = null, bool openLoops = true)
     {
         int n = GX * GZ;
         var baseLevel = new float[n];
@@ -65,10 +68,14 @@ public class ErosionStepTests
         var receiverDist = new float[n];
         var area = new float[n];
         var stack = new int[n];
+        var donorCount = new int[n];
+        var donorStart = new int[n + 1];
+        var donors = new int[n];
         var rockK = Enumerable.Repeat(1f, n).ToArray();
         var eroded = new float[n];
         var deposited = new float[n];
         bool[] open = SeaExit.OpenSea(sea);
+        int routingsWithLoop = 0;
         for (int it = 0; it < iterations; it++)
         {
             for (int i = 0; i < n; i++)
@@ -89,23 +96,27 @@ public class ErosionStepTests
             }
             GridMath.FillDepressions(filled, GX, GZ, i => outlet[i], 1e-4f, includeEdges: false);
             ErosionStep.SteepestReceivers(filled, outlet, GX, GZ, receiver, receiverDist);
-            // From base level upstream, then the drainage area from the top of each tree down.
-            var donors = new List<int>[n];
-            int count = 0;
-            for (int c = 0; c < n; c++)
+            if (courseReceiver != null)
             {
-                if (receiver[c] >= 0)
-                    (donors[receiver[c]] ??= new List<int>()).Add(c);
-                else
-                    stack[count++] = c;
-            }
-            for (int head = 0; head < count; head++)
-            {
-                if (donors[stack[head]] != null)
+                for (int c = 0; c < n; c++)
                 {
-                    foreach (int d in donors[stack[head]])
-                        stack[count++] = d;
+                    int next = courseReceiver[c];
+                    if (next < 0 || outlet[c])
+                        continue;
+                    receiver[c] = next;
+                    float dx = c % GX - next % GX, dz = c / GX - next / GX;
+                    receiverDist[c] = (float)Math.Sqrt(dx * dx + dz * dz);
                 }
+            }
+            // From base level upstream, then the drainage area from the top of each tree down.
+            int count = ErosionStep.Order(receiver, donorCount, donorStart, donors, stack);
+            if (count < n)
+            {
+                routingsWithLoop++;
+                if (!openLoops)
+                    return (receiver, area, routingsWithLoop);
+                Assert.True(ErosionStep.BreakLoops(filled, receiver, receiverDist, stack, count, GX, GZ) > 0);
+                count = ErosionStep.Order(receiver, donorCount, donorStart, donors, stack);
             }
             Assert.Equal(n, count); // every cell drains somewhere: no loop
             for (int i = 0; i < n; i++)
@@ -118,7 +129,7 @@ public class ErosionStepTests
             }
             ErosionStep.Incise(h, receiver, receiverDist, area, rockK, stack, count, K, M, eroded, deposited);
         }
-        return (receiver, area);
+        return (receiver, area, routingsWithLoop);
     }
 
     private static List<int> Chain(int[] receiver, int from)
@@ -140,7 +151,7 @@ public class ErosionStepTests
         var (sea, h, inflow) = PitBehindNewLand();
         bool[] open = SeaExit.OpenSea(sea);
         Assert.True(SeaExit.WalledIn(sea, Exit, open));
-        var (receiver, area) = Run(sea, h, inflow, 300, exitFollowsOpenSea: true);
+        var (receiver, area, _) = Run(sea, h, inflow, 300, exitFollowsOpenSea: true);
         List<int> chain = Chain(receiver, Exit);
         int mouth = chain[chain.Count - 1];
         Assert.True(open[mouth], "the river from the walled-in exit does not reach the open sea");
@@ -172,10 +183,75 @@ public class ErosionStepTests
         // The cause L15 round 3 removes: the walled-in exit stays an outlet at sea level, so the river ends there and the gap
         // drains only its own few cells.
         var (sea, h, inflow) = PitBehindNewLand();
-        var (receiver, _) = Run(sea, h, inflow, 300, exitFollowsOpenSea: false);
+        var (receiver, _, _) = Run(sea, h, inflow, 300, exitFollowsOpenSea: false);
         Assert.Equal(-1, receiver[Exit]);
         float crest = Enumerable.Range(8, 7).Max(z => h[z * GX + 12]);
         Assert.True(crest > 0.1f, $"the gap was cut without the river: {crest}");
+    }
+
+    /// <summary>
+    /// The world river's fixed course along row 15 (incised to sea level, x 0..11) ends at the walled-in exit. The lowest gap of the
+    /// new land does not touch the exit: it leaves the course at (10,15), runs north up column 10 (z 8..14) and east along row 7 to the
+    /// open sea at (12,7), all at 0.2. So on the filled surface the exit's lowest neighbour is the course cell (11,15) that the course
+    /// forces back into the exit: without opening that loop the river would circle there and never reach the gap.
+    /// </summary>
+    private static (SeaState sea, float[] h, float[] inflow, int[] course) PitWithTheGapBesideTheCourse()
+    {
+        var (sea, h, _) = PitBehindNewLand();
+        for (int i = 0; i < h.Length; i++)
+        {
+            if (!sea.Sea[i] && i % GX < 12)
+                h[i] = 3f;
+        }
+        for (int z = 8; z <= 14; z++)
+            h[z * GX + 12] = 0.6f; // the old gap along the shore is ordinary new land here
+        for (int z = 8; z <= 14; z++)
+            h[z * GX + 10] = 0.2f;
+        h[7 * GX + 10] = 0.2f;
+        h[7 * GX + 11] = 0.2f;
+        var course = Enumerable.Repeat(-1, GX * GZ).ToArray();
+        for (int x = 0; x <= 11; x++)
+        {
+            h[15 * GX + x] = 0f;
+            course[15 * GX + x] = 15 * GX + x + 1; // the last one, (11,15), drains into the exit
+        }
+        var inflow = new float[GX * GZ];
+        inflow[15 * GX] = RiverInflow;
+        return (sea, h, inflow, course);
+    }
+
+    [Fact]
+    public void WalledInExit_DrainingBackIntoItsCourse_WouldLoop()
+    {
+        // The review's case: the course's fixed steps and the walled-in exit's steepest descent close a loop.
+        var (sea, h, inflow, course) = PitWithTheGapBesideTheCourse();
+        var (receiver, _, loops) = Run(sea, h, inflow, 1, exitFollowsOpenSea: true, courseReceiver: course, openLoops: false);
+        Assert.Equal(1, loops);
+        Assert.Equal(15 * GX + 11, receiver[Exit]);
+        Assert.Equal(Exit, receiver[15 * GX + 11]);
+    }
+
+    [Fact]
+    public void WalledInExit_LoopWithItsCourse_IsOpenedOverTheLowestWayOut_AndTheGapIsIncised()
+    {
+        var (sea, h, inflow, course) = PitWithTheGapBesideTheCourse();
+        bool[] open = SeaExit.OpenSea(sea);
+        var (receiver, area, loops) = Run(sea, h, inflow, 300, exitFollowsOpenSea: true, courseReceiver: course);
+        Assert.True(loops > 0, "the fixture should close the loop at least once");
+        // The river, from where it enters, reaches the open sea, carrying its whole inflow.
+        List<int> chain = Chain(receiver, 15 * GX);
+        int mouth = chain[chain.Count - 1];
+        Assert.True(open[mouth], "the world river does not reach the open sea");
+        foreach (int c in chain.Take(chain.Count - 1))
+            Assert.True(area[c] >= RiverInflow, "a cell on the river's way out does not carry the river");
+        // Over the gap, and the gap is cut down by stream power to a tenth of its height or less.
+        var gap = Enumerable.Range(8, 7).Select(z => z * GX + 10).Concat(new[] { 7 * GX + 10, 7 * GX + 11 }).ToList();
+        Assert.Contains(chain, c => gap.Contains(c));
+        float crest = chain.Take(chain.Count - 1).Max(c => h[c]);
+        Assert.True(crest <= 0.02f, $"the gap was not cut down: highest ground on the way out {crest}");
+        // The exit drains too (into the river), and the new land off the route keeps its height.
+        Assert.True(open[Chain(receiver, Exit).Last()], "the walled-in exit does not drain to the open sea");
+        Assert.True(h[15 * GX + 15] > 0.5f, $"new land off the route was cut down to {h[15 * GX + 15]}");
     }
 
     [Fact]
