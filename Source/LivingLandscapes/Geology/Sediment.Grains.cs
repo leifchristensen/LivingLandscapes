@@ -429,8 +429,10 @@ public sealed class GrainLoads
     /// already passed: a river drops its gravel first and its fines last. Cells without deposit are skipped. Where the channel
     /// receives load from another channel (<paramref name="inflow"/>, optional, true at the junction cell) the running mean
     /// restarts there: a tributary arriving with gravel is a new source, and the coarser bed there is its load, not the river
-    /// coarsening towards its own mouth (#186). A confluence scours its own hole, so the junction cell itself may hold no
-    /// deposit; the restart then waits for the next cell that deposits anything, wherever the mixed load first lands (#186).
+    /// coarsening towards its own mouth (#186). The junction cell itself is counted in neither reach: it still holds the bed
+    /// from above the junction (or part of the mixed load), so the reach below starts at the first cell below it that deposits
+    /// anything, wherever the mixed load first lands (owner decision 2026-12-12, L17; a confluence that scours its own hole waits
+    /// the same way, #186).
     /// Fining is still required within every reach between inflows and from each junction to the mouth. Deposits thinner than
     /// <paramref name="minShare"/> of the channel's thickest are ignored (see <see cref="SedimentSettings.minDepositShare"/>), and
     /// <paramref name="gapCells"/> or more such cells in a row end the reach (see <see cref="SedimentSettings.depositGapCells"/>). Returns the worst climb
@@ -467,8 +469,15 @@ public sealed class GrainLoads
         foreach (int c in cellsDownstream)
         {
             i++;
-            if (inflow != null && inflow[c] && reach > 0)
-                pendingReset = true; // may fire at this cell or, if it scours, at the next one that deposits
+            if (inflow != null && inflow[c])
+            {
+                // The junction cell is where the two loads meet: it still holds the bed from above the junction, or part of the
+                // mixed load, so it belongs to neither reach. The reach below starts at the first cell below it that deposits
+                // (owner decision 2026-12-12, L17); a junction that scours waits the same way.
+                if (reach > 0)
+                    pendingReset = true;
+                continue;
+            }
             if (deposit[c] <= 0f || deposit[c] < minShare * thickest)
             {
                 skipped++;

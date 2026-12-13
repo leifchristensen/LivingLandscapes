@@ -79,6 +79,14 @@ public class RiverSystem
     public float[] GrainSize;
 
     /// <summary>
+    /// Measurement only (L17, owner decision 2026-12-12): the part of <see cref="Alluvium"/> each cell took from deposits of its own
+    /// channel (<see cref="ChannelOf"/> as it stood when the deposits were laid), and that part's grain index. Invariant 9 (grain
+    /// does not coarsen downstream) walks these: what the river itself laid, before other channels' deposits mix in
+    /// (<see cref="ChannelDeposit"/>). Nothing reads them back into the map.
+    /// </summary>
+    public float[] OwnAlluvium, OwnGrainSize;
+
+    /// <summary>
     /// Metres the feedback passes raised the ground with the channels' deposits (<see cref="DepositLedger.Aggraded"/>); that rise is
     /// part of the landform already, so soil depth counts <see cref="Alluvium"/> only beyond it.
     /// </summary>

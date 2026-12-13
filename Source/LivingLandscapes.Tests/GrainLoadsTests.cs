@@ -1025,9 +1025,11 @@ public class GrainLoadsTests
     }
 
     /// <summary>
-    /// C2 (#186): the junction reset must not hide real coarsening. A fines reach ends at a junction (an inflow at x=3); the
-    /// reach below coarsens from 0.4 to 1.0 - the running mean restarts at the junction and still climbs 0.300 over the
-    /// tolerance 0.15, so the check fails it. The same cells fining below the junction pass.
+    /// C2 (#186): the junction reset must not hide real coarsening. A fines reach ends at a junction (an inflow at x=2); the
+    /// reach below coarsens from 0.4 to 1.0 - the running mean restarts at the first cell below the junction cell (L17: the
+    /// junction cell is counted in neither reach) and still climbs 0.300 over the tolerance 0.15, so the check fails it. The same
+    /// cells fining below the junction pass. (Before L17 the restart was on the junction cell, so the junction sat at x=3 to
+    /// measure the same reach x=3..5; the reach and its climb are unchanged.)
     /// </summary>
     [Fact]
     public void InvariantNineStillFailsAReachThatCoarsensBelowAJunction()
@@ -1041,7 +1043,7 @@ public class GrainLoadsTests
         foreach (int c in cells)
             deposit[c] = 1f;
         var inflow = new bool[SizeX * SizeZ];
-        inflow[cells[3]] = true; // a tributary brings its load in at x=3
+        inflow[cells[2]] = true; // a tributary brings its load in at x=2; the reach below starts at x=3
 
         float[] coarser = { 0.8f, 0.6f, 0.5f, 0.4f, 0.7f, 1.0f };
         for (int x = 0; x < 6; x++)

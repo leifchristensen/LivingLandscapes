@@ -355,6 +355,15 @@ public static partial class Sediment
         /// <summary>Measurement only: cells that refused part of a deposit for want of room.</summary>
         public bool[] Refused;
 
+        /// <summary>
+        /// Measurement only (L17, owner decision 2026-12-12): each cell's channel (<see cref="RiverSystem.ChannelOf"/>), the channel of
+        /// the cell whose deposit is being laid (-1: none), and the units and grain sum each cell took from deposits of its own
+        /// channel. Null <see cref="ChannelOf"/>: not recorded. Nothing here changes what is laid.
+        /// </summary>
+        public int[] ChannelOf;
+        public int SourceChannel = -1;
+        public float[] OwnRaw, OwnGrainSum;
+
         /// <summary>Lays <paramref name="units"/> of grain <paramref name="index"/> on cell <paramref name="i"/> under the water surface <paramref name="level"/>; returns the units it had no room for.</summary>
         /// <summary>The units cell <paramref name="i"/> still has room for under the water surface <paramref name="level"/> (infinite without accommodation).</summary>
         public float RoomOf(int i, float level)
@@ -384,6 +393,11 @@ public static partial class Sediment
                 return units;
             Raw[i] += take;
             GrainSum[i] += take * index;
+            if (ChannelOf != null && SourceChannel >= 0 && ChannelOf[i] == SourceChannel)
+            {
+                OwnRaw[i] += take;
+                OwnGrainSum[i] += take * index;
+            }
             return units - take;
         }
 
@@ -456,9 +470,10 @@ public static partial class Sediment
     /// </summary>
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, float[] discharge = null, bool[] still = null,
-        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null) =>
+        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
+        ChannelDeposit byChannel = null) =>
         Spread(cells, receiver, flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger, out alluvium, out grainSize, out _,
-            discharge, still, zones, secondary, secondaryShare, grains, moving);
+            discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel);
 
     /// <summary>
     /// <see cref="Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],ConfluenceZones,int[],float[],GrainLoads,bool[])"/>
@@ -468,7 +483,8 @@ public static partial class Sediment
     /// </summary>
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, out float[] onGround, float[] discharge = null, bool[] still = null,
-        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null)
+        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
+        ChannelDeposit byChannel = null)
     {
         int n = filled.Length;
         // Budget units laid on the ground; the ledger converts them to metres (one kappa for the map).
@@ -476,6 +492,12 @@ public static partial class Sediment
         {
             Raw = new float[n], GrainSum = new float[n], Natural = natural, Kappa = ledger.Kappa, Room = p.accommodation, Refused = new bool[n],
         };
+        if (byChannel?.ChannelOf != null)
+        {
+            bed.ChannelOf = byChannel.ChannelOf;
+            bed.OwnRaw = new float[n];
+            bed.OwnGrainSum = new float[n];
+        }
         float offered = 0f, unplaced = 0f, washload = 0f, sea = 0f, exit = 0f;
         // Lake (L14c, #302): only a closed basin with no outlet (a sink) keeps load it has no room for. By the way it got there: the
         // jet's overfill of a sink's water, a channel ending in a sink's water, a channel ending at a dry low point inside the map.
@@ -678,6 +700,8 @@ public static partial class Sediment
         {
             walked[c] = true;
             int r = receiver[c];
+            if (bed.ChannelOf != null)
+                bed.SourceChannel = bed.ChannelOf[c]; // measurement only: everything laid in this iteration comes from cell c
             // Overbank floods (we-8): the mud a flood left beside this cell is laid by the floodplain spread as fines, whether or
             // not the channel itself dropped anything here; what finds no room travels on with the channel's water.
             if (grains.Overbank != null && grains.Overbank[c] > 0f)
@@ -819,6 +843,13 @@ public static partial class Sediment
                 unplaced += carry[k][i];
         }
         ledger.Lay(bed.Raw, bed.GrainSum, p, offered, out alluvium, out grainSize, out onGround, out LayTotals totals);
+        if (bed.ChannelOf != null)
+        {
+            // Measurement only (L17): the same conversion and the same thinnest-layer rule as the alluvium layer, on the own part.
+            ledger.Lay(bed.OwnRaw, bed.OwnGrainSum, p, 0f, out float[] ownAlluvium, out float[] ownGrain, out _, out _);
+            byChannel.Alluvium = ownAlluvium;
+            byChannel.GrainSize = ownGrain;
+        }
         float kappa = ledger.Kappa;
         totals.Washload = washload * kappa;
         totals.Sea = sea * kappa;
@@ -848,4 +879,23 @@ public static partial class Sediment
         grains.Washload = washload;
         return totals;
     }
+}
+
+/// <summary>
+/// Measurement only (L17, owner decision 2026-12-12): what each channel itself laid on its own cells, before the deposits of other
+/// channels mix in. <see cref="Sediment.Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],ConfluenceZones,int[],float[],GrainLoads,bool[],ChannelDeposit)"/>
+/// books every unit a cell takes from the deposit of a cell of the same channel (its floodplain spread, its jet, its still-water
+/// fill, the load that settles there out of its water) and nothing else. Invariant 9 (grain does not coarsen downstream) walks
+/// this, so a neighbouring channel's spread deposit is no longer blamed on the river it lies on. Reading it changes nothing laid.
+/// </summary>
+public sealed class ChannelDeposit
+{
+    /// <summary>Input: each cell's channel (-1: none), as <see cref="RiverSystem.ChannelOf"/> stands when the deposits are laid.</summary>
+    public int[] ChannelOf;
+
+    /// <summary>Output: metres of a cell's own channel's deposit, by the alluvium layer's rule (thinner than its thinnest layer: 0).</summary>
+    public float[] Alluvium;
+
+    /// <summary>Output: the mean grain index of that deposit (0 fines to 1 gravel; 0 where there is none).</summary>
+    public float[] GrainSize;
 }

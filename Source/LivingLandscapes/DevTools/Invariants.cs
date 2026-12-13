@@ -166,15 +166,17 @@ public static class Invariants
     /// <see cref="SedimentSettings.coarsenTolerance"/>. A river drops its gravel first and its sand and fines last, so its deposits
     /// fine toward the mouth; gravel turning up downstream of sand breaks the settling order. The running mean restarts where another
     /// channel brings its load in (<see cref="RiverPlan.Parent"/>): a tributary arriving with gravel makes the bed coarser at the
-    /// junction legitimately, and the reach below is measured from that mixed load (#186). The grain index is the mean grain of the
-    /// deposit laid on each cell, which the sediment pass keeps on the river system (<see cref="RiverSystem.GrainSize"/>,
-    /// <see cref="Geology.Sediment.Layers"/>); the walk is the channel centre line, as in invariant 1. Evaluated on every map (the grain classes are the only
-    /// sediment path since grain-6, #186).
+    /// junction legitimately, and the reach below is measured from that mixed load (#186), starting at the first cell below the
+    /// junction cell (L17). The grain index is the mean grain of the deposit the channel itself laid on each cell, before other
+    /// channels' deposits mix in (owner decision 2026-12-12, L17: <see cref="RiverSystem.OwnGrainSize"/>, <see cref="ChannelDeposit"/>);
+    /// until L17 it read the finished, mixed bed (<see cref="RiverSystem.GrainSize"/>), which blamed a river for gravel a
+    /// neighbouring channel spread on it. The walk is the channel centre line, as in invariant 1. Evaluated on every map (the
+    /// grain classes are the only sediment path since grain-6, #186).
     /// </summary>
     private static void GrainFinesDownstream(Map map, StringBuilder summary)
     {
         RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
-        if (rivers == null || rivers.Channels.Count == 0 || rivers.GrainSize == null || rivers.Alluvium == null)
+        if (rivers == null || rivers.Channels.Count == 0 || rivers.OwnGrainSize == null || rivers.OwnAlluvium == null)
             return;
         float tolerance = new SedimentSettings().coarsenTolerance;
         // Junction cells, where a channel brings its load into another (RiverPlan.Parent): invariant 9 restarts its running
@@ -227,7 +229,7 @@ public static class Invariants
                     inflow[nearest] = true;
             }
             int worstAt;
-            float rise = GrainLoads.WorstDownstreamCoarsening(cells, rivers.GrainSize, rivers.Alluvium, inflow, out worstAt, new SedimentSettings().minDepositShare, new SedimentSettings().depositGapCells);
+            float rise = GrainLoads.WorstDownstreamCoarsening(cells, rivers.OwnGrainSize, rivers.OwnAlluvium, inflow, out worstAt, new SedimentSettings().minDepositShare, new SedimentSettings().depositGapCells);
             if (float.IsNaN(rise))
                 continue;
             measured++;
@@ -285,14 +287,16 @@ public static class Invariants
     /// climb, as the final sediment walk saw them (<see cref="RiverSystem.FinalGrains"/>): reach slope, speed (m/s), depth (m),
     /// the deposit of each grain class (budget units, coarsest first), the share of the cell's load picked up there against
     /// carried in from upstream, the number of network cells that hand it their load (more than one: a tributary joins), and the
-    /// spread alluvium's grain index and thickness (cm) that invariant 9 walks. Then the same means above the peak and from the
+    /// spread alluvium's grain index and thickness (cm), and the part of it the channel itself laid (its own grain and cm), which
+    /// invariant 9 walks since L17. Then the same means above the peak and from the
     /// peak down, so it can be read whether the climb follows the slope and the local pick-up, the order the classes settle,
     /// or a tributary.
     /// What the columns measure (review of grain order 4):
     /// - The deposit columns and the gravel share are the final walk's raw drop per class (<see cref="GrainLoads.Deposit"/>),
     ///   before the feedback zeroes it on cells that are not moving water and before Spread; the layer grain and alluvium at the
-    ///   end of each row are after both, and they are what invariant 9 walks. The two can disagree: a climb in the layer grain
-    ///   with no matching drop was made by Spread or by an earlier pass, not by this walk.
+    ///   end of each row are after both (every channel's deposit mixed); the own grain and cm after them are the part laid from this
+    ///   channel's own cells, which invariant 9 walks (L17). They can disagree: a climb in the own grain with no matching drop was
+    ///   laid there by this channel's spread from another of its cells (upstream or downstream), not dropped there.
     /// - "picked up here" includes the load of a river entering from the world map and gouged ground, so at an entry cell
     ///   imported load reads as local pick-up.
     /// - "donors" counts every walked network cell that hands its load on, so a one-cell side rill counts as a tributary.
@@ -310,7 +314,7 @@ public static class Invariants
         rows.Append("offset (x,z) slope speed depth | deposit ");
         for (int j = 0; j < k; j++)
             rows.Append(j > 0 ? "/" : "").Append(g.P.grains[j].name);
-        rows.Append(" | picked up here % of load | donors | layer grain, alluvium cm;");
+        rows.Append(" | picked up here % of load | donors | layer grain, alluvium cm | own grain, own cm;");
         // Means above the peak ([at - window, at)) and from the peak down ([at, at + window]).
         float[] slopeSum = new float[2], pickSum = new float[2], coarseSum = new float[2], depSum = new float[2];
         int[] count = new int[2];
@@ -348,6 +352,9 @@ public static class Invariants
             }
             bool laid = rivers.Alluvium[c] > 0f;
             rows.Append(laid ? $" | {rivers.GrainSize[c]:F2}, {rivers.Alluvium[c] * 100f:F0}" : " | -");
+            // What invariant 9 walks since L17: the part of that bed the channel itself laid.
+            bool own = rivers.OwnAlluvium != null && rivers.OwnAlluvium[c] > 0f;
+            rows.Append(own ? $" | {rivers.OwnGrainSize[c]:F2}, {rivers.OwnAlluvium[c] * 100f:F0}" : " | -");
             rows.Append(i == at ? " <peak;" : ";");
         }
         string Means(int side) => count[side] == 0 ? "no walked cells"
@@ -375,9 +382,9 @@ public static class Invariants
                 grain.Append(' ');
                 thick.Append(' ');
             }
-            bool laid = rivers.Alluvium[c] > 0f;
-            grain.Append(laid ? ((int)(rivers.GrainSize[c] * 100f)).ToString() : "-");
-            thick.Append(laid ? ((int)(rivers.Alluvium[c] * 100f)).ToString() : "-");
+            bool laid = rivers.OwnAlluvium[c] > 0f; // what invariant 9 walks: the channel's own deposit (L17)
+            grain.Append(laid ? ((int)(rivers.OwnGrainSize[c] * 100f)).ToString() : "-");
+            thick.Append(laid ? ((int)(rivers.OwnAlluvium[c] * 100f)).ToString() : "-");
             if (i == at)
             {
                 grain.Append('<');
@@ -422,7 +429,7 @@ public static class Invariants
             if (i > lo)
                 profile.Append(' ');
             int c = cells[i];
-            profile.Append(rivers.Alluvium[c] > 0f ? rivers.GrainSize[c].ToString("F2") : "-");
+            profile.Append(rivers.OwnAlluvium[c] > 0f ? rivers.OwnGrainSize[c].ToString("F2") : "-"); // the channel's own deposit (L17)
         }
         return profile.ToString();
     }

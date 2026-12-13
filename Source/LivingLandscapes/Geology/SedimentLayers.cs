@@ -15,10 +15,14 @@ public static partial class Sediment
         float[] discharge = null, bool[] still = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null,
         bool[] moving = null)
     {
+        // Measurement only (L17): what each channel laid on its own cells, for invariant 9 (grain does not coarsen downstream).
+        var byChannel = new ChannelDeposit { ChannelOf = system.ChannelOf };
         LayTotals laid = Spread(cells, receiver, system.Flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger,
-            out float[] alluvium, out float[] grainSize, discharge, still, zones, secondary, secondaryShare, grains, moving);
+            out float[] alluvium, out float[] grainSize, discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel);
         system.Alluvium = alluvium;
         system.GrainSize = grainSize;
+        system.OwnAlluvium = byChannel.Alluvium;
+        system.OwnGrainSize = byChannel.GrainSize;
         system.Aggraded = ledger.Aggraded;
         int covered = 0, visible = 0, silty = 0, mid = 0, coarse = 0;
         float thickest = 0f;
