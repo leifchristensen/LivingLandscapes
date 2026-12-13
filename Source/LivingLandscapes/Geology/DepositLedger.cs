@@ -69,6 +69,20 @@ public struct LayTotals
 
     /// <summary>Measurement only: cells that refused part of a deposit for want of room under the flood surface (the load went on).</summary>
     public int RoomCells;
+
+    /// <summary>
+    /// Measurement only, not a ledger term (L16, owner 2026-12-12): the load the walk dropped on seeps (channel cells whose water
+    /// does not run). A seep lays nothing: this load travels on with the seep's water and ends in the ledger terms above.
+    /// </summary>
+    public float SeepOffered;
+
+    /// <summary>
+    /// Measurement only (L16): where load first left a seep's water (its own drop and anything carried to it): into running water,
+    /// into still water (a lake, a still reach or the sea, where the jet and still-water laws place it), into a dry low point
+    /// inside the map, off the map's edge, or unplaced (a receiver outside the walked network). From running and still water it
+    /// travels on under the laws above.
+    /// </summary>
+    public float SeepToChannel, SeepToStill, SeepToLowPoint, SeepToExit, SeepUnplaced;
 }
 
 /// <summary>

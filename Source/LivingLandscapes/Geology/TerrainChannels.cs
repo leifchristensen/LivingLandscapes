@@ -267,22 +267,24 @@ public static partial class TerrainChannels
             Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
                 out deposit, out depositGrain, out deposited, out atBase, out eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare, grains);
         }
-        // Only running water lays down alluvium: a seep's trickle builds no banks or floodplain (its water is not a flood that
-        // overtops banks; in real units its deposit is a trace anyway).
+        // The final layers are rebuilt from the final network at the ledger's kappa; the bars' height then reads that deposit.
+        // Only running water lays down alluvium: a seep's trickle builds no banks or floodplain, so what its walk dropped travels
+        // on with its water to running water, still water or the map's end (Spread with moving; L16, owner 2026-12-12).
+        string sedimentSummary = Sediment.Layers(cells, receiver, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p.sediment, ledger, system,
+            deposited, atBase, eroded, discharge, baseLevel, zones, null, null, grains, moving);
+        // The junction audit reads the deposit laid in each junction's zone: a seep lays none of its drop where it fell.
+        var laidAtCell = (float[])deposit.Clone();
         foreach (int c in cells)
         {
             if (!moving[c])
-                deposit[c] = 0f;
+                laidAtCell[c] = 0f;
         }
-        // The final layers are rebuilt from the final network at the ledger's kappa; the bars' height then reads that deposit.
-        string sedimentSummary = Sediment.Layers(cells, receiver, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p.sediment, ledger, system,
-            deposited, atBase, eroded, discharge, baseLevel, zones, null, null, grains);
         // Measurement only (#186 grain order 4): the final walk's grain loads, for the invariant 9 diagnosis table.
         system.FinalGrains = grains;
         // Water-energy report lines (#275, TerrainChannels.Report.cs): read-only, for the export summary.
         system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
             inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system);
-        system.Junctions = Confluences.Audit(zones, cells, receiver, width, moving, deposit, sizeX);
+        system.Junctions = Confluences.Audit(zones, cells, receiver, width, moving, laidAtCell, sizeX);
         int bars = Bars(height, cells, width, depth, moving, deposit, deposition, system.Alluvium, direction, sizeX, sizeZ, p, system, out int islands, zones);
         // Report (TerrainChannels.Report.cs and the log lines below).
         var worldEnds = new List<string>();

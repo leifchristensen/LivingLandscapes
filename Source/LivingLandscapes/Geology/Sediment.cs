@@ -448,22 +448,27 @@ public static partial class Sediment
     /// its outlet, the cell its water leaves by (L14c, #302). It ends laid, in the sea (an open still region the jet could not
     /// fill), in a lake (only a sink: closed still water with no outlet, or the low point a channel ends in inside the map), at the
     /// map exit (a channel ending at the map's edge) or as washload, each booked in <see cref="LayTotals"/>; nothing is cut off.
+    ///
+    /// Seeps (P28; owner decision 2026-12-12, L16): where <paramref name="moving"/> is given, a channel cell whose water does not
+    /// run (a seep: groundwater trickling out, no flowing river) lays nothing. The load its walk dropped, and any load carried
+    /// to it, goes on with the seep's water down its own path (the receivers, divided with a second way as the walk divides its
+    /// load) until it reaches running water, still water, the sea, a sink or the map's edge, where the laws above place it.
     /// </summary>
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, float[] discharge = null, bool[] still = null,
-        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null) =>
+        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null) =>
         Spread(cells, receiver, flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger, out alluvium, out grainSize, out _,
-            discharge, still, zones, secondary, secondaryShare, grains);
+            discharge, still, zones, secondary, secondaryShare, grains, moving);
 
     /// <summary>
-    /// <see cref="Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],ConfluenceZones,int[],float[],GrainLoads)"/>
+    /// <see cref="Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],ConfluenceZones,int[],float[],GrainLoads,bool[])"/>
     /// also giving <paramref name="onGround"/>: every deposit's thickness in metres, the traces thinner than <c>minThickness</c>
     /// included (L14b review). The aggradation passes raise the ground by it, so a trace is on the ground, not lost; the alluvium
     /// layer shows only what is at least <c>minThickness</c> thick.
     /// </summary>
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, out float[] onGround, float[] discharge = null, bool[] still = null,
-        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null)
+        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null)
     {
         int n = filled.Length;
         // Budget units laid on the ground; the ledger converts them to metres (one kappa for the map).
@@ -477,6 +482,12 @@ public static partial class Sediment
         float lakeByJet = 0f, lakeAtChannelEnd = 0f, lakeAtLowPoint = 0f;
         // Measurement: what still water with an outlet had no room for and sent on through it, and the regions involved.
         float throughOutlets = 0f;
+        // Measurement (L16): the load seeps dropped, and where it first left the seep water: into running water, into still water,
+        // or at the end of the network (a dry low point inside the map, the map exit, unplaced). A seep's water that reaches the sea
+        // or a lake reaches still water first. Indices of seepEnds: see SeepEnd* below.
+        float seepOffered = 0f;
+        var seepEnds = new float[5];
+        const int SeepEndChannel = 0, SeepEndStill = 1, SeepEndLowPoint = 2, SeepEndExit = 3, SeepEndUnplaced = 4;
         var outletRegions = new HashSet<int>();
         var sinkRegions = new HashSet<int>();
         var lowPointSinks = new HashSet<int>();
@@ -598,7 +609,16 @@ public static partial class Sediment
         // a receiver of -1 inside the map is a closed basin's outlet; booked as lake).
         int[] walkSecond = grains.WalkSecondary;
         float[] walkSecondShare = grains.WalkSecondaryShare;
-        void PassOn(int c, int k, float units)
+        // fromSeep (measurement only, L16): the load leaves a seep's water; book where it first goes (seepEnds).
+        void SeepArrives(int target, float units)
+        {
+            if (still != null && still[target])
+                seepEnds[SeepEndStill] += units; // still water first, as the walk below decides
+            else if (moving[target])
+                seepEnds[SeepEndChannel] += units;
+            // else another seep cell: the load is still in the seep's water and is booked where it leaves it.
+        }
+        void PassOn(int c, int k, float units, bool fromSeep = false)
         {
             if (units <= 0f)
                 return;
@@ -609,13 +629,23 @@ public static partial class Sediment
                 float split = units * walkSecondShare[c];
                 carry[k][second] += split;
                 units -= split;
+                if (fromSeep)
+                    SeepArrives(second, split);
             }
             if (r >= 0 && inNetwork[r] && !walked[r])
+            {
                 carry[k][r] += units;
+                if (fromSeep)
+                    SeepArrives(r, units);
+            }
             else if (r >= 0)
+            {
                 // A receiver outside the network or already walked (cells are sorted by filled height only, so on a flat filled
                 // surface a receiver can come before its donor): booked, not lost, and reported per map in the log line.
                 unplaced += units;
+                if (fromSeep)
+                    seepEnds[SeepEndUnplaced] += units;
+            }
             else if (still != null && still[c])
             {
                 RegionOf(c);
@@ -628,11 +658,17 @@ public static partial class Sediment
                 }
             }
             else if (c % sizeX == 0 || c / sizeX == 0 || c % sizeX == sizeX - 1 || c / sizeX == sizeZ - 1)
+            {
                 exit += units; // on the map's edge (Outlets.IsEdge; written out here, the sediment code is game-free)
+                if (fromSeep)
+                    seepEnds[SeepEndExit] += units;
+            }
             else
             {
                 lowPointSinks.Add(c);
                 lakeAtLowPoint += units;
+                if (fromSeep)
+                    seepEnds[SeepEndLowPoint] += units;
             }
         }
         var own = new float[classes];
@@ -653,7 +689,7 @@ public static partial class Sediment
                 PassOn(c, fines, Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights,
                     p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p)));
             }
-            // The cell's own deposit, by class: divided as the classes dropped it (it may have been cut to none for a seep).
+            // The cell's own deposit, by class: divided as the classes dropped it.
             System.Array.Clear(own, 0, classes);
             bool anyCarry = false;
             for (int k = 0; k < classes; k++)
@@ -675,6 +711,18 @@ public static partial class Sediment
             else if (!anyCarry)
                 continue;
             bool stillHere = still != null && still[c];
+            if (moving != null && !moving[c] && !stillHere)
+            {
+                // A seep (L16, owner 2026-12-12): its water does not run, so it lays nothing here. What its walk dropped, and what
+                // was carried to it, travels on with its water down its own path to the first cell the laws above place it on.
+                for (int k = 0; k < classes; k++)
+                {
+                    seepOffered += own[k];
+                    PassOn(c, k, own[k] + carry[k][c], fromSeep: true);
+                    carry[k][c] = 0f;
+                }
+                continue;
+            }
             bool jet = momentum != null && stillHere && momentum[c] != Vector2.zero;
             float w = Mathf.Max(width[c], 1f);
             // The jet marches once per mouth cell, not once per class: the speed and half-width profile are shared.
@@ -784,6 +832,12 @@ public static partial class Sediment
         totals.LowPointSinks = lowPointSinks.Count;
         totals.Exit = exit * kappa;
         totals.Unplaced = unplaced * kappa;
+        totals.SeepOffered = seepOffered * kappa;
+        totals.SeepToChannel = seepEnds[SeepEndChannel] * kappa;
+        totals.SeepToStill = seepEnds[SeepEndStill] * kappa;
+        totals.SeepToLowPoint = seepEnds[SeepEndLowPoint] * kappa;
+        totals.SeepToExit = seepEnds[SeepEndExit] * kappa;
+        totals.SeepUnplaced = seepEnds[SeepEndUnplaced] * kappa;
         for (int i = 0; i < n; i++)
         {
             if (bed.Refused[i])

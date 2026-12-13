@@ -12,10 +12,11 @@ public static partial class Sediment
     /// </summary>
     public static string Layers(List<int> cells, int[] receiver, float[] deposit, float[] depositGrain, float[] width, float[] filled,
         float[] natural, int sizeX, int sizeZ, SedimentSettings p, DepositLedger ledger, RiverSystem system, float total, float atBase, float eroded,
-        float[] discharge = null, bool[] still = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null)
+        float[] discharge = null, bool[] still = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null,
+        bool[] moving = null)
     {
         LayTotals laid = Spread(cells, receiver, system.Flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger,
-            out float[] alluvium, out float[] grainSize, discharge, still, zones, secondary, secondaryShare, grains);
+            out float[] alluvium, out float[] grainSize, discharge, still, zones, secondary, secondaryShare, grains, moving);
         system.Alluvium = alluvium;
         system.GrainSize = grainSize;
         system.Aggraded = ledger.Aggraded;
@@ -58,7 +59,8 @@ public static partial class Sediment
         return $"sediment: {eroded:0} supplied, {total:0} deposited ({(total > 0f ? 100f * atBase / total : 0f):0}% at base level), " +
                $"alluvium over {100f * covered / filled.Length:0.0}% of the map ({100f * visible / filled.Length:0.0}% at least {p.visibleThickness:0.00} m, the visible line), thickest {thickest:0.00} m " +
                $"(kappa {ledger.Kappa:0.####} m per unit, real units: e {p.transportEfficiency:0.###}, share {p.activeShare:0.###E+0}, {p.accumulationYears:0} yr, k {p.capacityPerPower:0.###}, M {p.dischargePerCubicMetre:0}, porosity {p.porosity:0.##}; ledger: offered {laid.Offered:0} m3 = laid {laid.Laid:0} (of which on still-water beds {laid.LaidInStillWater:0}, thinner than the layer's {p.minThickness:0.00} m {laid.Trace:0}) + sea {laid.Sea:0} + lake (sink overfill) {laid.Lake:0} (jet {laid.LakeByJet:0}, channel ending in a sink's water {laid.LakeAtChannelEnd:0}, dry low point {laid.LakeAtLowPoint:0}; {laid.SinkRegions} sinks with water, {laid.LowPointSinks} dry low points) + exit {laid.Exit:0} + washload {laid.Washload:0} + unplaced {laid.Unplaced:0}, " +
-               $"closes to {laid.Offered - (laid.Laid + laid.Sea + laid.Lake + laid.Exit + laid.Washload + laid.Unplaced):0.###}; {laid.RoomCells} cells had no room for part of a deposit, which travelled on; still water with an outlet sent {laid.ThroughOutlets:0} on through it from {laid.OutletRegions} regions)" +
+               $"closes to {laid.Offered - (laid.Laid + laid.Sea + laid.Lake + laid.Exit + laid.Washload + laid.Unplaced):0.###}; {laid.RoomCells} cells had no room for part of a deposit, which travelled on; still water with an outlet sent {laid.ThroughOutlets:0} on through it from {laid.OutletRegions} regions; " +
+               $"seeps dropped {laid.SeepOffered:0}, which their water took on: into running water {laid.SeepToChannel:0}, still water {laid.SeepToStill:0}, dry low points {laid.SeepToLowPoint:0}, the map exit {laid.SeepToExit:0}, unplaced {laid.SeepUnplaced:0})" +
                $", grain cells >0.05m: silty {silty}, mid {mid}, coarse {coarse}" + classLine;
     }
 }

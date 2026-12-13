@@ -195,10 +195,11 @@ public class DepositLedgerTests
     /// with ground lowered by <paramref name="lowerBy"/> (cell, metres below the flood surface, so it has that much room) and, when
     /// <paramref name="capacity"/> is given, the walk's drop state on every channel cell: that capacity, no load of its own, so load
     /// carried in is offered to it (L14b review). <paramref name="onGround"/> is every deposit's thickness, traces included.
+    /// <paramref name="movingFrom"/>, when given, makes the channel cells before that x seeps (water that does not run; L16).
     /// </summary>
     private static LayTotals FlatSpread(int lastCell, int stillFrom, float seaDepth, float width, Dictionary<int, float> sandAt, float[] discharge,
         SedimentSettings p, out float[] alluvium, out float[] natural, out bool[] still, out float[] onGround, Dictionary<int, float> lowerBy = null,
-        float? capacity = null)
+        float? capacity = null, int? movingFrom = null)
     {
         int n = SizeX * SizeZ;
         var cells = new List<int>();
@@ -269,8 +270,87 @@ public class DepositLedgerTests
             deposit[d.Key] = d.Value;
             grains.Deposit[1][d.Key] = d.Value;
         }
+        bool[] moving = null;
+        if (movingFrom != null)
+        {
+            moving = new bool[n];
+            foreach (int c in cells)
+                moving[c] = c % SizeX >= movingFrom.Value;
+        }
         return Sediment.Spread(cells, receiver, null, deposit, new float[n], widths, filled, natural, SizeX, SizeZ, p, new DepositLedger(p), out alluvium,
-            out _, out onGround, discharge, still, grains: grains);
+            out _, out onGround, discharge, still, grains: grains, moving: moving);
+    }
+
+    [Fact]
+    public void ASeepPassesItsDropOnToTheChannelItDrainsInto()
+    {
+        // L16 (owner 2026-12-12, P28): cells x = 0..12 are a seep (water that does not run), x = 13 on a running channel to the map's
+        // edge. The seep's walk dropped sand at A (x = 1), whose ground has room. A seep lays nothing: the load travels on with its
+        // water, enters the channel at x = 13 (beyond the channel's floodplain reach of A) and is laid or carried off there. The
+        // ledger closes with nothing deleted.
+        var p = new SedimentSettings { minThickness = 0f };
+        int a = Row * SizeX + 1;
+        var sand = new Dictionary<int, float> { [a] = 0.01f };
+        var room = new Dictionary<int, float>();
+        for (int z = 0; z < SizeZ; z++)
+        {
+            for (int x = 0; x < SizeX; x++)
+                room[z * SizeX + x] = 1f;
+        }
+        LayTotals seep = FlatSpread(SizeX - 1, SizeX, 0f, 2f, sand, null, p, out _, out _, out _, out float[] onGround, room, movingFrom: 13);
+        Assert.True(seep.Offered > 0f);
+        Assert.Equal(seep.Offered, seep.SeepOffered, 4);
+        Assert.Equal(seep.SeepOffered, seep.SeepToChannel, 4);
+        Assert.Equal(0f, seep.SeepToStill + seep.SeepToLowPoint + seep.SeepToExit + seep.SeepUnplaced, 6);
+        for (int z = 0; z < SizeZ; z++)
+        {
+            for (int x = 0; x < 5; x++)
+                Assert.Equal(0f, onGround[z * SizeX + x]); // nothing laid at the seep, though its ground has room
+        }
+        Assert.True(seep.Laid > 0f, "the channel lays the seep's load where its water cannot carry it");
+        Assert.Equal(seep.Offered, Booked(seep), 4);
+        Assert.Equal(seep.Laid, Sum(onGround), 4);
+        Assert.Equal(0f, seep.Unplaced, 6);
+        // The same drop on running water is laid where it fell.
+        FlatSpread(SizeX - 1, SizeX, 0f, 2f, sand, null, p, out _, out _, out _, out float[] running, room);
+        Assert.True(running[a] > 0f);
+    }
+
+    [Fact]
+    public void ASeepThatNeverRunsCarriesItsLoadToWhereItsWaterEnds()
+    {
+        // L16: a seep all the way to the map's edge (x = 0..23) has no running water to hand its load to: the load goes with the
+        // seep's water off the map (exit); one ending inside the map (x = 0..6) leaves it in the low point it ends in (lake).
+        var p = new SedimentSettings { minThickness = 0f };
+        int a = Row * SizeX + 2;
+        var sand = new Dictionary<int, float> { [a] = 0.01f };
+        LayTotals toEdge = FlatSpread(SizeX - 1, SizeX, 0f, 2f, sand, null, p, out _, out _, out _, out float[] edgeGround, movingFrom: SizeX);
+        Assert.Equal(toEdge.Offered, toEdge.Exit, 4);
+        Assert.Equal(toEdge.Offered, toEdge.SeepToExit, 4);
+        Assert.Equal(0f, Sum(edgeGround));
+        LayTotals inside = FlatSpread(6, SizeX, 0f, 2f, sand, null, p, out _, out _, out _, out _, movingFrom: SizeX);
+        Assert.Equal(inside.Offered, inside.Lake, 4);
+        Assert.Equal(inside.Offered, inside.SeepToLowPoint, 4);
+        Assert.Equal(inside.Offered, Booked(inside), 4);
+    }
+
+    [Fact]
+    public void ASeepDrainingIntoStillWaterHandsItsLoadToTheStillWater()
+    {
+        // L16: a seep (x = 0..5) draining into still water (x = 6 on, a sea strip to the map's edge) hands its load to the still
+        // water, which lays it by the still-water laws: the result is exactly what the still water lays when the same load is its
+        // own deposit, so the seep itself lays nothing.
+        var p = new SedimentSettings { minThickness = 0f };
+        int a = Row * SizeX + 2, b = Row * SizeX + 6;
+        LayTotals t = FlatSpread(6, 6, 0f, 2f, new Dictionary<int, float> { [a] = 0.01f }, null, p, out _, out _, out _, out float[] fromSeep,
+            movingFrom: 6);
+        LayTotals direct = FlatSpread(6, 6, 0f, 2f, new Dictionary<int, float> { [b] = 0.01f }, null, p, out _, out _, out _, out float[] atStill,
+            movingFrom: 6);
+        Assert.Equal(t.Offered, t.SeepToStill, 4);
+        for (int i = 0; i < fromSeep.Length; i++)
+            Assert.Equal(atStill[i], fromSeep[i], 6);
+        Assert.Equal(direct.Laid, t.Laid, 4);
+        Assert.Equal(t.Offered, Booked(t), 4);
     }
 
     [Fact]

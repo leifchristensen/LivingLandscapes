@@ -60,15 +60,10 @@ public static partial class TerrainChannels
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out _, out _, out _, out _, sand: sand, zones: zones, secondary: secondary, secondaryShare: secondaryShare,
             grains: grains);
-        foreach (int c in cells)
-        {
-            if (!moving[c])
-                deposit[c] = 0f;
-        }
         // The ground rises by every deposit laid, traces thinner than the alluvium layer's minThickness included (L14b review: a
-        // trace is on the ground, not lost).
+        // trace is on the ground, not lost). A seep lays nothing: what its walk dropped travels on with its water (L16).
         Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, ledger, out _,
-            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains);
+            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving);
         // Accommodation (D5, #186): a standing-water bed rises only through the room left below its water surface, so a lake
         // shallows over the passes instead of climbing out of the hole it fills. Everywhere else the rise is the plain share of
         // the alluvium.
@@ -79,9 +74,9 @@ public static partial class TerrainChannels
         if (trace != null)
         {
             // Measurement only (#186 grain order 4): copies of this pass's rise, standing and moving masks, for the invariant 2
-            // diagnosis. The per-class deposit is the sediment walk's raw drop (grains.Deposit), taken before the loop above set
-            // deposit to zero on cells that are not moving water and before Spread: on standing water none of that drop is laid,
-            // and the alluvium Spread carries in from moving neighbours is not in it.
+            // diagnosis. The per-class deposit is the sediment walk's raw drop (grains.Deposit), before Spread: on standing water
+            // none of that drop is laid, on seeps Spread sends it on with the water (L16), and the alluvium Spread carries in from
+            // moving neighbours is not in it.
             trace.Rise.Add((float[])rises.Clone());
             trace.Standing.Add((bool[])stillNow.Clone());
             trace.Moving.Add((bool[])moving.Clone());
