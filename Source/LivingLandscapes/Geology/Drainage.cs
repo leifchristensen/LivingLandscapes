@@ -64,6 +64,13 @@ public class Drainage
     /// </summary>
     public float[] HollowLevel;
 
+    /// <summary>
+    /// Measurement only (L17, the dry-hollows check): whether the water balance holds a lake in each cell's hollow at
+    /// <see cref="HollowLevel"/> (the one lake rule, <c>SurfaceWaterExtension.HoldsLake</c>); false outside hollows. Set with
+    /// <see cref="HollowLevel"/>; nothing reads it back into the map.
+    /// </summary>
+    public bool[] HollowHoldsLake;
+
     /// <summary>One closed hollow's balance, for the test summary (#149).</summary>
     public struct HollowRecord
     {
@@ -181,6 +188,7 @@ public class Drainage
         var waterLevel = new System.Collections.Generic.Dictionary<(int, float), float>();
         var holdsLake = new System.Collections.Generic.Dictionary<(int, float), bool>();
         HollowLevel = new float[n];
+        HollowHoldsLake = new bool[n];
         for (int i = 0; i < n; i++)
             HollowLevel[i] = float.NaN;
         Hollows = new List<HollowRecord>();
@@ -273,7 +281,10 @@ public class Drainage
             bool deepAndLarge = lake.HoldsLake(floor, spill);
             holdsLake[key] = lake.HoldsLake(floor, level);
             foreach (int c in cells)
+            {
                 HollowLevel[c] = level;
+                HollowHoldsLake[c] = holdsLake[key];
+            }
             if (deepAndLarge)
                 Hollows.Add(new HollowRecord { Cells = cells.Count, FloorClass = floorClass, Floor = floor, Spill = spill, Level = level,
                                                Seepage = seepage, WaterTableDepth = depth });
