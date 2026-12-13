@@ -272,7 +272,9 @@ public static partial class TerrainChannels
         // on with its water to running water, still water or the map's end (Spread with moving; L16, owner 2026-12-12).
         string sedimentSummary = Sediment.Layers(cells, receiver, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p.sediment, ledger, system,
             deposited, atBase, eroded, discharge, baseLevel, zones, null, null, grains, moving);
-        // The junction audit reads the deposit laid in each junction's zone: a seep lays none of its drop where it fell.
+        // The junction audit reads the deposit dropped in each junction's zone on running water only, exactly as before L16: a
+        // seep lays none of its drop where it fell, and still water whose water does not run is left out of the audit as before
+        // (Spread now lays such a still cell's own drop by the still-water laws instead of deleting it).
         var laidAtCell = (float[])deposit.Clone();
         foreach (int c in cells)
         {

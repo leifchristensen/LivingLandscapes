@@ -72,7 +72,8 @@ public struct LayTotals
 
     /// <summary>
     /// Measurement only, not a ledger term (L16, owner 2026-12-12): the load the walk dropped on seeps (channel cells whose water
-    /// does not run). A seep lays nothing: this load travels on with the seep's water and ends in the ledger terms above.
+    /// does not run and that are not still water). A seep lays nothing: this load travels on with the seep's water and ends in the
+    /// ledger terms above. Load carried into a seep from elsewhere is not in it, so the SeepTo* totals below can exceed it.
     /// </summary>
     public float SeepOffered;
 

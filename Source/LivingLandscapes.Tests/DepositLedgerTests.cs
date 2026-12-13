@@ -354,6 +354,24 @@ public class DepositLedgerTests
     }
 
     [Fact]
+    public void StillWaterThatDoesNotRunLaysItsOwnDropAsBefore()
+    {
+        // L16 review: still water is not a seep, even where its water does not run. Before L16 its own drop was deleted with the
+        // seeps'; now Spread lays it by the still-water laws, exactly as when no moving mask is given, and nothing is booked as seep.
+        var p = new SedimentSettings { minThickness = 0f };
+        int b = Row * SizeX + 8;
+        var sand = new Dictionary<int, float> { [b] = 0.01f };
+        LayTotals notRunning = FlatSpread(SizeX - 1, 6, 0f, 2f, sand, null, p, out _, out _, out _, out float[] withMask, movingFrom: SizeX);
+        LayTotals plain = FlatSpread(SizeX - 1, 6, 0f, 2f, sand, null, p, out _, out _, out _, out float[] noMask);
+        Assert.True(notRunning.Offered > 0f);
+        Assert.Equal(0f, notRunning.SeepOffered);
+        for (int i = 0; i < withMask.Length; i++)
+            Assert.Equal(noMask[i], withMask[i], 6);
+        Assert.Equal(plain.Laid, notRunning.Laid, 4);
+        Assert.Equal(notRunning.Offered, Booked(notRunning), 4);
+    }
+
+    [Fact]
     public void ACellWithSomeRoomFillsExactlyToItsFloodSurfaceAndPassesTheRestOn()
     {
         // L14b review: cell A (x = 2) lies 2 cm under its flood surface (its own water, bankfull depth 0); the ground around it lies
