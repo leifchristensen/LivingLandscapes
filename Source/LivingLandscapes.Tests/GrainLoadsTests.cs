@@ -1360,8 +1360,10 @@ public class GrainLoadsTests
         Assert.True(grain[worstExcessAt] > supply[worstExcessAt] + tolerance,
             $"the bug this pins: laid {grain[worstExcessAt]:F2} at x={worstExcessAt} against a mix of {supply[worstExcessAt]:F2}");
         // The excess also grows downstream. With real fall speeds it measures 0.125, under the tolerance (0.197, over it, with the
-        // former relative fall speeds); pinned so that a change in the model shows up here.
-        Assert.InRange(relative, 0.11f, 0.14f);
+        // former relative fall speeds); pinned so that a change in the model shows up here. L19: the fixture walks over loose sand
+        // the whole way, and the sand the flow takes up there is now booked as the sand class (a grain keeps its size when picked up),
+        // not with the valley's mix, so the excess fell from 0.125 to 0.086; asserts 1-5 above are unchanged. Same band width (0.03).
+        Assert.InRange(relative, 0.071f, 0.101f);
     }
 
     /// <summary>

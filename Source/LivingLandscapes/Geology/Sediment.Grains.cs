@@ -165,7 +165,21 @@ public sealed class GrainLoads
     public int Count => P.grains.Count;
 
     /// <summary>Reference fall speed: the middle row of the table (sand), the grain the settling constants are calibrated on.</summary>
-    public float ReferenceFall => P.grains[P.grains.Count / 2].FallSpeed;
+    public float ReferenceFall => P.grains[SandClass].FallSpeed;
+
+    /// <summary>The sand class: the middle row of the grain table (coarsest first, the reference grain, <see cref="SedimentSettings.grains"/>).</summary>
+    public int SandClass => P.grains.Count / 2;
+
+    /// <summary>
+    /// The grain mix of loose beach sand taken up by a river (L19): a grain keeps its size when it is picked up, so what the flow
+    /// takes from the beach is all sand class, not the bedrock's mix. The shares add to 1.
+    /// </summary>
+    public void BeachMix(float[] shares)
+    {
+        for (int i = 0; i < shares.Length; i++)
+            shares[i] = 0f;
+        shares[SandClass] = 1f;
+    }
 
     /// <summary>The grain loads of a network walk; never null for a valid grain table (at least one class).</summary>
     public static GrainLoads Create(SedimentSettings p, float manningN, List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge,
@@ -573,6 +587,9 @@ public static partial class Sediment
         var excessSlow = new float[k];
         var mix = new float[k];
         var entryMix = new float[k];
+        // L19: loose beach sand keeps its grain when the flow takes it up (all sand class, not the bedrock's mix).
+        var beachMix = new float[k];
+        grains.BeachMix(beachMix);
         // Threshold of motion (owner 2026-12-10): per class, the excess-shear factor of the bed stress here, at the entry and on
         // the two sides below a junction; and the per-class supply when the threshold is on.
         var motion = new float[k];
@@ -643,12 +660,12 @@ public static partial class Sediment
                 float sum = 0f;
                 for (int i = 0; i < k; i++)
                 {
-                    addedByClass[i] = gougedHere * mix[i] + (erosion + sandTopUp) * mix[i] * motion[i]
+                    addedByClass[i] = gougedHere * mix[i] + erosion * mix[i] * motion[i] + sandTopUp * beachMix[i] * motion[i]
                                       + (entry > 0f ? entry * mix[i] * entryMotion[i] : 0f);
                     sum += addedByClass[i];
                     // Measurement only: the supply by source.
                     grains.SuppliedByBed += erosion * mix[i] * motion[i];
-                    grains.SuppliedByLooseSand += sandTopUp * mix[i] * motion[i];
+                    grains.SuppliedByLooseSand += sandTopUp * beachMix[i] * motion[i];
                     grains.SuppliedByEntry += entry > 0f ? entry * mix[i] * entryMotion[i] : 0f;
                 }
                 grains.SuppliedByGouging += gougedHere;
@@ -667,8 +684,10 @@ public static partial class Sediment
             grains.CarriedIn[c] = loadHere;
             for (int i = 0; i < k; i++)
             {
+                // Without the threshold: the beach top-up with the beach's grain, the entry by competence, the rest with the supply's mix.
                 float added = threshold ? addedByClass[i]
-                    : entryByCompetence ? (supply - entry) * mix[i] + entry * entryMix[i] : supply * mix[i];
+                    : entryByCompetence ? (supply - entry - sandTopUp) * mix[i] + sandTopUp * beachMix[i] + entry * entryMix[i]
+                    : (supply - sandTopUp) * mix[i] + sandTopUp * beachMix[i];
                 avail[i] = load[i][c] + added;
                 grains.Supplied[i] += added;
             }
