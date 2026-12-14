@@ -75,10 +75,10 @@ public class SedimentSettings
 
     /// <summary>
     /// Grain loads (HYDRO-UNIFICATION S3a, #186): the load is carried as one number per grain class (<see cref="grains"/>) instead of
-    /// one lumped load with a mean grain. Capacity is shared among the classes the water is fast enough to carry. Off: the old scalar
-    /// load.
+    /// one lumped load with a mean grain. Capacity is shared among the classes the water is fast enough to carry. Default on (grain-5, #186). Off
+    /// (-ll-grains=none): the old scalar load.
     /// </summary>
-    public bool grainClasses = false;
+    public bool grainClasses = true;
 
     /// <summary>
     /// The settling-length law (S3b, P27): each class relaxes toward its capacity over its own settling length
@@ -86,7 +86,7 @@ public class SedimentSettings
     /// the common <see cref="settleShare"/>. Gravel drops in a short length, sand in a middle one, fines far downstream and far from
     /// the channel. Needs <see cref="grainClasses"/>.
     /// </summary>
-    public bool settlingLength = false;
+    public bool settlingLength = true;
 
     /// <summary>
     /// Jet, entry and washload (S3c): in still water the jet marches (speed relaxing, half-width growing) and each class settles
@@ -94,7 +94,7 @@ public class SedimentSettings
     /// the region touches the map edge), and a river entering the map arrives with the mix of classes it is fast enough to carry.
     /// Needs <see cref="grainClasses"/>.
     /// </summary>
-    public bool jetClasses = false;
+    public bool jetClasses = true;
 
     /// <summary>
     /// The grain table, coarsest first (the middle row is the reference grain: sand). <c>index</c> is the grain size the layers report
