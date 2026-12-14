@@ -93,13 +93,19 @@ public sealed class SeaState
 /// <summary>What one pass of the sea fill did, in the erosion model's height units (the units of the load the model hands over).</summary>
 public sealed class SeaPassResult
 {
-    public double Delivered, Retained, RemovedByWaves, NoRoom;
+    /// <summary>delivered = Retained + RemovedByWaves + Washload + NoRoom. Washload: what the settling law leaves suspended past the jet's reach.</summary>
+    public double Delivered, Retained, RemovedByWaves, Washload, NoRoom;
     /// <summary>What the pass delivered, in metres of sea floor summed over cells (delivered x scale); 0 with no scale.</summary>
     public double Metres;
 
     // The biggest mouth's terms of the chain, for the report: load it delivers (metres summed over cells), the waves' capacity at its width
     // (same unit), their ratio R = Q_s / Q_w, what it kept (metres), the cells its jet raised, and the mean rise of those cells.
     public double MainQs, MainQw, MainR, MainRetainedMetres, MainRaisedCells, MainThickness;
+
+    // The biggest mouth's jet, for the report (layer 21, the settling law): its speed at the mouth (m/s, Manning from its depth and the
+    // drop behind it), its mouth depth (m), the grain index of its load, the share of its load that settles within the reach (the rest is
+    // washload), the mean distance from the mouth (map cells) at which that settling part comes down, and the reach (map cells).
+    public double MainSpeed, MainDepth, MainGrain, MainSettlingShare, MainSettleDistance, MainReach;
     public int PromotedCells;
     /// <summary>Sea cells the promoted land cut off from the open sea in this pass; they became land (see <see cref="SeaState.ReleaseEnclosed"/>).</summary>
     public int EnclosedCells;
@@ -127,13 +133,16 @@ public static class SeaFillPass
     public struct Settings
     {
         public double WaveShare;              // E / E_ref = 1/R: wave capacity of the main mouth as a share of its delivered load (R3 to 5 sheltered, below 1 open)
-        public float SettleWidths, ReachLengths, SpreadRate;
+        public float SpreadRate;              // the jet's half-width grows by this per cell along its axis (the map-drawing step's jetSpreadRate)
         public float MapCellsPerModelCell;
+        public float MetresPerModelCell;       // one model cell in metres: the jet's step length in the bed-drag law and the run of the mouth's slope
+        public float ManningN;                 // bed roughness of the mouth and the jet (the map-drawing step's Manning n)
+        public SedimentSettings Sediment;      // the grain table and the settling-length floors the map-drawing step uses (null: the defaults)
         public float ReferenceWidthModelCells; // width of the largest mouth, model cells
         public int KeepExit;                   // the river's exit cell, never promoted
         public float WindowMinX, WindowMinZ, WindowMaxX, WindowMaxZ; // the map window on the model grid (model cells); a lobe keeps a margin of open sea inside it
         public float WindowMargin;             // model cells
-        public float MaxReach;                 // the jet never reaches farther than this from the mouth (model cells); load it cannot place there is noRoom
+        public float MaxReach;                 // the jet never reaches farther than this from the mouth (model cells; a rule tracked in #311); what would settle farther is washload
         public float ReferenceRiverWidthMapCells; // map width of the reference river (the Large class): a river of this width has discharge weight 1
         public float MetresPerReferenceRiver;  // ONE constant for every map: metres of sea floor (summed over cells) a reference river (the Large class) delivers to its mouth in one pass
     }
@@ -165,10 +174,13 @@ public static class SeaFillPass
         return true;
     }
 
-    /// <summary>How far the jet reaches: its settling lengths, never beyond the cap that keeps a lobe inside the map.</summary>
-    private static float Reach(float settle, Settings s, int cell, float ax, float az, int gx)
+    /// <summary>
+    /// How far the jet reaches (model cells): the modelled region at most, never beyond the cap and the margin that keep a lobe inside
+    /// the map (rules tracked in #311). What would settle farther leaves suspended (washload).
+    /// </summary>
+    private static float Reach(Settings s, int cell, float ax, float az, int gx, int gz)
     {
-        float reach = settle * s.ReachLengths;
+        float reach = Math.Max(gx, gz);
         if (s.MaxReach > 0f)
             reach = Math.Min(reach, s.MaxReach);
         if (s.WindowMaxX > s.WindowMinX)
@@ -221,9 +233,11 @@ public static class SeaFillPass
     /// One pass: every sea outlet cell holding delivered load hands it (x the supply scale) to <see cref="SeaFill.Apply"/>
     /// along its own jet; the cells filled to the promotion height (the mouth's depth) become land with the height their bed reached.
     /// <paramref name="landHeight"/> receives that height (model units) for each promoted cell. Cells are visited in index order (deterministic).
+    /// <paramref name="deliveredGrain"/> is the grain index (the grain table's scale) of the load each cell delivers; null: every load is the
+    /// reference grain (sand). Each grain class settles along the jet over its own settling length (layer 21, P27).
     /// </summary>
     public static SeaPassResult Run(SeaState sea, float[] delivered, bool[] outlet, int[] receiver, float[] area, float[] height, float metresPerHeight,
-        Settings s, float[] landHeight)
+        Settings s, float[] landHeight, float[] deliveredGrain = null)
     {
         var result = new SeaPassResult();
         int n = sea.Sea.Length;
@@ -257,6 +271,15 @@ public static class SeaFillPass
             }
             return result;
         }
+        // The grain classes the map-drawing step uses: their fall speeds and the floors of the settling length.
+        var grains = new GrainLoads(s.Sediment ?? new SedimentSettings(), null, null) { ManningN = s.ManningN };
+        int classes = grains.Count;
+        var shares = new float[classes];
+        float referenceGrain = grains.P.grains[grains.SandClass].index;
+        // Map cells per model cell: the settling length is in map cells (one cell, one metre), the march in model cells.
+        float mapPerModel = Math.Max(1e-6f, s.MapCellsPerModelCell);
+        var jetShape = new List<(int cell, int bin, float gauss)>();
+        float[] jetSpeed = null, jetHalfWidth = null, jetBinSum = null, laidClass = null, laidAll = null;
         // Wave capacity per model cell of front: ONE absolute figure for every river. The reference river (the Large class, whose mouth is
         // ReferenceRiverWidthMapCells wide) delivers MetresPerReferenceRiver, and the waves can carry WaveShare times that over its own width, so its
         // river-to-wave ratio is 1/WaveShare. A bigger river is wider by sqrt(discharge) and carries more per width, so its ratio R and its retained
@@ -289,15 +312,46 @@ public static class SeaFillPass
             }
             // New land never stands higher than the ground behind the mouth (the land the river comes down), and never below the sea.
             float ceiling = Math.Min(depth, Math.Max(MinMouthDepth * MinCeilingShare, height[donor] * metresPerHeight));
-            // The jet settles within the reach it is allowed (the cap that keeps the lobe on the map): a wide mouth would otherwise settle over
-            // more cells than the cap holds, the density would be flat across the whole reach and the load would lie as an even film. With the
-            // settling length held to a third of the reach the density falls to a twentieth by the front, so the deposit is thickest at the mouth.
-            float settle = s.SettleWidths * w;
-            float reachCap = Reach(float.MaxValue / 8f, s, c, ax, az, sea.Gx);
-            if (reachCap < 1e4f)
-                settle = Math.Min(settle, reachCap / Math.Max(s.ReachLengths, 1f));
-            float reach = Reach(settle, s, c, ax, az, sea.Gx);
-            JetKernel.Weights(c, ax, az, w, depth, ground, sea.Gx, sea.Gz, settle, reach, s.SpreadRate, kernel);
+            // The settling law (P27, layer 21): the river enters at the Manning speed of its mouth depth down the drop behind the mouth
+            // (P4, at most the critical speed), the jet slows by bed drag and by spreading into the still sea, and each grain class falls
+            // out over its own settling length u d / w_s at the speed the jet has there. Slower water drops the same load closer to the
+            // mouth; a finer grain goes farther.
+            int dxDonor = c % sea.Gx - donor % sea.Gx, dzDonor = c / sea.Gx - donor / sea.Gx;
+            float run = (float)Math.Sqrt(dxDonor * dxDonor + dzDonor * dzDonor) * s.MetresPerModelCell;
+            float drop = Math.Max(0f, height[donor] - height[c]) * metresPerHeight;
+            float slope = run > 0f ? drop / run : 0f;
+            float u0 = (float)Principles.FlowResistance.Speed(depth, slope, s.ManningN);
+            float reach = Reach(s, c, ax, az, sea.Gx, sea.Gz);
+            int steps = Math.Max(1, (int)reach + 1);
+            if (jetSpeed == null || jetSpeed.Length < steps)
+            {
+                jetSpeed = new float[steps];
+                jetHalfWidth = new float[steps];
+                jetBinSum = new float[steps];
+                laidClass = new float[steps];
+                laidAll = new float[steps];
+            }
+            JetProfile.March(u0, depth, w, s.SpreadRate, s.ManningN, steps, jetSpeed, jetHalfWidth, s.MetresPerModelCell);
+            // Where the jet can lay: the sea cells (finite ground) of each step, with their Gaussian across the axis.
+            JetKernel.ProfileShape(c, ax, az, depth, ground, sea.Gx, sea.Gz, jetHalfWidth, steps, jetShape, jetBinSum);
+            float grain = deliveredGrain != null ? deliveredGrain[c] : referenceGrain;
+            grains.Mix(grain, shares);
+            Array.Clear(laidAll, 0, steps);
+            float suspended = 0f;
+            for (int k = 0; k < classes; k++)
+            {
+                if (shares[k] <= 0f)
+                    continue;
+                int cls = k;
+                float left = JetProfile.Settle(jetSpeed, steps, u => grains.Length(cls, u, depth) / mapPerModel, laidClass);
+                for (int b = 0; b < steps; b++)
+                    laidAll[b] += shares[k] * laidClass[b];
+                suspended += shares[k] * left;
+            }
+            JetKernel.ProfileWeights(jetShape, jetBinSum, laidAll, steps, kernel, out float unlaid);
+            // The part of the load that settles on sea floor within reach; the rest (still suspended at the reach, or over a step with no
+            // sea cell) leaves with the sea as washload.
+            double settling = Math.Max(0.0, 1.0 - suspended - unlaid);
             // Shallow cells first from the mouth: the kernel's cells are sea (finite ground) at or below the promotion height.
             float[] bedBefore = null;
             if (c == mainCell)
@@ -312,7 +366,7 @@ public static class SeaFillPass
             float minTop = MinMouthDepth * MinCeilingShare;
             for (int k = 0; k < kernel.Count; k++)
                 tops[k] = Math.Max(minTop, depth * (1f - Math.Min(1f, kernel[k].d / Math.Max(1f, reach))));
-            SeaFillResult r = SeaFill.Apply(sea.Bed, ceiling, kernel, metres, capacityPerWidth, w, w, 0f, tops);
+            SeaFillResult r = SeaFill.Apply(sea.Bed, ceiling, kernel, metres, capacityPerWidth, w, w, 0f, tops, settling);
             if (bedBefore != null)
             {
                 double rise = 0.0;
@@ -333,9 +387,22 @@ public static class SeaFillPass
                 result.MainRetainedMetres = r.Retained;
                 result.MainRaisedCells = raised;
                 result.MainThickness = raised > 0 ? rise / raised : 0.0;
+                double laidSum = 0.0, laidAlong = 0.0;
+                for (int b = 0; b < steps; b++)
+                {
+                    laidSum += laidAll[b];
+                    laidAlong += laidAll[b] * b;
+                }
+                result.MainSpeed = u0;
+                result.MainDepth = depth;
+                result.MainGrain = grain;
+                result.MainSettlingShare = settling;
+                result.MainSettleDistance = laidSum > 0.0 ? laidAlong / laidSum * mapPerModel : 0.0;
+                result.MainReach = reach * mapPerModel;
             }
             result.Retained += r.Retained / scale;
             result.RemovedByWaves += r.RemovedByWaves / scale;
+            result.Washload += r.Washload / scale;
             result.NoRoom += r.NoRoom / scale;
             foreach (int cell in r.Promoted)
             {
@@ -534,15 +601,15 @@ public static class SeaExit
 
 /// <summary>
 /// The erosion model's sediment ledger over a whole run, in model height units with double accumulators (plan section 4):
-/// eroded + yield = kept + lake + retainedAtSea + removedByWaves + noRoom + landEdgeOutlet + lost + dropped. <see cref="Dropped"/> is the
+/// eroded + yield = kept + lake + retainedAtSea + removedByWaves + washloadAtSea + noRoom + landEdgeOutlet + lost + dropped. <see cref="Dropped"/> is the
 /// height the outlet clamp and the bed cap take off ground; it is a sink like the others. The world rivers' yield is thousands to millions of
 /// times the eroded ground, so <see cref="Closure"/> alone cannot see an error in the eroded terms; <see cref="ErodedClosure"/> is reported beside it.
 /// </summary>
 public sealed class ErosionLedger
 {
-    public double Eroded, Yield, Kept, Lake, RetainedAtSea, RemovedByWaves, NoRoom, LandEdgeOutlet, Lost, Dropped;
+    public double Eroded, Yield, Kept, Lake, RetainedAtSea, RemovedByWaves, WashloadAtSea, NoRoom, LandEdgeOutlet, Lost, Dropped;
 
-    private double Sinks => Kept + Lake + RetainedAtSea + RemovedByWaves + NoRoom + LandEdgeOutlet + Lost + Dropped;
+    private double Sinks => Kept + Lake + RetainedAtSea + RemovedByWaves + WashloadAtSea + NoRoom + LandEdgeOutlet + Lost + Dropped;
 
     /// <summary>(everything the load went to) / (everything eroded or brought in): 1 when nothing was forgotten.</summary>
     public double Closure

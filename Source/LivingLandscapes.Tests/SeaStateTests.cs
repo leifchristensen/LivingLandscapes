@@ -146,8 +146,8 @@ public class SeaStateTests
 
     private static SeaFillPass.Settings Settings(double wave = 0.0, float metresPerRiver = 200f, float referenceWidth = 6f) => new SeaFillPass.Settings
     {
-        WaveShare = wave, SettleWidths = 5f, ReachLengths = 3f, SpreadRate = 0.12f,
-        MapCellsPerModelCell = 2f, ReferenceWidthModelCells = 3f, KeepExit = -1, MetresPerReferenceRiver = metresPerRiver, ReferenceRiverWidthMapCells = referenceWidth,
+        WaveShare = wave, SpreadRate = 0.12f,
+        MapCellsPerModelCell = 2f, MetresPerModelCell = 2f, ManningN = 0.035f, Sediment = new SedimentSettings(), ReferenceWidthModelCells = 3f, KeepExit = -1, MetresPerReferenceRiver = metresPerRiver, ReferenceRiverWidthMapCells = referenceWidth,
     };
 
     [Fact]
@@ -157,8 +157,8 @@ public class SeaStateTests
         var (delivered, outlet, receiver, area) = River(sea, 400f);
         var landHeight = new float[GX * GZ];
         SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(0.3), landHeight);
-        Assert.Equal(400.0, r.Retained + r.RemovedByWaves + r.NoRoom, 6);
-        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.NoRoom, 6);
+        Assert.Equal(400.0, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
         // Room is never negative: a bed rises only to its own top (at most the mouth's depth), never past it by more than float rounding.
         float depth = Math.Max(SeaFillPass.MinMouthDepth, SeaFillPass.MouthDepthPerRootWidth * (float)Math.Sqrt(3f * 2f));
         for (int i = 0; i < sea.Bed.Length; i++)
@@ -571,7 +571,7 @@ public class SeaStateTests
             SeaState sea = NewSea(0.5f);
             var (delivered, outlet, receiver, area) = River(sea, load);
             SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(0.0, 20f), new float[GX * GZ]);
-            Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.NoRoom, 6);
+            Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
             return sea.Bed;
         }
         float[] a = Beds(70f), b = Beds(70000f);
@@ -615,6 +615,7 @@ public class SeaStateTests
         Assert.Equal(40.0, r.Delivered, 9);
         Assert.Equal(0.0, r.Retained);
         Assert.Equal(0.0, r.RemovedByWaves);
+        Assert.Equal(0.0, r.Washload);
         Assert.Equal(before, sea.Bed);
         Assert.Equal(0, r.PromotedCells);
     }
@@ -726,8 +727,80 @@ public class SeaStateTests
         var (delivered, outlet, receiver, area) = River(sea, 7f);
         var landHeight = new float[GX * GZ];
         SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 3f, Settings(0.3), landHeight);
-        var l = new ErosionLedger { Eroded = 7, RetainedAtSea = r.Retained, RemovedByWaves = r.RemovedByWaves, NoRoom = r.NoRoom };
+        var l = new ErosionLedger { Eroded = 7, RetainedAtSea = r.Retained, RemovedByWaves = r.RemovedByWaves, WashloadAtSea = r.Washload, NoRoom = r.NoRoom };
         Assert.True(Math.Abs(1.0 - l.Closure) < 1e-5, $"closure {l.Closure}");
+    }
+
+    // Layer 21 (#274): the sea fill's drop distance is the settling law (P27), per grain, with the jet slowing as it spreads.
+
+    /// <summary>Mean distance from the mouth (cells along x) of the floor the pass raised, weighted by the rise; and the total rise.</summary>
+    private static (double mean, double total) RiseCentre(SeaState sea, float[] before)
+    {
+        double sum = 0.0, along = 0.0;
+        for (int i = 0; i < sea.Bed.Length; i++)
+        {
+            double d = sea.Bed[i] - before[i];
+            if (d <= 0.0)
+                continue;
+            sum += d;
+            along += d * (i % GX - 12);
+        }
+        return (sum > 0.0 ? along / sum : 0.0, sum);
+    }
+
+    /// <summary>One pass of a river whose load has grain index <paramref name="grain"/> into a deep sea (no cell fills up), land 'land' metres high behind the mouth.</summary>
+    private static (SeaPassResult r, double mean, double total) Settle(float land, float grain, float metresPerRiver = 20f)
+    {
+        SeaState sea = NewSea(5f);
+        float[] before = (float[])sea.Bed.Clone();
+        var (delivered, outlet, receiver, area) = River(sea, 10f);
+        var g = new float[GX * GZ];
+        g[15 * GX + 12] = grain;
+        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(land), 1f, Settings(0.0, metresPerRiver), new float[GX * GZ], g);
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
+        var (mean, total) = RiseCentre(sea, before);
+        return (r, mean, total);
+    }
+
+    [Fact]
+    public void Run_ASlowerJetSettlesTheSameLoadCloserToTheMouth()
+    {
+        // Same river, same sand, same sea: only the drop behind the mouth differs, so the river arrives slower over the gentle coast.
+        float sand = new SedimentSettings().grains[1].index;
+        var fast = Settle(0.5f, sand);
+        var slow = Settle(0.002f, sand);
+        Assert.True(slow.r.MainSpeed < fast.r.MainSpeed, $"speed slow {slow.r.MainSpeed} fast {fast.r.MainSpeed}");
+        Assert.True(slow.mean < fast.mean, $"mean settling distance slow {slow.mean} fast {fast.mean} cells");
+        Assert.True(slow.r.MainSettleDistance < fast.r.MainSettleDistance);
+        // The same load: what settles within reach is laid; the slower jet keeps at least as much of it on the sea floor.
+        Assert.True(slow.total >= fast.total - 1e-6, $"laid slow {slow.total} fast {fast.total}");
+    }
+
+    [Fact]
+    public void Run_AFinerGrainSettlesFartherAndMoreOfItLeavesSuspended()
+    {
+        var p = new SedimentSettings();
+        var gravel = Settle(0.1f, p.grains[0].index);
+        var sand = Settle(0.1f, p.grains[1].index);
+        var fines = Settle(0.1f, p.grains[2].index);
+        Assert.True(gravel.mean < sand.mean, $"gravel {gravel.mean} sand {sand.mean}");
+        Assert.True(sand.mean < fines.mean, $"sand {sand.mean} fines {fines.mean}");
+        Assert.True(gravel.r.Washload <= sand.r.Washload + 1e-9);
+        Assert.True(sand.r.Washload < fines.r.Washload, $"washload sand {sand.r.Washload} fines {fines.r.Washload}");
+        // Mud falls so slowly that most of it is still suspended at the reach and leaves with the sea.
+        Assert.True(fines.r.MainSettlingShare < 0.5, $"fines settling share {fines.r.MainSettlingShare}");
+        Assert.True(gravel.r.MainSettlingShare > 0.99, $"gravel settling share {gravel.r.MainSettlingShare}");
+    }
+
+    [Fact]
+    public void Run_TheMouthSpeedIsManningsFromTheDropBehindTheMouth_AtMostCritical()
+    {
+        var gentle = Settle(0.002f, 0.42f);
+        float depth = (float)gentle.r.MainDepth;
+        double expected = (float)Principles.FlowResistance.Speed(depth, 0.002f / 2f, 0.035f);
+        Assert.Equal(expected, gentle.r.MainSpeed, 5);
+        var steep = Settle(5f, 0.42f);
+        Assert.True(steep.r.MainSpeed <= Principles.FlowResistance.CriticalSpeed(steep.r.MainDepth) + 1e-4, $"speed {steep.r.MainSpeed} above critical");
     }
 
     [Fact]

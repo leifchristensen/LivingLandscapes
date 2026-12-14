@@ -110,16 +110,15 @@ public class GeologyGenerationExtension : DefModExtension
     public float openWaveEnergy = 0.9f;
     public float waveEnergyReference = 0.45f;
 
-    /// <summary>
-    /// The mouth jet on the sea floor (principle P27, same kernel as the channel stage's): load settles over seaJetSettleWidths mouth widths
-    /// along the jet, out to seaJetReachLengths settling lengths, the jet spreading seaJetSpread per cell along its axis.
-    /// </summary>
-    public float seaJetSettleWidths = 5f;
-    public float seaJetReachLengths = 3f;
-    /// <summary>The farthest the sea fill's jet reaches from the mouth, in map cells: a delta lobe stays inside the map (plan: 40 to 60 cells deep).</summary>
+    /// <summary>The farthest the sea fill's jet reaches from the mouth, in map cells: a delta lobe stays inside the map (plan: 40 to 60 cells deep). A rule tracked in #311.</summary>
     public float seaJetMaxReach = 50f;
-    /// <summary>Open sea the lobe leaves between its tip and the map edge along the river's direction, in map cells, so the river ends in water on the map.</summary>
+    /// <summary>Open sea the lobe leaves between its tip and the map edge along the river's direction, in map cells, so the river ends in water on the map. A rule tracked in #311.</summary>
     public float seaJetWindowMargin = 8f;
+    /// <summary>
+    /// The mouth jet on the sea floor (principle P27, the settling law the map-drawing step uses; layer 21, issue #274): the river enters at
+    /// the Manning speed of its mouth, the jet slows by bed drag and by spreading seaJetSpread per cell along its axis, and each grain class of
+    /// terrainChannels.sediment settles over its own length u d / w_s. What is still suspended at the reach leaves with the sea (washload).
+    /// </summary>
     public float seaJetSpread = 0.12f;
 
     /// <summary>What the erosion model remembers for the shore pass (issue #186); all off by default.</summary>
@@ -395,8 +394,9 @@ public static class LandscapeGenerator
         var seaSettings = new SeaFillPass.Settings
         {
             WaveShare = waveEnergy / Mathf.Max(1e-6f, p.waveEnergyReference),
-            SettleWidths = p.seaJetSettleWidths, ReachLengths = p.seaJetReachLengths, SpreadRate = p.seaJetSpread,
-            MapCellsPerModelCell = mapCellsPerModelCell,
+            SpreadRate = p.seaJetSpread,
+            MapCellsPerModelCell = mapCellsPerModelCell, MetresPerModelCell = metresPerModelCell,
+            ManningN = p.terrainChannels.impact.manningN, Sediment = p.terrainChannels.sediment,
             ReferenceWidthModelCells = Mathf.Max(1f, (world.Mouth.Present ? world.Mouth.Width : world.RiverExitWidth) / mapCellsPerModelCell),
             WindowMinX = mapWindow.xMin, WindowMinZ = mapWindow.yMin, WindowMaxX = mapWindow.xMax, WindowMaxZ = mapWindow.yMax,
             WindowMargin = p.seaJetWindowMargin / mapCellsPerModelCell,
@@ -1229,7 +1229,7 @@ public static class LandscapeGenerator
         // One deposition pass with the ledger and the grain on (issue #186): the same arithmetic as Deposit (pinned by
         // ErosionDepositTests), plus the sediment budget of the pass and the grain of what each cell deposits and of
         // what reaches the sea. Each pass conserves mass on its own (ApplyCore), so the totals accumulated here close.
-        void DepositWithKeeps()
+        void SupplyGrains()
         {
             float top = Mathf.Max(1e-6f, h.Max());
             float metresPerHeight = relief / top; // model height units to metres, as the strata read them (h/top*reliefCells)
@@ -1243,6 +1243,11 @@ public static class LandscapeGenerator
                 float slope = drop * metresPerHeight / metresPerModelCell;
                 supplyGrain[i] = Sediment.SupplyGrain(slope, strata.Strength(sites[i], h[i] / top * reliefCells), SupplyCoarseSlope);
             }
+        }
+
+        void DepositWithKeeps()
+        {
+            SupplyGrains();
             Array.Copy(deposited, depositBefore, n);
             ErosionDeposit.ApplyWithGrain(h, eroded, load, inflow, receiver, area, stack, count, outlet, sink, baseLevel,
                 deposited, p.deposition, delivered, supplyGrain, keeps.inflowGrain, passGrain, deliveredGrain,
@@ -1352,6 +1357,15 @@ public static class LandscapeGenerator
                 // The ledger path hands back what each base-level cell delivers; its arithmetic is Deposit's (pinned by ErosionDepositTests).
                 if (keepLedger)
                     DepositWithKeeps();
+                else if (iteration >= windowStart)
+                {
+                    // The sea fill settles each grain class over its own length (layer 21), so it needs the grain of what each mouth
+                    // delivers: the same pass with the grain tracked (bookkeeping only; the heights and loads are Apply's exactly).
+                    SupplyGrains();
+                    Array.Copy(deposited, depositBefore, n);
+                    ErosionDeposit.ApplyWithGrain(h, eroded, load, inflow, receiver, area, stack, count, outlet, sink, baseLevel, deposited,
+                        p.deposition, delivered, supplyGrain, keeps.inflowGrain, passGrain, deliveredGrain, out passSinkFill, out passLost);
+                }
                 else
                 {
                     Array.Copy(deposited, depositBefore, n);
@@ -1379,7 +1393,7 @@ public static class LandscapeGenerator
                 {
                     float top = Mathf.Max(1e-6f, h.Max());
                     lastMetresPerHeight = relief / top;
-                    seaPass = SeaFillPass.Run(sea, delivered, outlet, receiver, area, h, lastMetresPerHeight, seaSettings, landHeight);
+                    seaPass = SeaFillPass.Run(sea, delivered, outlet, receiver, area, h, lastMetresPerHeight, seaSettings, landHeight, deliveredGrain);
                     foreach (int cell in seaPass.Cells)
                     {
                         builtLand[cell] = true;
@@ -1398,6 +1412,7 @@ public static class LandscapeGenerator
                 {
                     ledger.RetainedAtSea += seaPass.Retained;
                     ledger.RemovedByWaves += seaPass.RemovedByWaves;
+                    ledger.WashloadAtSea += seaPass.Washload;
                     ledger.NoRoom += seaPass.NoRoom;
                     seaDeliveredSum += seaPass.Delivered;
                     seaMetresSum += seaPass.Metres;
@@ -1480,8 +1495,9 @@ public static class LandscapeGenerator
                         $"{sea.Initial} sea cells in the model, {sea.Promoted - enclosedTotal} filled to land and {enclosedTotal} cut off from the open sea and made land ({(float)sea.Promoted / Mathf.Max(1, sea.Initial):P1} of the sea), " +
                         $"sediment delivered to the sea in the window {seaDeliveredSum * mph:F1} m of model cell thickness ({seaMetresSum:G4} m summed over cells at {p.seaMetresPerReferenceRiver:G3} m per reference river per pass); " +
                         $"ledger in model height units: eroded {ledger.Eroded:G5} + yield {ledger.Yield:G5} = kept {ledger.Kept:G5} + lake {ledger.Lake:G5} + retained at sea {ledger.RetainedAtSea:G5} " +
-                        $"+ removed by waves {ledger.RemovedByWaves:G5} + no room {ledger.NoRoom:G5} + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
+                        $"+ removed by waves {ledger.RemovedByWaves:G5} + washload past the jet {ledger.WashloadAtSea:G5} + no room {ledger.NoRoom:G5} + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
                         $"main mouth, last pass: Q_s {seaLastPass?.MainQs:G4} m, Q_w {seaLastPass?.MainQw:G4} m, R {seaLastPass?.MainR:G4}, kept {seaLastPass?.MainRetainedMetres:G4} m, raised {seaLastPass?.MainRaisedCells:F0} cells by {seaLastPass?.MainThickness:G3} m on average; " +
+                        $"its jet (settling law): speed {seaLastPass?.MainSpeed:G3} m/s, depth {seaLastPass?.MainDepth:G3} m, grain {seaLastPass?.MainGrain:F2}, settles within reach {seaLastPass?.MainSettlingShare:P1} at a mean {seaLastPass?.MainSettleDistance:F1} map cells from the mouth (reach {seaLastPass?.MainReach:F0}); " +
                         $"+ dropped by the outlet clamp and bed cap {ledger.Dropped:G5} (closure {ledger.Closure:F6}; against the eroded ground alone {ledger.ErodedClosure:F6}).");
         }
         receiverOut = receiver;

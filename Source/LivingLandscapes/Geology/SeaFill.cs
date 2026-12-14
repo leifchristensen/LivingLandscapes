@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace LivingLandscapes.Geology;
 
-/// <summary>What <see cref="SeaFill.Apply"/> did with a river's load. delivered = Retained + RemovedByWaves + NoRoom, always.</summary>
+/// <summary>What <see cref="SeaFill.Apply"/> did with a river's load. delivered = Retained + RemovedByWaves + Washload + NoRoom, always.</summary>
 public sealed class SeaFillResult
 {
     /// <summary>Load actually laid on the sea floor (the beds rose by exactly this much in total).</summary>
@@ -12,6 +12,12 @@ public sealed class SeaFillResult
     public double RemovedByWaves;
     /// <summary>Kept load that no cell could take (no room, or the kernel was empty).</summary>
     public double NoRoom;
+    /// <summary>
+    /// Kept load that does not settle within the jet's reach (the settling law, P27: fine grains fall too slowly to reach the
+    /// bed there): it stays suspended and leaves with the sea, as the map-drawing step's washload does. 0 unless the caller gives a
+    /// settling share below 1.
+    /// </summary>
+    public double Washload;
     /// <summary>Cells raised in this call whose bed is now at or above L - epsT, in kernel order: candidates to become land.</summary>
     public readonly List<int> Promoted = new List<int>();
     /// <summary>Largest distance along the jet axis of a cell that received load: how far the front reached.</summary>
@@ -53,10 +59,12 @@ public static class SeaFill
     /// <paramref name="kernel"/> (cell, weight, distance along the axis; not normalised). Each pass spreads the remaining load over the
     /// cells that still have room in proportion to their weights; a cell takes min(share, room) and what it refuses is spread again, so
     /// the front advances. With <paramref name="levelPerCell"/> (one per kernel entry) each cell has its own top, <paramref name="level"/> being
-    /// the default: a delta's graded top, highest at the mouth and falling to the sea level at the front. Deterministic: kernel order, no random.
+    /// the default: a delta's graded top, highest at the mouth and falling to the sea level at the front. <paramref name="settlingShare"/>
+    /// (0..1, default 1) is the share of the kept load that settles within the kernel's reach; the rest is <see cref="SeaFillResult.Washload"/>.
+    /// Deterministic: kernel order, no random.
     /// </summary>
     public static SeaFillResult Apply(float[] bed, float level, IReadOnlyList<(int cell, float weight, float d)> kernel, double delivered,
-        double waveCapacityPerWidth, double frontWidth, double mouthWidth, float epsT = 0f, float[] levelPerCell = null)
+        double waveCapacityPerWidth, double frontWidth, double mouthWidth, float epsT = 0f, float[] levelPerCell = null, double settlingShare = 1.0)
     {
         var result = new SeaFillResult();
         if (delivered <= 0.0)
@@ -64,7 +72,11 @@ public static class SeaFill
         float LevelOf(int k) => levelPerCell != null ? levelPerCell[k] : level;
         double kept = RetainedLoad(delivered, waveCapacityPerWidth, frontWidth, mouthWidth);
         result.RemovedByWaves = delivered - kept;
-        double remaining = kept;
+        // What does not settle within reach stays suspended and leaves (a NaN share settles nothing, so nothing is laid from it).
+        double settles = settlingShare >= 1.0 ? 1.0 : settlingShare > 0.0 ? settlingShare : 0.0;
+        result.Washload = kept - kept * settles;
+        double toLay = kept - result.Washload;
+        double remaining = toLay;
         var raised = new bool[kernel.Count];
         for (int pass = 0; pass < MaxFrontPasses && remaining > NegligibleLoad; pass++)
         {
@@ -101,10 +113,10 @@ public static class SeaFill
             if (laidThisPass <= 0.0)
                 break;
         }
-        // Beds are floats, so the laid total can exceed the kept load by a float rounding step: it is capped here so that delivered =
-        // Retained + RemovedByWaves + NoRoom closes exactly (the beds carry that rounding, far below a millimetre).
-        result.Retained = Math.Min(result.Retained, kept);
-        result.NoRoom = kept - result.Retained;
+        // Beds are floats, so the laid total can exceed the load to lay by a float rounding step: it is capped here so that delivered =
+        // Retained + RemovedByWaves + Washload + NoRoom closes exactly (the beds carry that rounding, far below a millimetre).
+        result.Retained = Math.Min(result.Retained, toLay);
+        result.NoRoom = toLay - result.Retained;
         for (int k = 0; k < kernel.Count; k++)
         {
             if (raised[k] && bed[kernel[k].cell] >= LevelOf(k) - epsT)
