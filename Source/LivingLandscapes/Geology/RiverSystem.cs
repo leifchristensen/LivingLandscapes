@@ -100,6 +100,15 @@ public class RiverSystem
     /// </summary>
     public List<(int cell, float planned, Vector2 across)> WorldCourseWidths = new List<(int, float, Vector2)>();
 
+    /// <summary>Where each world river's water ends after the final routing (invariant 14); empty without a world river's water.</summary>
+    public List<WorldRiverWater> WorldDischarge = new List<WorldRiverWater>();
+
+    /// <summary>The cell the first world course's water ends in (-1: no course): the exit crossing of invariant 14.</summary>
+    public int WorldCourseEnd = -1;
+
+    /// <summary>The sea's water cells where the world course ends in the sea, else null.</summary>
+    public bool[] WorldExitSea;
+
     /// <summary>Map edge cells where a world river's own water comes in (invariant 11: never more than the world map's rivers).</summary>
     public int WorldEdgeSources;
 

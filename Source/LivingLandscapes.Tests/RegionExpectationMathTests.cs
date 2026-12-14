@@ -66,6 +66,33 @@ public class RegionExpectationMathTests
     }
 
     [Fact]
+    public void ReliefSlopeIsTheRegionAgainstOutside()
+    {
+        Assert.Equal(2f, RegionExpectationMath.ReliefSlopeRatio(0.4f, 0.2f));
+        Assert.Equal(0.5f, RegionExpectationMath.ReliefSlopeRatio(0.1f, 0.2f));
+        Assert.True(float.IsNaN(RegionExpectationMath.ReliefSlopeRatio(float.NaN, 0.2f)));
+        Assert.True(float.IsNaN(RegionExpectationMath.ReliefSlopeRatio(0.2f, float.NaN)));
+        Assert.True(float.IsNaN(RegionExpectationMath.ReliefSlopeRatio(0.2f, 0f)));
+    }
+
+    [Fact]
+    public void RockContrastIsTheCoreAgainstOutside()
+    {
+        Assert.Equal(0.5f, RegionExpectationMath.RockContrast(1f, 2f));
+        Assert.True(float.IsNaN(RegionExpectationMath.RockContrast(float.NaN, 2f)));
+        Assert.True(float.IsNaN(RegionExpectationMath.RockContrast(1f, 0f)));
+    }
+
+    [Fact]
+    public void MeanWithinTakesCoreAndRimOnly()
+    {
+        var zones = new[] { RegionZone.Core, RegionZone.Rim, RegionZone.Outside, RegionZone.None, RegionZone.Core };
+        var values = new[] { 1f, 3f, 100f, 100f, 100f };
+        Assert.Equal(2f, RegionExpectationMath.MeanWithin(values, zones, i => i < 4));
+        Assert.True(float.IsNaN(RegionExpectationMath.MeanWithin(values, zones, _ => false)));
+    }
+
+    [Fact]
     public void PathShareIsByLengthAndLeavesOutWhatIsOffTheMap()
     {
         // A straight course from 10 cells west of a 101-wide map to its east side; the region covers the western half.
@@ -73,5 +100,18 @@ public class RegionExpectationMathTests
         float share = RegionExpectationMath.PathShare(new[] { course }, v => v.x < 50f ? 1f : 0f, 101, 11);
         Assert.InRange(share, 0.49f, 0.51f);
         Assert.True(float.IsNaN(RegionExpectationMath.PathShare(Enumerable.Empty<IReadOnlyList<Vector2>>(), _ => 1f, 101, 11)));
+    }
+
+    [Fact]
+    public void PathShareCountsEveryLegAndASharedLegOnce()
+    {
+        // Two rivers meet at (50, 50) and share the leg east to the exit. The region covers the eastern half: the shared
+        // leg (50 cells) is inside, the two arms (50 cells each) are not.
+        var meeting = new Vector2(50f, 50f);
+        var exit = new Vector2(100f, 50f);
+        var west = new List<Vector2> { new Vector2(0f, 50f), meeting, exit };
+        var north = new List<Vector2> { new Vector2(50f, 100f), meeting, exit };
+        float share = RegionExpectationMath.PathShare(new[] { west, north }, v => v.x > 50f ? 1f : 0f, 101, 101);
+        Assert.InRange(share, 0.32f, 0.35f);
     }
 }

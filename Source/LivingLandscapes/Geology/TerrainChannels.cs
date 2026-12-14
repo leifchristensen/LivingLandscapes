@@ -202,6 +202,10 @@ public static partial class TerrainChannels
             }
         }
 
+        // Invariant 14: follow each world river's water down the final routing (report only; changes nothing).
+        TraceWorldDischarge(filled, receiver, secondary, secondaryShare, discharge, dischargeScale, inflow, worldSource, worldCourse, sea,
+            sizeX, sizeZ, p, system);
+
         // D5 accommodation report (#186 step W4): what the passes did to standing-water beds, for the export summary. depth here
         // is the depth the passes used (before junction scour); Standing holds the spill surface by reference and Refill updated
         // it in place, so the still-standing count reads the final water level.
@@ -345,6 +349,33 @@ public static partial class TerrainChannels
                         $"shape: {DeltaShape(Coastline.LastBuilt, Coastline.OriginalWater, height, seaLevel, sizeX, sizeZ, shapeMouth, shapeMouth >= 0 ? depth[shapeMouth] : 0f, mouth.SeaDirection, LandscapeGenerator.LastLedger)}");
         }
         return system;
+    }
+
+    /// <summary>Invariant 14's record: where each world river's water ends, and where the world course itself ends.</summary>
+    private static void TraceWorldDischarge(float[] filled, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge,
+        float dischargeScale, float[] inflow, bool[] worldSource, WorldCourse worldCourse, bool[] sea, int sizeX, int sizeZ,
+        TerrainChannelSettings p, RiverSystem system)
+    {
+        int n = receiver.Length;
+        // The level of the water each cell drains to (its outlet's), lowest cells first, as the router reads it.
+        var order = new int[n];
+        for (int i = 0; i < n; i++)
+            order[i] = i;
+        System.Array.Sort(order, (a, b) => filled[a].CompareTo(filled[b]));
+        var level = new float[n];
+        foreach (int c in order)
+            level[c] = receiver[c] < 0 ? filled[c] : level[receiver[c]];
+        system.WorldDischarge = WorldDischarge.Trace(receiver, secondary, secondaryShare, inflow, worldSource,
+            i => RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ), worldCourse.Cells(n),
+            c => Principles.Backwater.IsBackwater(filled[c] - level[c],
+                Principles.HydraulicGeometry.Depth(discharge[c] * dischargeScale, p.depthPerDischarge, p.depthExponent), p.backwaterDepths));
+        if (worldCourse.Legs.Count == 0 || worldCourse.Legs[0].Count == 0)
+            return;
+        int end = worldCourse.Legs[0][0];
+        for (int step = 0; step < n && receiver[end] >= 0; step++)
+            end = receiver[end];
+        system.WorldCourseEnd = end;
+        system.WorldExitSea = sea != null && sea[end] ? sea : null;
     }
 
     /// <summary>The planned width along the world rivers' courses, for the placed-width invariant (13); still water and hollows left to lakes are not river reaches.</summary>
