@@ -92,6 +92,7 @@ public static partial class TerrainChannels
         float[] power = null, deposition = null, sinuosity = null, valley = null;
         int carvedMeanders = 0, oxbows = 0, infilled = 0, impactCuts = 0, impactCells = 0;
         var gouged = new float[n];
+        var impactTally = new ImpactTally();
         // On a tile the world gives no river, the map's own discharge is scaled to the tile's world flow (below a creek),
         // keeping every channel's share, so streams still visibly add up where they join.
         string ownWater = "";
@@ -107,18 +108,14 @@ public static partial class TerrainChannels
             if (parts.Length > 1)
                 p.feedback.passes = int.Parse(parts[1]);
         }
-        // Dev: -ll-grains=none|classes|settling|full switches the grain loads of HYDRO-UNIFICATION S3 (classes = S3a, settling adds S3b, full adds S3c).
-        if (GenCommandLine.TryGetCommandLineArg("ll-grains", out string grainsArg))
-        {
-            p.sediment.grainClasses = grainsArg != "none";
-            p.sediment.settlingLength = grainsArg == "settling" || grainsArg == "full";
-            p.sediment.jetClasses = grainsArg == "full";
-        }
+        // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration.
+        if (GenCommandLine.TryGetCommandLineArg("ll-flood", out string floodArg))
+            p.sediment.floodShare = float.Parse(floodArg, System.Globalization.CultureInfo.InvariantCulture);
         int passes = Mathf.Max(3, p.feedback.passes + 2), aggraded = 0;
         float aggradedVolume = 0f;
-        // The one deposit ledger of the map (S4): its kappa is fixed by the first pass that deposits and held, so the feedback
-        // passes and the final layers lay the same deposit as the same thickness.
-        var ledger = new DepositLedger();
+        // The one deposit ledger of the map (S4): its kappa is the real-unit conversion of the settings (owner 2026-12-10), the same
+        // on every map, so the feedback passes and the final layers lay the same deposit as the same thickness.
+        var ledger = new DepositLedger(p.sediment);
         // D5 accommodation report (#186 step W4): what the passes did to standing-water beds; reported in the
         // export summary (DevTools.Invariants.Accommodation).
         var accomTally = new AccommodationTally(n);
@@ -166,7 +163,7 @@ public static partial class TerrainChannels
             if (pass < passes - 1 && p.impact.enabled)
             {
                 int cuts = Impact(cells, height, filled, receiver, main, secondary, secondaryShare, discharge, width, depth, moving, rockStrength, sand,
-                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out int cutCells);
+                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out int cutCells, impactTally);
                 if (cuts > 0)
                 {
                     receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
@@ -177,14 +174,22 @@ public static partial class TerrainChannels
             // The network's deposits raise the ground it will be routed over next (P7 feedback).
             if (pass >= 1 && pass < passes - 1 && p.feedback.passes > 0)
             {
+                // Measurement only (#186 grain order 4): keep copies of the ground and water surface
+                // around each pass for the invariant 2 diagnosis; nothing reads them back.
+                if (system.Aggradation == null)
+                {
+                    system.Aggradation = new AggradationTrace();
+                    system.Aggradation.Snapshot(height, filled);
+                }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
-                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume);
+                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation);
                 if (raised > 0)
                 {
                     receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
                     aggraded += raised;
                     aggradedVolume += volume;
                 }
+                system.Aggradation?.Snapshot(height, filled);
             }
             if (pass == 0 && p.riverInfillDepths > 0f)
                 infilled = InfillRiverHollows(height, filled, cells, world, depth, sizeX, sizeZ, p);
@@ -246,38 +251,42 @@ public static partial class TerrainChannels
         system.CountedStanding = baseLevel;
         // The sediment budget: in-channel deposits make bars (also below confluences, where a tributary brings more than the
         // joined flow can carry), and the floodplain fields.
-        GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, p.impact.jetWidths, cells, receiver, secondary, filled, depthBeforeScour, width, sizeX);
+        GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX);
+        grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,
             secondary: secondary, secondaryShare: secondaryShare, grains: grains);
         // Ground the water's impact cut away joins its load. It is a volume in metres; the budget's units are metres divided by
-        // the ledger's kappa. Kappa is fixed by the feedback passes; without them (or without deposits there) a first Spread fixes it.
+        // the ledger's kappa (real units, known before any pass).
         float gougedTotal = gouged.Sum();
         if (gougedTotal > 0f)
         {
-            if (!ledger.IsFixed)
-                Sediment.Spread(cells, receiver, system.Flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p.sediment, ledger, out _, out _,
-                    discharge, baseLevel, zones, null, null, grains);
-            if (ledger.IsFixed)
-            {
-                var gougedUnits = new float[n];
-                for (int i = 0; i < n; i++)
-                    gougedUnits[i] = gouged[i] / ledger.Kappa;
-                Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
-                    out deposit, out depositGrain, out deposited, out atBase, out eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare, grains);
-            }
+            var gougedUnits = new float[n];
+            for (int i = 0; i < n; i++)
+                gougedUnits[i] = gouged[i] / ledger.Kappa;
+            Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
+                out deposit, out depositGrain, out deposited, out atBase, out eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare, grains);
         }
-        // Only running water lays down alluvium: a seep's trickle builds no banks or floodplain (the map's deposits are
-        // scaled to a typical thickness, which would otherwise raise trickles into troughs).
+        // The final layers are rebuilt from the final network at the ledger's kappa; the bars' height then reads that deposit.
+        // Only running water lays down alluvium: a seep's trickle builds no banks or floodplain, so what its walk dropped travels
+        // on with its water to running water, still water or the map's end (Spread with moving; L16, owner 2026-12-12).
+        string sedimentSummary = Sediment.Layers(cells, receiver, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p.sediment, ledger, system,
+            deposited, atBase, eroded, discharge, baseLevel, zones, null, null, grains, moving);
+        // The junction audit reads the deposit dropped in each junction's zone on running water only, exactly as before L16: a
+        // seep lays none of its drop where it fell, and still water whose water does not run is left out of the audit as before
+        // (Spread now lays such a still cell's own drop by the still-water laws instead of deleting it).
+        var laidAtCell = (float[])deposit.Clone();
         foreach (int c in cells)
         {
             if (!moving[c])
-                deposit[c] = 0f;
+                laidAtCell[c] = 0f;
         }
-        // The final layers are rebuilt from the final network at the ledger's kappa; the bars' height then reads that deposit.
-        string sedimentSummary = Sediment.Layers(cells, receiver, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p.sediment, ledger, system,
-            deposited, atBase, eroded, discharge, baseLevel, zones, null, null, grains);
-        system.Junctions = Confluences.Audit(zones, cells, receiver, width, moving, deposit, sizeX);
+        // Measurement only (#186 grain order 4): the final walk's grain loads, for the invariant 9 diagnosis table.
+        system.FinalGrains = grains;
+        // Water-energy report lines (#275, TerrainChannels.Report.cs): read-only, for the export summary.
+        system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
+            inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system);
+        system.Junctions = Confluences.Audit(zones, cells, receiver, width, moving, laidAtCell, sizeX);
         int bars = Bars(height, cells, width, depth, moving, deposit, deposition, system.Alluvium, direction, sizeX, sizeZ, p, system, out int islands, zones);
         // Report (TerrainChannels.Report.cs and the log lines below).
         var worldEnds = new List<string>();
@@ -321,7 +330,18 @@ public static partial class TerrainChannels
                     && (shapeMouth < 0 || discharge[c] > discharge[shapeMouth]) && (sea != null ? TouchesSea(sea, c, sizeX, sizeZ) : false))
                     shapeMouth = c;
             }
-            Log.Message($"[LivingLandscapes] Delta report: {DeltaReport(mouth, coast, hilliness, cells, receiver, main, world, discharge, filled, height, width, depth, sea, seaLevel, system, sizeX, sizeZ, p, branchesToSea, 0)}; " +
+            // Sea cells the final alluvium covers (the jet's mouth bar and lobe). Read-only; this count was a fixed 0 before
+            // layer 13 (#186), which read as "nothing is laid offshore" although the jet lays deposit there.
+            int seaDeposited = 0;
+            if (sea != null && system.Alluvium != null)
+            {
+                for (int i = 0; i < sea.Length; i++)
+                {
+                    if (sea[i] && system.Alluvium[i] > 0f)
+                        seaDeposited++;
+                }
+            }
+            Log.Message($"[LivingLandscapes] Delta report: {DeltaReport(mouth, coast, hilliness, cells, receiver, main, world, discharge, filled, height, width, depth, sea, seaLevel, system, sizeX, sizeZ, p, branchesToSea, seaDeposited)}; " +
                         $"shape: {DeltaShape(Coastline.LastBuilt, Coastline.OriginalWater, height, seaLevel, sizeX, sizeZ, shapeMouth, shapeMouth >= 0 ? depth[shapeMouth] : 0f, mouth.SeaDirection, LandscapeGenerator.LastLedger)}");
         }
         return system;

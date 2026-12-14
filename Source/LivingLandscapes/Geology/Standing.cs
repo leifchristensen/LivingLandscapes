@@ -59,7 +59,7 @@ public sealed class Standing
     /// The sea has no room to fill here (0): building land into it is the shore pass' work, not the feedback's.
     /// </summary>
     public float Room(int i, float bed, float depth) =>
-        IsSea(i) ? 0f : Mathf.Max(0f, level[i] - bed - (Mathf.Max(depth, minDepth) + tolerance));
+        IsSea(i) ? 0f : Principles.SedimentBudget.RoomFloat(level[i], bed, Mathf.Max(depth, minDepth), tolerance);
 
     /// <summary>Standing water: the sea, or <see cref="Deep"/>. This is what makes a cell a base level for the budget and for junctions.</summary>
     public bool Is(int i, float bed, float depth) => IsSea(i) || Deep(i, bed, depth);

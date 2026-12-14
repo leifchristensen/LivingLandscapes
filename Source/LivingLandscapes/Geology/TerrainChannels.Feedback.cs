@@ -38,7 +38,7 @@ public static partial class TerrainChannels
     private static int Aggrade(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float dischargeScale, float threshold,
         float[] height, float[] filled, float[] inflow, float[] rockStrength, bool[] moving, float[] width, float[] depth, bool[] sand, Standing standing,
         System.Func<int, bool> isOutlet, int sizeX, int sizeZ, TerrainChannelSettings p, DepositLedger ledger, AccommodationTally accom,
-        out float raisedVolume)
+        out float raisedVolume, AggradationTrace trace = null)
     {
         int n = height.Length;
         raisedVolume = 0f;
@@ -55,17 +55,15 @@ public static partial class TerrainChannels
             stillNow[i] = standing.Is(i, height[i], depth[i]);
         JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _);
         ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillNow, sizeX, p.confluences, push);
-        GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, p.impact.jetWidths, cells, receiver, secondary, filled, depth, width, sizeX);
+        GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX);
+        grains.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out _, out _, out _, out _, sand: sand, zones: zones, secondary: secondary, secondaryShare: secondaryShare,
             grains: grains);
-        foreach (int c in cells)
-        {
-            if (!moving[c])
-                deposit[c] = 0f;
-        }
-        Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, ledger, out float[] alluvium,
-            out _, discharge, baseLevel, zones, null, null, grains);
+        // The ground rises by every deposit laid, traces thinner than the alluvium layer's minThickness included (L14b review: a
+        // trace is on the ground, not lost). A seep lays nothing: what its walk dropped travels on with its water (L16).
+        Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, ledger, out _,
+            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving);
         // Accommodation (D5, #186): a standing-water bed rises only through the room left below its water surface, so a lake
         // shallows over the passes instead of climbing out of the hole it fills. Everywhere else the rise is the plain share of
         // the alluvium.
@@ -73,6 +71,17 @@ public static partial class TerrainChannels
         float[] rises = ledger.Raise(alluvium, p.feedback.aggradationShare, roomCap, out raisedVolume);
         Hydraulics.GradeRises(cells, receiver, secondary, filled, rises);
         accom.Observe(rises, stillNow, standing);
+        if (trace != null)
+        {
+            // Measurement only (#186 grain order 4): copies of this pass's rise, standing and moving masks, for the invariant 2
+            // diagnosis. The per-class deposit is the sediment walk's raw drop (grains.Deposit), before Spread: on standing water
+            // none of that drop is laid, on seeps Spread sends it on with the water (L16), and the alluvium Spread carries in from
+            // moving neighbours is not in it.
+            trace.Rise.Add((float[])rises.Clone());
+            trace.Standing.Add((bool[])stillNow.Clone());
+            trace.Moving.Add((bool[])moving.Clone());
+            trace.ClassDeposit.Add(grains.Deposit);
+        }
         int raised = 0;
         for (int i = 0; i < n; i++)
         {

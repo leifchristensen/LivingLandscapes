@@ -79,6 +79,16 @@ public class RiverSystem
     public float[] GrainSize;
 
     /// <summary>
+    /// Measurement only (L17, owner decision 2026-12-12): the part of <see cref="Alluvium"/> each cell took from deposits of its own
+    /// channel (<see cref="ChannelOf"/> as it stood when the deposits were laid), and that part's grain index. Invariant 9 (grain
+    /// does not coarsen downstream) walks these: what the river itself laid, before other channels' deposits mix in
+    /// (<see cref="ChannelDeposit"/>). "Its own" is booked by the cell being walked when the load settles: load carried in from
+    /// upstream (a tributary's load handed on to the main stem below the junction, or load a seep passes on) that settles from the
+    /// main stem's water counts as the main stem's own deposit. Nothing reads them back into the map.
+    /// </summary>
+    public float[] OwnAlluvium, OwnGrainSize;
+
+    /// <summary>
     /// Metres the feedback passes raised the ground with the channels' deposits (<see cref="DepositLedger.Aggraded"/>); that rise is
     /// part of the landform already, so soil depth counts <see cref="Alluvium"/> only beyond it.
     /// </summary>
@@ -105,8 +115,64 @@ public class RiverSystem
     /// <summary>Of those raised cells, the ones still standing water when the passes end: the rest filled up to marsh or ground.</summary>
     public int AccommodationStillStanding;
 
+    /// <summary>
+    /// Alluvium cells thicker than 0.05 m by the grain index of their deposit (below 0.33, 0.33 to 0.5, above 0.5), as the
+    /// sediment layers counted them; for the water-energy report (#275).
+    /// </summary>
+    public int SiltyCells, MidGrainCells, CoarseGrainCells;
+
+    /// <summary>
+    /// Water-energy report lines (WATER-ENERGY.md section 11, #275): measured during generation, printed in the export summary.
+    /// Reporting only: nothing reads them back into the map.
+    /// </summary>
+    public List<string> WaterEnergyReport = new List<string>();
+
+    /// <summary>
+    /// Measurement only (#186 grain order 4): the grain loads of the final sediment walk (speed, depth, slope, per-class deposit,
+    /// local pick-up and load carried in per cell), kept for the invariant 9 diagnosis table. Null until the sediment walk has run.
+    /// Nothing reads it back into the map.
+    /// </summary>
+    public GrainLoads FinalGrains;
+
+    /// <summary>
+    /// Measurement only (#186 grain order 4): ground and water surface before the first feedback (aggradation) pass and after
+    /// each, for the invariant 2 and dry-hollow diagnosis lines. Null when no feedback pass ran. Nothing reads it back.
+    /// </summary>
+    public AggradationTrace Aggradation;
+
 
     public RiverPlan WorldRiver => Channels.Find(c => c.WorldRiver);
+}
+
+/// <summary>
+/// Measurement only (#186 grain order 4): what each feedback (aggradation) pass did to the ground and the water surface. Snapshot 0
+/// is the ground before the first pass; snapshot p + 1 the ground after pass p and its re-routing. Per pass also the rise it laid,
+/// which cells it treated as standing water (their water surface is not raised with the bed), which ran as moving water, and the
+/// deposit of each grain class the budget dropped in each cell. Copies only: nothing here is read back into the map.
+/// </summary>
+public sealed class AggradationTrace
+{
+    /// <summary>Ground height and water surface (spill surface the water was routed over), one copy per snapshot.</summary>
+    public readonly List<float[]> Bed = new List<float[]>(), Water = new List<float[]>();
+
+    /// <summary>Per pass: the graded rise of each cell (m).</summary>
+    public readonly List<float[]> Rise = new List<float[]>();
+
+    /// <summary>Per pass: cells treated as standing water (bed fills under the water) and cells of moving water.</summary>
+    public readonly List<bool[]> Standing = new List<bool[]>(), Moving = new List<bool[]>();
+
+    /// <summary>Per pass: [class][cell] deposit of the pass's sediment walk in the budget's units (null when the grain loads are off).
+    /// This is the walk's raw drop, before Aggrade sets the deposit to zero on cells that are not moving water and before Spread:
+    /// on standing water none of it is laid, and the alluvium spread in from moving neighbours is not recorded here.</summary>
+    public readonly List<float[][]> ClassDeposit = new List<float[][]>();
+
+    public int Passes => Rise.Count;
+
+    public void Snapshot(float[] bed, float[] water)
+    {
+        Bed.Add((float[])bed.Clone());
+        Water.Add((float[])water.Clone());
+    }
 }
 
 /// <summary>Cell index of a map position (clamped to the map).</summary>

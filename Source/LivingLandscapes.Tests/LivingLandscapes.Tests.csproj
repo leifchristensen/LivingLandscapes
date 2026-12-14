@@ -22,6 +22,9 @@
     <Compile Include="..\LivingLandscapes\Geology\GridMath.cs" Link="Linked\GridMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WaterFeatureMath.cs" Link="Linked\WaterFeatureMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\GroundCover.cs" Link="Linked\GroundCover.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\ScatterPlacement.cs" Link="Linked\ScatterPlacement.cs" />
+    <Compile Include="..\LivingLandscapes\DevTools\ForcedTileNotes.cs" Link="Linked\ForcedTileNotes.cs" />
+    <Compile Include="..\LivingLandscapes\DevTools\DryHollowBalance.cs" Link="Linked\DryHollowBalance.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WaterDefinition.cs" Link="Linked\WaterDefinition.cs" />
     <Compile Include="..\LivingLandscapes\Geology\BoundaryMath.cs" Link="Linked\BoundaryMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WaterBalanceMath.cs" Link="Linked\WaterBalanceMath.cs" />
@@ -38,12 +41,15 @@
     <Compile Include="..\LivingLandscapes\Geology\ConfluenceZones.cs" Link="Linked\ConfluenceZones.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Confluences.cs" Link="Linked\Confluences.cs" />
     <Compile Include="..\LivingLandscapes\Geology\JetKernel.cs" Link="Linked\JetKernel.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\JetProfile.cs" Link="Linked\JetProfile.cs" />
     <Compile Include="..\LivingLandscapes\Geology\SeaFill.cs" Link="Linked\SeaFill.cs" />
     <Compile Include="..\LivingLandscapes\Geology\SeaState.cs" Link="Linked\SeaState.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Sediment.cs" Link="Linked\Sediment.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Sediment.Grains.cs" Link="Linked\Sediment.Grains.cs" />
     <Compile Include="..\LivingLandscapes\Geology\DepositLedger.cs" Link="Linked\DepositLedger.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\RichSoilCap.cs" Link="Linked\RichSoilCap.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ErosionDeposit.cs" Link="Linked\ErosionDeposit.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\ErosionStep.cs" Link="Linked\ErosionStep.cs" />
     <Compile Include="..\LivingLandscapes\Geology\LooseGround.cs" Link="Linked\LooseGround.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WatershedMath.cs" Link="Linked\WatershedMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WorldAltitudeMath.cs" Link="Linked\WorldAltitudeMath.cs" />

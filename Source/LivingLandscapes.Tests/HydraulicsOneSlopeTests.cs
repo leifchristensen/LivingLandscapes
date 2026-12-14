@@ -12,7 +12,7 @@ namespace LivingLandscapes.Tests;
 public class HydraulicsOneSlopeTests
 {
     private const int JoinX = 7, JoinZ = 3;
-    private const float ManningN = 0.035f, JetWidths = 5f;
+    private const float ManningN = 0.035f;
 
     /// <summary>
     /// A hand-made join: a slow main river along the middle row (0,1) to (6,1) and a steep tributary falling from (3,0) into the
@@ -55,25 +55,40 @@ public class HydraulicsOneSlopeTests
         return (cells, receiver, discharge, filled, depth, width, At(3, 1), At(3, 0), At(2, 1));
     }
 
-    [Fact]
-    public void Speeds_KeepTheFasterTributarysJet_NotOnlyTheMainDonors()
+    /// <summary>The momentum-balance speed of a cell that water of the given donors (discharge, speed, step length) arrives at.</summary>
+    private static float Expected(float[] depth, float uniform, float manningN, params (float q, float u, float length)[] donors)
     {
-        var (cells, receiver, _, filled, depth, width, join, tributary, mainDonor) = Join();
-        float[] speeds = Hydraulics.Speeds(cells, receiver, null, filled, depth, width, JoinX, ManningN, JetWidths);
-        float length = JetWidths * Mathf.Max(width[join], 1f);
-        float fromTributary = Hydraulics.Jet(speeds[tributary], Hydraulics.StepLength(tributary, join, JoinX), length);
-        float fromMain = Hydraulics.Jet(speeds[mainDonor], Hydraulics.StepLength(mainDonor, join, JoinX), length);
-        float own = Hydraulics.Speed(depth[join], Hydraulics.ReachSlope(join, receiver, filled, JoinX), ManningN);
-        Assert.True(speeds[tributary] > speeds[mainDonor], "the tributary falls steeper, so it runs faster");
-        Assert.True(fromTributary > fromMain && fromTributary > own, "fixture: the tributary's jet is what the join keeps");
-        Assert.Equal(fromTributary, speeds[join]);
+        float q = 0f, qu = 0f, ql = 0f;
+        foreach (var d in donors)
+        {
+            q += d.q;
+            qu += d.q * d.u;
+            ql += d.q * d.length;
+        }
+        float incoming = (float)Principles.FlowMomentum.JoinedSpeed(qu, q);
+        float dep = Mathf.Max(depth[0], 0.01f);
+        return (float)Principles.FlowMomentum.SpeedAfterStep(incoming, uniform, dep, Principles.FlowResistance.DragCoefficient(dep, manningN), ql / q);
     }
 
     [Fact]
-    public void Speeds_AreManningOnTheReachSlopeOrTheFastestDonorsJet()
+    public void Speeds_AtAJoin_MixTheDonorsMomentum_ThenRelaxTowardsManning()
     {
-        var (cells, receiver, _, _, filled, depth, width) = HydraulicsTests.Network();
-        float[] speeds = Hydraulics.Speeds(cells, receiver, null, filled, depth, width, HydraulicsTests.SizeX, ManningN, JetWidths);
+        var (cells, receiver, discharge, filled, depth, _, join, tributary, mainDonor) = Join();
+        float[] speeds = Hydraulics.Speeds(cells, receiver, null, null, discharge, filled, depth, JoinX, ManningN);
+        float own = Hydraulics.Speed(depth[join], Hydraulics.ReachSlope(join, receiver, filled, JoinX), ManningN);
+        Assert.True(speeds[tributary] > speeds[mainDonor], "the tributary falls steeper, so it runs faster");
+        float expected = Expected(depth, own, ManningN,
+            (discharge[tributary], speeds[tributary], Hydraulics.StepLength(tributary, join, JoinX)),
+            (discharge[mainDonor], speeds[mainDonor], Hydraulics.StepLength(mainDonor, join, JoinX)));
+        Assert.Equal(expected, speeds[join], 4);
+        Assert.True(speeds[join] > speeds[mainDonor], "the faster tributary speeds the joined water up");
+    }
+
+    [Fact]
+    public void Speeds_StartAtManning_AndMoveGraduallyTowardsItDownTheChannel()
+    {
+        var (cells, receiver, _, discharge, filled, depth, _) = HydraulicsTests.Network();
+        float[] speeds = Hydraulics.Speeds(cells, receiver, null, null, discharge, filled, depth, HydraulicsTests.SizeX, ManningN);
         var donors = new Dictionary<int, List<int>>();
         foreach (int c in cells)
         {
@@ -86,35 +101,104 @@ public class HydraulicsOneSlopeTests
         int joins = 0;
         foreach (int c in cells)
         {
-            float expected = Hydraulics.Speed(depth[c], Hydraulics.ReachSlope(c, receiver, filled, HydraulicsTests.SizeX), ManningN);
-            if (donors.TryGetValue(c, out List<int> from))
+            float own = Hydraulics.Speed(depth[c], Hydraulics.ReachSlope(c, receiver, filled, HydraulicsTests.SizeX), ManningN);
+            if (!donors.TryGetValue(c, out List<int> from))
             {
-                joins += from.Count > 1 ? 1 : 0;
-                foreach (int d in from)
-                    expected = Mathf.Max(expected, Hydraulics.Jet(speeds[d], Hydraulics.StepLength(d, c, HydraulicsTests.SizeX), JetWidths * Mathf.Max(width[c], 1f)));
+                Assert.Equal(own, speeds[c]);
+                continue;
             }
-            Assert.Equal(expected, speeds[c]);
+            joins += from.Count > 1 ? 1 : 0;
+            var arriving = from.ConvertAll(d => (discharge[d], speeds[d], Hydraulics.StepLength(d, c, HydraulicsTests.SizeX))).ToArray();
+            var one = new float[] { depth[c] };
+            Assert.Equal(Expected(one, own, ManningN, arriving), speeds[c], 4);
         }
         Assert.True(joins >= 3);
     }
 
     [Fact]
-    public void Speeds_AreDeterministic_AndHandTheJetToASplitsSecondWay()
+    public void Speeds_AreDeterministic_AndHandAShareOfTheMomentumToASplitsSecondWay()
     {
-        var (cells, receiver, _, filled, depth, width, join, tributary, _) = Join();
+        var (cells, receiver, discharge, filled, depth, _, join, tributary, mainDonor) = Join();
         var secondary = new int[filled.Length];
         for (int i = 0; i < secondary.Length; i++)
             secondary[i] = -1;
         int beside = 1 * JoinX + 4;
         secondary[tributary] = beside;
-        float[] a = Hydraulics.Speeds(cells, receiver, secondary, filled, depth, width, JoinX, ManningN, JetWidths);
-        float[] b = Hydraulics.Speeds(cells, receiver, secondary, filled, depth, width, JoinX, ManningN, JetWidths);
+        var share = new float[filled.Length];
+        share[tributary] = 0.5f;
+        float[] a = Hydraulics.Speeds(cells, receiver, secondary, share, discharge, filled, depth, JoinX, ManningN);
+        float[] b = Hydraulics.Speeds(cells, receiver, secondary, share, discharge, filled, depth, JoinX, ManningN);
         Assert.Equal(a, b);
-        float[] without = Hydraulics.Speeds(cells, receiver, null, filled, depth, width, JoinX, ManningN, JetWidths);
-        float jet = Hydraulics.Jet(a[tributary], Hydraulics.StepLength(tributary, beside, JoinX), JetWidths * Mathf.Max(width[beside], 1f));
-        Assert.True(a[beside] >= jet);
-        Assert.True(a[beside] >= without[beside]);
-        Assert.Equal(without[join], a[join]);
+        float[] without = Hydraulics.Speeds(cells, receiver, null, null, discharge, filled, depth, JoinX, ManningN);
+        Assert.Equal(without[tributary], a[tributary]);
+        // The join receives half the tributary's water; the cell beside the join receives the other half besides the main river.
+        float ownJoin = Hydraulics.Speed(depth[join], Hydraulics.ReachSlope(join, receiver, filled, JoinX), ManningN);
+        Assert.Equal(Expected(depth, ownJoin, ManningN,
+            (discharge[tributary] * 0.5f, a[tributary], Hydraulics.StepLength(tributary, join, JoinX)),
+            (discharge[mainDonor], a[mainDonor], Hydraulics.StepLength(mainDonor, join, JoinX))), a[join], 4);
+        float ownBeside = Hydraulics.Speed(depth[beside], Hydraulics.ReachSlope(beside, receiver, filled, JoinX), ManningN);
+        Assert.Equal(Expected(depth, ownBeside, ManningN,
+            (discharge[tributary] * 0.5f, a[tributary], Hydraulics.StepLength(tributary, beside, JoinX)),
+            (discharge[join], a[join], Hydraulics.StepLength(join, beside, JoinX))), a[beside], 4);
+        Assert.NotEqual(without[join], a[join]);
+        Assert.NotEqual(without[beside], a[beside]);
+    }
+
+    /// <summary>A straight channel of the given bed heights (one cell each, water level = bed), all the same depth and discharge.</summary>
+    private static float[] Chain(float[] bed, float depthHere, out float[] uniform)
+    {
+        int n = bed.Length;
+        var receiver = new int[n];
+        var depth = new float[n];
+        var discharge = new float[n];
+        var cells = new List<int>();
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = i + 1 < n ? i + 1 : -1;
+            depth[i] = depthHere;
+            discharge[i] = 10f;
+            cells.Add(i);
+        }
+        uniform = new float[n];
+        for (int i = 0; i < n; i++)
+            uniform[i] = Hydraulics.Speed(depth[i], Hydraulics.ReachSlope(i, receiver, bed, n), ManningN);
+        return Hydraulics.Speeds(cells, receiver, null, null, discharge, bed, depth, n, ManningN);
+    }
+
+    [Fact]
+    public void Speeds_SpeedUpGraduallyOnASteeperReach_WithoutOvershootingManning()
+    {
+        // Gentle for six cells, then steep: the speed rises along the steep reach but stays between the incoming and the Manning speed.
+        var bed = new float[14];
+        for (int i = 0; i < bed.Length; i++)
+            bed[i] = i < 6 ? 10f - 0.01f * i : 10f - 0.06f - 0.5f * (i - 6);
+        float[] speeds = Chain(bed, 0.5f, out float[] uniform);
+        int first = 8;
+        Assert.True(uniform[first] > speeds[5], "the steep reach has a higher uniform speed");
+        for (int i = first; i < bed.Length - 2; i++)
+        {
+            Assert.True(speeds[i] > speeds[i - 1], "still speeding up at " + i);
+            Assert.True(speeds[i] < uniform[i] + 1e-4f, "never past the Manning speed at " + i);
+        }
+    }
+
+    [Fact]
+    public void Speeds_DeepWater_KeepsMoreOfItsExcessSpeedOverTheSameDistanceThanShallowWater()
+    {
+        // A fast reach runs onto a flat one; the share of the excess speed (squared, the momentum flux) still left four cells on
+        // is larger for deep water: the relaxation length is d / (2 Cf), depth in the numerator.
+        float Kept(float depthHere)
+        {
+            var bed = new float[12];
+            for (int i = 0; i < bed.Length; i++)
+                bed[i] = i < 3 ? 10f - 0.5f * i : 9f - 0.001f * i;
+            float[] speeds = Chain(bed, depthHere, out float[] uniform);
+            float target = uniform[8] * uniform[8];
+            return (speeds[8] * speeds[8] - target) / (speeds[3] * speeds[3] - target);
+        }
+        float deep = Kept(2f), shallow = Kept(0.3f);
+        Assert.True(shallow > 0f && shallow < 1f);
+        Assert.True(deep > shallow, $"deep {deep} should keep more than shallow {shallow}");
     }
 
     [Fact]

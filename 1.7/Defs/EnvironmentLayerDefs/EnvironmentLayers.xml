@@ -80,6 +80,14 @@
             <li><biome>Desert</biome><absorption>0.6</absorption></li>
             <li><biome>ExtremeDesert</biome><absorption>0.7</absorption></li>
           </biomeAbsorption>
+          <sediment>
+            <!-- Overbank floods: how much of a river's mud passes in flood, 0 to 1. Each running
+                 channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its floodplain (w the fines' fall
+                 speed, A the floodable ground beside that cell, Q the water passing). 0 switches the floods off. Calibrated (we-8) on g1 and h1
+                 against the single-lump path since deleted (grain-6): 1 put the silty share of the sediment cells closest to
+                 that reference without exceeding it (0.25 and 0.5 stayed further below). -->
+            <floodShare>1</floodShare>
+          </sediment>
         </terrainChannels>
         <cellSize>1</cellSize>
         <strata>
@@ -131,19 +139,16 @@
         <areaExponent>0.5</areaExponent>
         <hillslopeDiffusion>0.12</hillslopeDiffusion>
         <regionalUpliftBias>0.5</regionalUpliftBias>
-        <riverInflow>8</riverInflow>
         <!-- Deltas (DELTA-MODEL-PLAN.md D3): the sea keeps river sediment in the last stillstandShare of the run (R26). The waves' capacity
              at the biggest mouth is energy / waveEnergyReference of its own load (river-to-wave ratio R = reference / energy); the energy is a stand-in (R27) until
-             each shore cell has its own exposure: low at a RiverDelta tile, higher on an open coast. The jet settles over seaJetSettleWidths
-             mouth widths, out to seaJetReachLengths settling lengths. One scale for delta size, never per hilliness. -->
+             each shore cell has its own exposure: low at a RiverDelta tile, higher on an open coast. The jet settles each grain class over its own
+             settling length (speed x depth / fall speed), the speed falling as the jet spreads (P27, the map-drawing step's law). One scale for delta size, never per hilliness. -->
         <stillstandShare>0.03</stillstandShare>
         <deltaWaveEnergy>0.1</deltaWaveEnergy>
         <openWaveEnergy>0.9</openWaveEnergy>
         <waveEnergyReference>0.45</waveEnergyReference>
         <seaMetresPerReferenceRiver>70</seaMetresPerReferenceRiver>
         <seaReferenceRiverWidth>12</seaReferenceRiverWidth>
-        <seaJetSettleWidths>5</seaJetSettleWidths>
-        <seaJetReachLengths>3</seaJetReachLengths>
         <seaJetMaxReach>50</seaJetMaxReach>
         <seaJetWindowMargin>8</seaJetWindowMargin>
         <seaJetSpread>0.12</seaJetSpread>
