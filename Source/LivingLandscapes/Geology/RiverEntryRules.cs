@@ -10,14 +10,6 @@ namespace LivingLandscapes.Geology;
 public static class RiverEntryRules
 {
     /// <summary>
-    /// The drainage area (model cells) a world river brings in where it enters (mass conservation along the river, P2 routing):
-    /// vanilla's world flow through the tile it comes from, in tiles of this tile's rainfall, times the model cells in a tile.
-    /// It follows the upstream river's own flow, so two rivers enter in the ratio of their flows; there is no floor (issue #274).
-    /// Float arithmetic in the order the generator always used (#262).
-    /// </summary>
-    public static float EntryInflow(float worldFlow, float rainfall, float cellsPerTile) => worldFlow / rainfall * cellsPerTile;
-
-    /// <summary>
     /// A cell on the map's border: the only place water from beyond the map can come in. Water that appears inside (the
     /// springs a headwater river rises from) is a source, not an entry.
     /// </summary>

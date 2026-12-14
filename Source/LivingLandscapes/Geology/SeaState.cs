@@ -186,10 +186,11 @@ public static class SeaFillPass
 
     /// <summary>
     /// The discharge of the main mouth against the reference river's: hydraulic geometry gives width ~ sqrt(discharge), so the ratio is (width /
-    /// reference width) squared. 0 when a width is missing. Note (issue #274, layer 20): the erosion model's own inflow does follow each
-    /// world river's flow (it never had a floor that decided a map), so this width-class weight and <see cref="Scale"/> replace a load that
-    /// already carries the river's size; removing them waits for the owner's decision on the units of that load (catchment at world size or
-    /// at map scale, and the time one pass stands for).
+    /// reference width) squared. 0 when a width is missing. Note (issue #274, layer 20): the erosion model's own inflow follows each world
+    /// river's flow (its old floor of 8 x the region's cells set the inflow on none of the logged maps, and is gone), so this width-class
+    /// weight and <see cref="Scale"/> (70 m per pass, R24 in this code, not the register's R24) replace a load that already carries the
+    /// river's size. They are rules without a law; removing them waits for the owner's decision on the units of that load (one worldwide
+    /// factor turning the model's load into metres of sea floor, and how much time one pass stands for).
     /// </summary>
     public static double DischargeWeight(Settings s)
     {
@@ -203,8 +204,8 @@ public static class SeaFillPass
     /// <summary>
     /// Metres of sea floor (summed over cells) per unit of the model's load this pass: the biggest mouth delivers
     /// <see cref="Settings.MetresPerReferenceRiver"/> times its discharge weight, every other mouth its share of the biggest's load. The model's load
-    /// itself has no physical size (it is a yield weighted by an inflow floor, and varies tens of times between maps for the same river), so only
-    /// its proportions between mouths are used. 0 when anything is missing or not a finite positive number (no scale: every load is booked as
+    /// itself has no defined physical size yet (no worldwide load-to-metres factor and no time per pass, issue #274; it spans about seven
+    /// orders of magnitude between the logged maps), so only its proportions between mouths are used. 0 when anything is missing or not a finite positive number (no scale: every load is booked as
     /// noRoom, never lost and never NaN).
     /// </summary>
     public static double Scale(Settings s, double mainLoad)

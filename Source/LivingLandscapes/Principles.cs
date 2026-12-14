@@ -829,6 +829,24 @@ internal static class DrainageNetwork
         discharge >= baseThreshold / Math.Max(drainageDensity, 1e-6);
 
     /// <summary>
+    /// The drainage area behind a river's discharge (mass conservation at steady state, P2 routing: discharge = runoff per unit
+    /// area x drainage area, so A = Q / r). A world river entering the map brings the catchment its own flow implies.
+    /// </summary>
+    /// <param name="flow">Discharge Q, in the unit the runoff is counted in per unit area (vanilla's world flow is rainfall summed over tiles).</param>
+    /// <param name="runoffPerUnitArea">Runoff r produced per unit area, in the same unit (one tile's rainfall).</param>
+    /// <returns>Drainage area in the unit area of <paramref name="runoffPerUnitArea"/> (tiles of that rainfall). The caller converts it to
+    /// its own cells (a map-scale factor at the call) and guards a zero runoff.</returns>
+    public static double DrainageAreaFromFlow(double flow, double runoffPerUnitArea) => flow / runoffPerUnitArea;
+
+    /// <summary>
+    /// Float twin of <see cref="DrainageAreaFromFlow"/> for the terrain core: divided in float, as the map code always did (#262).
+    /// </summary>
+    /// <param name="flow">Discharge Q, in the unit the runoff is counted in per unit area.</param>
+    /// <param name="runoffPerUnitArea">Runoff r produced per unit area, in the same unit.</param>
+    /// <returns>Drainage area in the unit area of <paramref name="runoffPerUnitArea"/>.</returns>
+    public static float DrainageAreaFromFlowFloat(float flow, float runoffPerUnitArea) => flow / runoffPerUnitArea;
+
+    /// <summary>
     /// Strahler stream order: a stream's order is the highest order among its tributaries, plus one when at least two of them
     /// share that order.
     /// </summary>

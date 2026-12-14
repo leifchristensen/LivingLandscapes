@@ -330,8 +330,12 @@ public static class LandscapeGenerator
         float[] inflow = new float[gx * gz];
         float cellsPerTile = Mathf.Pow(p.tileSpacingMetres / metresPerModelCell, 2f);
         float rainfall = Mathf.Max(1f, map.TileInfo.rainfall);
+        // A world river brings the catchment its own upstream flow implies (P2 routing, mass conservation; issue #274, no floor):
+        // vanilla's world flow in tiles of this tile's rainfall, times the model cells in a tile (the map-scale factor, here).
+        // Where vanilla's world flow cannot be worked out, WorldFlow gives the upstream tile's own rainfall: about one tile of
+        // catchment. The course's receivers carry the water to the exit whatever the inflow (invariant 7 does not rest on it).
         for (int k = 0; k < entries.Count; k++)
-            inflow[entries[k].cell] += RiverEntryRules.EntryInflow(entryFlows[k], rainfall, cellsPerTile);
+            inflow[entries[k].cell] += Principles.DrainageNetwork.DrainageAreaFromFlowFloat(entryFlows[k], rainfall) * cellsPerTile;
 
         float[] courseFlow = null;
         // Where the world says the river leaves the map window: the course passes through it on its way to the region's exit.
