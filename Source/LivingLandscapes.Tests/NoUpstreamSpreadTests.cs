@@ -88,6 +88,117 @@ public class NoUpstreamSpreadTests
         Assert.True(across > 0f, "the deposit spreads across the flow onto the floodplain beside the drop");
         Assert.True(downstream > 0f, "the deposit spreads on down the flow");
     }
+
+    /// <summary>
+    /// A tight bend (a meander neck): the river runs toward +x along row <c>UpperArm</c>, turns down two cells at x = 20 and runs back
+    /// toward -x along row <c>Row</c>, so the two arms pass two cells apart. Sand is dropped at x = 12 on the lower arm. The upper
+    /// arm's bed beside it lies across the drop's own flow (the line through the drop rules nothing out there) and its water
+    /// stands as high as the drop's, yet that water runs round the bend to the drop: it is upstream, and nothing may land on it.
+    /// The ground between the arms is not channel and takes its share.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADropLaysNothingOnTheUpstreamArmOfABend(bool useFlow)
+    {
+        const int UpperArm = Row - 2, Turn = 20;
+        int n = SizeX * SizeZ;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        var filled = new float[n];
+        var width = new float[n];
+        var speed = new float[n];
+        var depth = new float[n];
+        Vector2[] flow = useFlow ? new Vector2[n] : null;
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = -1;
+            width[i] = 2f;
+            speed[i] = 1.2f;
+            depth[i] = 1f;
+            filled[i] = 1f;
+        }
+        void Add(int x, int z, int nx, int nz, Vector2 dir)
+        {
+            int c = z * SizeX + x;
+            cells.Add(c);
+            receiver[c] = nx >= 0 && nx < SizeX ? nz * SizeX + nx : -1;
+            if (flow != null)
+                flow[c] = dir;
+        }
+        for (int x = 0; x < Turn; x++)
+            Add(x, UpperArm, x + 1, UpperArm, new Vector2(1f, 0f));
+        Add(Turn, UpperArm, Turn, UpperArm + 1, new Vector2(0f, 1f));
+        Add(Turn, UpperArm + 1, Turn, Row, new Vector2(0f, 1f));
+        for (int x = Turn; x >= 0; x--)
+            Add(x, Row, x - 1, Row, new Vector2(-1f, 0f));
+        var p = new SedimentSettings { minThickness = 0f };
+        var grains = new GrainLoads(p, speed, depth) { Deposit = new float[p.grains.Count][] };
+        for (int k = 0; k < p.grains.Count; k++)
+            grains.Deposit[k] = new float[n];
+        var deposit = new float[n];
+        int at = Row * SizeX + Drop;
+        deposit[at] = 0.05f;
+        grains.Deposit[1][at] = 0.05f; // sand
+        Sediment.Spread(cells, receiver, flow, deposit, new float[n], width, filled, filled, SizeX, SizeZ, p, new DepositLedger(p), out _,
+            out _, out float[] laid, grains: grains);
+        float upperArm = 0f, between = 0f;
+        for (int x = 0; x <= Turn; x++)
+            upperArm += laid[UpperArm * SizeX + x];
+        for (int x = 0; x <= Drop; x++)
+            between += laid[(UpperArm + 1) * SizeX + x];
+        Assert.Equal(0f, upperArm);
+        Assert.True(between > 0f, "the ground between the arms, across the drop's flow, takes its share");
+    }
+
+    /// <summary>
+    /// Hydraulic head: ground under the flood surface but holding water that stands above it (a hollow filled to its spill level
+    /// higher than the drop's flood surface) cannot be reached by the drop's water, so nothing is laid there.
+    /// </summary>
+    [Fact]
+    public void ADropLaysNothingWhereWaterStandsAboveItsFloodSurface()
+    {
+        int n = SizeX * SizeZ;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        var filled = new float[n];
+        var natural = new float[n];
+        var width = new float[n];
+        var speed = new float[n];
+        var depth = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = -1;
+            width[i] = 2f;
+            speed[i] = 1.2f;
+            depth[i] = 1f;
+            filled[i] = 1f;
+            natural[i] = 1f;
+        }
+        for (int x = 0; x < SizeX; x++)
+        {
+            int c = Row * SizeX + x;
+            cells.Add(c);
+            receiver[c] = x + 1 < SizeX ? c + 1 : -1;
+        }
+        // A hollow on the bank just below the drop: its ground is low, its water stands 100 m up (far above any flood stage).
+        int hollow = (Row + 1) * SizeX + Drop + 1;
+        natural[hollow] = 0.5f;
+        filled[hollow] = 101f;
+        var p = new SedimentSettings { minThickness = 0f };
+        var grains = new GrainLoads(p, speed, depth) { Deposit = new float[p.grains.Count][] };
+        for (int k = 0; k < p.grains.Count; k++)
+            grains.Deposit[k] = new float[n];
+        var deposit = new float[n];
+        int at = Row * SizeX + Drop;
+        deposit[at] = 0.05f;
+        grains.Deposit[1][at] = 0.05f; // sand
+        Sediment.Spread(cells, receiver, null, deposit, new float[n], width, filled, natural, SizeX, SizeZ, p, new DepositLedger(p), out _,
+            out _, out float[] laid, grains: grains);
+        Assert.Equal(0f, laid[hollow]);
+        Assert.True(laid[hollow + 1] > 0f, "the bank beside the hollow, under the flood surface, still takes its share");
+    }
+
     [Fact]
     public void TheFloodplainLawsFloatTwinIsTheSpreadsOldKernel()
     {
