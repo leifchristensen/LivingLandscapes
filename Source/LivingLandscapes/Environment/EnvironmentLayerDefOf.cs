@@ -25,8 +25,6 @@ public static class EnvironmentLayerDefOf
     public static EnvironmentLayerDef LL_Sun;
     public static EnvironmentLayerDef LL_Shade;
     public static EnvironmentLayerDef LL_Fitness;
-    public static EnvironmentLayerDef LL_Settlement;
-    public static EnvironmentLayerDef LL_Interest;
     public static EnvironmentLayerDef LL_Alluvium;
     public static EnvironmentLayerDef LL_StandAge;
     public static EnvironmentLayerDef LL_FeatureRegion;

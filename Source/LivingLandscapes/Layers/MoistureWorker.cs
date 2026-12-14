@@ -20,7 +20,7 @@ public class MoistureExtension : DefModExtension
     public float aridityHalf = 0.5f;
 
     /// <summary>
-    /// What the terrain readers (soil fertility, wet ground, settlement siting) read of the water field (#132). Off (the
+    /// What the terrain readers (soil fertility, wet ground) read of the water field (#132). Off (the
     /// default, and what every map uses today): they read the topographic wetness W alone, exactly as before the two water
     /// layers were merged. On: they read the ground term G = 1 - (1 - C)(1 - W) - the wetness raised by the moisture the
     /// rain already keeps in drained ground - so a wet climate makes ground wetter even on a slope. Plants always read the
