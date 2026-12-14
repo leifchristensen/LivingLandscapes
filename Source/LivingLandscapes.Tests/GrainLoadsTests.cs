@@ -1300,7 +1300,7 @@ public class GrainLoadsTests
     /// hands the river follows that slope (0.215 at x=5, 0.560 at x=7).
     ///
     /// This test pins the MODEL bug, not a legitimate process. Measured against the mix it is handed at each cell the river still
-    /// lays a bed that coarsens (supply-relative climb 0.125 with real fall speeds, under the 0.15 tolerance; at x=7 the bed is 0.80
+    /// lays a bed that coarsens (supply-relative climb 0.125 with real fall speeds before L19, 0.086 since, under the 0.15 tolerance; at x=7 the bed is 0.80
     /// against a mix of 0.560), so "the valley steepened under it" does not explain it. The cause is in the scour: over loose alluvium the flow takes up as
     /// much as its capacity allows (Sediment.Grains.cs:277-278, capacity proportional to slope, :262) and the mix it takes is graded
     /// by slope alone (:279), but what it can keep is decided by its speed (GrainLoads.Excess, :100-117). On the steep stretch the
@@ -1309,6 +1309,10 @@ public class GrainLoadsTests
     /// :282-284); the scour is not (:288 uses the raw mix) - one rule, two definitions. The fix must grade the scoured mix by
     /// competence too; when it does, asserts 2, 4 and 5 below flip and this test becomes the one that a lone river fines even where
     /// its reach steepens.
+    ///
+    /// L19 (line numbers above are from before it): the fixture hands its loose alluvium to the walk as beach sand (the sand
+    /// parameter). Since L19 that loose-sand top-up is booked all to the sand class (a grain keeps its size when it is picked up);
+    /// only the bed erosion still takes the slope-graded mix. That is why the supply-relative excess fell from 0.125 to 0.086.
     /// </summary>
     [Fact]
     public void AnAggradingChannelCoarsensItsBedWhereTheReachSteepens()

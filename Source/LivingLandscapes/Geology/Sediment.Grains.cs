@@ -649,8 +649,10 @@ public static partial class Sediment
             // shear, 1 - tau_c / tau; Shields is the criterion for loose, non-cohesive grains, so loose sand is no exception), and a
             // graded river entering the map carries only what its stress on the mean slope can move (its plain mix times the factor:
             // the factor is its one threshold, so the speed logistic of EntryMix is not applied as well). Only the ground the impact
-            // gouged joins with the plain mix: the impact, not the flow, broke it loose. With the threshold off the supply is split
-            // exactly as before. Each part is added on its own (no subtraction), so a cell with nothing gouged adds exactly nothing.
+            // gouged joins with the plain mix: the impact, not the flow, broke it loose. Loose beach sand joins as sand (L19: a grain
+            // keeps its size when it is picked up). With the threshold off the supply is split as before, except that a beach top-up
+            // is booked as sand there too. Each part is added on its own (no subtraction), so a cell with nothing gouged adds exactly
+            // nothing.
             bool threshold = p.motionThreshold && !still;
             if (threshold)
             {
@@ -684,10 +686,12 @@ public static partial class Sediment
             grains.CarriedIn[c] = loadHere;
             for (int i = 0; i < k; i++)
             {
-                // Without the threshold: the beach top-up with the beach's grain, the entry by competence, the rest with the supply's mix.
+                // Without the threshold: on a beach the top-up with the beach's grain, the entry by competence and the bed and gouged
+                // ground with the supply's mix, each part on its own (no subtraction, so no rounding below zero); off a beach exactly
+                // the old split.
                 float added = threshold ? addedByClass[i]
-                    : entryByCompetence ? (supply - entry - sandTopUp) * mix[i] + sandTopUp * beachMix[i] + entry * entryMix[i]
-                    : (supply - sandTopUp) * mix[i] + sandTopUp * beachMix[i];
+                    : sandTopUp > 0f ? (erosion + gougedHere) * mix[i] + sandTopUp * beachMix[i] + (entryByCompetence ? entry * entryMix[i] : 0f)
+                    : entryByCompetence ? (supply - entry) * mix[i] + entry * entryMix[i] : supply * mix[i];
                 avail[i] = load[i][c] + added;
                 grains.Supplied[i] += added;
             }
