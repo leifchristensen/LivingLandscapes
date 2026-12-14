@@ -43,7 +43,7 @@ public static class WaterFieldMath
     public static float GroundTerm(float wetness, float climate) => 1f - (1f - climate) * (1f - wetness);
 
     /// <summary>
-    /// What a terrain reader (fertility patch, wet ground, settlement siting) reads: the topographic wetness
+    /// What a terrain reader (fertility patch, wet ground) reads: the topographic wetness
     /// <paramref name="wetness"/> while <paramref name="terrainReadsMoisture"/> is off - exactly what it read before the
     /// two water layers were merged - and the ground term <see cref="GroundTerm"/> of that wetness and the climate
     /// baseline <paramref name="climate"/> when it is on.

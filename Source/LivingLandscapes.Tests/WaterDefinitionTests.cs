@@ -63,7 +63,6 @@ public class WaterDefinitionTests
 
     [Theory]
     [InlineData("Layers/WaterDistanceWorker.cs", "WaterDefinition.DistanceByTerrain")]
-    [InlineData("Layers/SettlementWorker.cs", "WaterDefinition.DistanceByCover")]
     [InlineData("Geology/VanillaTerrainWriter.cs", "WaterDefinition.DistanceByDepth")]
     [InlineData("Geology/GroundRules.cs", "WaterDefinition.IsCover")]
     [InlineData("Patches/Patch_TileMutatorWorker_River_GetDepth.cs", "GroundCovers.IsWaterTerrain")]
@@ -75,7 +74,6 @@ public class WaterDefinitionTests
 
     [Theory]
     [InlineData("Layers/WaterDistanceWorker.cs")]
-    [InlineData("Layers/SettlementWorker.cs")]
     [InlineData("Geology/VanillaTerrainWriter.cs")]
     public void ConsumerKeepsNoWaterTestOfItsOwn(string file)
     {

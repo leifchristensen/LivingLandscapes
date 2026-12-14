@@ -52,7 +52,6 @@ public class WaterFormulaOnceTests
     [Theory]
     [InlineData("Patches", "Patch_GenStep_ElevationFertility_Generate.cs")] // the wet-ground writer
     [InlineData("Geology", "VanillaTerrainWriter.cs")]                       // the ground rules and Stagnation
-    [InlineData("Layers", "SettlementWorker.cs")]                            // settlement siting
     [InlineData("Layers", "MoistureWorker.cs")]                              // the plants' full moisture
     public void WaterReadersAskTheOneWaterField(string folder, string file)
     {

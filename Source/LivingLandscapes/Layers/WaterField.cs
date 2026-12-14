@@ -6,7 +6,7 @@ namespace LivingLandscapes.Layers;
 /// <summary>
 /// The water field the terrain is built on (#132, plan decision D4). The law of how the water sources combine is written
 /// once, in <see cref="WaterFieldMath"/>; this is the game-side door to it, so that every reader that asks "how wet is
-/// this ground" (soil fertility, wet ground, settlement siting) asks the same question the same way and follows the same
+/// this ground" (soil fertility, wet ground) asks the same question the same way and follows the same
 /// switch. While <see cref="MoistureExtension.terrainReadsMoisture"/> is off - the default - those readers get the
 /// topographic wetness grid (<c>LL_Wetness</c>) unchanged, cell for cell, exactly as before the two water layers were
 /// merged. With it on they get the ground term G: that wetness raised by the moisture the rain already keeps in freely

@@ -32,12 +32,6 @@ public class LivingLandscapesSettings : ModSettings
     /// <summary>How strongly the ecology applies, 0 (vanilla) to 1 (full).</summary>
     public float habitatStrength = 1f;
 
-    /// <summary>
-    /// Gameplay siting ("dial back to fun"): the start spot, mineable resources and discoveries follow the ground's suitability
-    /// instead of vanilla's random picks. Off: vanilla's placement.
-    /// </summary>
-    public bool gameplaySiting = true;
-
     /// <summary>Pawns walk more slowly uphill than across or downhill, and plan routes over gentle ground.</summary>
     public bool slopeMovement = true;
 
@@ -64,7 +58,6 @@ public class LivingLandscapesSettings : ModSettings
         Scribe_Values.Look(ref scatteredRuins, "scatteredRuins", false);
         Scribe_Values.Look(ref plantEcology, "plantEcology", true);
         Scribe_Values.Look(ref habitatStrength, "habitatStrength", 1f);
-        Scribe_Values.Look(ref gameplaySiting, "gameplaySiting", true);
         Scribe_Values.Look(ref slopeMovement, "slopeMovement", true);
         Scribe_Values.Look(ref fireRainDelayHours, "fireRainDelayHours", 0f);
         Scribe_Values.Look(ref watershedRivers, "watershedRivers", WatershedMode.WithRealisticPlanets2);

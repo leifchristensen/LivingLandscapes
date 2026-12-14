@@ -12,8 +12,6 @@ public static class Patch_TileMutatorWorker_MixedBiome_Init
 {
     public static void Postfix(TileMutatorWorker_MixedBiome __instance, Map map)
     {
-        if (!GameplaySiting.Enabled)
-            return;
         try
         {
             Ecotone.Blur(map, __instance.def.GetModExtension<EcotoneExtension>() ?? new EcotoneExtension());

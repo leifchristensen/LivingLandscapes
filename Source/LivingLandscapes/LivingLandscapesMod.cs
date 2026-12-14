@@ -60,9 +60,6 @@ public class LivingLandscapesMod : Mod
         Settings.fireRainDelayHours = UnityEngine.Mathf.Round(listing.Slider(Settings.fireRainDelayHours, 0f, LivingLandscapesSettings.FireRainNever));
         listing.Gap();
 
-        listing.CheckboxLabeled("LL_GameplaySiting".Translate(), ref Settings.gameplaySiting, "LL_GameplaySitingTip".Translate());
-        listing.Gap();
-
         listing.CheckboxLabeled("LL_SlopeMovement".Translate(), ref Settings.slopeMovement, "LL_SlopeMovementTip".Translate());
         listing.Gap();
 

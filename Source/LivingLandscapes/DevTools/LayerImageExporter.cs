@@ -74,7 +74,7 @@ public static class LayerImageExporter
         summary.AppendLine($"layers hash: {LayersHash(map, environment)}");
         ExportTerrainMap(map, Path.Combine(Folder, "Map.png"));
         Invariants.Report(map, summary);
-        GameplayReport.Append(map, summary);
+        TerrainReport(map, summary);
         CliffReport.Append(map, summary);
         FeatureRegionReport.Append(map, summary);
         File.WriteAllText(Path.Combine(Folder, "summary.txt"), summary.ToString());
@@ -161,7 +161,6 @@ public static class LayerImageExporter
 
         if (outlines != null)
             DrawOutlines(pixels, width, height, sizeX, sizeZ, outlines, style.contourColor);
-        MarkStartSpot(map, pixels, width);
         var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
         texture.SetPixels(pixels);
         texture.Apply();
@@ -278,7 +277,6 @@ public static class LayerImageExporter
                 }
             }
         }
-        MarkStartSpot(map, pixels, sizeX * PixelsPerCell);
         var texture = new Texture2D(sizeX * PixelsPerCell, sizeZ * PixelsPerCell, TextureFormat.RGBA32, false);
         texture.SetPixels(pixels);
         texture.Apply();
@@ -301,31 +299,18 @@ public static class LayerImageExporter
         File.WriteAllText(Path.Combine(Folder, "log.txt"), text.ToString());
     }
 
-    /// <summary>A magenta ring round the start spot, a cyan dot on the settlement anchor.</summary>
-    private static void MarkStartSpot(Map map, Color[] pixels, int width)
+    /// <summary>One summary line: how much of the map is rock and natural roof.</summary>
+    private static void TerrainReport(Map map, StringBuilder summary)
     {
-        var environment = map.GetComponent<MapComponent_Environment>();
-        if (environment == null)
-            return;
-        void Ring(IntVec3 cell, int radius, Color color)
+        int rock = 0, roofed = 0;
+        foreach (IntVec3 c in map.AllCells)
         {
-            if (!cell.IsValid)
-                return;
-            int cx = cell.x * PixelsPerCell + PixelsPerCell / 2, cy = cell.z * PixelsPerCell + PixelsPerCell / 2;
-            for (int dy = -radius; dy <= radius; dy++)
-            {
-                for (int dx = -radius; dx <= radius; dx++)
-                {
-                    int d2 = dx * dx + dy * dy;
-                    int x = cx + dx, y = cy + dy;
-                    if (d2 > radius * radius || d2 < (radius - 2) * (radius - 2) || x < 0 || y < 0 || x >= width || y * width + x >= pixels.Length)
-                        continue;
-                    pixels[y * width + x] = color;
-                }
-            }
+            if (c.GetEdifice(map)?.def.building?.isNaturalRock == true)
+                rock++;
+            if (c.GetRoof(map)?.isNatural == true)
+                roofed++;
         }
-        Ring(environment.StartSpot, 3 * PixelsPerCell, Color.magenta);
-        Ring(environment.SettlementAnchor, PixelsPerCell, Color.cyan);
+        summary.AppendLine($"terrain: rock {rock * 100f / map.Area:0.0}% of cells, natural roof {roofed * 100f / map.Area:0.0}%, hilliness {map.TileInfo.hilliness}");
     }
 
     private static Color GroundColor(TerrainDef terrain)

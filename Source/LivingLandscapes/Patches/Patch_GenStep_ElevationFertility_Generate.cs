@@ -51,7 +51,6 @@ public static class Patch_GenStep_ElevationFertility_Generate
                     Layer(EnvironmentLayerDefOf.LL_HeightAboveDrainage), generation.cellSize, ground, map.Size.x, map.Size.z);
                 GroundWriter.Write(map, wetness, soil.ToArray(), ground, throughflow, Layer(EnvironmentLayerDefOf.LL_SurfaceWater));
             }
-            Gameplay.SettlementSiting.Plan(map, environment);
         }
         catch (Exception e)
         {
