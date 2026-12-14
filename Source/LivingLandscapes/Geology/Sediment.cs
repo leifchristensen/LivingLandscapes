@@ -279,7 +279,8 @@ public static partial class Sediment
 
     /// <summary>
     /// Lays one deposit of a channel cell over the floodplain: ground near its water, within reach, Gaussian, leaning to the inside
-    /// of a bend or the slow side of a junction. The deposit is one grain class: <paramref name="classGrain"/> is its grain index and
+    /// of a bend or the slow side of a junction, and only across and down the flow, never on ground upstream of the cell (sediment
+    /// moves with the water, L18). The deposit is one grain class: <paramref name="classGrain"/> is its grain index and
     /// its lateral reach is <paramref name="lateral"/> times the common one (S3b): coarse stays by the channel, fines are carried
     /// across the plain. The flood surface stands <paramref name="stage"/> metres above the channel's water and its reach follows the
     /// channel's width with no floor (<see cref="Principles.SedimentTransport.FloodReach"/>); a cell takes at most
@@ -291,7 +292,6 @@ public static partial class Sediment
         float classGrain, float lateral, float stage)
     {
         float reach = Mathf.Min((float)Principles.SedimentTransport.FloodReach(width, p.floodplainWidths, lateral), p.maxReach);
-        float sigma = reach * 0.5f;
         float level = filled[c] + stage;
         // The inside of the bend: the side the flow turns toward over the next few cells, and how sharply.
         Vector2 inner = Vector2.zero;
@@ -309,6 +309,13 @@ public static partial class Sediment
         if (zones != null && zones.SlowShare[c] > 0f && zones.SlowShare[c] > inner.magnitude)
             inner = zones.SlowSide[c] * zones.SlowShare[c];
         int cx = c % sizeX, cz = c / sizeX, r = Mathf.CeilToInt(reach);
+        // Sediment moves with the water (advection, L18): the deposit goes across the flow onto the floodplain and on down it,
+        // never back up against it. The flow's direction here is the water's own (flow[c]); where it has none, the step to the
+        // cell the water runs to. Cells behind the line across the flow through this cell get nothing. With no direction at
+        // all (no flow and no receiver) the water has no "upstream" and the spread stays all round.
+        Vector2 downstream = flow != null ? flow[c] : Vector2.zero;
+        if (downstream == Vector2.zero && receiver[c] >= 0)
+            downstream = new Vector2(receiver[c] % sizeX - cx, receiver[c] / sizeX - cz);
         weights.Clear();
         float sum = 0f;
         for (int dz = -r; dz <= r; dz++)
@@ -322,8 +329,13 @@ public static partial class Sediment
                 int i = z * sizeX + x;
                 if (d > reach || natural[i] > level)
                     continue;
+                if (downstream.x * dx + downstream.y * dz < 0f)
+                    continue; // upstream of the dropping cell: the water does not carry its load there
                 float lean = d > 0f ? Vector2.Dot(inner, new Vector2(dx, dz)) / d : 0f;
-                float weight = Principles.PrincipleMath.GaussianFloat(d, sigma) * Mathf.Max(0.1f, 1f + p.bendBias * lean);
+                // The floodplain law (Principles.SedimentTransport.FloodplainDeposit): a Gaussian of sigma = reach / 2. The reach
+                // here already holds floodplainWidths x width x the grain's lateral ratio, capped at maxReach, so it is passed as
+                // one reach of "width" reach (the same float sigma, reach x 0.5, as before).
+                float weight = Principles.SedimentTransport.FloodplainDepositFloat(d, reach, 1f) * Mathf.Max(0.1f, 1f + p.bendBias * lean);
                 weights.Add((i, weight, d));
                 sum += weight;
             }

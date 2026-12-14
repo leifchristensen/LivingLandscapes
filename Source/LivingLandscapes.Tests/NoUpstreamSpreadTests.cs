@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using LivingLandscapes.Geology;
+using UnityEngine;
+using Xunit;
+
+namespace LivingLandscapes.Tests;
+
+/// <summary>
+/// Layer 18: sediment moves with the water. A deposit the river drops at one cell is laid across the flow onto the floodplain and
+/// on down the flow, never on ground upstream of that cell (the floodplain spread used to lay it in a circle, so gravel and sand
+/// turned up 1-5 cells upstream of where the river dropped them).
+/// </summary>
+public class NoUpstreamSpreadTests
+{
+    private const int SizeX = 30, SizeZ = 15, Row = 7, Drop = 12;
+
+    /// <summary>
+    /// A straight channel along one row on flat ground (every cell under the flood surface), sand dropped at one cell only. The
+    /// water runs toward +x (<paramref name="towardPlusX"/>) or toward -x. With <paramref name="useFlow"/> the flow's direction is
+    /// given per cell; without it the spread takes the direction from the cell the water runs to.
+    /// </summary>
+    private static float[] SpreadOneDrop(bool towardPlusX, bool useFlow)
+    {
+        int n = SizeX * SizeZ;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        var filled = new float[n];
+        var width = new float[n];
+        var speed = new float[n];
+        var depth = new float[n];
+        Vector2[] flow = useFlow ? new Vector2[n] : null;
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = -1;
+            width[i] = 2f;
+            speed[i] = 1.2f;
+            depth[i] = 1f;
+            filled[i] = 1f;
+        }
+        for (int s = 0; s < SizeX; s++)
+        {
+            int x = towardPlusX ? s : SizeX - 1 - s;
+            int c = Row * SizeX + x;
+            cells.Add(c); // highest first: the walk order from the source
+            int next = towardPlusX ? x + 1 : x - 1;
+            receiver[c] = next >= 0 && next < SizeX ? Row * SizeX + next : -1;
+            if (flow != null)
+                flow[c] = new Vector2(towardPlusX ? 1f : -1f, 0f);
+        }
+        var p = new SedimentSettings { minThickness = 0f };
+        var grains = new GrainLoads(p, speed, depth) { Deposit = new float[p.grains.Count][] };
+        for (int k = 0; k < p.grains.Count; k++)
+            grains.Deposit[k] = new float[n];
+        var deposit = new float[n];
+        int at = Row * SizeX + Drop;
+        deposit[at] = 0.05f;
+        grains.Deposit[1][at] = 0.05f; // sand
+        Sediment.Spread(cells, receiver, flow, deposit, new float[n], width, filled, filled, SizeX, SizeZ, p, new DepositLedger(p), out _,
+            out _, out float[] onGround, grains: grains);
+        return onGround;
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void ADropLaysNothingUpstreamOfItself(bool towardPlusX, bool useFlow)
+    {
+        float[] laid = SpreadOneDrop(towardPlusX, useFlow);
+        float upstream = 0f, across = 0f, downstream = 0f;
+        for (int z = 0; z < SizeZ; z++)
+        {
+            for (int x = 0; x < SizeX; x++)
+            {
+                float a = laid[z * SizeX + x];
+                int along = towardPlusX ? x - Drop : Drop - x; // cells down the flow from the drop
+                if (along < 0)
+                    upstream += a;
+                else if (along == 0 && z != Row)
+                    across += a;
+                else if (along > 0)
+                    downstream += a;
+            }
+        }
+        Assert.Equal(0f, upstream);
+        Assert.True(across > 0f, "the deposit spreads across the flow onto the floodplain beside the drop");
+        Assert.True(downstream > 0f, "the deposit spreads on down the flow");
+    }
+    [Fact]
+    public void TheFloodplainLawsFloatTwinIsTheSpreadsOldKernel()
+    {
+        // The spread used GaussianFloat(d, reach x 0.5); it now calls FloodplainDepositFloat(d, reach, 1), which must be the same
+        // float for every input (#262), and the double law within float rounding.
+        foreach (float reach in new[] { 0.37f, 1f, 2.5f, 7.9f, 13.3f, 30f })
+        {
+            for (float d = 0f; d <= reach; d += 0.173f)
+            {
+                float old = Principles.PrincipleMath.GaussianFloat(d, reach * 0.5f);
+                Assert.Equal(old, Principles.SedimentTransport.FloodplainDepositFloat(d, reach, 1f));
+                double law = Principles.SedimentTransport.FloodplainDeposit(d, reach, 1.0);
+                Assert.True(Math.Abs(law - Principles.SedimentTransport.FloodplainDepositFloat(d, reach, 1f)) < 1e-6, $"d {d}, reach {reach}");
+            }
+        }
+    }
+}

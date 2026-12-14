@@ -760,8 +760,10 @@ public class GrainLoadsTests
         channel.Deposits(p, grains, out float[] deposit, out float[] grain, out _, out _, out _, out _);
         Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, channel.Filled, SizeX, SizeZ, p, new DepositLedger(),
             out float[] alluvium, out float[] grainSize, grains: grains);
-        // Beside the channel the ground is coarser than at the edge of the plain.
-        int near = (Row + 1) * SizeX + 6, far = (Row + 4) * SizeX + 6;
+        // Beside the channel the ground is coarser than at the edge of the plain. Measured at x = 16: the walk first drops sand at
+        // x = 10, and since layer 18 a deposit is laid only across and down the flow, so the plain at x = 6 (the column this test
+        // used before) gets no sand at all; it had it only from the spread laying sand upstream of where it was dropped.
+        int near = (Row + 1) * SizeX + 16, far = (Row + 4) * SizeX + 16;
         Assert.True(alluvium[near] > 0f && alluvium[far] > 0f);
         Assert.True(grainSize[near] > grainSize[far], $"near {grainSize[near]} coarser than far {grainSize[far]}");
     }
@@ -816,6 +818,10 @@ public class GrainLoadsTests
     /// second way as the walk's load does, and traces thinner than minThickness count as laid (they raise the ground; the layer
     /// still leaves them out). The walk is unchanged; before: mouth alluvium 0.2039 / 0.4292 (grain 0.7884 / 0.7603), laid 63.07 /
     /// 63.11 (traces 0.39 / 0.35 were booked apart), exit 0.28 / 0, washload 3.4743.
+    /// Re-measured in layer 18 (sediment moves with the water: the floodplain spread lays a deposit only across and down the flow,
+    /// never upstream of the cell that dropped it). The walk is unchanged (deposits, grain, kappa); the gravel that used to spread
+    /// back upstream now lands beside and below its drop. Before: alluvium one row over at x = 6 0.9193, at the mouth 0.2197 /
+    /// 0.4649 (grain 0.7889 / 0.7643), laid 63.38 / 63.39, trace 0.42 / 0.39, exit 0.35 / 0, washload 0 / 3.5499.
     /// </summary>
     [Fact]
     public void EveryConsumerOfTheSettlingConstantsIsPinned()
@@ -850,12 +856,12 @@ public class GrainLoadsTests
         // channel (in the channel at x=6, one row over, four rows over) and at the mouth x = 23.
         PinFixture(baseLevel: false, total: 4.0211f, atBase: 0f, eroded: 4.2230f, exits: 0.2019f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.0450f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.7473f },
-            all: new[] { 1.0000f, 0.9193f, 0.0000f, 0.2197f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7889f },
-            offered: 63.74f, laid: 63.38f, trace: 0.42f, sea: 0f, lake: 0f, exit: 0.35f, unplaced: 0f, washload: 0f);
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2317f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7820f },
+            offered: 63.74f, laid: 63.55f, trace: 0.30f, sea: 0f, lake: 0f, exit: 0.18f, unplaced: 0f, washload: 0f);
         PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2469f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.2469f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.5323f },
-            all: new[] { 1.0000f, 0.9193f, 0.0000f, 0.4649f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7643f },
-            offered: 66.94f, laid: 63.39f, trace: 0.39f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.5499f);
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.4503f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7593f },
+            offered: 66.94f, laid: 63.56f, trace: 0.26f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.3788f);
     }
 
 

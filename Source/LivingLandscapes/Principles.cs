@@ -1411,6 +1411,16 @@ internal static class SedimentTransport
         PrincipleMath.Gaussian(distanceFromChannel, reachWidths * channelWidth / 2);
 
     /// <summary>
+    /// Float twin of <see cref="FloodplainDeposit"/> for the terrain core: sigma = reachWidths x channelWidth / 2 formed in float
+    /// and the Gaussian of <see cref="PrincipleMath.GaussianFloat"/>, as the floodplain spread always computed it (#262).
+    /// </summary>
+    /// <param name="distanceFromChannel">Distance from the channel (cells).</param>
+    /// <param name="channelWidth">Channel width (cells).</param>
+    /// <param name="reachWidths">Reach of the deposit in channel widths.</param>
+    public static float FloodplainDepositFloat(float distanceFromChannel, float channelWidth, float reachWidths) =>
+        PrincipleMath.GaussianFloat(distanceFromChannel, reachWidths * channelWidth / 2f);
+
+    /// <summary>
     /// Mean bed shear stress of a steady uniform flow, the depth-slope product tau = rho g d S (Chow 1959, Open-Channel
     /// Hydraulics, section 8-1; the hydraulic radius taken as the depth, as for a wide channel).
     /// </summary>
