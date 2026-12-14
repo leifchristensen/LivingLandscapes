@@ -92,9 +92,11 @@ public class NoUpstreamSpreadTests
     /// <summary>
     /// A tight bend (a meander neck): the river runs toward +x along row <c>UpperArm</c>, turns down two cells at x = 20 and runs back
     /// toward -x along row <c>Row</c>, so the two arms pass two cells apart. Sand is dropped at x = 12 on the lower arm. The upper
-    /// arm's bed beside it lies across the drop's own flow (the line through the drop rules nothing out there) and its water
-    /// stands as high as the drop's, yet that water runs round the bend to the drop: it is upstream, and nothing may land on it.
-    /// The ground between the arms is not channel and takes its share.
+    /// arm's bed beside it lies across the drop's own flow (the line through the drop rules nothing out there) and its bed is as
+    /// low as the drop's, but its water surface falls 0.1 m per cell along the river, so the upper arm's water stands more than
+    /// one flood stage (1 m here) above the drop's: the drop's flood water cannot rise to it, and nothing may land on it. The
+    /// ground between the arms, under the flood surface, takes its share. (An upper arm within one flood stage of the drop's
+    /// water is not covered by the head: see the layer 18 notes.)
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -106,6 +108,7 @@ public class NoUpstreamSpreadTests
         var cells = new List<int>();
         var receiver = new int[n];
         var filled = new float[n];
+        var natural = new float[n];
         var width = new float[n];
         var speed = new float[n];
         var depth = new float[n];
@@ -116,11 +119,14 @@ public class NoUpstreamSpreadTests
             width[i] = 2f;
             speed[i] = 1.2f;
             depth[i] = 1f;
-            filled[i] = 1f;
+            filled[i] = 0.5f;
+            natural[i] = 0.5f;
         }
+        const int PathLength = 2 * Turn + 3;
         void Add(int x, int z, int nx, int nz, Vector2 dir)
         {
             int c = z * SizeX + x;
+            filled[c] = 1f + 0.1f * (PathLength - cells.Count); // the water surface falls 0.1 m per cell down the river
             cells.Add(c);
             receiver[c] = nx >= 0 && nx < SizeX ? nz * SizeX + nx : -1;
             if (flow != null)
@@ -140,7 +146,7 @@ public class NoUpstreamSpreadTests
         int at = Row * SizeX + Drop;
         deposit[at] = 0.05f;
         grains.Deposit[1][at] = 0.05f; // sand
-        Sediment.Spread(cells, receiver, flow, deposit, new float[n], width, filled, filled, SizeX, SizeZ, p, new DepositLedger(p), out _,
+        Sediment.Spread(cells, receiver, flow, deposit, new float[n], width, filled, natural, SizeX, SizeZ, p, new DepositLedger(p), out _,
             out _, out float[] laid, grains: grains);
         float upperArm = 0f, between = 0f;
         for (int x = 0; x <= Turn; x++)

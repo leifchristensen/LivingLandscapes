@@ -286,13 +286,13 @@ public static partial class Sediment
     /// channel's width with no floor (<see cref="Principles.SedimentTransport.FloodReach"/>); a cell takes at most
     /// the room under it (<see cref="SpreadBed.Lay"/>). Returns the part of <paramref name="amount"/> that found no room or no ground
     /// at all (all of it when no ground lies within reach under the flood surface): it stays in the water and travels on (L14b).
-    /// Upstream (L18) is judged three ways, each from the water itself: a channel cell whose water runs to this cell
-    /// (<paramref name="drainage"/>, the network's own order), a cell whose water surface stands above this cell's flood surface
-    /// (hydraulic head: this cell's water cannot rise to it), and ground behind the line across this cell's own flow.
+    /// Where this cell's water cannot go (L18) is judged two ways, both from the water itself: a cell whose water surface stands
+    /// above this cell's flood surface (hydraulic head: this cell's water cannot rise to it), and ground behind the line across
+    /// this cell's own flow (advection: the load moves with the water).
     /// </summary>
     private static float Floodplain(int c, float amount, float width, Vector2[] flow, int[] receiver, ConfluenceZones zones, float[] filled,
         float[] natural, int sizeX, int sizeZ, SedimentSettings p, SpreadBed bed, List<(int cell, float weight, float d)> weights,
-        float classGrain, float lateral, float stage, DrainageOrder drainage)
+        float classGrain, float lateral, float stage)
     {
         float reach = Mathf.Min((float)Principles.SedimentTransport.FloodReach(width, p.floodplainWidths, lateral), p.maxReach);
         float level = filled[c] + stage;
@@ -336,8 +336,6 @@ public static partial class Sediment
                 // lake, a hollow's spill surface or another channel's water), lie higher than this cell's water can rise.
                 if (d > reach || natural[i] > level || filled[i] > level)
                     continue;
-                if (drainage != null && drainage.RunsTo(i, c))
-                    continue; // a channel cell whose water runs to this cell (the upstream arm of a bend, a tributary above it)
                 if (downstream.x * dx + downstream.y * dz < 0f)
                     continue; // upstream of the dropping cell: the water does not carry its load there
                 float lean = d > 0f ? Vector2.Dot(inner, new Vector2(dx, dz)) / d : 0f;
@@ -360,70 +358,6 @@ public static partial class Sediment
             refused += bed.Lay(i, amount * weight / sum, level, classGrain);
         }
         return refused;
-    }
-
-    /// <summary>
-    /// The order of the drainage network (L18): one pass down the tree the primary receivers make, numbering each channel cell when
-    /// the pass enters it and when it leaves it. Every cell whose water runs to cell c (by the primary receivers, through any number
-    /// of cells) is entered after c and before the pass leaves c, so "upstream of c" is two comparisons, the network's own
-    /// definition with no distance. Cells on a broken network (a loop of receivers, never seen on a valid map) are not numbered and
-    /// count as upstream of nothing. Only the primary way is followed: a cell whose second way (#118) runs to c is not counted.
-    /// </summary>
-    internal sealed class DrainageOrder
-    {
-        private readonly int[] enter, leave;
-
-        public DrainageOrder(List<int> cells, int[] receiver, bool[] inNetwork)
-        {
-            int n = receiver.Length;
-            enter = new int[n];
-            leave = new int[n];
-            System.Array.Fill(enter, -1);
-            var firstDonor = new int[n];
-            var nextDonor = new int[n];
-            var cursor = new int[n];
-            System.Array.Fill(firstDonor, -1);
-            foreach (int c in cells)
-            {
-                int r = receiver[c];
-                if (r >= 0 && inNetwork[r])
-                {
-                    nextDonor[c] = firstDonor[r];
-                    firstDonor[r] = c;
-                }
-            }
-            int clock = 0;
-            var stack = new Stack<int>();
-            foreach (int root in cells)
-            {
-                int r = receiver[root];
-                if ((r >= 0 && inNetwork[r]) || enter[root] >= 0)
-                    continue; // not the end of a network (its water runs on to another channel cell), or already numbered
-                enter[root] = clock++;
-                cursor[root] = firstDonor[root];
-                stack.Push(root);
-                while (stack.Count > 0)
-                {
-                    int top = stack.Peek();
-                    int donor = cursor[top];
-                    if (donor < 0)
-                    {
-                        leave[top] = clock;
-                        stack.Pop();
-                        continue;
-                    }
-                    cursor[top] = nextDonor[donor];
-                    if (enter[donor] >= 0)
-                        continue;
-                    enter[donor] = clock++;
-                    cursor[donor] = firstDonor[donor];
-                    stack.Push(donor);
-                }
-            }
-        }
-
-        /// <summary>True when cell <paramref name="i"/> is a channel cell whose water runs to channel cell <paramref name="c"/> (not c itself).</summary>
-        public bool RunsTo(int i, int c) => enter[c] >= 0 && enter[i] > enter[c] && enter[i] < leave[c];
     }
 
     /// <summary>
@@ -615,8 +549,6 @@ public static partial class Sediment
         var inNetwork = new bool[n];
         foreach (int c in cells)
             inNetwork[c] = true;
-        // Which channel cells' water runs to which (L18): the floodplain spread lays nothing on a channel upstream of the drop.
-        var drainage = new DrainageOrder(cells, receiver, inNetwork);
         var walked = new bool[n];
         // Still-water regions, cached per region so each is found once (the jet's leftover spreads over its own region).
         int[] regionLabel = new int[n];
@@ -799,7 +731,7 @@ public static partial class Sediment
                 offered += mud;
                 float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
                 PassOn(c, fines, Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights,
-                    p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p), drainage));
+                    p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p)));
             }
             // The cell's own deposit, by class: divided as the classes dropped it.
             System.Array.Clear(own, 0, classes);
@@ -918,7 +850,7 @@ public static partial class Sediment
                 {
                     float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
                     onward += Floodplain(c, amount, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights, g.index, lateral,
-                        FloodStage(grains.Depth[c], p), drainage);
+                        FloodStage(grains.Depth[c], p));
                 }
                 PassOn(c, k, onward);
                 carry[k][c] = 0f;

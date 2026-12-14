@@ -822,10 +822,6 @@ public class GrainLoadsTests
     /// never upstream of the cell that dropped it). The walk is unchanged (deposits, grain, kappa); the gravel that used to spread
     /// back upstream now lands beside and below its drop. Before: alluvium one row over at x = 6 0.9193, at the mouth 0.2197 /
     /// 0.4649 (grain 0.7889 / 0.7643), laid 63.38 / 63.39, trace 0.42 / 0.39, exit 0.35 / 0, washload 0 / 3.5499.
-    /// Re-measured in the layer 18 review: a channel cell whose water runs to the dropping cell is upstream of it, whatever the
-    /// geometry (the network's own order). In this fixture that only moves the channel's last cell, which has no receiver and so
-    /// no direction: its deposit no longer spreads back up its own bed. Before (first fixture; the base-level one is unchanged):
-    /// mouth alluvium 0.2317 (grain 0.7820), laid 63.55.
     /// </summary>
     [Fact]
     public void EveryConsumerOfTheSettlingConstantsIsPinned()
@@ -860,8 +856,8 @@ public class GrainLoadsTests
         // channel (in the channel at x=6, one row over, four rows over) and at the mouth x = 23.
         PinFixture(baseLevel: false, total: 4.0211f, atBase: 0f, eroded: 4.2230f, exits: 0.2019f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.0450f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.7473f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2541f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7832f },
-            offered: 63.74f, laid: 63.56f, trace: 0.30f, sea: 0f, lake: 0f, exit: 0.18f, unplaced: 0f, washload: 0f);
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2317f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7820f },
+            offered: 63.74f, laid: 63.55f, trace: 0.30f, sea: 0f, lake: 0f, exit: 0.18f, unplaced: 0f, washload: 0f);
         PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2469f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.2469f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.5323f },
             all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.4503f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7593f },
