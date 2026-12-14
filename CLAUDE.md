@@ -1,0 +1,55 @@
+# Living Landscapes: instructions for AI agents
+
+Living Landscapes is a RimWorld 1.7 mod that generates terrain, water, soil and plants from natural processes. These
+rules bind every agent and session that works on this repository: architects, builders, reviewers, subagents.
+
+## 1. Principles first
+- Every natural effect (terrain, water, sediment, soil, plants, light, climate) comes from a natural law with an equation,
+  driven by fields the generator already computes, and applied wherever its conditions occur.
+- The equations live in one place: `Source/LivingLandscapes/Principles.cs`. Call them as
+  `Principles.<Class>.<Function>(...)`. Search that file before writing a formula; add a function if one is missing.
+  Never change an existing equation or default without the owner's approval. Calibration and guards stay at the call.
+- Terrain-core arithmetic that compares heights uses the single-precision `...Float` versions (issue #262: evaluating it
+  in double changes maps chaotically).
+- When a result looks wrong, find the process step that should produce it and fix the cause. Do not tune the drawing
+  step (ground rules, scatter, colours) until the output matches a target. A fix may change heights and maps when the
+  cause is upstream; report the change with numbers instead of avoiding it.
+- **Map scale** compresses lengths: feature sizes are chosen in map cells, so one map holds several distinct areas.
+  It never rescales physical magnitudes per map. It never changes how strong one process is relative to another.
+
+## 2. Rules are exceptions, and they are tracked
+A rule is anything not derived from a law: a fixed threshold, cap, distance limit, per-map normalisation, drawn shape or
+special case. A rule is allowed only when one of these holds:
+- **Tracked:** a GitHub issue names the rule and the principle that will replace it, or
+- **Authorized:** the owner explicitly authorized it.
+
+Authorization is revoked when the rule is found to conflict with a later principle-based work order. Then the rule goes;
+it is not defended. Every rule is also listed in the rules register of the maintainer's principles document, with its
+issue or authorization.
+
+## 3. What the owner decides
+The owner audits and decides:
+- new principles;
+- conflicts between principles;
+- authorized breaks: rules, and temporary breaks of a check.
+
+Agents flag these and wait. They do not decide them. A work order may not pre-authorize a rule ("a stand-in is
+acceptable") without the owner's word.
+
+## 4. Work orders
+Use the maintainer's work-order template (`handover/briefs/WORK-ORDER.md` in the knowledge repository). An order:
+- starts from the natural process: which law produces the effect, and why it does not here;
+- names the cause to fix;
+- gives no visibility or coverage targets;
+- puts no "must not change maps" limit on a fix whose cause is upstream.
+
+## 5. Reviews
+Every review has a principle audit besides correctness and physics. Any new threshold, cap, distance limit, per-map
+scale or special case is **blocking** unless it is derived from a law or tracked or authorized under section 2. Never
+weaken, delete or loosen a test or check to make a change pass.
+
+## 6. Working with the owner
+- The owner is an Azure architect, not a game developer. Everything written for the owner is plain English.
+- Never use an internal label alone ("invariant 7", "P23", "kappa", "#NNN"): say what it is in the same sentence.
+- Lead with what the player would see, then the cause, then what changed; technical detail last.
+- The owner merges pull requests. Agents never merge.

@@ -1,8 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using LivingLandscapes.Environment;
 using LivingLandscapes.Geology;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -45,6 +48,8 @@ public static class Invariants
         Lakes(map, landform.ToArray(), sizeX, sizeZ, summary);
         JunctionsHold(map, summary);
         RockIslandsInRivers(map, summary);
+        WorldRiverWidth(map, summary);
+        WorldDischargeReachesExit(map, summary);
         Accommodation(map, summary);
         TerrainInvariants.Report(map, landform.ToArray(), water?.ToArray(), summary);
     }
@@ -375,7 +380,7 @@ public static class Invariants
     /// Invariant 7 (#69): on a tile where two or more world rivers enter the map, every one of them joins the exit river
     /// on the map. Following Parent links from an entering channel must reach the world river's own channel, and each
     /// joining point (the tributary's last point) must lie inside the map: a tributary that leaves by the map edge, or
-    /// joins outside it, fails. Silent on tiles with fewer than two entering world rivers.
+    /// joins outside it, fails. Printed as "not run" on tiles with fewer than two entering world rivers.
     /// The count of entering world rivers comes from the world (the tile's river links, as the generator reads them), not from
     /// the planned channels: a world river that never became a channel is a river that did not join, and counting only channels
     /// would hide exactly that case (#69: rx5a35v on SmallHills has two inflows but plans one entry).
@@ -418,10 +423,118 @@ public static class Invariants
         int worldInflows = WorldContext.For(map, 1f).RiverInflows.Count - LandscapeGenerator.InflowsAtSea - grazing;
         int expected = Mathf.Max(worldInflows, entering);
         if (expected < 2)
+        {
+            summary.AppendLine($"invariant 7 (world rivers join on the map): not run ({expected} entering)");
             return;
+        }
         string unplanned = entering < expected ? $"; {expected - entering} of the world's {expected} inflows never became a channel" : "";
         summary.AppendLine($"invariant 7 (world rivers join on the map): {(joined == expected ? "ok" : "FAIL")} | {joined} of {expected} entering world rivers join the exit river on the map " +
                            $"({entering} planned as channels)" + (lost.Length > 0 ? $"; not joining:{lost}" : "") + unplanned);
+    }
+
+    /// <summary>The share of a world river's course that may be a thread (local pinches: islands, bars).</summary>
+    private const float ThreadsAllowed = 0.2f;
+
+    /// <summary>
+    /// Invariant 13: a world river is as wide on the map as its discharge planned it. Along its course, the water cells across
+    /// the flow are counted from the map's terrain (<see cref="WorldWidthMath"/>); fails when more than
+    /// <see cref="ThreadsAllowed"/> of the course is a thread. Not run where the map has no world river course.
+    /// </summary>
+    private static void WorldRiverWidth(Map map, StringBuilder summary)
+    {
+        RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
+        if (rivers == null)
+            return;
+        int sizeX = map.Size.x, sizeZ = map.Size.z, measured = 0, threads = 0;
+        float plannedSum = 0f, placedSum = 0f;
+        foreach ((int cell, float planned, Vector2 across) in rivers.WorldCourseWidths)
+        {
+            if (planned < WorldWidthMath.MinPlanned)
+                continue;
+            int placed = WorldWidthMath.WetAcross(cell % sizeX, cell / sizeX, across.x, across.y, planned, sizeX, sizeZ,
+                i => map.terrainGrid.TerrainAt(i).IsWater);
+            measured++;
+            plannedSum += planned;
+            placedSum += placed;
+            if (WorldWidthMath.IsThread(placed, planned))
+                threads++;
+        }
+        if (measured == 0)
+        {
+            summary.AppendLine("invariant 13 (world rivers keep their width): not run | no world river course of a measurable width on this map");
+            return;
+        }
+        float share = (float)threads / measured;
+        summary.AppendLine($"invariant 13 (world rivers keep their width): {(share <= ThreadsAllowed ? "ok" : "FAIL")} | {share:P0} of {measured} course cells are under half their planned width " +
+                           $"(allowed {ThreadsAllowed:P0}); mean planned {plannedSum / measured:F1}, mean water across {placedSum / measured:F1} cells");
+    }
+
+    /// <summary>
+    /// Invariant 14: a world river's discharge reaches its exit (conservation of water). Each river's water is followed down
+    /// the final routing (<see cref="WorldDischarge"/>); the share ending in the exit crossing, the connected stretch of water
+    /// on the map edge where the world course leaves (for a sea exit also the delta's distributaries), must be 1 within
+    /// rounding. The model takes no lake, seepage or evaporation loss from a world river's water, and the line says so.
+    /// </summary>
+    private static void WorldDischargeReachesExit(Map map, StringBuilder summary)
+    {
+        RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
+        if (rivers == null)
+            return;
+        const string Name = "invariant 14 (world discharge reaches its exit)";
+        if (rivers.WorldDischarge.Count == 0 || rivers.WorldCourseEnd < 0)
+        {
+            summary.AppendLine($"{Name}: not run | {(rivers.WorldDischarge.Count == 0 ? "no world river's water enters or rises on this map" : "no world river course on this map")}");
+            return;
+        }
+        int sizeX = map.Size.x, sizeZ = map.Size.z;
+        HashSet<int> crossing = ExitCrossing(map, rivers.WorldCourseEnd);
+        bool ok = true;
+        var shares = new StringBuilder();
+        foreach (WorldRiverWater river in rivers.WorldDischarge)
+        {
+            double share = river.ShareReaching(crossing.Contains, rivers.WorldExitSea);
+            bool all = System.Math.Abs(share - 1.0) <= WorldDischarge.Rounding;
+            ok &= all;
+            shares.Append(river.Entry < 0 ? " river rising on the map" : $" river entering at ({river.Entry % sizeX}, {river.Entry / sizeX})");
+            shares.Append($": share {share:F3}");
+            if (!all)
+            {
+                // The largest places the rest ends up, for the diagnosis.
+                var lost = river.Ends.FindAll(e => !crossing.Contains(e.cell) && !(rivers.WorldExitSea != null && rivers.WorldExitSea[e.cell] && !e.strayed));
+                lost.Sort((a, b) => b.water.CompareTo(a.water));
+                foreach ((int cell, double water, bool _) in lost.GetRange(0, System.Math.Min(3, lost.Count)))
+                    shares.Append($", {water / river.Discharge:F3} ends at ({cell % sizeX}, {cell / sizeX})");
+            }
+            shares.Append(';');
+        }
+        int exitX = rivers.WorldCourseEnd % sizeX, exitZ = rivers.WorldCourseEnd / sizeX;
+        summary.AppendLine($"{Name}: {(ok ? "ok" : "FAIL")} |{shares} exit crossing at ({exitX}, {exitZ}){(rivers.WorldExitSea != null ? " in the sea" : "")}; " +
+                           "booked losses: lake storage 0, seepage 0, evaporation 0 (the model takes none from a world river)");
+    }
+
+    /// <summary>The cell the world course ends in and, on the map edge, the water connected to it along the edge.</summary>
+    private static HashSet<int> ExitCrossing(Map map, int end)
+    {
+        int sizeX = map.Size.x, sizeZ = map.Size.z;
+        var crossing = new HashSet<int> { end };
+        var queue = new List<int> { end };
+        for (int head = 0; head < queue.Count; head++)
+        {
+            int x = queue[head] % sizeX, z = queue[head] / sizeX;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = x + dx, nz = z + dz;
+                    if (nx < 0 || nz < 0 || nx >= sizeX || nz >= sizeZ || !Outlets.IsEdge(nz * sizeX + nx, sizeX, sizeZ))
+                        continue;
+                    int i = nz * sizeX + nx;
+                    if (map.terrainGrid.TerrainAt(i).IsWater && crossing.Add(i))
+                        queue.Add(i);
+                }
+            }
+        }
+        return crossing;
     }
 
     /// <summary>Rock strength (0..1, <see cref="EnvironmentLayerDefOf.LL_RockStrength"/>) from which an island counts as hard rock.</summary>
@@ -558,8 +671,10 @@ public static class Invariants
 
     /// <summary>
     /// Invariant 11 (#235): every world river passes through the map. It enters on the side of the map the world map shows it
-    /// coming from, and the river that leaves leaves on the side vanilla's world map gives it, at the map edge or in the sea;
-    /// it never ends inside the map. Unlike invariant 7 this also covers a tile with a single world river.
+    /// coming from, and the river that leaves leaves where the world's raw facts put it (<see cref="RiverExitRule"/>, read
+    /// here and not taken from the generator): in the sea, or on the side of its downstream link, at the map edge or in the sea;
+    /// it never ends inside the map. No river comes in twice (<see cref="RiverSystem.WorldEdgeSources"/>).
+    /// Unlike invariant 7 this also covers a tile with a single world river.
     /// "Side" is the direction from the map centre (dot product with the world's heading at least <see cref="SideDot"/>).
     /// </summary>
     private static void WorldRiversPassThrough(Map map, StringBuilder summary)
@@ -568,8 +683,11 @@ public static class Invariants
         if (rivers == null)
             return;
         WorldContext world = WorldContext.For(map, 1f);
-        if (!world.HasRiver)
+        if (!world.HasRiver || !ExpectedExit(map, out bool expectSea, out Vector2 expectHeading, summary))
+        {
+            summary.AppendLine("invariant 11 (world rivers pass through the map): not run | exit expected: none (no world river on this tile)");
             return;
+        }
         bool[] sea = Coastline.SeaCells(map);
         int sizeX = map.Size.x;
         var centre = new Vector2(map.Size.x / 2f, map.Size.z / 2f);
@@ -586,12 +704,13 @@ public static class Invariants
                 exits++;
                 Vector2 end = plan.Main[plan.Main.Count - 1];
                 bool atEdge = !Inside(map, end) || NearEdge(map, end, EdgeBand);
-                bool atSea = NearSea(map, sea, end, 3);
-                bool side = world.RiverExit == Vector2.zero || Vector2.Dot((end - centre).normalized, world.RiverExit.normalized) >= SideDot;
-                if ((atEdge || atSea) && (side || atSea))
+                // An expected sea exit must reach ocean water on the map: the coast's sea cells include the beach band.
+                bool atSea = expectSea ? NearOcean(map, end, 3) : NearSea(map, sea, end, 3);
+                bool side = !expectSea && Vector2.Dot((end - centre).normalized, expectHeading) >= SideDot;
+                if (atSea || (atEdge && side))
                     exitsOk++;
                 else
-                    bad.Append($" channel {k} leaves {(atEdge || atSea ? "on the wrong side" : "nowhere: it ends inside the map")} at {PointOf(plan.Main, false)} (vanilla heading {world.RiverExit.x:F1},{world.RiverExit.y:F1});");
+                    bad.Append($" channel {k} leaves {(!(atEdge || atSea) ? "nowhere: it ends inside the map" : expectSea ? "over land, not into the sea" : "on the wrong side")} at {PointOf(plan.Main, false)};");
             }
             if (plan.VanillaWidth > 0f && plan.EntryArea > 0f)
             {
@@ -605,13 +724,72 @@ public static class Invariants
             }
         }
         if (exits + entries == 0)
+        {
+            summary.AppendLine("invariant 11 (world rivers pass through the map): not run | no world river channel on this map");
             return;
-        summary.AppendLine($"invariant 11 (world rivers pass through the map): {(bad.Length == 0 ? "ok" : "FAIL")} | {exitsOk} of {exits} world rivers leave at the edge or the sea on vanilla's side, " +
+        }
+        // Each world river comes in once: no more places bringing world water in across the edge than the world map has rivers.
+        int worldRivers = world.RiverInflows.Count;
+        if (rivers.WorldEdgeSources > worldRivers)
+            bad.Append($" {rivers.WorldEdgeSources} places bring world river water in across the edge, the world map has {worldRivers} rivers coming in;");
+        string expected = expectSea ? "sea" : FormattableString.Invariant($"link ({expectHeading.x:F2},{expectHeading.y:F2})");
+        summary.AppendLine($"invariant 11 (world rivers pass through the map): {(bad.Length == 0 ? "ok" : "FAIL")} | exit expected: {expected}; {exitsOk} of {exits} world rivers leave there, " +
                            $"{entriesOk} of {entries} enter on a side the world map brings a river from" + (bad.Length > 0 ? $"; {bad}" : ""));
+    }
+
+    /// <summary>
+    /// The exit the world's raw facts give this tile (<see cref="RiverExitRule"/>), and those facts as a summary line, the
+    /// source of the rule's test fixtures. False where the tile has no river link.
+    /// </summary>
+    private static bool ExpectedExit(Map map, out bool sea, out Vector2 heading, StringBuilder summary)
+    {
+        sea = false;
+        heading = Vector2.zero;
+        if (!(map.TileInfo is SurfaceTile surface) || surface.Rivers.NullOrEmpty())
+            return false;
+        var neighbours = new List<PlanetTile>();
+        Find.WorldGrid.GetTileNeighbors(map.Tile, neighbours);
+        bool coastal = neighbours.Exists(n => Find.WorldGrid[n].WaterCovered);
+        bool delta = surface.Mutators.Any(m => m.defName == "RiverDelta");
+        var links = new List<RiverExitRule.Link>();
+        foreach (SurfaceTile.RiverLink link in surface.Rivers)
+        {
+            var other = (SurfaceTile)Find.WorldGrid[link.neighbor];
+            links.Add(new RiverExitRule.Link
+            {
+                Heading = Find.WorldGrid.GetHeadingFromTo(map.Tile, link.neighbor),
+                RiverDist = other.riverDist,
+                Water = other.WaterCovered,
+            });
+        }
+        if (!RiverExitRule.TryExpected(links, delta, coastal, out sea, out float degrees))
+            return false;
+        heading = sea ? Vector2.zero : new Vector2(Mathf.Sin(degrees * Mathf.Deg2Rad), Mathf.Cos(degrees * Mathf.Deg2Rad));
+        var seaHeadings = neighbours.FindAll(n => Find.WorldGrid[n].WaterCovered).ConvertAll(n => Find.WorldGrid.GetHeadingFromTo(map.Tile, n));
+        summary.AppendLine(FormattableString.Invariant(
+            $"world river facts: coastal {coastal}, RiverDelta {delta}, sea headings [{string.Join(" ", seaHeadings.ConvertAll(h => h.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))}], links (heading/riverDist/water) ") +
+            string.Join(" ", links.ConvertAll(l => FormattableString.Invariant($"{l.Heading:F1}/{l.RiverDist}/{l.Water}"))));
+        return true;
     }
 
     /// <summary>Dot product of unit directions from the map centre above which a river counts as being on the world's side (about 60 degrees).</summary>
     private const float SideDot = 0.5f;
+
+    /// <summary>True when ocean water lies within <paramref name="reach"/> cells of the point, as the map was built.</summary>
+    private static bool NearOcean(Map map, Vector2 v, int reach)
+    {
+        int cx = Mathf.RoundToInt(v.x), cz = Mathf.RoundToInt(v.y);
+        for (int dz = -reach; dz <= reach; dz++)
+        {
+            for (int dx = -reach; dx <= reach; dx++)
+            {
+                var c = new IntVec3(cx + dx, 0, cz + dz);
+                if (c.InBounds(map) && map.terrainGrid.TerrainAt(c).IsOcean)
+                    return true;
+            }
+        }
+        return false;
+    }
 
     /// <summary>True when a sea cell lies within <paramref name="reach"/> cells of the point (a river's last point is the cell before the sea).</summary>
     private static bool NearSea(Map map, bool[] sea, Vector2 v, int reach)

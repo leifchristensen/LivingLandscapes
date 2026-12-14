@@ -70,7 +70,6 @@ tools/
 Source/LivingLandscapes/Properties/launchSettings.json
 LocalBuild.props
 
-# Claude Code instructions (local developer notes)
-CLAUDE.md
+# Claude Code local notes (CLAUDE.md itself is shared: rules for every agent)
 CLAUDE.local.md
 .claude/
