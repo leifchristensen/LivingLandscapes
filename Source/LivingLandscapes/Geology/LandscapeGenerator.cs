@@ -110,16 +110,15 @@ public class GeologyGenerationExtension : DefModExtension
     public float openWaveEnergy = 0.9f;
     public float waveEnergyReference = 0.45f;
 
-    /// <summary>
-    /// The mouth jet on the sea floor (principle P27, same kernel as the channel stage's): load settles over seaJetSettleWidths mouth widths
-    /// along the jet, out to seaJetReachLengths settling lengths, the jet spreading seaJetSpread per cell along its axis.
-    /// </summary>
-    public float seaJetSettleWidths = 5f;
-    public float seaJetReachLengths = 3f;
-    /// <summary>The farthest the sea fill's jet reaches from the mouth, in map cells: a delta lobe stays inside the map (plan: 40 to 60 cells deep).</summary>
+    /// <summary>The farthest the sea fill's jet reaches from the mouth, in map cells: a delta lobe stays inside the map (plan: 40 to 60 cells deep). A rule tracked in #311.</summary>
     public float seaJetMaxReach = 50f;
-    /// <summary>Open sea the lobe leaves between its tip and the map edge along the river's direction, in map cells, so the river ends in water on the map.</summary>
+    /// <summary>Open sea the lobe leaves between its tip and the map edge along the river's direction, in map cells, so the river ends in water on the map. A rule tracked in #311.</summary>
     public float seaJetWindowMargin = 8f;
+    /// <summary>
+    /// The mouth jet on the sea floor (principle P27, the settling law the map-drawing step uses; layer 21, issue #274): the river enters at
+    /// the Manning speed of its mouth, the jet slows by bed drag and by spreading seaJetSpread per cell along its axis, and each grain class of
+    /// terrainChannels.sediment settles over its own length u d / w_s. What is still suspended at the reach leaves with the sea (washload).
+    /// </summary>
     public float seaJetSpread = 0.12f;
 
     /// <summary>What the erosion model remembers for the shore pass (issue #186); all off by default.</summary>
@@ -128,14 +127,6 @@ public class GeologyGenerationExtension : DefModExtension
 
     /// <summary>How much more the upslope side of the region is uplifted than the downslope side.</summary>
     public float regionalUpliftBias = 0.5f;
-
-    /// <summary>
-    /// Least drainage area a world river brings into the region, as a multiple of the region's own. A world river brings its
-    /// catchment beyond the region (P2: incision grows with drainage area): vanilla's world flow through the tile it comes from,
-    /// in tiles of this tile's rainfall, times the model cells in a tile (<see cref="tileSpacingMetres"/>); this is the floor
-    /// where the world flow is unknown or small.
-    /// </summary>
-    public float riverInflow = 8f;
 
     /// <summary>
     /// Antecedent drainage: a world river is older than the relief around it and keeps cutting down as the land rises, so the
@@ -232,10 +223,6 @@ public class ErosionKeeps
 /// </summary>
 public static class LandscapeGenerator
 {
-    private static readonly int[] DX = { 1, 1, 0, -1, -1, -1, 0, 1 };
-    private static readonly int[] DZ = { 0, 1, 1, 1, 0, -1, -1, -1 };
-    private static readonly float[] Dist = { 1f, 1.4142135f, 1f, 1.4142135f, 1f, 1.4142135f, 1f, 1.4142135f };
-
     /// <param name="rockStrength">Strength (0..1) of the rock beneath each map cell, from <paramref name="strata"/>.</param>
     /// <param name="rock">Rock type beneath each map cell (null where the tile has no rock types).</param>
     /// <param name="channels">The channel network crossing the map, larger channels first (see <see cref="RiverNetwork"/>).</param>
@@ -342,8 +329,12 @@ public static class LandscapeGenerator
         float[] inflow = new float[gx * gz];
         float cellsPerTile = Mathf.Pow(p.tileSpacingMetres / metresPerModelCell, 2f);
         float rainfall = Mathf.Max(1f, map.TileInfo.rainfall);
+        // A world river brings the catchment its own upstream flow implies (P2 routing, mass conservation; issue #274, no floor):
+        // vanilla's world flow in tiles of this tile's rainfall, times the model cells in a tile (the map-scale factor, here).
+        // Where vanilla's world flow cannot be worked out, WorldFlow gives the upstream tile's own rainfall: about one tile of
+        // catchment. The course's receivers carry the water to the exit whatever the inflow (invariant 7 does not rest on it).
         for (int k = 0; k < entries.Count; k++)
-            inflow[entries[k].cell] += Mathf.Max(p.riverInflow * gx * gz, entryFlows[k] / rainfall * cellsPerTile);
+            inflow[entries[k].cell] += Principles.DrainageNetwork.DrainageAreaFromFlowFloat(entryFlows[k], rainfall) * cellsPerTile;
 
         float[] courseFlow = null;
         // Where the world says the river leaves the map window: the course passes through it on its way to the region's exit.
@@ -403,8 +394,9 @@ public static class LandscapeGenerator
         var seaSettings = new SeaFillPass.Settings
         {
             WaveShare = waveEnergy / Mathf.Max(1e-6f, p.waveEnergyReference),
-            SettleWidths = p.seaJetSettleWidths, ReachLengths = p.seaJetReachLengths, SpreadRate = p.seaJetSpread,
-            MapCellsPerModelCell = mapCellsPerModelCell,
+            SpreadRate = p.seaJetSpread,
+            MapCellsPerModelCell = mapCellsPerModelCell, MetresPerModelCell = metresPerModelCell,
+            ManningN = p.terrainChannels.impact.manningN, Sediment = p.terrainChannels.sediment,
             ReferenceWidthModelCells = Mathf.Max(1f, (world.Mouth.Present ? world.Mouth.Width : world.RiverExitWidth) / mapCellsPerModelCell),
             WindowMinX = mapWindow.xMin, WindowMinZ = mapWindow.yMin, WindowMaxX = mapWindow.xMax, WindowMaxZ = mapWindow.yMax,
             WindowMargin = p.seaJetWindowMargin / mapCellsPerModelCell,
@@ -434,7 +426,8 @@ public static class LandscapeGenerator
                     courseReceiver[prev] = exitAsBuilt;
                     courseReceiver[exitAsBuilt] = -1;
                 }
-                Log.Message($"[LivingLandscapes] River exit as built (D3): the sea fill walled in the exit at {riverExit % gx},{riverExit / gx}; the world river runs {crossed.Count + 1} model cells on across the new land to the sea at {exitAsBuilt % gx},{exitAsBuilt / gx}.");
+                Log.Message($"[LivingLandscapes] River exit as built (D3): the sea fill walled in the exit at {riverExit % gx},{riverExit / gx}; the world river runs {crossed.Count + 1} model cells on across the new land to the sea at {exitAsBuilt % gx},{exitAsBuilt / gx}, " +
+                            $"over the barrier's lowest gap (highest ground crossed {crossed.Append(exitAsBuilt).Max(c => h[c]):F3} model height units, exit {h[riverExit]:F3}).");
             }
         }
         ErosionGridExport.Write("BaseLevel", baseLevel, gx, gz);
@@ -874,6 +867,9 @@ public static class LandscapeGenerator
         bool Land(int i) => sea == null || !sea.Sea[i];
         int regionCount = GridMath.LabelRegions(Land, gx, gz, out int[] regions);
         int regionsVersion = sea?.Version ?? 0;
+        bool[] openSea = null;
+        int openVersion = -1;
+        bool walledLogged = false;
         return (h, b) =>
         {
             if (sea != null && sea.Version != regionsVersion)
@@ -889,6 +885,28 @@ public static class LandscapeGenerator
             float riverSlope = course.Count > 0 ? Mathf.Max(0f, entryLevel) * Mathf.Max(1, entryCells.Count) / course.Count : 0f;
             Outlets.EdgeLevels(b, offset, 0f, rise, valley, toEntry, h, entryLevel, riverSlope, 0f, h.Max(), riverExit, 0f, entryCells);
             Outlets.CloseAboveGround(b, h, gx, gz, riverExit);
+            // Sea level is the base level of the open sea (P1). Once the sea fill walls the river's exit in with new land, the exit is a
+            // pit in that land, not open sea: it is no outlet, so the routing fills it to its spill level and the water leaves over the
+            // lowest gap of its rim to the open sea, where stream-power erosion cuts the outlet down (L15 round 3, #305).
+            // The first test repeats the cheap part of SeaExit.WalledIn, so the open-sea flood below runs only once land has been made.
+            if (sea != null && riverExit >= 0 && sea.Promoted > 0 && sea.Sea[riverExit])
+            {
+                if (openVersion != sea.Version)
+                {
+                    openSea = SeaExit.OpenSea(sea);
+                    openVersion = sea.Version;
+                }
+                if (SeaExit.WalledIn(sea, riverExit, openSea))
+                {
+                    b[riverExit] = float.NaN;
+                    if (!walledLogged)
+                    {
+                        walledLogged = true;
+                        Log.Message($"[LivingLandscapes] River exit walled in (D3, the sea fill stage): the sea fill closed the exit at {riverExit % gx},{riverExit / gx} with new land; " +
+                                    "from now on the erosion model drains it over the lowest gap of its rim to the open sea.");
+                    }
+                }
+            }
             Outlets.KeepOneOutlet(b, h, gx, gz, regions, regionCount);
         };
     }
@@ -1099,6 +1117,7 @@ public static class LandscapeGenerator
         float maxCreepFactor = 0.24f / Mathf.Max(1e-6f, p.hillslopeDiffusion);
 
         int count = 0;
+        int loopsOpened = 0, loopsLeft = 0;
         // A world river's bed is never lifted above its graded height (uplift, deposit or creep): erosion may cut it lower, nothing fills it.
         var ledger = new ErosionLedger();
         void CapAtBed()
@@ -1119,7 +1138,7 @@ public static class LandscapeGenerator
         {
             Array.Copy(h, filled, n);
             Outlets.Fill(filled, gx, gz, baseLevel, 1e-4f);
-            SteepestReceivers(filled, outlet, gx, gz, receiver, receiverDist);
+            ErosionStep.SteepestReceivers(filled, outlet, gx, gz, receiver, receiverDist);
             // A world river's course is a boundary condition (P-boundary-first, #186): its cells drain to the next cell along the course.
             if (courseReceiver != null)
             {
@@ -1134,34 +1153,15 @@ public static class LandscapeGenerator
                 }
             }
 
-            // Order cells from base level upstream (breadth-first over the receiver tree).
-            Array.Clear(donorCount, 0, n);
-            for (int c = 0; c < n; c++)
+            // Order cells from base level upstream (breadth-first over the receiver tree). A loop (the course's fixed steps meeting a
+            // walled-in exit's steepest descent) is opened over the filled surface's lowest way out, so the water reaches a base level.
+            count = ErosionStep.Order(receiver, donorCount, donorStart, donors, stack);
+            if (count < n)
             {
-                if (receiver[c] >= 0)
-                    donorCount[receiver[c]]++;
-            }
-            donorStart[0] = 0;
-            for (int c = 0; c < n; c++)
-                donorStart[c + 1] = donorStart[c] + donorCount[c];
-            Array.Clear(donorCount, 0, n);
-            for (int c = 0; c < n; c++)
-            {
-                int r = receiver[c];
-                if (r >= 0)
-                    donors[donorStart[r] + donorCount[r]++] = c;
-            }
-            count = 0;
-            for (int c = 0; c < n; c++)
-            {
-                if (receiver[c] < 0)
-                    stack[count++] = c;
-            }
-            for (int head = 0; head < count; head++)
-            {
-                int c = stack[head];
-                for (int k = donorStart[c]; k < donorStart[c + 1]; k++)
-                    stack[count++] = donors[k];
+                loopsOpened += ErosionStep.BreakLoops(filled, receiver, receiverDist, stack, count, gx, gz);
+                count = ErosionStep.Order(receiver, donorCount, donorStart, donors, stack);
+                if (count < n)
+                    loopsLeft++;
             }
 
             // Drainage area, accumulated from the top of each tree down.
@@ -1229,7 +1229,7 @@ public static class LandscapeGenerator
         // One deposition pass with the ledger and the grain on (issue #186): the same arithmetic as Deposit (pinned by
         // ErosionDepositTests), plus the sediment budget of the pass and the grain of what each cell deposits and of
         // what reaches the sea. Each pass conserves mass on its own (ApplyCore), so the totals accumulated here close.
-        void DepositWithKeeps()
+        void SupplyGrains()
         {
             float top = Mathf.Max(1e-6f, h.Max());
             float metresPerHeight = relief / top; // model height units to metres, as the strata read them (h/top*reliefCells)
@@ -1243,6 +1243,11 @@ public static class LandscapeGenerator
                 float slope = drop * metresPerHeight / metresPerModelCell;
                 supplyGrain[i] = Sediment.SupplyGrain(slope, strata.Strength(sites[i], h[i] / top * reliefCells), SupplyCoarseSlope);
             }
+        }
+
+        void DepositWithKeeps()
+        {
+            SupplyGrains();
             Array.Copy(deposited, depositBefore, n);
             ErosionDeposit.ApplyWithGrain(h, eroded, load, inflow, receiver, area, stack, count, outlet, sink, baseLevel,
                 deposited, p.deposition, delivered, supplyGrain, keeps.inflowGrain, passGrain, deliveredGrain,
@@ -1345,31 +1350,22 @@ public static class LandscapeGenerator
                 }
             }
 
-            // Stream-power incision, implicit in the receiver's new height (unconditionally stable).
-            Array.Clear(eroded, 0, n);
-            for (int k = 0; k < count; k++)
-            {
-                int c = stack[k];
-                int r = receiver[c];
-                // Still water (S <= 0, a hollow routed over its fill toward the rim) does not erode (P2); the implicit step would
-                // otherwise raise the cell toward its receiver, filling hollows with ground from nowhere.
-                if (r < 0 || h[c] <= h[r])
-                    continue;
-                // Stream power (P2), the law of StreamPowerErosion.Incision and ImplicitStep, kept as float arithmetic on
-                // purpose: this loop runs hundreds of times and routes water by comparing heights, so a 1-ulp difference
-                // (double evaluation, commit 0d69529) flips routing and changes the map at fixed seeds. See issue #262.
-                float f = p.erodibility * rockK[c] * Mathf.Pow(area[c], p.areaExponent) / receiverDist[c];
-                float before = h[c];
-                h[c] = (h[c] + f * h[r]) / (1f + f);
-                eroded[c] = Mathf.Max(0f, before - h[c]);
-                // Cutting into a cell removes its deposit first.
-                deposited[c] = Mathf.Max(0f, deposited[c] - eroded[c]);
-            }
+            // Stream-power incision, implicit in the receiver's new height (unconditionally stable; ErosionStep, float on purpose, #262).
+            ErosionStep.Incise(h, receiver, receiverDist, area, rockK, stack, count, p.erodibility, p.areaExponent, eroded, deposited);
             if (p.deposition > 0f)
             {
                 // The ledger path hands back what each base-level cell delivers; its arithmetic is Deposit's (pinned by ErosionDepositTests).
                 if (keepLedger)
                     DepositWithKeeps();
+                else if (iteration >= windowStart)
+                {
+                    // The sea fill settles each grain class over its own length (layer 21), so it needs the grain of what each mouth
+                    // delivers: the same pass with the grain tracked (bookkeeping only; the heights and loads are Apply's exactly).
+                    SupplyGrains();
+                    Array.Copy(deposited, depositBefore, n);
+                    ErosionDeposit.ApplyWithGrain(h, eroded, load, inflow, receiver, area, stack, count, outlet, sink, baseLevel, deposited,
+                        p.deposition, delivered, supplyGrain, keeps.inflowGrain, passGrain, deliveredGrain, out passSinkFill, out passLost);
+                }
                 else
                 {
                     Array.Copy(deposited, depositBefore, n);
@@ -1397,7 +1393,7 @@ public static class LandscapeGenerator
                 {
                     float top = Mathf.Max(1e-6f, h.Max());
                     lastMetresPerHeight = relief / top;
-                    seaPass = SeaFillPass.Run(sea, delivered, outlet, receiver, area, h, lastMetresPerHeight, seaSettings, landHeight);
+                    seaPass = SeaFillPass.Run(sea, delivered, outlet, receiver, area, h, lastMetresPerHeight, seaSettings, landHeight, deliveredGrain);
                     foreach (int cell in seaPass.Cells)
                     {
                         builtLand[cell] = true;
@@ -1416,6 +1412,7 @@ public static class LandscapeGenerator
                 {
                     ledger.RetainedAtSea += seaPass.Retained;
                     ledger.RemovedByWaves += seaPass.RemovedByWaves;
+                    ledger.WashloadAtSea += seaPass.Washload;
                     ledger.NoRoom += seaPass.NoRoom;
                     seaDeliveredSum += seaPass.Delivered;
                     seaMetresSum += seaPass.Metres;
@@ -1439,6 +1436,9 @@ public static class LandscapeGenerator
         {
             ErosionGridExport.Write("Sink", sink.Select(b => b ? 1f : 0f).ToArray(), gx, gz);
         }
+        if (loopsOpened > 0 || loopsLeft > 0)
+            Log.Message($"[LivingLandscapes] Erosion model routing: {loopsOpened} loop(s) where a world river's fixed course met the steepest way down " +
+                        $"(a walled-in exit draining back into its own course) were opened over the lowest way out; {loopsLeft} routing(s) still had a loop.");
         if (!float.IsInfinity(lakeShare))
             Log.Message($"[LivingLandscapes] Erosion model closed basins (#99): {sinks} keep their water (lake area {lakeShare:G3} x catchment).");
         keepsOut = null;
@@ -1495,8 +1495,9 @@ public static class LandscapeGenerator
                         $"{sea.Initial} sea cells in the model, {sea.Promoted - enclosedTotal} filled to land and {enclosedTotal} cut off from the open sea and made land ({(float)sea.Promoted / Mathf.Max(1, sea.Initial):P1} of the sea), " +
                         $"sediment delivered to the sea in the window {seaDeliveredSum * mph:F1} m of model cell thickness ({seaMetresSum:G4} m summed over cells at {p.seaMetresPerReferenceRiver:G3} m per reference river per pass); " +
                         $"ledger in model height units: eroded {ledger.Eroded:G5} + yield {ledger.Yield:G5} = kept {ledger.Kept:G5} + lake {ledger.Lake:G5} + retained at sea {ledger.RetainedAtSea:G5} " +
-                        $"+ removed by waves {ledger.RemovedByWaves:G5} + no room {ledger.NoRoom:G5} + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
+                        $"+ removed by waves {ledger.RemovedByWaves:G5} + washload past the jet {ledger.WashloadAtSea:G5} + no room {ledger.NoRoom:G5} + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
                         $"main mouth, last pass: Q_s {seaLastPass?.MainQs:G4} m, Q_w {seaLastPass?.MainQw:G4} m, R {seaLastPass?.MainR:G4}, kept {seaLastPass?.MainRetainedMetres:G4} m, raised {seaLastPass?.MainRaisedCells:F0} cells by {seaLastPass?.MainThickness:G3} m on average; " +
+                        $"its jet (settling law): speed {seaLastPass?.MainSpeed:G3} m/s, depth {seaLastPass?.MainDepth:G3} m, grain {seaLastPass?.MainGrain:F2}, settles within reach {seaLastPass?.MainSettlingShare:P1} at a mean {seaLastPass?.MainSettleDistance:F1} map cells from the mouth (reach {seaLastPass?.MainReach:F0}); " +
                         $"+ dropped by the outlet clamp and bed cap {ledger.Dropped:G5} (closure {ledger.Closure:F6}; against the eroded ground alone {ledger.ErodedClosure:F6}).");
         }
         receiverOut = receiver;
@@ -1505,33 +1506,6 @@ public static class LandscapeGenerator
         depositedOut = deposited;
         modelTop = Mathf.Max(1e-6f, h.Max());
         return h;
-    }
-
-    /// <summary>Each non-outlet cell's receiver: the neighbour down the steepest slope of <paramref name="filled"/> (-1 if none).</summary>
-    private static void SteepestReceivers(float[] filled, bool[] outlet, int gx, int gz, int[] receiver, float[] receiverDist)
-    {
-        for (int c = 0; c < receiver.Length; c++)
-        {
-            receiver[c] = -1;
-            if (outlet[c])
-                continue;
-            int cx = c % gx, cz = c / gx;
-            float best = 0f;
-            for (int d = 0; d < 8; d++)
-            {
-                int nx = cx + DX[d], nz = cz + DZ[d];
-                if (nx < 0 || nz < 0 || nx >= gx || nz >= gz)
-                    continue;
-                int nb = nz * gx + nx;
-                float slope = (filled[c] - filled[nb]) / Dist[d];
-                if (slope > best)
-                {
-                    best = slope;
-                    receiver[c] = nb;
-                    receiverDist[c] = Dist[d];
-                }
-            }
-        }
     }
 
     /// <summary>

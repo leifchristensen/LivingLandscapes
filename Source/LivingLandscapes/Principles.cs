@@ -46,6 +46,25 @@ internal static class PrincipleMath
 
     /// <summary>Value squared.</summary>
     public static double Sq(double v) => v * v;
+
+    /// <summary>
+    /// Float twin of <see cref="Clamp01"/> for the terrain core's float twins: the same comparisons as Unity's Mathf.Clamp01.
+    /// </summary>
+    public static float Clamp01Float(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+
+    /// <summary>
+    /// Clamped float interpolation for the terrain core's float twins: a + (b - a) x clamp01(t), the arithmetic of Unity's
+    /// Mathf.Lerp (unlike <see cref="Lerp"/>, t is clamped to 0..1).
+    /// </summary>
+    public static float LerpClampedFloat(float a, float b, float t) => a + (b - a) * Clamp01Float(t);
+
+    /// <summary>
+    /// Float twin of <see cref="Gaussian"/> for the terrain core: the exponent -d^2 / (2 sigma^2) formed in float and one double
+    /// exp (Unity's Mathf.Exp), as the floodplain spread always did. The double law differs in the last digit for about a
+    /// quarter of inputs (#262).
+    /// </summary>
+    public static float GaussianFloat(float distance, float sigma) =>
+        sigma <= 0f ? (distance == 0f ? 1f : 0f) : (float)Math.Exp(-distance * distance / (2f * sigma * sigma));
 }
 
 /// <summary>Physical constants the principles share.</summary>
@@ -97,6 +116,29 @@ internal static class HydraulicGeometry
         double q = discharge - seepLoss;
         return q <= 0 ? 0 : widthPerSqrtDischarge * Math.Pow(q, WidthExponent);
     }
+
+    /// <summary>
+    /// The discharge a channel of this width carries: the inverse of <see cref="Width"/> without bed losses,
+    /// Q = (width / widthPerSqrtDischarge)^(1 / <see cref="WidthExponent"/>). Used where a width is given (a world river's
+    /// width class, a seep's capacity) and the routing needs its discharge.
+    /// </summary>
+    /// <param name="width">Channel width, in the unit the coefficient is calibrated in (map cells in the terrain code; a
+    /// dimensionless width ratio with coefficient 1 in the sea pass).</param>
+    /// <param name="widthPerSqrtDischarge">Calibration: width for a discharge of 1, in the same unit as the width.</param>
+    /// <returns>Discharge Q in model units.</returns>
+    public static double DischargeForWidth(double width, double widthPerSqrtDischarge) =>
+        Math.Pow(width / widthPerSqrtDischarge, 1.0 / WidthExponent);
+
+    /// <summary>
+    /// Float twin of <see cref="DischargeForWidth"/> for the terrain core: the width is divided in float before the power, as
+    /// the map code always did. Dividing in double gives a different last digit about half the time, which moves map
+    /// cells (#262).
+    /// </summary>
+    /// <param name="width">Channel width, in the unit the coefficient is calibrated in (map cells in the terrain code).</param>
+    /// <param name="widthPerSqrtDischarge">Calibration: width for a discharge of 1, in the same unit as the width.</param>
+    /// <returns>Discharge Q in model units.</returns>
+    public static float DischargeForWidthFloat(float width, float widthPerSqrtDischarge) =>
+        (float)Math.Pow(width / widthPerSqrtDischarge, 1.0 / WidthExponent);
 
     /// <summary>Channel depth for a discharge: depth = coefficient x Q^exponent.</summary>
     /// <param name="discharge">Q, the routed discharge (model units).</param>
@@ -204,6 +246,8 @@ internal static class FlowResistance
     /// <summary>
     /// Share of a flow taken by way 1 when it splits in two, proportional to conveyance ^ exponent. An exponent above 1 sends
     /// more water down the better way (the channel wins); 1 shares in proportion to conveyance.
+    /// Not what the terrain routing uses: that calls <see cref="SplitShareFloat"/>, which answers the OTHER way's share and
+    /// 0 (not 0.5) where both powers are 0. Check which share you need before calling either.
     /// </summary>
     /// <param name="conveyance1">Conveyance of way 1 (from <see cref="Conveyance"/>).</param>
     /// <param name="conveyance2">Conveyance of way 2.</param>
@@ -213,6 +257,23 @@ internal static class FlowResistance
         double a = Math.Pow(Math.Max(conveyance1, 0), spreadExponent);
         double b = Math.Pow(Math.Max(conveyance2, 0), spreadExponent);
         return a + b <= 0 ? 0.5 : a / (a + b);
+    }
+
+    /// <summary>
+    /// Float twin of <see cref="SplitShare"/> for the terrain core, answering the share of the OTHER way:
+    /// other^exponent / (main^exponent + other^exponent), each power rounded to float. Two differences are deliberate: where
+    /// both powers are 0 (near-flat filled ground with a strong exponent) it answers 0 (no split) instead of 0.5, and the
+    /// powers underflow to 0 in float where double would keep a tiny value, so the double law would split water there and
+    /// change maps (#262).
+    /// </summary>
+    /// <param name="main">Measure of the main way (its slope or conveyance).</param>
+    /// <param name="other">Measure of the other way.</param>
+    /// <param name="exponent">How strongly the better way is favoured (the code's spread exponent over the cell's spread nudge).</param>
+    /// <returns>Share of the flow that takes the other way, 0..1; 0 when both powers are 0.</returns>
+    public static float SplitShareFloat(float main, float other, float exponent)
+    {
+        float a = (float)Math.Pow(main, exponent), b = (float)Math.Pow(other, exponent);
+        return a + b > 0f ? b / (a + b) : 0f;
     }
 }
 
@@ -254,6 +315,28 @@ internal static class FlowMomentum
         return Math.Min(maxHalfAngle, Math.PI / 4 + momentumCells / radius);
     }
 
+    /// <summary>
+    /// Float twin of <see cref="ConeHalfAngle"/> for the terrain core: pi/4 (rounded to float) plus the momentum over the bend
+    /// radius, summed in float as the routing and the erode-ahead search always did. The double law rounds once at the end
+    /// instead and can give a different last digit, which moves which neighbours lie inside the cone and so moves map cells (#262).
+    /// </summary>
+    /// <param name="momentumCells">Distance (cells) over which the flow remembers its direction.</param>
+    /// <param name="bendRadiusWidths">Tightest bend radius in widths.</param>
+    /// <param name="width">Channel width (cells).</param>
+    /// <param name="maxHalfAngle">Cap on the half-angle (radians); 3 pi / 4 for routing, half the turn angle for impact.</param>
+    /// <returns>Cone half-angle in radians.</returns>
+    /// <remarks>
+    /// The bend radius is floored at 1e-6 cells, as in the double law; the old inline code had no floor, but with the shipped
+    /// settings (bend radius 2.5 widths, width at least 1) the floor never applies. The cap is taken as
+    /// <c>cap &lt; sum ? cap : sum</c>, the same comparison Unity's Mathf.Min made, so even a NaN cap behaves as before.
+    /// </remarks>
+    public static float ConeHalfAngleFloat(float momentumCells, float bendRadiusWidths, float width, float maxHalfAngle)
+    {
+        float radius = Math.Max(bendRadiusWidths * width, 1e-6f);
+        float sum = (float)Math.PI / 4f + momentumCells / radius;
+        return maxHalfAngle < sum ? maxHalfAngle : sum;
+    }
+
     /// <summary>Magnitude of the momentum change when a flow of momentum p turns through an angle: 2 p sin(angle / 2).</summary>
     /// <param name="momentum">Momentum magnitude p (discharge x speed).</param>
     /// <param name="turnAngle">Angle the flow is turned through (radians).</param>
@@ -271,7 +354,7 @@ internal static class FlowMomentum
 
     /// <summary>
     /// Speed after a step of channel, from the momentum balance u du/dx = g S - Cf u^2 / d: gravity pushes, the bed resists.
-    /// u^2 relaxes towards un^2 over the length d / (2 Cf). un is the uniform (Manning) speed g d S / Cf; on a flat un = 0 and
+    /// u^2 relaxes towards un^2 over the length d / (2 Cf). un is the uniform (Manning) speed sqrt(g d S / Cf); on a flat un = 0 and
     /// the speed decays as exp(-Cf x / d). Holds for constant depth, slope and drag over the step.
     /// </summary>
     public static double SpeedAfterStep(double speed, double uniformSpeed, double depth, double dragCoefficient, double step)
@@ -442,6 +525,22 @@ internal static class BankStress
         * PhysicalConstants.Gravity * grainDiameter;
 
     /// <summary>
+    /// Critical Shields number of a grain from its size (Soulsby and Whitehouse 1997, Proc. Pacific Coasts and Ports 1, 149-154;
+    /// Soulsby 1997, Dynamics of Marine Sands, eq. 77): theta_c = 0.30 / (1 + 1.2 D*) + 0.055 (1 - exp(-0.020 D*)), with the
+    /// dimensionless grain size D* = d (g R / nu^2)^(1/3), R = rho_s / rho - 1. Fine grains need a higher Shields number than
+    /// coarse ones (the viscous sublayer shelters them); for gravel it tends to 0.055, close to the constant 0.045 to 0.06 of
+    /// the classic curve. Fitted for non-cohesive grains: for mud (cohesive) it is a lower bound.
+    /// </summary>
+    /// <param name="grainDiameter">d (m).</param>
+    public static double ShieldsParameter(double grainDiameter)
+    {
+        double r = PhysicalConstants.SedimentDensity / PhysicalConstants.WaterDensity - 1;
+        double nu = PhysicalConstants.WaterKinematicViscosity;
+        double dStar = Math.Max(grainDiameter, 0) * Math.Pow(PhysicalConstants.Gravity * r / (nu * nu), 1.0 / 3.0);
+        return 0.30 / (1 + 1.2 * dStar) + 0.055 * (1 - Math.Exp(-0.020 * dStar));
+    }
+
+    /// <summary>
     /// Mean speed at which a bed stress is reached, from tau = rho Cf u^2 (so u = sqrt(tau / (rho Cf))). Links the stress
     /// table (Pa) and the speed table (m / s) so there is one threshold system.
     /// </summary>
@@ -523,21 +622,45 @@ internal static class ConfluenceHydraulics
     /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped 15 to 165.</param>
     /// <param name="maxRatio">Cap on the ratio so a pool is not a bottomless pit (4 in the code).</param>
     /// <param name="momentumRatio">Momentum flux ratio Mr of the tributary to the main stream, scales small tributaries down (null for full scour).</param>
-    public static double ScourDepthRatio(double junctionAngleDegrees, double maxRatio, double? momentumRatio = null)
+    /// <param name="baseRatio">Ratio at a zero angle (2.24, Ashmore and Parker 1983).</param>
+    /// <param name="ratioPerDegree">Growth of the ratio per degree of junction angle (0.031, Ashmore and Parker 1983).</param>
+    public static double ScourDepthRatio(double junctionAngleDegrees, double maxRatio, double? momentumRatio = null,
+        double baseRatio = 2.24, double ratioPerDegree = 0.031)
     {
         double theta = Math.Max(15, Math.Min(165, junctionAngleDegrees));
-        double ratio = 2.24 + 0.031 * theta;
+        double ratio = baseRatio + ratioPerDegree * theta;
         if (momentumRatio.HasValue) ratio *= Math.Min(1, momentumRatio.Value);
         return Math.Min(maxRatio, ratio);
     }
 
     /// <summary>
-    /// Speed-up of the water squeezed past the separation zone (continuity): v_max / v = W / (W - ws). The effective width is
-    /// kept at least one cell so the speed-up does not exceed 2.
+    /// Float twin of <see cref="ScourDepthRatio"/> (without the momentum ratio) for the terrain core: baseRatio +
+    /// ratioPerDegree x theta in float as the junction code always did. The double law rounds once at the end and can give
+    /// a different last digit, which changes the scour hole's depth and so map cells (#262).
     /// </summary>
-    /// <param name="downstreamWidth">Width of the channel below the join W3 (m).</param>
-    /// <param name="separationWidth">Width of the separation zone ws (m).</param>
-    /// <param name="minEffectiveWidth">Smallest effective width left for the flow (1 cell).</param>
+    /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped minDegrees to maxDegrees.</param>
+    /// <param name="maxRatio">Cap on the ratio (positive infinity for none).</param>
+    /// <param name="baseRatio">Ratio at a zero angle (2.24, Ashmore and Parker 1983).</param>
+    /// <param name="ratioPerDegree">Growth of the ratio per degree of junction angle (0.031, Ashmore and Parker 1983).</param>
+    /// <param name="minDegrees">Smallest angle used (15 by default; the caller passes the same range it gave the junction angle).</param>
+    /// <param name="maxDegrees">Largest angle used (165 by default).</param>
+    public static float ScourDepthRatioFloat(float junctionAngleDegrees, float maxRatio, float baseRatio = 2.24f, float ratioPerDegree = 0.031f,
+        float minDegrees = 15f, float maxDegrees = 165f)
+    {
+        float theta = junctionAngleDegrees < minDegrees ? minDegrees : junctionAngleDegrees > maxDegrees ? maxDegrees : junctionAngleDegrees;
+        float ratio = baseRatio + ratioPerDegree * theta;
+        return Math.Min(ratio, maxRatio);   // Math.Min keeps a NaN ratio NaN, as the old inline sum did
+    }
+
+    /// <summary>
+    /// Speed-up of the water squeezed past the separation zone (continuity): v_max / v = W / (W - ws). The effective width is
+    /// kept at least minEffectiveWidth, so the speed-up never exceeds W / minEffectiveWidth; that limit is the caller's guard
+    /// (the junction zones pass widths in metres with a floor of one cell; the grain model passes W = 1 and the slow share of
+    /// the width as ws, with a floor of 0.05, so its speed-up stops at 20).
+    /// </summary>
+    /// <param name="downstreamWidth">Width of the channel below the join W3 (m), or 1 when widths are given as shares.</param>
+    /// <param name="separationWidth">Width of the separation zone ws, in the same unit (m, or the slow share of the width).</param>
+    /// <param name="minEffectiveWidth">Smallest effective width left for the flow, in the same unit (the caller's guard).</param>
     public static double SpeedUp(double downstreamWidth, double separationWidth, double minEffectiveWidth) =>
         downstreamWidth / Math.Max(minEffectiveWidth, downstreamWidth - separationWidth);
 
@@ -552,12 +675,32 @@ internal static class ConfluenceHydraulics
     /// </summary>
     /// <param name="sidewaysPush">Magnitude of the tributary's momentum across the main stream (discharge-weighted).</param>
     /// <param name="tributaryMomentum">Tributary share of the discharge times the speed.</param>
-    /// <returns>The junction angle in degrees, 15 to 165.</returns>
-    public static double JunctionAngleDegrees(double sidewaysPush, double tributaryMomentum)
+    /// <param name="minDegrees">Smallest angle returned (15: near 0 the channels merge side by side).</param>
+    /// <param name="maxDegrees">Largest angle returned (165: near 180 they meet head on).</param>
+    /// <returns>The junction angle in degrees, minDegrees to maxDegrees (15 to 165 by default).</returns>
+    public static double JunctionAngleDegrees(double sidewaysPush, double tributaryMomentum, double minDegrees = 15, double maxDegrees = 165)
     {
         if (tributaryMomentum <= 0) return 90;
         double s = Math.Max(-1, Math.Min(1, sidewaysPush / tributaryMomentum));
-        return Math.Max(15, Math.Min(165, Math.Asin(s) * 180.0 / Math.PI));
+        return Math.Max(minDegrees, Math.Min(maxDegrees, Math.Asin(s) * 180.0 / Math.PI));
+    }
+
+    /// <summary>
+    /// Float twin of <see cref="JunctionAngleDegrees"/> for the terrain core: the ratio, arcsine and conversion to degrees in
+    /// float as the junction code always did (arcsine rounded to float, then times the float degrees-per-radian). The double
+    /// law converts in double and can give a different last digit, which moves the scour hole and so map cells (#262).
+    /// </summary>
+    /// <param name="sidewaysPush">Magnitude of the tributary's momentum across the main stream (discharge-weighted).</param>
+    /// <param name="tributaryMomentum">Tributary share of the discharge times the speed.</param>
+    /// <param name="minDegrees">Smallest angle returned (15 by default).</param>
+    /// <param name="maxDegrees">Largest angle returned (165 by default).</param>
+    /// <returns>The junction angle in degrees, minDegrees to maxDegrees.</returns>
+    public static float JunctionAngleDegreesFloat(float sidewaysPush, float tributaryMomentum, float minDegrees = 15f, float maxDegrees = 165f)
+    {
+        if (tributaryMomentum <= 0f) return 90f;
+        float s = Math.Max(-1f, Math.Min(1f, sidewaysPush / tributaryMomentum));
+        float degrees = (float)Math.Asin(s) * (float)(180.0 / Math.PI);
+        return degrees < minDegrees ? minDegrees : degrees > maxDegrees ? maxDegrees : degrees;
     }
 
     /// <summary>
@@ -684,6 +827,24 @@ internal static class DrainageNetwork
     /// <param name="drainageDensity">Relative river density d (more rivers, lower threshold).</param>
     public static bool IsChannel(double discharge, double baseThreshold, double drainageDensity) =>
         discharge >= baseThreshold / Math.Max(drainageDensity, 1e-6);
+
+    /// <summary>
+    /// The drainage area behind a river's discharge (mass conservation at steady state, P2 routing: discharge = runoff per unit
+    /// area x drainage area, so A = Q / r). A world river entering the map brings the catchment its own flow implies.
+    /// </summary>
+    /// <param name="flow">Discharge Q, in the unit the runoff is counted in per unit area (vanilla's world flow is rainfall summed over tiles).</param>
+    /// <param name="runoffPerUnitArea">Runoff r produced per unit area, in the same unit (one tile's rainfall).</param>
+    /// <returns>Drainage area in the unit area of <paramref name="runoffPerUnitArea"/> (tiles of that rainfall). The caller converts it to
+    /// its own cells (a map-scale factor at the call) and guards a zero runoff.</returns>
+    public static double DrainageAreaFromFlow(double flow, double runoffPerUnitArea) => flow / runoffPerUnitArea;
+
+    /// <summary>
+    /// Float twin of <see cref="DrainageAreaFromFlow"/> for the terrain core: divided in float, as the map code always did (#262).
+    /// </summary>
+    /// <param name="flow">Discharge Q, in the unit the runoff is counted in per unit area.</param>
+    /// <param name="runoffPerUnitArea">Runoff r produced per unit area, in the same unit.</param>
+    /// <returns>Drainage area in the unit area of <paramref name="runoffPerUnitArea"/>.</returns>
+    public static float DrainageAreaFromFlowFloat(float flow, float runoffPerUnitArea) => flow / runoffPerUnitArea;
 
     /// <summary>
     /// Strahler stream order: a stream's order is the highest order among its tributaries, plus one when at least two of them
@@ -1021,6 +1182,18 @@ internal static class SedimentTransport
         erosionPerPower * (1 - rockStrength) * discharge * Math.Max(slope, 0);
 
     /// <summary>
+    /// Float twin of <see cref="Supply"/> for the terrain core: the product taken left to right in float, each step rounded as the
+    /// sediment budget always did. The double law rounds once at the end and differs in the last digit for about a third of
+    /// inputs, which would change the load every river carries (#262).
+    /// </summary>
+    /// <param name="erosionPerPower">Calibration: sediment supplied per unit of stream power (0.08 in the shipped settings).</param>
+    /// <param name="rockStrength">Rock strength 0..1.</param>
+    /// <param name="discharge">Q.</param>
+    /// <param name="slope">S (the game's reach slope is never negative, so the floor at 0 never applies there).</param>
+    public static float SupplyFloat(float erosionPerPower, float rockStrength, float discharge, float slope) =>
+        erosionPerPower * (1f - rockStrength) * discharge * Math.Max(slope, 0f);
+
+    /// <summary>
     /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: the capacity of the mean slope
     /// of the reach below (a Lane and Mackin graded river).
     /// </summary>
@@ -1106,8 +1279,23 @@ internal static class SedimentTransport
     /// <param name="speed">u: flow speed (m / s).</param>
     /// <param name="criticalSpeed">u_c: speed that starts to move the grain (gravel about 0.9, sand 0.4, fines 0.1 in the code).</param>
     /// <param name="steepness">How sharp the step is (6 in the code).</param>
-    public static double Competence(double speed, double criticalSpeed, double steepness = 6) =>
-        1 / (1 + Math.Exp(-steepness * (speed - criticalSpeed) / Math.Max(criticalSpeed, 0.05)));
+    /// <param name="minCriticalSpeed">Floor on u_c in the divisor, so a class that starts moving at no speed cannot divide by
+    /// zero (0.05 m / s; the game passes its setting uMin, 0.05 by default).</param>
+    public static double Competence(double speed, double criticalSpeed, double steepness = 6, double minCriticalSpeed = 0.05) =>
+        1 / (1 + Math.Exp(-steepness * (speed - criticalSpeed) / Math.Max(criticalSpeed, minCriticalSpeed)));
+
+    /// <summary>
+    /// Float twin of <see cref="Competence"/> for the terrain core: the exponent formed in float and the logistic taken in float
+    /// around one double exp, the arithmetic of the per-class sediment budget (Mathf.Exp). The double law differs in the last
+    /// digit for about a third of inputs, which would change how the capacity is shared among gravel, sand and fines (#262).
+    /// </summary>
+    /// <param name="speed">u: flow speed (m / s).</param>
+    /// <param name="criticalSpeed">u_c: speed that starts to move the grain.</param>
+    /// <param name="steepness">How sharp the step is (the game passes its setting, 6 by default).</param>
+    /// <param name="minCriticalSpeed">Floor on u_c in the divisor (the game passes its setting uMin, 0.05 by default).</param>
+    /// <remarks>The floor is taken as <c>u_c &gt; floor ? u_c : floor</c>, Unity's Mathf.Max comparison.</remarks>
+    public static float CompetenceFloat(float speed, float criticalSpeed, float steepness = 6f, float minCriticalSpeed = 0.05f) =>
+        1f / (1f + (float)Math.Exp(-steepness * (speed - criticalSpeed) / (criticalSpeed > minCriticalSpeed ? criticalSpeed : minCriticalSpeed)));
 
     /// <summary>Half width of a plane jet at a distance from its mouth: b = w / 2 + spread x.</summary>
     public static double JetHalfWidth(double mouthWidth, double spreadRate, double distance) =>
@@ -1162,14 +1350,38 @@ internal static class SedimentTransport
         PrincipleMath.Lerp(1, meanGrain, keptShare);
 
     /// <summary>
+    /// Float twin of <see cref="CoarsestFirstKeptGrain"/> for the terrain core: 1 + (g - 1) x share in float, the arithmetic of
+    /// Unity's Mathf.Lerp that the sediment budget used. The double law differs in the last digit for about a fifth of inputs (#262).
+    /// </summary>
+    /// <param name="meanGrain">g: mean grain index of the load (1 coarse, 0 fine).</param>
+    /// <param name="keptShare">Share of the load that settles (clamped to 0..1, as Mathf.Lerp did).</param>
+    public static float CoarsestFirstKeptGrainFloat(float meanGrain, float keptShare) =>
+        PrincipleMath.LerpClampedFloat(1f, meanGrain, keptShare);
+
+    /// <summary>
     /// Mean grain of the load that moves on, given the load, the kept load and the kept grain (mass-weighted).
     /// </summary>
     /// <param name="meanGrain">g of the incoming load.</param>
     /// <param name="load">Incoming load.</param>
     /// <param name="keptGrain">g of the kept part, from <see cref="CoarsestFirstKeptGrain"/>.</param>
     /// <param name="kept">Load that settled.</param>
-    public static double RemainingGrain(double meanGrain, double load, double keptGrain, double kept) =>
-        load - kept <= 1e-12 ? meanGrain : (meanGrain * load - keptGrain * kept) / (load - kept);
+    /// <param name="negligible">Remaining load at or below which the grain is left as it was (nothing meaningful moves on);
+    /// 1e-12 by default, the game passes 1e-6.</param>
+    public static double RemainingGrain(double meanGrain, double load, double keptGrain, double kept, double negligible = 1e-12) =>
+        load - kept <= negligible ? meanGrain : (meanGrain * load - keptGrain * kept) / (load - kept);
+
+    /// <summary>
+    /// Float twin of <see cref="RemainingGrain"/> for the terrain core: the mass-weighted mean formed in float, as the sediment
+    /// budget always did. The double law differs in the last digit for about a third of inputs (#262).
+    /// </summary>
+    /// <param name="meanGrain">g of the incoming load.</param>
+    /// <param name="load">Incoming load.</param>
+    /// <param name="keptGrain">g of the kept part, from <see cref="CoarsestFirstKeptGrainFloat"/>.</param>
+    /// <param name="kept">Load that settled.</param>
+    /// <param name="negligible">Remaining load at or below which the grain is left as it was (the game passes 1e-6).</param>
+    /// <remarks>The test is written <c>load - kept &gt; negligible</c> as the old code wrote it, so a NaN load keeps the grain.</remarks>
+    public static float RemainingGrainFloat(float meanGrain, float load, float keptGrain, float kept, float negligible = 1e-12f) =>
+        load - kept > negligible ? (meanGrain * load - keptGrain * kept) / (load - kept) : meanGrain;
 
     /// <summary>
     /// Downstream fining (Sternberg 1875): grain size falls exponentially with distance, d = d0 exp(-a x), from abrasion and selective deposition.
@@ -1187,9 +1399,24 @@ internal static class SedimentTransport
     /// <param name="slope">Local slope (m / m).</param>
     /// <param name="coarseSlope">Slope giving the coarsest supply (0.15).</param>
     /// <param name="rockStrength">Rock strength 0..1.</param>
-    public static double SupplyGrain(double slope, double coarseSlope, double rockStrength) =>
-        PrincipleMath.Clamp01(PrincipleMath.Lerp(0.2, 1, Math.Min(1, slope / Math.Max(coarseSlope, 1e-9)))
+    /// <param name="minCoarseSlope">Floor on <paramref name="coarseSlope"/> in the divisor (1e-9 by default; the game passes 1e-4).</param>
+    public static double SupplyGrain(double slope, double coarseSlope, double rockStrength, double minCoarseSlope = 1e-9) =>
+        PrincipleMath.Clamp01(PrincipleMath.Lerp(0.2, 1, PrincipleMath.Clamp01(slope / Math.Max(coarseSlope, minCoarseSlope)))
             * PrincipleMath.Lerp(0.7, 1, rockStrength));
+
+    /// <summary>
+    /// Float twin of <see cref="SupplyGrain"/> for the terrain core: the same law in float, with 0.2 and 0.7 rounded to float and
+    /// each step rounded as the sediment budget always did. The double law rounds once at the end and differs in the last digit
+    /// for about a quarter of inputs, which would change the grain carried down every river (#262).
+    /// </summary>
+    /// <param name="slope">Local slope (m / m).</param>
+    /// <param name="coarseSlope">Slope giving the coarsest supply (0.15).</param>
+    /// <param name="rockStrength">Rock strength 0..1 (clamped to 0..1, as Unity's Mathf.Lerp did).</param>
+    /// <param name="minCoarseSlope">Floor on <paramref name="coarseSlope"/> in the divisor (the game passes 1e-4).</param>
+    /// <remarks>The floor is taken as <c>coarseSlope &gt; floor ? coarseSlope : floor</c>, Unity's Mathf.Max comparison.</remarks>
+    public static float SupplyGrainFloat(float slope, float coarseSlope, float rockStrength, float minCoarseSlope = 1e-9f) =>
+        PrincipleMath.Clamp01Float(PrincipleMath.LerpClampedFloat(0.2f, 1f, slope / (coarseSlope > minCoarseSlope ? coarseSlope : minCoarseSlope))
+            * PrincipleMath.LerpClampedFloat(0.7f, 1f, rockStrength));
 
     /// <summary>
     /// Floodplain deposit spread: a Gaussian away from the channel, sigma = reach / 2, reach a few channel widths; overbank
@@ -1200,6 +1427,86 @@ internal static class SedimentTransport
     /// <param name="reachWidths">Reach of the deposit in channel widths (4 in the code).</param>
     public static double FloodplainDeposit(double distanceFromChannel, double channelWidth, double reachWidths) =>
         PrincipleMath.Gaussian(distanceFromChannel, reachWidths * channelWidth / 2);
+
+    /// <summary>
+    /// Float twin of <see cref="FloodplainDeposit"/> for the terrain core: sigma = reachWidths x channelWidth / 2 formed in float
+    /// and the Gaussian of <see cref="PrincipleMath.GaussianFloat"/>, as the floodplain spread always computed it (#262).
+    /// </summary>
+    /// <param name="distanceFromChannel">Distance from the channel (cells).</param>
+    /// <param name="channelWidth">Channel width (cells).</param>
+    /// <param name="reachWidths">Reach of the deposit in channel widths.</param>
+    public static float FloodplainDepositFloat(float distanceFromChannel, float channelWidth, float reachWidths) =>
+        PrincipleMath.GaussianFloat(distanceFromChannel, reachWidths * channelWidth / 2f);
+
+    /// <summary>
+    /// Mean bed shear stress of a steady uniform flow, the depth-slope product tau = rho g d S (Chow 1959, Open-Channel
+    /// Hydraulics, section 8-1; the hydraulic radius taken as the depth, as for a wide channel).
+    /// </summary>
+    /// <param name="depth">d: flow depth (m).</param>
+    /// <param name="slope">S: energy slope, taken as the reach slope (m / m); a negative slope counts as 0.</param>
+    /// <returns>tau (Pa).</returns>
+    public static double BedShearStress(double depth, double slope) =>
+        PhysicalConstants.WaterDensity * PhysicalConstants.Gravity * Math.Max(depth, 0) * Math.Max(slope, 0);
+
+    /// <summary>
+    /// Threshold of motion as a factor on a transport or erosion rate, the excess-shear form: 1 - tau_c / tau above the threshold,
+    /// 0 at or below it. A rate written k omega (stream power) times this factor is k omega (tau - tau_c) / tau, the excess
+    /// stream power omega - omega_c with omega_c = omega tau_c / tau (Bagnold 1980; Meyer-Peter and Mueller 1948 for the
+    /// excess-shear form). It is 0 for every stress up to tau_c and rises continuously from 0 above it, to 1 for a stress far
+    /// above the threshold. A critical stress of 0 or less means no threshold: the factor is 1 (the rate as it was). A stress
+    /// that is not a number (NaN depth or slope) moves nothing: the factor is 0.
+    /// </summary>
+    /// <param name="stress">tau: bed shear stress (Pa), <see cref="BedShearStress"/>.</param>
+    /// <param name="criticalStress">tau_c: critical stress of the grain (Pa), <see cref="BankStress.ShieldsCriticalStress"/>.</param>
+    public static double ExcessShearFactor(double stress, double criticalStress) =>
+        criticalStress <= 0 ? 1 : stress > criticalStress ? 1 - criticalStress / stress : 0;
+
+    /// <summary>
+    /// Float twin of <see cref="ExcessShearFactor"/> for the terrain core: the same law with the division and subtraction in float, as
+    /// the sediment walk computes in float (#262). Keep the two in step: a change to one is a change to both.
+    /// </summary>
+    /// <param name="stress">tau (Pa).</param>
+    /// <param name="criticalStress">tau_c (Pa).</param>
+    public static float ExcessShearFactorFloat(float stress, float criticalStress) =>
+        criticalStress <= 0f ? 1f : stress > criticalStress ? 1f - criticalStress / stress : 0f;
+
+    /// <summary>
+    /// Bed shear stress of a flow running at a different mean speed over the same bed: tau = rho Cf u^2 (the quadratic drag law,
+    /// Chow 1959, section 8-1), so with the same drag coefficient the stress scales with the speed squared, tau x r^2 for a
+    /// speed ratio r. Used for the two sides of a channel below a junction, whose water runs slower and faster than the mean.
+    /// </summary>
+    /// <param name="stress">tau: bed shear stress at the reference speed (Pa).</param>
+    /// <param name="speedRatio">r: the side's speed over the reference speed (a negative ratio counts as 0).</param>
+    public static double StressAtSpeedRatio(double stress, double speedRatio)
+    {
+        double r = Math.Max(speedRatio, 0);
+        return stress * r * r;
+    }
+
+    /// <summary>
+    /// Flood stage of a channel: how high above its bankfull water surface a flood stands, as a multiple of the channel's own
+    /// bankfull depth. Rosgen (1994, Catena 22, 169-199) defines the flood-prone area as the ground below twice the maximum bankfull
+    /// depth measured from the thalweg, about the 50-year flood: one bankfull depth above the bankfull surface. A big river floods
+    /// metres above its banks, a rivulet a hand's breadth.
+    /// </summary>
+    /// <param name="bankfullDepth">d: the channel's bankfull depth (m).</param>
+    /// <param name="depthsAboveBankfull">Flood stage above the bankfull surface in bankfull depths (1 for Rosgen's flood-prone area).</param>
+    /// <returns>Height of the flood surface above the bankfull water surface (m).</returns>
+    public static double FloodStage(double bankfullDepth, double depthsAboveBankfull) =>
+        depthsAboveBankfull * Math.Max(bankfullDepth, 0);
+
+    /// <summary>
+    /// Flood reach of a channel: how far across the floodplain its deposit is carried, in the same units as the width:
+    /// reachWidths x width x lateral, where lateral is the grain's settling reach relative to the reference grain
+    /// (<see cref="LateralLengthRatio"/>): a floodplain scales with the channel that builds it (Leopold, Wolman and Miller 1964,
+    /// Fluvial Processes in Geomorphology; Rosgen's entrenchment ratio of floodplain to bankfull width, above 2.2 for an unconfined
+    /// river). No floor: a narrow channel has a narrow floodplain.
+    /// </summary>
+    /// <param name="width">Bankfull width of the channel (cells).</param>
+    /// <param name="reachWidths">Floodplain half-reach in channel widths (4 in the code).</param>
+    /// <param name="lateral">The grain's lateral length ratio (1 for the reference grain).</param>
+    public static double FloodReach(double width, double reachWidths, double lateral) =>
+        reachWidths * Math.Max(width, 0) * Math.Max(lateral, 0);
 }
 
 /// <summary>
@@ -1224,6 +1531,33 @@ internal static class SedimentBudget
     /// <param name="kappa">Metres of deposit per unit of volume (set once per map).</param>
     public static double Thickness(double volume, double kappa) => volume * kappa;
 
+    /// <summary>Seconds in a Julian year (365.25 days).</summary>
+    public const double SecondsPerYear = 365.25 * 24 * 3600;
+
+    /// <summary>
+    /// Kappa in real units: the metres of deposit one unit of the sediment budget makes on one cell, the same on every map. The
+    /// budget's units are capacity units, k x q x S, with q the model's discharge (about <paramref name="dischargePerCubicMetre"/>
+    /// times the discharge in m^3/s). Bagnold's (1966, USGS Professional Paper 422-I) transport law gives the volume of solids a
+    /// stream power carries: the immersed weight rate i = e omega, with omega = rho g Q S per metre of stream, so the volume rate is
+    /// Q_s = e Q S / R (m^3/s), R = rho_s / rho - 1. One budget unit is k M Q S, so it is Q_s = e / (R k M) m^3/s. Over the time the
+    /// rate runs, T x (share of the time it runs), and laid at porosity p on a cell of area A, its thickness is
+    /// kappa = e x share x T / (R k M (1 - p) A).
+    /// </summary>
+    /// <param name="efficiency">e: Bagnold's transport efficiency (dimensionless).</param>
+    /// <param name="activeShare">Share of the accumulation time the budget's rate is sustained (intermittency; calibration).</param>
+    /// <param name="years">T: accumulation time (years).</param>
+    /// <param name="capacityPerPower">k: the budget's units per unit of model stream power (q S).</param>
+    /// <param name="dischargePerCubicMetre">M: model discharge units per m^3/s.</param>
+    /// <param name="porosity">p: pore fraction of the deposit.</param>
+    /// <param name="cellArea">A: area of one map cell (m^2).</param>
+    /// <returns>Metres of deposit per budget unit on one cell.</returns>
+    public static double MetresPerBudgetUnit(double efficiency, double activeShare, double years, double capacityPerPower,
+        double dischargePerCubicMetre, double porosity, double cellArea)
+    {
+        double r = PhysicalConstants.SedimentDensity / PhysicalConstants.WaterDensity - 1;
+        return efficiency * activeShare * years * SecondsPerYear / (r * capacityPerPower * dischargePerCubicMetre * (1 - porosity) * cellArea);
+    }
+
     /// <summary>
     /// Room left to fill under a water level: max(0, level - bed - (depth + tolerance)). A deposit cannot rise above the water surface.
     /// </summary>
@@ -1233,6 +1567,22 @@ internal static class SedimentBudget
     /// <param name="tolerance">Tolerance below which no room is counted (m).</param>
     public static double Room(double level, double bedHeight, double minDepth, double tolerance) =>
         Math.Max(0, level - bedHeight - (minDepth + tolerance));
+
+    /// <summary>
+    /// Float twin of <see cref="Room"/> for the terrain core: level - bed - (minDepth + tolerance) with each step rounded to float, as
+    /// the standing-water room always was, and the floor taken as <c>0 &gt; d ? 0 : d</c>, Unity's Mathf.Max comparison. The double law
+    /// rounds once instead of three times and differs in the last digit for some inputs (#262). Keep this twin and <see cref="Room"/>
+    /// in step: a change to one is a change to both.
+    /// </summary>
+    /// <param name="level">L: water level (m).</param>
+    /// <param name="bedHeight">Height of the bed (m).</param>
+    /// <param name="minDepth">Water depth kept over the bed (m).</param>
+    /// <param name="tolerance">Tolerance below which no room is counted (m).</param>
+    public static float RoomFloat(float level, float bedHeight, float minDepth, float tolerance)
+    {
+        float d = level - bedHeight - (minDepth + tolerance);
+        return 0f > d ? 0f : d;
+    }
 
     /// <summary>Rise of the bed in a step: the smaller of the share of the alluvium that settles and the room available.</summary>
     /// <param name="alluvium">Thickness of deposit supplied (m).</param>
@@ -1298,6 +1648,27 @@ internal static class BaseLevelHistory
             ? shelfDepth * distanceOffshore / Math.Max(shelfWidth, 1e-9)
             : shelfDepth + slopeGradient * (distanceOffshore - shelfWidth);
         return Math.Min(maxDepth, d);
+    }
+
+    /// <summary>
+    /// Float twin of <see cref="SeaFloorDepth"/> for the terrain core: the same profile with the old float arithmetic of the sea
+    /// floor (shelfDepth x distance / shelfWidth on the shelf, shelfDepth + slopeGradient x (distance - shelfWidth) beyond it), each
+    /// step rounded to float, and the cap taken as <c>maxDepth &lt; d ? maxDepth : d</c>, Unity's Mathf.Min comparison. The double
+    /// law differs in the last digit for some inputs (#262). Keep this twin and <see cref="SeaFloorDepth"/> in step: a change to one
+    /// is a change to both. Unlike the double law it has no shelf-width guard; the caller must pass a shelf width above 0.
+    /// </summary>
+    /// <param name="distanceOffshore">Distance from the shore (cells).</param>
+    /// <param name="shelfWidth">Width of the shelf (cells); the caller floors it (the sea floor passes at least 1).</param>
+    /// <param name="shelfDepth">Depth at the shelf edge (m).</param>
+    /// <param name="slopeGradient">Grade of the continental slope beyond the edge.</param>
+    /// <param name="maxDepth">Deepest water drawn (m).</param>
+    public static float SeaFloorDepthFloat(float distanceOffshore, float shelfWidth, float shelfDepth, float slopeGradient,
+        float maxDepth)
+    {
+        float d = distanceOffshore <= shelfWidth
+            ? shelfDepth * distanceOffshore / shelfWidth
+            : shelfDepth + slopeGradient * (distanceOffshore - shelfWidth);
+        return maxDepth < d ? maxDepth : d;
     }
 }
 

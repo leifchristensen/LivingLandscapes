@@ -14,6 +14,34 @@ public class RiverEntryRulesTests
     public void EdgeCellIsOnTheBorder(int cell, bool edge) => Assert.Equal(edge, RiverEntryRules.IsEdgeCell(cell, 10, 10));
 
     [Fact]
+    public void TwoWorldRiversEnterInTheRatioOfTheirFlows()
+    {
+        // Issue #274: the entry inflow follows the upstream river's own flow (P2 routing, A = Q / r), with no floor. The generator's
+        // call is DrainageAreaFromFlowFloat(flow, rainfall) * cellsPerTile with cellsPerTile = (tileSpacingMetres / metresPerModelCell)^2.
+        float cellsPerTile = (float)System.Math.Pow(30000f / 2f, 2f); // the shipped tile spacing and model cell size
+        const float rainfall = 800f;
+        float small = Principles.DrainageNetwork.DrainageAreaFromFlowFloat(50f, rainfall) * cellsPerTile;
+        float big = Principles.DrainageNetwork.DrainageAreaFromFlowFloat(5000f, rainfall) * cellsPerTile;
+        Assert.Equal(100.0, big / (double)small, 4);
+        // Inputs whose quotient is not exact in binary: the law divides in float, as the generator's old inline expression did (#262).
+        float flow = 1234.567f, rain = 777.7f;
+        Assert.Equal(flow / rain, Principles.DrainageNetwork.DrainageAreaFromFlowFloat(flow, rain));
+        Assert.Equal((float)(flow / rain) * cellsPerTile, Principles.DrainageNetwork.DrainageAreaFromFlowFloat(flow, rain) * cellsPerTile);
+    }
+
+    [Fact]
+    public void AWorldRiverWhoseFlowIsUnknownEntersWithAboutOneTileOfCatchment()
+    {
+        // Where vanilla's world flow cannot be worked out, WorldFlow.At gives the upstream tile's own rainfall. The river then brings
+        // about one tile of catchment: (30000 m / 2 m)^2 = 2.25e8 model cells at equal rainfall, far above a region's own area
+        // (98,596 cells for a 314 x 314 region; the removed floor was 8 times that). Only a bone-dry upstream tile gives 0.
+        float cellsPerTile = (float)System.Math.Pow(30000f / 2f, 2f);
+        Assert.Equal(2.25e8f, Principles.DrainageNetwork.DrainageAreaFromFlowFloat(600f, 600f) * cellsPerTile);
+        Assert.True(Principles.DrainageNetwork.DrainageAreaFromFlowFloat(100f, 2000f) * cellsPerTile > 8f * 314f * 314f);
+        Assert.Equal(0f, Principles.DrainageNetwork.DrainageAreaFromFlowFloat(0f, 600f) * cellsPerTile);
+    }
+
+    [Fact]
     public void SpringInsideTheMapIsNotAnEntry() => Assert.False(RiverEntryRules.IsEdgeCell(3 * 10 + 4, 10, 8));
 
     // Channel 0 is the world river; 1 joins it; 2 joins 1; 3 leaves the map on its own; 4 joins 1 but ends outside the map.

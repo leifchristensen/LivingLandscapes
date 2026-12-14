@@ -267,7 +267,7 @@ public static partial class TerrainChannels
 
     /// <summary>The discharge that gives a world river of this vanilla width its width on the map.</summary>
     private static float DischargeFor(float vanillaWidth, SimpleCurve worldRiverWidth, TerrainChannelSettings p) =>
-        Mathf.Pow(worldRiverWidth.Evaluate(vanillaWidth) / p.widthPerSqrtDischarge, 2f);
+        Principles.HydraulicGeometry.DischargeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), p.widthPerSqrtDischarge);
 
     /// <summary>
     /// Scale for the map's own discharge on a tile without a world river: its largest channel (routed without losses)
@@ -278,7 +278,7 @@ public static partial class TerrainChannels
         float mapSpread, int sizeX, int sizeZ, TerrainChannelSettings p, SimpleCurve worldRiverWidth, float worldFlow, float loss, float[] runoffAt,
         float lakeShare, out string summary)
     {
-        float widthTarget = Mathf.Pow(p.maxWidthWithoutWorldRiver / p.widthPerSqrtDischarge, 2f);
+        float widthTarget = Principles.HydraulicGeometry.DischargeForWidthFloat(p.maxWidthWithoutWorldRiver, p.widthPerSqrtDischarge);
         summary = "";
         RiverDef creek = WorldFlow.Creek();
         // Where rain beats evaporation (an infinite lake share) the water leaves the map whatever the coarse world flow says (#141).
@@ -307,7 +307,7 @@ public static partial class TerrainChannels
         Log.Message($"[LivingLandscapes] Own discharge (#216): " +
                     (creek != null && !float.IsNaN(worldFlow) ? $"world flow {worldFlow:F0}, a creek's {creek.degradeThreshold:F0}, " : "") +
                     $"cap {target:F0} (at most {p.maxWidthWithoutWorldRiver:F1} cells wide), the map's own largest channel " +
-                    $"{largestOwn:F0} ({p.widthPerSqrtDischarge * Mathf.Sqrt(largestOwn):F1} cells) -> scale {scale:0.###}.");
+                    $"{largestOwn:F0} ({p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(largestOwn, seepLoss: 0.0, widthPerSqrtDischarge: 1.0):F1} cells) -> scale {scale:0.###}.");
         // Where that largest line ends and what reaches the end (HYDRO-S8 C2, architect's extra for #141): the biggest
         // carried value against the exit cell's own. The receiver chain ends where there is no receiver: an edge cell
         // (the water leaves the map) or a sink (it does not).

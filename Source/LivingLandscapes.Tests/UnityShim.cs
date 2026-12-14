@@ -25,6 +25,7 @@ public static class Mathf
     public static float Cos(float v) => (float)Math.Cos(v);
     public static float Atan2(float y, float x) => (float)Math.Atan2(y, x);
     public static int CeilToInt(float v) => (int)Math.Ceiling(v);
+    public static int RoundToInt(float v) => (int)Math.Round(v);
     public const float Deg2Rad = (float)(Math.PI / 180.0);
     public const float Rad2Deg = (float)(180.0 / Math.PI);
     public static float Sin(float v) => (float)Math.Sin(v);

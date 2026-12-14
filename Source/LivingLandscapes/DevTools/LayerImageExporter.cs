@@ -74,6 +74,13 @@ public static class LayerImageExporter
         summary.AppendLine($"layers hash: {LayersHash(map, environment)}");
         ExportTerrainMap(map, Path.Combine(Folder, "Map.png"));
         Invariants.Report(map, summary);
+        // Water-energy baseline (#275): measured while the channels were built, printed on every map.
+        RiverSystem rivers = environment.PlannedRivers;
+        if (rivers == null || rivers.WaterEnergyReport.Count == 0)
+            summary.AppendLine("water energy: not measured (no channel network)");
+        else
+            foreach (string line in rivers.WaterEnergyReport)
+                summary.AppendLine(line);
         GameplayReport.Append(map, summary);
         CliffReport.Append(map, summary);
         FeatureRegionReport.Append(map, summary);

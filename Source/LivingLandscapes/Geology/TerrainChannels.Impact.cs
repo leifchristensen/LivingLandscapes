@@ -41,12 +41,6 @@ public class ImpactSettings
     public float cutBudget = 1f;
     public float maxGougeWidths = 8f;
 
-    /// <summary>
-    /// Water keeps the speed it arrives with where the ground flattens (into still water, behind a beach): a jet slows over about
-    /// jetWidths channel widths (P5), so each cell runs at least its upstream speed decayed by exp(-distance / (jetWidths x width)).
-    /// </summary>
-    public float jetWidths = 5f;
-
     /// <summary>Cells upstream over which the incoming flow's momentum (direction and speed) is read.</summary>
     public int momentumSteps = 8;
 }
@@ -75,20 +69,20 @@ public static partial class TerrainChannels
     /// <summary>Returns the number of cuts; lowers <paramref name="height"/> and <paramref name="filled"/> along them.</summary>
     /// <param name="gouged">Ground (cubic metres) each striking cell's water cut away, added to: it joins that water's load.</param>
     /// <remarks>
-    /// One hydraulics (S2b): the reach slope, every donor's jet and the incoming momentum come from <see cref="Hydraulics"/>
+    /// One hydraulics (S2b): the reach slope, the river speed (the momentum balance over every donor) and the incoming momentum come from <see cref="Hydraulics"/>
     /// (using <paramref name="secondary"/>, <paramref name="secondaryShare"/> and <paramref name="discharge"/>).
     /// </remarks>
     private static int Impact(List<int> cells, float[] height, float[] filled, int[] receiver, int[] main, int[] secondary, float[] secondaryShare,
         float[] discharge, float[] width, float[] depth, bool[] moving, float[] rockStrength, bool[] sand, System.Func<int, bool> isOutlet,
-        int sizeX, int sizeZ, ImpactSettings p, float bendRadiusWidths, float momentumCells, float[] gouged, out int cutCells)
+        int sizeX, int sizeZ, ImpactSettings p, float bendRadiusWidths, float momentumCells, float[] gouged, out int cutCells, ImpactTally tally = null)
     {
         cutCells = 0;
         int cuts = 0;
         float cosMinTurn = Mathf.Cos(p.minTurn * Mathf.Deg2Rad);
         Vector2 At(int c) => new Vector2(c % sizeX + 0.5f, c / sizeX + 0.5f);
         var path = new List<int>();
-        // The speed of every cell (reach slope, the jets of all its donors) and the momentum of the incoming water.
-        float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, filled, depth, width, sizeX, p.manningN, p.jetWidths);
+        // The speed of every cell (reach slope, the momentum of all its donors) and the momentum of the incoming water.
+        float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, p.manningN);
         Vector2[] flow = Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare);
         // Join weight: the main stem's own direction, tilted by the cross momentum its tributaries bring as a share of the joined flow.
         Vector2[] push = Hydraulics.JoinPush(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, flow, out Vector2[] stem);
@@ -128,13 +122,15 @@ public static partial class TerrainChannels
             // ground forced, nor than its bend radius allows) and off the way it already takes.
             float reach = p.maxGougeWidths * Mathf.Max(width[c], 1f);
             float budget = (float)Principles.BankStress.ErosionRate(stress, resistance, p.cutBudget * Mathf.Max(width[c], 1f) / resistance), bed = filled[c] - depth[c];
-            float cone = Mathf.Cos(Mathf.Min(phi * 0.5f, Mathf.PI / 4f + momentumCells / (bendRadiusWidths * Mathf.Max(width[c], 1f))));
+            // Momentum cone; the float twin keeps the old float sum (#262 rounding).
+            float cone = Mathf.Cos(Principles.FlowMomentum.ConeHalfAngleFloat(momentumCells, bendRadiusWidths, Mathf.Max(width[c], 1f), phi * 0.5f));
             if (!CheapestCut(c, momentum, cone, reach, budget, bed, height, filled, receiver, isOutlet, sizeX, sizeZ, path))
             {
                 deflected++;
                 continue;
             }
             // The cut falls gently from the water's surface here to the lower ground, its bed a channel depth below.
+            bool removed = false;
             for (int k = 0; k < path.Count; k++)
             {
                 int i = path[k];
@@ -145,15 +141,36 @@ public static partial class TerrainChannels
                 {
                     gouged[c] += height[i] - bedHere;
                     height[i] = bedHere;
+                    removed = true;
                 }
             }
             cutCells += path.Count;
             cuts++;
+            if (tally != null && !removed)
+                tally.CutsRemovingNothing++;
+        }
+        if (tally != null)
+        {
+            tally.Passes++;
+            tally.Turned += turned;
+            tally.Over += over;
+            tally.Cuts += cuts;
+            tally.Deflected += deflected;
         }
         Verse.Log.Message($"[LivingLandscapes] Impact (P6): {turned} channel cells turned over {p.minTurn:F0} deg (fastest {fastest:F2} m/s, " +
                           $"strongest {strongest:F1} x the ground's resistance); {over} erode ahead: {cuts} cut through to lower ground, {deflected} deflected " +
                           $"({cutNoStart} with no way into the cone, {cutTooCostly} with no lower ground within reach and budget).");
         return cuts;
+    }
+
+    /// <summary>
+    /// Impact's own counters summed over the passes it runs in, for the water-energy report (#275): cells turned more than
+    /// the minimum turn, those whose impact stress beats the ground's resistance, and of those the ones that cut through
+    /// (and, of the cuts, those that found no ground above the cut's bed to remove) or were deflected (removed nothing).
+    /// </summary>
+    private sealed class ImpactTally
+    {
+        public int Passes, Turned, Over, Cuts, CutsRemovingNothing, Deflected;
     }
 
     // Search space of the cut search, reused between calls (one map at a time).
