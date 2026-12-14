@@ -169,6 +169,12 @@ public enum CriterionCheck
 
     /// <summary>The erosion model's uplift differs inside and outside as the region says (tools/check-battery.py).</summary>
     Cause,
+
+    /// <summary>A region that raises or lowers the ground is steeper ground, core and rim together, than its surroundings.</summary>
+    ReliefSlope,
+
+    /// <summary>Where the rock is harder or softer, how erodible the bare rock inside is against that outside.</summary>
+    RockContrast,
 }
 
 /// <summary>A measure a feature type opts out of. Pass limits are not set here but in tools/test-expectations.json.</summary>

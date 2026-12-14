@@ -66,6 +66,33 @@ public class RegionExpectationMathTests
     }
 
     [Fact]
+    public void ReliefSlopeIsTheRegionAgainstOutside()
+    {
+        Assert.Equal(2f, RegionExpectationMath.ReliefSlopeRatio(0.4f, 0.2f));
+        Assert.Equal(0.5f, RegionExpectationMath.ReliefSlopeRatio(0.1f, 0.2f));
+        Assert.True(float.IsNaN(RegionExpectationMath.ReliefSlopeRatio(float.NaN, 0.2f)));
+        Assert.True(float.IsNaN(RegionExpectationMath.ReliefSlopeRatio(0.2f, float.NaN)));
+        Assert.True(float.IsNaN(RegionExpectationMath.ReliefSlopeRatio(0.2f, 0f)));
+    }
+
+    [Fact]
+    public void RockContrastIsTheCoreAgainstOutside()
+    {
+        Assert.Equal(0.5f, RegionExpectationMath.RockContrast(1f, 2f));
+        Assert.True(float.IsNaN(RegionExpectationMath.RockContrast(float.NaN, 2f)));
+        Assert.True(float.IsNaN(RegionExpectationMath.RockContrast(1f, 0f)));
+    }
+
+    [Fact]
+    public void MeanWithinTakesCoreAndRimOnly()
+    {
+        var zones = new[] { RegionZone.Core, RegionZone.Rim, RegionZone.Outside, RegionZone.None, RegionZone.Core };
+        var values = new[] { 1f, 3f, 100f, 100f, 100f };
+        Assert.Equal(2f, RegionExpectationMath.MeanWithin(values, zones, i => i < 4));
+        Assert.True(float.IsNaN(RegionExpectationMath.MeanWithin(values, zones, _ => false)));
+    }
+
+    [Fact]
     public void PathShareIsByLengthAndLeavesOutWhatIsOffTheMap()
     {
         // A straight course from 10 cells west of a 101-wide map to its east side; the region covers the western half.

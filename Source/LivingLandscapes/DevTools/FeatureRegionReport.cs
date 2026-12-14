@@ -107,13 +107,25 @@ public static class FeatureRegionReport
                 Line(summary, name, "uplift", RegionExpectationMath.UpliftContrast(core, outside, relief, intended), FormattableString.Invariant(
                     $"wants {(intended > 0 ? "higher" : "lower")} inside; core {core:F2} m, outside {outside:F2} m, map relief {relief:F2} m"));
             }
+            if (intended != 0 && slope != null && type.Measured(CriterionCheck.ReliefSlope))
+            {
+                float within = RegionExpectationMath.MeanWithin(slope, zones, Dry), outside = Zone(slope, RegionZone.Outside, Dry);
+                Line(summary, name, "reliefSlope", RegionExpectationMath.ReliefSlopeRatio(within, outside), FormattableString.Invariant(
+                    $"slope core and rim {within:F3}, outside {outside:F3}"));
+            }
+            bool Bare(int i) => Dry(i) && (deposit == null || deposit[i] <= 0f);
+            if (rockFactor != 1f && rock != null && type.Measured(CriterionCheck.RockContrast))
+            {
+                float inner = Zone(rock, RegionZone.Core, Bare), around = Zone(rock, RegionZone.Outside, Bare);
+                Line(summary, name, "rockContrast", RegionExpectationMath.RockContrast(inner, around), FormattableString.Invariant(
+                    $"wants {(rockFactor < 1f ? "below" : "above")} 1; bare rock erodibility core {inner:F3}, outside {around:F3}"));
+            }
             if ((intended != 0 || rockFactor != 1f) && slope != null && type.Measured(CriterionCheck.RimSlope))
             {
                 float core = Zone(slope, RegionZone.Core, Dry), rim = Zone(slope, RegionZone.Rim, Dry), outside = Zone(slope, RegionZone.Outside, Dry);
                 string note = FormattableString.Invariant($"slope core {core:F3}, rim {rim:F3}, outside {outside:F3}");
                 if (rock != null)
                 {
-                    bool Bare(int i) => Dry(i) && (deposit == null || deposit[i] <= 0f);
                     float inner = Zone(rock, RegionZone.Core, Bare), around = Zone(rock, RegionZone.Outside, Bare);
                     note += FormattableString.Invariant(
                         $"; rock erodibility core {inner:F3}, outside {around:F3} (region factor {rockFactor:F2})");
