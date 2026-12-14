@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace LivingLandscapes.Geology;
@@ -64,4 +66,48 @@ public static class WaterBalanceMath
 
     /// <summary>The water a lake hands on over its rim: what came in less what it keeps, never below nothing (#134).</summary>
     public static float PassedOn(float inflow, float lakeLoss) => Mathf.Max(0f, inflow - lakeLoss);
+
+    /// <summary>
+    /// The cells of a hollow that hold still water. Flowing water crossing a hollow divides its water into separate
+    /// bodies, and each one is a lake only where it passes the lake rule (<paramref name="holds"/>, given the body's floor)
+    /// on its own: without this, a film of water cut off from the deep part by a river is painted as open water on the
+    /// strength of a depth it does not touch. Cells at or above <paramref name="level"/> are dry; flowing cells
+    /// (<paramref name="flowing"/>) belong to the river, so they are never returned. Still river water (a spring pool) is
+    /// not flowing: it joins the body and counts towards its floor. Bodies join through shared edges, not corners.
+    /// </summary>
+    public static List<int> StillWaterBodies(IReadOnlyList<int> hollow, float[] ground, float level, Func<int, bool> flowing,
+        Func<float, bool> holds, int sizeX)
+    {
+        var open = new HashSet<int>();
+        foreach (int c in hollow)
+        {
+            if (ground[c] < level && !flowing(c))
+                open.Add(c);
+        }
+        var wet = new List<int>();
+        var body = new List<int>();
+        var stack = new Stack<int>();
+        foreach (int start in hollow)
+        {
+            if (!open.Remove(start))
+                continue;
+            body.Clear();
+            stack.Push(start);
+            float floor = ground[start];
+            while (stack.Count > 0)
+            {
+                int c = stack.Pop();
+                body.Add(c);
+                floor = Mathf.Min(floor, ground[c]);
+                int x = c % sizeX;
+                if (x > 0 && open.Remove(c - 1)) stack.Push(c - 1);
+                if (x < sizeX - 1 && open.Remove(c + 1)) stack.Push(c + 1);
+                if (open.Remove(c - sizeX)) stack.Push(c - sizeX);
+                if (open.Remove(c + sizeX)) stack.Push(c + sizeX);
+            }
+            if (holds(floor))
+                wet.AddRange(body);
+        }
+        return wet;
+    }
 }

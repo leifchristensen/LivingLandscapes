@@ -40,6 +40,40 @@ public static class RiverEntryRules
     }
 
     /// <summary>
+    /// Whether a channel's own course holds <paramref name="cell"/> (where a world river enters). A course that joins a larger
+    /// one ends on the junction cell, which belongs to the larger channel: a side stream meeting the world river on its entry
+    /// cell does not carry the world river.
+    /// </summary>
+    public static bool OwnCourseHolds(IReadOnlyList<int> course, bool joinsAnother, int cell)
+    {
+        int own = joinsAnother ? course.Count - 1 : course.Count;
+        for (int i = 0; i < own; i++)
+        {
+            if (course[i] == cell)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Which of the world map's inflows a course brings in, so each comes in once: the one not yet taken whose side agrees best
+    /// (<paramref name="agreement"/>: per inflow, the dot product of its side with the course's entry), at least
+    /// <paramref name="minimum"/>. Marks it taken. -1 if none is left: that course is an ordinary stream.
+    /// </summary>
+    public static int ClaimInflow(float[] agreement, bool[] taken, float minimum)
+    {
+        int best = -1;
+        for (int k = 0; k < agreement.Length; k++)
+        {
+            if (!taken[k] && agreement[k] >= minimum && (best < 0 || agreement[k] > agreement[best]))
+                best = k;
+        }
+        if (best >= 0)
+            taken[best] = true;
+        return best;
+    }
+
+    /// <summary>
     /// Where water from beyond the map comes in: the point where a course crosses the map's edge, on the segment from its last
     /// point outside (<paramref name="outsideX"/>, <paramref name="outsideZ"/>) to its first point inside. The erosion model's
     /// cells are coarser than the map's, so its first point inside can lie a cell or two in from the edge; the boundary
