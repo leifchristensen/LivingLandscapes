@@ -71,4 +71,60 @@ public class DryHollowBalanceTests
         Assert.False(v.Fails);
         Assert.Equal(-1, v.FirstWetAt);
     }
+
+    /// <summary>
+    /// The lake layer splits a hollow where a flowing river crosses it and applies the lake rule to each body on its own. A shallow
+    /// body cut off from the deep part stays dry by that same law, so a dry hollow there is not a defect; the deep body is lake water.
+    /// One row: deep pit x=1..2 (floor 0), the river at x=3, a shallow dip x=4..5 (floor 0.6), rim at x=0 and x=6 (spill 1 m); the
+    /// balance stands the water at 0.8 m, so the deep body is 0.8 m deep (a lake) and the shallow one 0.2 m (under the 0.25 m rule).
+    /// </summary>
+    [Fact]
+    public void ABodyARiverCutsOffIsJudgedByTheLakeRuleOnItsOwn()
+    {
+        float[] ground = { 1f, 0f, 0f, 0.5f, 0.6f, 0.6f, 1f };
+        float[] spill = { 1f, 1f, 1f, 1f, 1f, 1f, 1f };
+        var level = new float[ground.Length];
+        for (int i = 0; i < level.Length; i++)
+            level[i] = spill[i] - ground[i] > 1e-4f ? 0.8f : float.NaN;
+        bool Holds(float floor, float l) => l - floor >= 0.25f;
+        bool[] lake = DryHollowBalance.LakeWater(ground, spill, level, i => i == 3, i => i == 3, Holds, ground.Length, 1);
+        Assert.Equal(new[] { false, true, true, false, false, false, false }, lake);
+
+        // The map leaves the shallow dip dry: a playa, not a failure.
+        int[] shallowDry = { -1, -1, -1, -1, 0, 0, -1 };
+        DryHollowBalance.Verdict v = DryHollowBalance.Judge(shallowDry, 1, ground, level, lake);
+        Assert.False(v.Fails);
+        Assert.Equal(1, v.Playas);
+
+        // The map leaves the deep pit dry: the balance holds a lake there, so it fails.
+        int[] deepDry = { -1, 0, 0, -1, -1, -1, -1 };
+        Assert.True(DryHollowBalance.Judge(deepDry, 1, ground, level, lake).Fails);
+
+        // Without the river the hollow is one body and the shallow dip is part of the lake.
+        bool[] whole = DryHollowBalance.LakeWater(ground, spill, level, null, null, Holds, ground.Length, 1);
+        Assert.True(whole[4] && whole[5]);
+    }
+
+    /// <summary>Several dry hollows at once: one the balance fills, one playa, one outside the balanced hollows, one partly balanced.</summary>
+    [Fact]
+    public void SeveralHollowsAreCountedEachByItsOwnVerdict()
+    {
+        // Ten cells: hollow 0 at x=0..1 a playa, hollow 1 at x=3..4 balanced and lake water at x=4, hollow 2 at x=6..7 unbalanced,
+        // hollow 3 at x=8..9 partly balanced (x=8 NaN, x=9 a playa cell).
+        int[] labels = { 0, 0, -1, 1, 1, -1, 2, 2, 3, 3 };
+        var ground = new float[10];
+        float nan = float.NaN;
+        float[] level = { 0.1f, 0.1f, nan, 1f, 1f, nan, nan, nan, nan, 0.1f };
+        var lake = new bool[10];
+        lake[4] = true;
+        DryHollowBalance.Verdict v = DryHollowBalance.Judge(labels, 4, ground, level, lake);
+        Assert.True(v.Fails);
+        Assert.Equal(1, v.Wet);
+        Assert.Equal(2, v.WetCells);
+        Assert.Equal(4, v.FirstWetAt);
+        Assert.Equal(2, v.Playas);
+        Assert.Equal(4, v.PlayaCells);
+        Assert.Equal(1, v.Unbalanced);
+        Assert.Equal(2, v.UnbalancedCells);
+    }
 }

@@ -82,7 +82,9 @@ public class RiverSystem
     /// Measurement only (L17, owner decision 2026-12-12): the part of <see cref="Alluvium"/> each cell took from deposits of its own
     /// channel (<see cref="ChannelOf"/> as it stood when the deposits were laid), and that part's grain index. Invariant 9 (grain
     /// does not coarsen downstream) walks these: what the river itself laid, before other channels' deposits mix in
-    /// (<see cref="ChannelDeposit"/>). Nothing reads them back into the map.
+    /// (<see cref="ChannelDeposit"/>). "Its own" is booked by the cell being walked when the load settles: load carried in from
+    /// upstream (a tributary's load handed on to the main stem below the junction, or load a seep passes on) that settles from the
+    /// main stem's water counts as the main stem's own deposit. Nothing reads them back into the map.
     /// </summary>
     public float[] OwnAlluvium, OwnGrainSize;
 

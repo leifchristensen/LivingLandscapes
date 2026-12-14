@@ -23,7 +23,7 @@ public class InvariantNineOwnDepositTests
     /// so the fixture is about who laid what, not room.
     /// </summary>
     private static void TwoChannels(int aHead, float headUnits, int aTail, float tailUnits, float bGravel, out List<int> walkA, out float[] mixedGrain, out float[] mixedAlluvium,
-        out ChannelDeposit own, out SedimentSettings p)
+        out ChannelDeposit own, out SedimentSettings p, bool record = true)
     {
         p = new SedimentSettings { accommodation = false };
         int n = SizeX * SizeZ, classes = p.grains.Count;
@@ -70,7 +70,7 @@ public class InvariantNineOwnDepositTests
         }
         own = new ChannelDeposit { ChannelOf = channelOf };
         Sediment.Spread(cells, receiver, null, deposit, new float[n], width, filled, filled, SizeX, SizeZ, p, new DepositLedger(p),
-            out mixedAlluvium, out mixedGrain, grains: grains, byChannel: own);
+            out mixedAlluvium, out mixedGrain, grains: grains, byChannel: record ? own : null);
     }
 
     private static string Profile(List<int> walk, float[] grain, float[] alluvium) =>
@@ -93,6 +93,41 @@ public class InvariantNineOwnDepositTests
         // The own deposit is part of the bed, never more.
         foreach (int c in walk)
             Assert.True(own.Alluvium[c] <= mixedAlluvium[c] + 1e-4f, $"own deposit {own.Alluvium[c]} exceeds the bed {mixedAlluvium[c]} at {c}");
+    }
+
+    /// <summary>
+    /// Recording each channel's own deposit is measurement only: the bed the spread lays (alluvium and grain on every cell) is the
+    /// same with and without the record.
+    /// </summary>
+    [Fact]
+    public void RecordingTheOwnDepositChangesNothingLaid()
+    {
+        int fines = new SedimentSettings().grains.Count - 1;
+        TwoChannels(1, 1f, fines, 1f, 1f, out _, out float[] grainWith, out float[] alluviumWith, out _, out _);
+        TwoChannels(1, 1f, fines, 1f, 1f, out _, out float[] grainWithout, out float[] alluviumWithout, out _, out _, record: false);
+        for (int c = 0; c < grainWith.Length; c++)
+        {
+            Assert.Equal(alluviumWithout[c], alluviumWith[c]);
+            Assert.Equal(grainWithout[c], grainWith[c]);
+        }
+    }
+
+    /// <summary>
+    /// With one channel laying anything, the whole bed on its cells is its own deposit, wherever the spread laid it: upstream of
+    /// where it was dropped too (the fault order L18 fixes). So the record keeps a channel's own spread laid upstream of its drop,
+    /// and invariant 9 sees it.
+    /// </summary>
+    [Fact]
+    public void TheOwnRecordKeepsTheChannelsWholeSpreadUpstreamOfTheDropToo()
+    {
+        // A drops nothing in its first four cells and gravel below; B lays nothing.
+        TwoChannels(0, 0f, 0, 1f, 0f, out List<int> walk, out float[] mixedGrain, out float[] mixedAlluvium, out ChannelDeposit own, out _);
+        foreach (int c in walk)
+        {
+            Assert.Equal(mixedAlluvium[c], own.Alluvium[c], 4);
+            if (mixedAlluvium[c] > 0f)
+                Assert.Equal(mixedGrain[c], own.GrainSize[c], 4);
+        }
     }
 
     [Fact]

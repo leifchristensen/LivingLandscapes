@@ -176,8 +176,14 @@ public static class Invariants
     private static void GrainFinesDownstream(Map map, StringBuilder summary)
     {
         RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
-        if (rivers == null || rivers.Channels.Count == 0 || rivers.OwnGrainSize == null || rivers.OwnAlluvium == null)
+        if (rivers == null || rivers.Channels.Count == 0)
             return;
+        if (rivers.OwnGrainSize == null || rivers.OwnAlluvium == null)
+        {
+            // Said, not left out: a missing line would read as "not failed" (L17 review).
+            summary.AppendLine("invariant 9 (grain does not coarsen downstream): not measured | the channels' own deposits were not recorded on this map");
+            return;
+        }
         float tolerance = new SedimentSettings().coarsenTolerance;
         // Junction cells, where a channel brings its load into another (RiverPlan.Parent): invariant 9 restarts its running
         // mean there, because a tributary arriving with gravel is a new source, not the receiving river coarsening (#186).

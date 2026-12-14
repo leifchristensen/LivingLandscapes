@@ -8,7 +8,8 @@ namespace LivingLandscapes.DevTools;
 /// <summary>
 /// Terrain measurements reported in the export summary. The bounds live in tools/test-expectations.json (checked by
 /// check-battery.py), not here: this only measures, except the dry-hollows check by water balance (L17), whose verdict is the
-/// water balance itself and needs no bound.
+/// water balance itself and needs no bound. Until check-battery.py reads that verdict, it still bounds the share line below
+/// (hollowShareMax), the bound the owner retired on 2026-12-12: that change belongs to the tools side.
 /// Hollows: closed hollows that hold no water. Depression filling runs on a copy of the natural landform (LL_Landform,
 /// not the terraced height), with the map edge and every cell with water as outlets and epsilon 0. A hollow cell is a land
 /// cell the fill raises by more than <see cref="HollowDepth"/>. Water cells, and mineable rock (natural rock walls do not
@@ -70,17 +71,25 @@ public static class TerrainInvariants
     private static void BalanceVerdict(Map map, int[] labels, int regions, float[] landform, int land, int sizeX, StringBuilder summary)
     {
         Drainage drainage = map.GetComponent<Environment.MapComponent_Environment>()?.PlannedDrainage;
-        if (drainage?.HollowLevel == null || drainage.HollowHoldsLake == null || drainage.Ground == null || drainage.Ground.Length != landform.Length)
+        if (drainage?.HollowLevel == null || drainage.Spill == null || drainage.Ground == null || drainage.Ground.Length != landform.Length)
         {
             summary.AppendLine("terrain dry hollows by water balance: not measured | the drainage's hollow balance is not on this map");
             return;
         }
-        DryHollowBalance.Verdict v = DryHollowBalance.Judge(labels, regions, drainage.Ground, drainage.HollowLevel, drainage.HollowHoldsLake);
+        // Where the balance stands lake water: the lake layer's own law (SurfaceWaterModel.Lakes), each still-water body a flowing
+        // river leaves of a hollow judged by the one lake rule on its own.
+        var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
+        RiverSystem rivers = map.GetComponent<Environment.MapComponent_Environment>()?.PlannedRivers;
+        float[] river = rivers?.WaterLevel;
+        bool InRiver(int i) => river != null && !float.IsNaN(river[i]);
+        bool[] lakeWater = DryHollowBalance.LakeWater(drainage.Ground, drainage.Spill, drainage.HollowLevel, InRiver,
+            i => InRiver(i) && !(rivers.Still != null && rivers.Still[i]), lake.HoldsLake, sizeX, landform.Length / sizeX);
+        DryHollowBalance.Verdict v = DryHollowBalance.Judge(labels, regions, drainage.Ground, drainage.HollowLevel, lakeWater);
         float Share(int cells) => land > 0 ? cells * 100f / land : 0f;
         summary.AppendLine($"terrain dry hollows by water balance: {(v.Fails ? "FAIL" : "ok")} | {v.Wet} of {regions} dry hollows ({Share(v.WetCells):F2}% of land) " +
                            $"lie where the closed-basin water balance holds a lake" +
                            (v.FirstWetAt >= 0 ? $" (first at {v.FirstWetAt % sizeX},{v.FirstWetAt / sizeX})" : "") +
-                           $"; playas (dry by the climate's water balance): {v.Playas} hollows, {Share(v.PlayaCells):F2}% of land; " +
+                           $"; playas (dry by the water balance and the lake rule): {v.Playas} hollows, {Share(v.PlayaCells):F2}% of land; " +
                            $"outside the balanced hollows: {v.Unbalanced} hollows, {Share(v.UnbalancedCells):F2}% of land");
     }
 
