@@ -186,8 +186,10 @@ public static class SeaFillPass
 
     /// <summary>
     /// The discharge of the main mouth against the reference river's: hydraulic geometry gives width ~ sqrt(discharge), so the ratio is (width /
-    /// reference width) squared. The erosion model's own inflow cannot say this: every world river enters with at least the same minimum weight
-    /// (riverInflow x the region's cells), so a Huge and a small river deliver the same load there. 0 when a width is missing.
+    /// reference width) squared. 0 when a width is missing. Note (issue #274, layer 20): the erosion model's own inflow does follow each
+    /// world river's flow (it never had a floor that decided a map), so this width-class weight and <see cref="Scale"/> replace a load that
+    /// already carries the river's size; removing them waits for the owner's decision on the units of that load (catchment at world size or
+    /// at map scale, and the time one pass stands for).
     /// </summary>
     public static double DischargeWeight(Settings s)
     {

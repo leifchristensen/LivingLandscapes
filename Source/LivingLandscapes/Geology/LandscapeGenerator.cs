@@ -130,14 +130,6 @@ public class GeologyGenerationExtension : DefModExtension
     public float regionalUpliftBias = 0.5f;
 
     /// <summary>
-    /// Least drainage area a world river brings into the region, as a multiple of the region's own. A world river brings its
-    /// catchment beyond the region (P2: incision grows with drainage area): vanilla's world flow through the tile it comes from,
-    /// in tiles of this tile's rainfall, times the model cells in a tile (<see cref="tileSpacingMetres"/>); this is the floor
-    /// where the world flow is unknown or small.
-    /// </summary>
-    public float riverInflow = 8f;
-
-    /// <summary>
     /// Antecedent drainage: a world river is older than the relief around it and keeps cutting down as the land rises, so the
     /// erosion model starts with each world river already flowing from where it enters, through the meeting point the world gives,
     /// to its exit (a course falling to base level, antecedentDepth of the starting relief below the ground). Uplift, stream power
@@ -339,7 +331,7 @@ public static class LandscapeGenerator
         float cellsPerTile = Mathf.Pow(p.tileSpacingMetres / metresPerModelCell, 2f);
         float rainfall = Mathf.Max(1f, map.TileInfo.rainfall);
         for (int k = 0; k < entries.Count; k++)
-            inflow[entries[k].cell] += Mathf.Max(p.riverInflow * gx * gz, entryFlows[k] / rainfall * cellsPerTile);
+            inflow[entries[k].cell] += RiverEntryRules.EntryInflow(entryFlows[k], rainfall, cellsPerTile);
 
         float[] courseFlow = null;
         // Where the world says the river leaves the map window: the course passes through it on its way to the region's exit.

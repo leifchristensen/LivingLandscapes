@@ -14,6 +14,19 @@ public class RiverEntryRulesTests
     public void EdgeCellIsOnTheBorder(int cell, bool edge) => Assert.Equal(edge, RiverEntryRules.IsEdgeCell(cell, 10, 10));
 
     [Fact]
+    public void TwoWorldRiversEnterInTheRatioOfTheirFlows()
+    {
+        // Issue #274: the entry inflow follows the upstream river's own flow. A small river (flow 50) and a big one (flow 5000) on
+        // the same tile enter in the ratio 1:100, also where the small one's area is below the region's own (no floor lifts it).
+        const float rainfall = 800f, cellsPerTile = 15625f, regionCells = 98596f;
+        float small = RiverEntryRules.EntryInflow(50f, rainfall, cellsPerTile);
+        float big = RiverEntryRules.EntryInflow(5000f, rainfall, cellsPerTile);
+        Assert.True(small < regionCells);
+        Assert.Equal(100.0, big / (double)small, 4);
+        Assert.Equal(50f / rainfall * cellsPerTile, small); // the generator's float order, bit for bit (#262)
+    }
+
+    [Fact]
     public void SpringInsideTheMapIsNotAnEntry() => Assert.False(RiverEntryRules.IsEdgeCell(3 * 10 + 4, 10, 8));
 
     // Channel 0 is the world river; 1 joins it; 2 joins 1; 3 leaves the map on its own; 4 joins 1 but ends outside the map.

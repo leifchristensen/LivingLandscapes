@@ -139,7 +139,6 @@
         <areaExponent>0.5</areaExponent>
         <hillslopeDiffusion>0.12</hillslopeDiffusion>
         <regionalUpliftBias>0.5</regionalUpliftBias>
-        <riverInflow>8</riverInflow>
         <!-- Deltas (DELTA-MODEL-PLAN.md D3): the sea keeps river sediment in the last stillstandShare of the run (R26). The waves' capacity
              at the biggest mouth is energy / waveEnergyReference of its own load (river-to-wave ratio R = reference / energy); the energy is a stand-in (R27) until
              each shore cell has its own exposure: low at a RiverDelta tile, higher on an open coast. The jet settles over seaJetSettleWidths
