@@ -75,6 +75,15 @@ public static class WorldAltitudeMath
             height[up] = Math.Max(height[up], height[down] + minFall);
     }
 
+    /// <summary>
+    /// Degrees to add to a world tile's stored temperature so it follows our altitude (P23, environmental lapse rate): the
+    /// stored value has vanilla's cooling at vanilla's elevation in it, so add that back and cool by the lapse rate at our altitude.
+    /// </summary>
+    /// <param name="vanillaCooling">Cooling vanilla baked into the tile (K, 0 or more).</param>
+    /// <param name="altitude">Our altitude of the tile above the sea (m).</param>
+    public static float TemperatureOffset(float vanillaCooling, float altitude)
+        => vanillaCooling + (float)Principles.LocalClimate.LapseOffset(altitude, 0.0, Principles.PhysicalConstants.LapseRate, 1.0);
+
     /// <summary>Tiles' graph distance to the nearest sea tile (0 for the sea); int.MaxValue where there is none.</summary>
     public static int[] DistanceToSea(int[][] neighbours, bool[] sea)
     {
