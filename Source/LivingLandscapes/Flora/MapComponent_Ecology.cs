@@ -591,9 +591,9 @@ public class MapComponent_Ecology : MapComponent
             monthRange = new FloatRange(months.Min(), months.Max());
         }
         float ramp = Mathf.Max(tuning.survivalRamp, 0.01f);
-        float cold = Mathf.Clamp01((monthRange.Value.min + offset - tuning.ColdLimit(def)) / ramp);
-        float hot = Mathf.Clamp01((tuning.HotLimit(def) - monthRange.Value.max - offset) / ramp);
-        return cold * hot * Mathf.Clamp01(g / Mathf.Max(tuning.viableWarmth, 0.001f));
+        float survives = (float)Principles.ThermalRange.Survival(monthRange.Value.min + offset, monthRange.Value.max + offset,
+            tuning.ColdLimit(def), tuning.HotLimit(def), ramp);
+        return survives * Mathf.Clamp01(g / Mathf.Max(tuning.viableWarmth, 0.001f));
     }
 
     /// <summary>The tile's coldest and hottest monthly mean temperatures (C).</summary>

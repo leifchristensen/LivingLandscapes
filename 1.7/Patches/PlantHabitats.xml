@@ -12,6 +12,8 @@
     pace (0 slow, stress tolerant .. 1 fast pioneer), seed (0 few large .. 1 many small) and dispersal (Gravity, Animal,
     Wind, Water, Clonal) describe its life strategy. shadeCast and shadeRadius (cells) make a plant shade the ground
     beneath it. Species not listed (modded or DLC) get defaults derived from vanilla's own plant fields.
+    coldLimit / heatLimit (C): the coldest and hottest monthly mean the species' natural range reaches (Woodward 1987; range
+    maps, hardiness data; approximate), where it stops living. Left out, they are estimated from the growth temperatures.
     Each entry is skipped if the plant is not installed.
   -->
 
@@ -21,6 +23,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Grass"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-20</coldLimit><heatLimit>38</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.45</optimum><tolerance>0.5</tolerance></water>
           <light><optimum>0.97</optimum><tolerance>0.47</tolerance><saturating>true</saturating></light>
@@ -57,6 +60,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_YellowGrass"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>0</coldLimit><heatLimit>45</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.35</optimum><tolerance>0.45</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.47</tolerance><saturating>true</saturating></light>
@@ -75,6 +79,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TallGrass"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-20</coldLimit><heatLimit>38</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.7</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>0.99</optimum><tolerance>0.44</tolerance><saturating>true</saturating></light>
@@ -95,6 +100,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_YellowTallGrass"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>0</coldLimit><heatLimit>45</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.6</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.44</tolerance><saturating>true</saturating></light>
@@ -115,6 +121,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Moss"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-40</coldLimit><heatLimit>32</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.75</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>0.36</optimum><tolerance>0.90</tolerance></light>
@@ -133,6 +140,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Dandelion"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-30</coldLimit><heatLimit>35</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.45</optimum><tolerance>0.5</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.44</tolerance><saturating>true</saturating></light>
@@ -151,6 +159,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Astragalus"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-30</coldLimit><heatLimit>32</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.35</optimum><tolerance>0.45</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.44</tolerance><saturating>true</saturating></light>
@@ -169,6 +178,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Fireweed"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-35</coldLimit><heatLimit>27</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.4</optimum><tolerance>0.5</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.44</tolerance><saturating>true</saturating></light>
@@ -187,6 +197,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Brambles"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-30</coldLimit><heatLimit>35</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.5</optimum><tolerance>0.4</tolerance></water>
           <light><optimum>0.64</optimum><tolerance>0.29</tolerance></light>
@@ -208,6 +219,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Brambles_Leafless"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-30</coldLimit><heatLimit>35</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.5</optimum><tolerance>0.4</tolerance></water>
           <light><optimum>0.64</optimum><tolerance>0.29</tolerance></light>
@@ -249,6 +261,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_ShrubLow"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-30</coldLimit><heatLimit>27</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.6</optimum><tolerance>0.4</tolerance></water>
           <light><optimum>0.77</optimum><tolerance>0.59</tolerance><saturating>true</saturating></light>
@@ -285,6 +298,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Bush"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>35</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.45</optimum><tolerance>0.45</tolerance></water>
           <light><optimum>0.81</optimum><tolerance>0.36</tolerance><saturating>true</saturating></light>
@@ -304,6 +318,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Bush_Leafless"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>35</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.45</optimum><tolerance>0.45</tolerance></water>
           <light><optimum>0.81</optimum><tolerance>0.36</tolerance><saturating>true</saturating></light>
@@ -323,6 +338,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Berry"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>32</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.55</optimum><tolerance>0.4</tolerance></water>
           <light><optimum>0.91</optimum><tolerance>0.56</tolerance><saturating>true</saturating></light>
@@ -341,6 +357,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Berry_Leafless"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>32</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.55</optimum><tolerance>0.4</tolerance></water>
           <light><optimum>0.91</optimum><tolerance>0.56</tolerance><saturating>true</saturating></light>
@@ -396,6 +413,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Reeds"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>38</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.92</optimum><tolerance>0.18</tolerance></water>
           <light><optimum>0.89</optimum><tolerance>0.64</tolerance><saturating>true</saturating></light>
@@ -414,6 +432,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Bulrush"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>38</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.9</optimum><tolerance>0.18</tolerance></water>
           <light><optimum>0.89</optimum><tolerance>0.64</tolerance><saturating>true</saturating></light>
@@ -432,6 +451,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Alocasia"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>14</coldLimit><heatLimit>38</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.7</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>0.43</optimum><tolerance>0.81</tolerance></light>
@@ -450,6 +470,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Clivia"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>6</coldLimit><heatLimit>32</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.7</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>0.43</optimum><tolerance>0.81</tolerance></light>
@@ -469,6 +490,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_Agave"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>2</coldLimit><heatLimit>45</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.12</optimum><tolerance>0.25</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.41</tolerance><saturating>true</saturating></light>
@@ -487,6 +509,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_PincushionCactus"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>0</coldLimit><heatLimit>48</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.12</optimum><tolerance>0.25</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.41</tolerance><saturating>true</saturating></light>
@@ -506,6 +529,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_PebbleCactus"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>0</coldLimit><heatLimit>48</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.12</optimum><tolerance>0.25</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.41</tolerance><saturating>true</saturating></light>
@@ -524,6 +548,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_SaguaroCactus"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>8</coldLimit><heatLimit>45</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.12</optimum><tolerance>0.25</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.41</tolerance><saturating>true</saturating></light>
@@ -560,6 +585,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreeOak"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>36</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.5</optimum><tolerance>0.45</tolerance></water>
           <light><optimum>0.94</optimum><tolerance>0.53</tolerance><saturating>true</saturating></light>
@@ -582,6 +608,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreePoplar"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-35</coldLimit><heatLimit>32</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.75</optimum><tolerance>0.4</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -604,6 +631,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreeBirch"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-40</coldLimit><heatLimit>28</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.45</optimum><tolerance>0.5</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -626,6 +654,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreePine"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-40</coldLimit><heatLimit>30</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.4</optimum><tolerance>0.55</tolerance></water>
           <light><optimum>0.94</optimum><tolerance>0.53</tolerance><saturating>true</saturating></light>
@@ -670,6 +699,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreeMaple"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-30</coldLimit><heatLimit>32</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.55</optimum><tolerance>0.4</tolerance></water>
           <light><optimum>0.91</optimum><tolerance>0.56</tolerance><saturating>true</saturating></light>
@@ -692,6 +722,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreeWillow"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-30</coldLimit><heatLimit>32</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.9</optimum><tolerance>0.15</tolerance></water>
           <light><optimum>0.99</optimum><tolerance>0.56</tolerance><saturating>true</saturating></light>
@@ -714,6 +745,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreeCypress"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-5</coldLimit><heatLimit>38</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.9</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.53</tolerance><saturating>true</saturating></light>
@@ -780,6 +812,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreeTeak"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>14</coldLimit><heatLimit>40</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.6</optimum><tolerance>0.4</tolerance></water>
           <light><optimum>0.94</optimum><tolerance>0.53</tolerance><saturating>true</saturating></light>
@@ -802,6 +835,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreeCecropia"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>17</coldLimit><heatLimit>38</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.7</optimum><tolerance>0.35</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -824,6 +858,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreePalm"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>16</coldLimit><heatLimit>40</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.6</optimum><tolerance>0.45</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.53</tolerance><saturating>true</saturating></light>
@@ -868,6 +903,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreeBamboo"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>5</coldLimit><heatLimit>38</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.75</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>0.90</optimum><tolerance>0.59</tolerance><saturating>true</saturating></light>
@@ -890,6 +926,7 @@
       <xpath>/Defs/ThingDef[defName="Plant_TreeDrago"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>8</coldLimit><heatLimit>40</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.2</optimum><tolerance>0.35</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.44</tolerance><saturating>true</saturating></light>
@@ -916,6 +953,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_AppleTree"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>32</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.55</optimum><tolerance>0.35</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -935,6 +973,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_CherryTree"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>30</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.5</optimum><tolerance>0.35</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -954,6 +993,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_PeachTree"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-15</coldLimit><heatLimit>36</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.35</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.43</tolerance><saturating>true</saturating></light>
@@ -973,6 +1013,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_PlumTree"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-20</coldLimit><heatLimit>32</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.6</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -992,6 +1033,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_PearTree"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-25</coldLimit><heatLimit>32</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.65</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1011,6 +1053,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_BananaTree"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>14</coldLimit><heatLimit>38</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.8</optimum><tolerance>0.25</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1030,6 +1073,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_OrangeTree"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>8</coldLimit><heatLimit>40</heatLimit>
           <stratum>Canopy</stratum>
           <water><optimum>0.6</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.43</tolerance><saturating>true</saturating></light>
@@ -1049,6 +1093,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_BearBerryBush"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-35</coldLimit><heatLimit>26</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.3</optimum><tolerance>0.3</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1067,6 +1112,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_Opuntia"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>-5</coldLimit><heatLimit>45</heatLimit>
           <stratum>Shrub</stratum>
           <water><optimum>0.15</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.43</tolerance><saturating>true</saturating></light>
@@ -1085,6 +1131,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_Plant_AloeVera"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>8</coldLimit><heatLimit>42</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.2</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1102,6 +1149,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_Plant_BunnyEarsCactus"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>8</coldLimit><heatLimit>45</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.2</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1119,6 +1167,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_Plant_Echeveria"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>5</coldLimit><heatLimit>35</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.2</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1136,6 +1185,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_Plant_FairyWashboard"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>8</coldLimit><heatLimit>35</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.2</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1153,6 +1203,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_Plant_JadePlant"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>8</coldLimit><heatLimit>38</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.2</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1170,6 +1221,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_Plant_PeyotePlant"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>0</coldLimit><heatLimit>45</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.2</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1187,6 +1239,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_Plant_PincushionPlant"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>0</coldLimit><heatLimit>45</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.2</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>
@@ -1204,6 +1257,7 @@
       <xpath>/Defs/ThingDef[defName="VCE_Plant_SnakePlant"]</xpath>
       <value>
         <li Class="LivingLandscapes.Flora.PlantHabitat">
+          <coldLimit>10</coldLimit><heatLimit>40</heatLimit>
           <stratum>Ground</stratum>
           <water><optimum>0.2</optimum><tolerance>0.2</tolerance></water>
           <light><optimum>1.00</optimum><tolerance>0.50</tolerance><saturating>true</saturating></light>

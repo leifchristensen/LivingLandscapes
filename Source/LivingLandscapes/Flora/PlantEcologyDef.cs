@@ -150,28 +150,71 @@ public class PlantEcologyDef : Def
     public float viableWarmth = 0.1f;
 
     /// <summary>
-    /// Survival limits (P23, #125; stand-in R20 until species carry their own): a species' cold limit on the coldest
-    /// monthly mean, from its minimum growth temperature. Chilling-sensitive (tropical) species, minimum at or above
-    /// <see cref="tropicalMinGrowth"/>, die below it (Koppen A: coldest month 18 C); frost-sensitive (subtropical) ones,
-    /// from <see cref="subtropicalMinGrowth"/>, survive <see cref="frostMargin"/> K below it; hardier ones go dormant and
-    /// have no cold limit. The hot limit on the hottest monthly mean is the maximum growth temperature plus
-    /// <see cref="heatMargin"/>. Survival ramps from 0 at a limit to 1 at <see cref="survivalRamp"/> K inside it.
+    /// Survival limits (P23, #125; R20 replaced, #299): each species carries its own cold and heat limit in its habitat XML
+    /// (<see cref="PlantHabitat.coldLimit"/>, <see cref="PlantHabitat.heatLimit"/>, Woodward 1987: the coldest and hottest
+    /// monthly mean its range reaches). A species without them gets the limit estimated from its growth range by the
+    /// least-squares line through the species that have them (<see cref="Principles.ThermalRange.Fit"/>), so a mod's plant is
+    /// treated like its nearest kin and no limit is invented. Survival ramps from 0 at a limit to 1 at
+    /// <see cref="survivalRamp"/> K inside it.
     /// </summary>
-    public float tropicalMinGrowth = 15f;
-    public float subtropicalMinGrowth = 12f;
-    public float frostMargin = 10f;
-    public float heatMargin = 5f;
     public float survivalRamp = 3f;
 
-    public float ColdLimit(ThingDef def)
+    private static bool fitted;
+    private static double coldSlope, coldIntercept, heatSlope, heatIntercept;
+    private static readonly HashSet<ThingDef> warned = new HashSet<ThingDef>();
+
+    private static void Fit()
     {
-        float min = def.plant?.minGrowthTemperature ?? 0f;
-        if (min >= tropicalMinGrowth)
-            return min;
-        return min >= subtropicalMinGrowth ? min - frostMargin : float.NegativeInfinity;
+        var minG = new List<double>(); var cold = new List<double>();
+        var maxG = new List<double>(); var heat = new List<double>();
+        foreach (ThingDef def in DefDatabase<ThingDef>.AllDefs)
+        {
+            var habitat = def.GetModExtension<PlantHabitat>();
+            if (habitat == null || def.plant == null)
+                continue;
+            if (!float.IsNaN(habitat.coldLimit)) { minG.Add(def.plant.minGrowthTemperature); cold.Add(habitat.coldLimit); }
+            if (!float.IsNaN(habitat.heatLimit)) { maxG.Add(def.plant.maxGrowthTemperature); heat.Add(habitat.heatLimit); }
+        }
+        if (!Principles.ThermalRange.Fit(minG, cold, out coldSlope, out coldIntercept))
+        { coldSlope = 1; coldIntercept = -10; }
+        if (!Principles.ThermalRange.Fit(maxG, heat, out heatSlope, out heatIntercept))
+        { heatSlope = 1; heatIntercept = 5; }
+        fitted = true;
+        Log.Message($"[LivingLandscapes] Plant temperature limits (R20, #299): species without their own limits take cold = {coldIntercept:F1} + {coldSlope:F2} x minimum growth temperature and heat = {heatIntercept:F1} + {heatSlope:F2} x maximum growth temperature (fitted on {cold.Count} and {heat.Count} species).");
     }
 
-    public float HotLimit(ThingDef def) => (def.plant?.maxGrowthTemperature ?? 58f) + heatMargin;
+    /// <summary>The coldest-month mean (C) below which the species does not live: its own limit, else estimated from its growth range.</summary>
+    public float ColdLimit(ThingDef def)
+    {
+        var habitat = def.GetModExtension<PlantHabitat>();
+        if (habitat != null && !float.IsNaN(habitat.coldLimit))
+            return habitat.coldLimit;
+        if (!fitted) Fit();
+        NoteEstimated(def);
+        float min = def.plant?.minGrowthTemperature ?? 0f;
+        // A plant cannot die at temperatures where it grows: the line, fitted on hardier species, is not extrapolated above the minimum.
+        return Mathf.Min((float)(coldIntercept + coldSlope * min), min);
+    }
+
+    /// <summary>The hottest-month mean (C) above which the species does not live: its own limit, else estimated from its growth range.</summary>
+    public float HotLimit(ThingDef def)
+    {
+        var habitat = def.GetModExtension<PlantHabitat>();
+        if (habitat != null && !float.IsNaN(habitat.heatLimit))
+            return habitat.heatLimit;
+        if (!fitted) Fit();
+        NoteEstimated(def);
+        float max = def.plant?.maxGrowthTemperature ?? 58f;
+        return Mathf.Max((float)(heatIntercept + heatSlope * max), max);
+    }
+
+    private static void NoteEstimated(ThingDef def)
+    {
+        if (def.GetModExtension<PlantHabitat>()?.coldLimit is float c && !float.IsNaN(c))
+            return;
+        if (warned.Add(def))
+            Log.Message($"[LivingLandscapes] {def.defName} has no coldLimit/heatLimit in its PlantHabitat; limits estimated from its growth temperatures (add them to its habitat XML, Docs/HABITAT-XML.md).");
+    }
 
     /// <summary>A species whose fitness on a cell is below this (times the strength) is not a candidate there.</summary>
     public float minFitness = 0.08f;

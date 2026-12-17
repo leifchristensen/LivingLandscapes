@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace LivingLandscapes.Principles;
 
@@ -2221,6 +2222,50 @@ internal static class LocalClimate
     /// <param name="meanGrowthAtMap">g(map): the same at the map's mean temperatures.</param>
     public static double ThermalFitness(double meanGrowthAtCell, double meanGrowthAtMap) =>
         meanGrowthAtMap <= 1e-9 ? 0 : meanGrowthAtCell / meanGrowthAtMap;
+}
+
+/// <summary>
+/// Thermal range limits (P23; Woodward 1987, Climate and Plant Distribution). A species' range ends where the coldest month
+/// falls below the species' own lethal cold limit or the hottest month rises above its heat limit: extremes, not the mean,
+/// set where a plant lives. Each species carries its own two limits; for a species with no data they are estimated from
+/// the species that have, by a least-squares line against the growth temperature (a species that starts growing at a
+/// higher temperature also dies at a higher one).
+/// </summary>
+internal static class ThermalRange
+{
+    /// <summary>
+    /// Survival 0..1 on a cell: 1 when the coldest month is at least <paramref name="ramp"/> above the cold limit and the
+    /// hottest at least <paramref name="ramp"/> below the heat limit, falling linearly to 0 at each limit.
+    /// </summary>
+    /// <param name="coldestMonth">Mean temperature of the coldest month (C).</param>
+    /// <param name="hottestMonth">Mean temperature of the hottest month (C).</param>
+    /// <param name="coldLimit">The coldest-month mean the species' range reaches (C).</param>
+    /// <param name="heatLimit">The hottest-month mean the species' range reaches (C).</param>
+    /// <param name="ramp">Width of the fall to zero (K); calibration of the call.</param>
+    public static double Survival(double coldestMonth, double hottestMonth, double coldLimit, double heatLimit, double ramp)
+    {
+        double width = Math.Max(ramp, 1e-6);
+        return PrincipleMath.Clamp01((coldestMonth - coldLimit) / width) * PrincipleMath.Clamp01((heatLimit - hottestMonth) / width);
+    }
+
+    /// <summary>
+    /// Least-squares line y = intercept + slope x through the points (x: a growth temperature, y: that species' limit).
+    /// One point gives a slope of 1 through it (same gap for all); none gives false.
+    /// </summary>
+    public static bool Fit(IReadOnlyList<double> x, IReadOnlyList<double> y, out double slope, out double intercept)
+    {
+        slope = 1; intercept = 0;
+        int n = x.Count;
+        if (n == 0) return false;
+        double mx = 0, my = 0;
+        for (int i = 0; i < n; i++) { mx += x[i]; my += y[i]; }
+        mx /= n; my /= n;
+        double sxx = 0, sxy = 0;
+        for (int i = 0; i < n; i++) { sxx += (x[i] - mx) * (x[i] - mx); sxy += (x[i] - mx) * (y[i] - my); }
+        slope = sxx < 1e-9 ? 1 : sxy / sxx;
+        intercept = my - slope * mx;
+        return true;
+    }
 }
 
 /// <summary>
