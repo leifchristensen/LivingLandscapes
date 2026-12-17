@@ -68,8 +68,8 @@ public static class DeltaRegionMath
 
     /// <summary>
     /// How much the regions raise the ground at a map fraction (with the domain warp there): the sum of their uplift
-    /// contributions, each weighted as <see cref="ConditionFields"/> lays it (inside x weight + outside x (1 - weight)). Below 0
-    /// where they lower it.
+    /// contributions, each weighted as <see cref="ConditionFields"/> lays it (inside x weight + outside x (1 - weight)), before a
+    /// delta takes over from any of them (their reach is not applied: the delta is found from them). Below 0 where they lower it.
     /// </summary>
     public static float Raised(IReadOnlyList<FeatureRegion> regions, Vector2 at, Vector2 warp)
     {
@@ -82,7 +82,7 @@ public static class DeltaRegionMath
                 if (c.condition != Condition.Uplift)
                     continue;
                 if (w < 0f)
-                    w = FeatureShapeMath.WarpedWeight(r, at, warp);
+                    w = FeatureShapeMath.WarpedWeight(r, at, warp, withReach: false);
                 raised += c.inside * w + c.outside * (1f - w);
             }
         }

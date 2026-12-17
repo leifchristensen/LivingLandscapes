@@ -58,6 +58,13 @@ public class RegionShape
     /// </summary>
     public System.Func<Vector2, Vector2, float> mask;
 
+    /// <summary>
+    /// For a region another one takes over from somewhere (a world river's valley and bluffs below its delta's apex), the share
+    /// of the region still present at a map fraction and its warp, 0..1: its weight and its whole contribution fade with it.
+    /// Null where the region is everywhere itself.
+    /// </summary>
+    public System.Func<Vector2, Vector2, float> reach;
+
     /// <summary>A scatter's points, relative to the origin; null for other kinds.</summary>
     public List<Vector2> points;
 
@@ -81,11 +88,19 @@ public static class FeatureShapeMath
     /// A region's weight at the map fraction <paramref name="p"/>, with the domain warp there passed in: each region moves
     /// the position by its own share of that warp before it reads its shape.
     /// </summary>
-    public static float WarpedWeight(RegionShape region, Vector2 p, Vector2 warp)
+    public static float WarpedWeight(RegionShape region, Vector2 p, Vector2 warp, bool withReach = true)
     {
         float w = region.WeightAt(p + warp * region.warp - region.origin);
-        return region.mask != null && w > 0f ? w * Mathf.Clamp01(region.mask(p, warp)) : w;
+        if (region.mask != null && w > 0f)
+            w *= Mathf.Clamp01(region.mask(p, warp));
+        if (withReach && w > 0f)
+            w *= Reach(region, p, warp);
+        return w;
     }
+
+    /// <summary>The share of a region present at a map fraction (<see cref="RegionShape.reach"/>): 1 where nothing takes over from it.</summary>
+    public static float Reach(RegionShape region, Vector2 p, Vector2 warp) =>
+        region.reach != null ? Mathf.Clamp01(region.reach(p, warp)) : 1f;
 
     /// <summary>
     /// The most weight a shape can reach anywhere. A shape with a falloff on both sides of its core peaks at the falloff's

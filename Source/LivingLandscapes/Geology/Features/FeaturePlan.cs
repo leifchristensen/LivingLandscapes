@@ -281,13 +281,19 @@ public class FeaturePlan
         float lawApex = DeltaRegionMath.ApexDistance(backwater, nodeFraction, p.tileSpacingMetres);
 
         float margin = DeltaRegionMath.EdgeMarginCells / sizeX;
-        regions.Add(new FeatureRegion
+        var delta = new FeatureRegion
         {
             type = type, kind = ShapeKind.Band, side = BandSide.Inside, origin = apex, direction = seaward,
             size = type.shape.size, edge = type.shape.edge, warp = type.shape.warp, contributions = type.contributions,
             mask = (at, warp) => (1f - HighGround(at, warp)) * (Offshore(at) > 0f ? 0f : 1f)
                 * (Mathf.Abs(at.x) <= 0.5f - margin && Mathf.Abs(at.y) <= halfZ - margin ? 1f : 0f),
-        });
+        };
+        // Below the apex the river no longer runs in its valley between bluffs: it spreads over the delta's low ground (and the
+        // sea in front of it). The regions laid along the world rivers give way there; the high ground beside them stays.
+        float Below(Vector2 at, Vector2 warp) => delta.WeightAt(at + warp * delta.warp - delta.origin) * (1f - HighGround(at, warp));
+        foreach (FeatureRegion along in regions.Where(r => r.type.shape.placement == Placement.AlongWorldRivers))
+            along.reach = (at, warp) => 1f - Below(at, warp);
+        regions.Add(delta);
         Log.Message(System.FormattableString.Invariant(
             $"[LivingLandscapes] Delta region: apex {apexDistance * sizeX:F0} cells up the river from the shore, {(confined ? "where it leaves the high ground that holds it in" : "where it enters the map (no high ground holds it in)")}; {raisers.Count} regions raise or lower the ground. Backwater law (not used until world slopes are real): river depth {depth:F2} m, world slope {world.RegionalGradient:0.00000}, backwater length {backwater / 1000f:F1} km, apex at {nodeFraction:F2} of it = {lawApex * sizeX:F0} cells."));
     }
@@ -389,13 +395,27 @@ public class FeaturePlan
         for (int r = 0; FeatureSwitches.On && r < regions.Count; r++)
         {
             float[] w = weights[r];
+            // Where another region takes over from this one, its whole contribution fades (outside included), not only its weight.
+            float[] reach = null;
+            if (w != null && regions[r].reach != null)
+            {
+                reach = new float[w.Length];
+                for (int z = 0; z < gz; z++)
+                {
+                    for (int x = 0; x < gx; x++)
+                    {
+                        Vector2 p = mapFraction(x, z);
+                        reach[z * gx + x] = FeatureShapeMath.Reach(regions[r], p, WarpAt(p));
+                    }
+                }
+            }
             foreach (FeatureContribution c in regions[r].contributions)
             {
                 if (c.condition == Condition.Uplift)
                 {
                     var values = new float[w.Length];
                     for (int i = 0; i < w.Length; i++)
-                        values[i] = c.inside * w[i] + c.outside * (1f - w[i]);
+                        values[i] = (reach != null ? reach[i] : 1f) * (c.inside * w[i] + c.outside * (1f - w[i]));
                     fields.uplift.Add(new UpliftContribution(values, c.window));
                 }
                 else if (c.condition == Condition.RockArrangement)
