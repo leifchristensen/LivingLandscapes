@@ -194,8 +194,11 @@ public static class Meanders
             int ahead = Mathf.Min(count - 1, i + 6), behind = Mathf.Max(0, i - 6);
             float slope = Mathf.Max(0f, profile[behind] - profile[ahead]) / Mathf.Max(arc[ahead] - arc[behind], 1f);
             float speed = (float)Principles.FlowResistance.Speed(d, slope, p.manningN);
-            // The flow's adaptation length L = d / (2 Cf) (Johannesson and Parker 1989).
-            float memory = d / (2f * (float)Principles.FlowResistance.DragCoefficient(d, p.manningN));
+            // The flow's adaptation length L, from the bend length rivers of this width have (owner 2026-12-17): widths and depths are
+            // compressed differently at map scale, so L from depth and friction would give bends longer than the map.
+            float froude = (float)Principles.FlowResistance.Froude(speed, d);
+            float memory = (float)Principles.ChannelPlanform.AdaptationLength(Principles.ChannelPlanform.MeanderWavelength(w), froude * froude,
+                p.growth.ScourFactor);
             float strength = rockStrength != null ? Mathf.Clamp01(rockStrength[c]) : 0.5f;
             // The measured valley floor is only the low ground the river has already made; a river cuts its own valley where the
             // bank rock is weak. So the room is at least the half-amplitude of a meander of the sinuosity asked for (the existing
@@ -214,7 +217,7 @@ public static class Meanders
             start.Add(new MeanderGrowth.Node
             {
                 X = q[i].x + normal[i].x * seed, Z = q[i].y + normal[i].y * seed, Width = w, Speed = speed, Erodibility = 1f - strength,
-                Memory = Mathf.Max(memory, 1f), Free = Mathf.SmoothStep(0f, 1f, toEnd / ramp), Room = room, AxisX = q[i].x, AxisZ = q[i].y,
+                Memory = Mathf.Max(memory, 1f), FroudeSquared = froude * froude, Free = Mathf.SmoothStep(0f, 1f, toEnd / ramp), Room = room, AxisX = q[i].x, AxisZ = q[i].y,
                 Index = i, Target = target,
             });
         }

@@ -9,7 +9,8 @@ namespace LivingLandscapes.Geology;
 /// the bank retreat speed, the upstream memory of the flow) and <c>Principles.FlowResistance</c> (Manning speed, drag).
 ///
 /// The centre line is a chain of nodes one cell apart. Each step: the curvature of the line gives the water on the outer bank of each
-/// bend more speed; the speed excess is carried a little way downstream (the flow's memory); the outer bank retreats at a speed
+/// bend more speed, after the water's momentum has first carried it along the inner bank; friction makes the flow forget the bend
+/// over its adaptation length, so short wiggles die out and bends grow at their own length; the outer bank retreats at a speed
 /// proportional to it and the point bar builds on the inner side, so the whole channel moves outward at that speed with its width kept.
 /// Steps go on until the line has the sinuosity the slope, discharge and bank strength ask for (<see cref="Node.Target"/>, from the
 /// channel regimes), or a bend closes on itself (a neck cutoff, which takes the loop off the course).
@@ -28,6 +29,8 @@ public static class MeanderGrowth
         public float Erodibility;
         /// <summary>Flow adaptation length L (m): how far downstream a bend's effect on the flow lasts.</summary>
         public float Memory;
+        /// <summary>Froude number squared of the flow, U^2 / (g d).</summary>
+        public float FroudeSquared;
         /// <summary>1 where the line is free to move, 0 where it is held (the entry, the exit, a junction); eases between.</summary>
         public float Free;
         /// <summary>The valley floor's half width left either side of the valley axis (cells): the line stops at the valley wall.</summary>
@@ -52,8 +55,8 @@ public static class MeanderGrowth
 
     public sealed class Settings
     {
-        /// <summary>A in u'/U = A w k (about 2 to 4).</summary>
-        public float ExcessCoefficient = 3f;
+        /// <summary>The bed's scour factor A at the outer bank (Suga 1963, as used by Ikeda, Parker and Sawai 1981).</summary>
+        public float ScourFactor = 2.89f;
         /// <summary>The line moves at most this far (cells) in one step; time is scaled to it (only the relative speeds matter).</summary>
         public float StepCells = 0.15f;
         /// <summary>Safety stop for the number of steps (it never decides the shape: the target sinuosity or a cutoff does).</summary>
@@ -105,7 +108,7 @@ public static class MeanderGrowth
         return new Node
         {
             X = L(a.X, b.X), Z = L(a.Z, b.Z), Width = L(a.Width, b.Width), Speed = L(a.Speed, b.Speed),
-            Erodibility = L(a.Erodibility, b.Erodibility), Memory = L(a.Memory, b.Memory), Free = L(a.Free, b.Free),
+            Erodibility = L(a.Erodibility, b.Erodibility), Memory = L(a.Memory, b.Memory), FroudeSquared = L(a.FroudeSquared, b.FroudeSquared), Free = L(a.Free, b.Free),
             Room = L(a.Room, b.Room), AxisX = L(a.AxisX, b.AxisX), AxisZ = L(a.AxisZ, b.AxisZ), Index = L(a.Index, b.Index),
             Target = L(a.Target, b.Target),
         };
@@ -176,16 +179,19 @@ public static class MeanderGrowth
             int n = line.Count;
             Node ends0 = line[0], ends1 = line[n - 1];
             float[] kappa = Curvature(line, p.CurvatureWidths);
-            // The speed excess at each node, carried downstream with the flow's memory.
+            // The speed excess along the outer bank, followed downstream through the bends (nodes are one cell apart).
             var memory = new float[n];
             var rate = new float[n];
             float carried = 0f, biggest = 1e-9f;
             for (int i = 0; i < n; i++)
             {
                 Node nd = line[i];
-                float local = (float)Principles.ChannelPlanform.BendSpeedExcess(kappa[i], nd.Width, p.ExcessCoefficient);
-                float keep = (float)Principles.ChannelPlanform.UpstreamMemory(1.0, nd.Memory);
-                carried = carried * keep + (1f - keep) * local;
+                float length = Math.Max(nd.Memory, 1f);
+                float source = (float)Principles.ChannelPlanform.BendExcessGradient(0.0, kappa[i], i > 0 ? kappa[i] - kappa[i - 1] : 0f,
+                    nd.Width, length, nd.FroudeSquared, p.ScourFactor);
+                // The decay over the step is taken exactly, so a memory of only a few cells stays stable.
+                float keep = (float)Principles.ChannelPlanform.UpstreamMemory(1.0, length);
+                carried = carried * keep + (1f - keep) * length * source;
                 memory[i] = carried;
                 rate[i] = (float)Principles.ChannelPlanform.BankMigrationSpeed(nd.Erodibility, nd.Speed, memory[i]) * nd.Free;
                 biggest = Math.Max(biggest, MathF.Abs(rate[i]));
