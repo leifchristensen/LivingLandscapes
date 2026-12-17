@@ -225,6 +225,11 @@ public class FeaturePlan
     private void LayRiverMouth(FeatureTypeDef type, WorldContext world, Map map, GeologyGenerationExtension p)
     {
         int sizeX = map.Size.x, sizeZ = map.Size.z;
+        if (!RiverExitFacts.TryExpected(map, out bool endsInSea, out _, out _, out _, out _) || !endsInSea)
+        {
+            Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the world's facts send the river on to another tile, not into the sea.");
+            return;
+        }
         if (!Coastline.TryOffshore(map, out System.Func<float, float, float> offshore))
         {
             Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the tile has no coast to find the shore on.");
