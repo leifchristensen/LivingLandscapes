@@ -39,7 +39,7 @@ public static class WorldAltitude
     /// <summary>
     /// Degrees to add to the tile's temperature so it follows our altitude. Vanilla baked the cooling of its own elevation
     /// into the stored temperature: put that back to get the sea-level temperature, then cool by the lapse rate at our
-    /// altitude (<see cref="WorldAltitudeMath.TemperatureOffset"/>; air cools with height, P23). The tile keeps its vanilla
+    /// altitude (<see cref="WorldAltitudeMath.TemperatureOffset"/>; air cools with height at the real lapse rate). The tile keeps its vanilla
     /// biome label; nothing pulls the temperature toward it. Zero where the model is off.
     /// </summary>
     public static float TemperatureOffset(PlanetTile tile)

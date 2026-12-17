@@ -76,7 +76,7 @@ public static class WorldAltitudeMath
     }
 
     /// <summary>
-    /// Degrees to add to a world tile's stored temperature so it follows our altitude (P23, environmental lapse rate): the
+    /// Degrees to add to a world tile's stored temperature so it follows our altitude (environmental lapse rate): the
     /// stored value has vanilla's cooling at vanilla's elevation in it, so add that back and cool by the lapse rate at our altitude.
     /// </summary>
     /// <param name="vanillaCooling">Cooling vanilla baked into the tile (K, 0 or more).</param>
