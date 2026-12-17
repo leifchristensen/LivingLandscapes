@@ -25,8 +25,7 @@ public static class WaterBalanceMath
     /// </summary>
     public static float LakeShare(float runoff, float rain, float evaporation, float seepage)
     {
-        float netLoss = evaporation - rain + seepage;
-        return netLoss <= 0f ? float.PositiveInfinity : runoff * rain / netLoss;
+        return Principles.WaterBalance.ClosedBasinLakeAreaFloat(runoff, rain, 1f, evaporation, seepage);
     }
 
     /// <summary>
@@ -35,7 +34,7 @@ public static class WaterBalanceMath
     /// nothing else.
     /// </summary>
     public static float Recharge(float runoff, float rain, float evaporation) =>
-        (1f - runoff) * Mathf.Max(0f, rain - evaporation);
+        Principles.WaterBalance.RechargeFloat(runoff, rain, evaporation);
 
     /// <summary>
     /// Lake share of a hollow whose floor lies below the water table (#149): groundwater flows in, but only what the
@@ -65,7 +64,7 @@ public static class WaterBalanceMath
     }
 
     /// <summary>The water a lake hands on over its rim: what came in less what it keeps, never below nothing (#134).</summary>
-    public static float PassedOn(float inflow, float lakeLoss) => Mathf.Max(0f, inflow - lakeLoss);
+    public static float PassedOn(float inflow, float lakeLoss) => Principles.WaterBalance.LakeOutflowFloat(inflow, 0f, lakeLoss);
 
     /// <summary>
     /// The cells of a hollow that hold still water. Flowing water crossing a hollow divides its water into separate

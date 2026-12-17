@@ -93,7 +93,7 @@ public static class Confluences
             // The push is where the stem is shoved to (away from the tributary); the slow zone is on the tributary's bank.
             Vector2 side = -push[r].normalized;
             // Speed in the slow water: the lost cross momentum slows it (u (1 - f)), never below the floor.
-            float slowCapacity = Mathf.Pow(Mathf.Max(p.slowSpeed, 1f - f), 2f);
+            float slowCapacity = Principles.ConfluenceHydraulics.SlowZoneCapacityFloat(Mathf.Max(p.slowSpeed, 1f - f));
             float w3 = Mathf.Max(width[r], 1f);
             // The slow zone tapers from the junction down its length; the joined flow keeps at least one cell beside it.
             float slow = Mathf.Min(p.separationWidth * strength, Mathf.Max(0f, 1f - 1f / w3));

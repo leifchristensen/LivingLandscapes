@@ -255,11 +255,11 @@ public class RockStrata
 
     /// <summary>Strength of the rock at a site and height (cells), 0..1, including joint weakening and resistant bodies.</summary>
     public float Strength(Site site, float height) =>
-        Mathf.Lerp(bedStrengths[BedAt(site, height)] * (1f - settings.jointWeakness * site.joint), 1f, site.hard * settings.intrusionHardness);
+        Mathf.Lerp(Principles.RockMechanics.JointedStrengthFloat(bedStrengths[BedAt(site, height)], settings.jointWeakness, site.joint), 1f, site.hard * settings.intrusionHardness);
 
     /// <summary>Erosion multiplier for the stream-power model: 1 for average rock, higher for weak rock.</summary>
     public float Erodibility(Site site, float height) =>
-        Mathf.Pow(MeanStrength / Mathf.Max(0.05f, Strength(site, height)), settings.contrast);
+        Principles.RockMechanics.ErodibilityFloat(Strength(site, height), MeanStrength, settings.contrast);
 
     /// <summary>The rock type exposed at a site and height (null if the tile has none).</summary>
     public ThingDef RockAt(Site site, float height) => bedRocks[BedAt(site, height)];
@@ -289,8 +289,7 @@ public class RockStrata
         {
             float d = x * jointNormals[s].x + z * jointNormals[s].y + jointOffsets[s] + wobble;
             float fromJoint = Mathf.Abs(d - Mathf.Round(d / jointSpacings[s]) * jointSpacings[s]);
-            float w = fromJoint / Mathf.Max(0.5f, settings.jointWidth);
-            strongest = Mathf.Max(strongest, Mathf.Exp(-w * w));
+            strongest = Mathf.Max(strongest, Principles.RockMechanics.JointIntensityFloat(fromJoint, Mathf.Max(0.5f, settings.jointWidth)));
         }
         // Only part of the network is open: noise above a threshold set by the open share.
         float open = Mathf.Clamp01(((float)jointOpen.GetValue(x, 0.0, z) - (0.5f - settings.openJoints)) * 4f);

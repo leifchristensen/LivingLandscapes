@@ -65,7 +65,7 @@ public class MoistureWorker : EnvironmentLayerWorker
     /// terrain is asked for the ground term instead of the wetness.
     /// </summary>
     public static float ClimateBaseline(float aridity, MoistureExtension p) =>
-        p.climateMoistureMax * aridity / (aridity + p.aridityHalf);
+        Principles.WaterBalance.ClimateMoistureFloat(aridity, p.climateMoistureMax, p.aridityHalf);
 
     /// <summary>
     /// Aridity index P / PET: the tile's yearly rainfall over the evaporation its mean temperature drives, the same
@@ -74,6 +74,6 @@ public class MoistureWorker : EnvironmentLayerWorker
     public static float AridityIndex(Map map)
     {
         var surface = EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<SurfaceWaterExtension>() ?? new SurfaceWaterExtension();
-        return (map.TileInfo?.rainfall ?? 0f) / surface.Evaporation(WorldAltitude.TemperatureAt(map.Tile, map.TileInfo));
+        return Principles.WaterBalance.AridityIndexFloat(map.TileInfo?.rainfall ?? 0f, surface.Evaporation(WorldAltitude.TemperatureAt(map.Tile, map.TileInfo)));
     }
 }

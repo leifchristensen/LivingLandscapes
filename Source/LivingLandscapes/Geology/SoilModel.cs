@@ -178,14 +178,12 @@ public static class SoilModel
         {
             float gradient = slope[i] / cellSize;
             // 0 on divergent crests (area ~1 cell), 1 in strongly convergent hollows (area >= 1000 cells).
-            float convergence = Mathf.Clamp01(Mathf.Log10(area[i]) / 3f);
-            float landform = 1f + p.hollowBonus * convergence - p.crestLoss * (1f - convergence);
+            float convergence = Principles.SoilProduction.ConvergenceFloat(area[i], 3f);
             float strength = rockStrength == null ? -1f : rockStrength[i];
             float bareSlope = bareSlopeScale * (strength < 0f ? p.bareRockSlope : p.bareRockSlope * Mathf.Lerp(p.bareSlopeOnWeakRock, p.bareSlopeOnStrongRock, strength));
-            float steepness = Mathf.Clamp01(1f - gradient / bareSlope);
             float onSlope = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.rockEffectSlope.min, p.rockEffectSlope.max, gradient));
             float rock = strength < 0f ? 1f : Mathf.Lerp(1f, Mathf.Lerp(p.soilOnWeakRock, p.soilOnStrongRock, strength), onSlope);
-            soil[i] = Mathf.Max(0f, p.baseSoilDepth * landform * steepness * rock);
+            soil[i] = Principles.SoilProduction.StandInDepthFloat(p.baseSoilDepth, convergence, p.hollowBonus, p.crestLoss, gradient, bareSlope, rock);
         }
         return soil;
     }

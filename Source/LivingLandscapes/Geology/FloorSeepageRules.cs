@@ -63,9 +63,7 @@ public class FloorSeepageRules
     /// </summary>
     public float Cap(float waterTableDepth)
     {
-        if (waterTableDepth <= 0f) return 0f;
-        if (waterTableDepth >= disconnectDepth) return 1f;
-        return waterTableDepth / disconnectDepth;
+        return Principles.WaterBalance.FloorSeepageFloat(1f, waterTableDepth, disconnectDepth);
     }
 
     /// <summary>The seepage the balance uses: the class's S, capped by how far the water table lies below the floor.</summary>

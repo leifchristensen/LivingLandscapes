@@ -1534,8 +1534,8 @@ public static class LandscapeGenerator
                 // Hillslope diffusion (soil creep, Culling 1960), the law of HillslopeDiffusion.Laplacian and Step, kept as
                 // float arithmetic on purpose: iterative + routing by height comparison, so double evaluation (commit
                 // 0d69529) changed maps at fixed seeds (ulp differences amplified). See issue #262.
-                float laplacian = h[i - 1] + h[i + 1] + h[i - gx] + h[i + gx] - 4f * h[i];
-                next[i] = h[i] + k * factor[i] * laplacian;
+                float laplacian = Principles.HillslopeDiffusion.LaplacianFloat(h[i], h[i - 1], h[i + 1], h[i - gx], h[i + gx]);
+                next[i] = Principles.HillslopeDiffusion.StepFloat(h[i], laplacian, k, factor[i]);
             }
         }
         Array.Copy(next, h, h.Length);
