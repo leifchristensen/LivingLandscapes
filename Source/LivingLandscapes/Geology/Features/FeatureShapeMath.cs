@@ -24,11 +24,6 @@ public enum ShapeKind
     /// <summary>Many points within the shape's radius (cenotes, springs, icebergs); the region's weight is the strongest point's.</summary>
     Scatter,
 
-    /// <summary>
-    /// A fan from its origin (the tip) along the orientation for <see cref="RegionShape.length"/>, its half-width growing evenly
-    /// from size at the tip to <see cref="RegionShape.endSize"/> at the far end, where it stops (a delta, from its apex to the coast).
-    /// </summary>
-    Fan,
 }
 
 /// <summary>Which side of its line a band covers.</summary>
@@ -57,20 +52,16 @@ public class RegionShape
     public float warp;
     public float radius;
 
-    /// <summary>A fan's length from its tip to its wide end, and its half-width there (<see cref="ShapeKind.Fan"/>).</summary>
-    public float length;
-    public float endSize;
-
     /// <summary>
-    /// For a region that lies only on low ground (a delta): how high the other regions raise the ground at a map fraction and
-    /// its warp, 0..1; the region's weight there is cut by that share. Null for every other region.
+    /// For a region bounded by what lies round it (a delta: low ground, land, inside the map), the share of its weight kept at a
+    /// map fraction and its warp, 0..1. Null for every other region.
     /// </summary>
-    public System.Func<Vector2, Vector2, float> lowGroundOnly;
+    public System.Func<Vector2, Vector2, float> mask;
 
     /// <summary>A scatter's points, relative to the origin; null for other kinds.</summary>
     public List<Vector2> points;
 
-    public float WeightAt(Vector2 q) => FeatureShapeMath.Weight(kind, side, direction, q, offset, size, edge, radius, points, length, endSize);
+    public float WeightAt(Vector2 q) => FeatureShapeMath.Weight(kind, side, direction, q, offset, size, edge, radius, points);
 }
 
 /// <summary>
@@ -93,7 +84,7 @@ public static class FeatureShapeMath
     public static float WarpedWeight(RegionShape region, Vector2 p, Vector2 warp)
     {
         float w = region.WeightAt(p + warp * region.warp - region.origin);
-        return region.lowGroundOnly != null && w > 0f ? w * (1f - Mathf.Clamp01(region.lowGroundOnly(p, warp))) : w;
+        return region.mask != null && w > 0f ? w * Mathf.Clamp01(region.mask(p, warp)) : w;
     }
 
     /// <summary>
@@ -102,7 +93,7 @@ public static class FeatureShapeMath
     /// </summary>
     public static float PeakWeight(ShapeKind kind, BandSide side, float size, float edge)
     {
-        bool falloff = kind == ShapeKind.Path || kind == ShapeKind.Fan || kind == ShapeKind.Area || kind == ShapeKind.Ring ||
+        bool falloff = kind == ShapeKind.Path || kind == ShapeKind.Area || kind == ShapeKind.Ring ||
             (kind == ShapeKind.Band && side == BandSide.Both);
         return falloff ? Falloff(0f, size, Mathf.Max(edge, 1e-4f)) : 1f;
     }
@@ -136,19 +127,6 @@ public static class FeatureShapeMath
     public static float Falloff(float distance, float size, float edge) =>
         1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(size - edge, size + edge, distance));
 
-    /// <summary>
-    /// A fan's weight at <paramref name="along"/> its axis from the tip and <paramref name="across"/> it: round at the tip (the
-    /// distance <paramref name="fromTip"/> against the tip's half-width), the half-width growing evenly to <paramref name="endSize"/>
-    /// at <paramref name="length"/>, and stopping there: at the wide end the weight is half, as on the rest of its outline.
-    /// </summary>
-    public static float FanWeight(float along, float across, float fromTip, float size, float endSize, float length, float edge)
-    {
-        if (along <= 0f)
-            return Falloff(fromTip, size, edge);
-        float half = Mathf.Lerp(size, endSize, length > 0f ? Mathf.Clamp01(along / length) : 1f);
-        return Falloff(across, half, edge) * Falloff(along - length, 0f, edge);
-    }
-
     /// <summary>A point's weight: 1 at the point, falling smoothly to 0 at <paramref name="reach"/>.</summary>
     public static float PointWeight(float distance, float reach) =>
         1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, Mathf.Max(reach, 1e-4f), distance));
@@ -162,10 +140,8 @@ public static class FeatureShapeMath
     /// <param name="edge">Half-width of the falloff.</param>
     /// <param name="radius">The ring's radius, or the radius a scatter's points lie within.</param>
     /// <param name="points">A scatter's points, relative to the origin.</param>
-    /// <param name="length">A fan's length from its tip to its wide end.</param>
-    /// <param name="endSize">A fan's half-width at its wide end.</param>
     public static float Weight(ShapeKind kind, BandSide side, Vector2 direction, Vector2 q, float offset, float size, float edge,
-        float radius = 0f, IList<Vector2> points = null, float length = 0f, float endSize = 0f)
+        float radius = 0f, IList<Vector2> points = null)
     {
         edge = Mathf.Max(edge, 1e-4f);
         switch (kind)
@@ -186,9 +162,6 @@ public static class FeatureShapeMath
                 float distance = along < 0f ? q.magnitude : Mathf.Abs(Vector2.Dot(q, new Vector2(-direction.y, direction.x)));
                 return Falloff(distance, size, edge);
             }
-            case ShapeKind.Fan:
-                return FanWeight(Vector2.Dot(q, direction), Mathf.Abs(Vector2.Dot(q, new Vector2(-direction.y, direction.x))),
-                    q.magnitude, size, endSize, length, edge);
             case ShapeKind.Point:
                 return PointWeight((q - direction * offset).magnitude, size);
             case ShapeKind.Ring:

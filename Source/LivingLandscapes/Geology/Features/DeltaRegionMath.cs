@@ -67,16 +67,11 @@ public static class DeltaRegionMath
     }
 
     /// <summary>
-    /// Half the widest a delta may be at the coast: the map's width less <see cref="EdgeMarginCells"/> on each side. The high
-    /// ground (<see cref="HighGround"/>) sets its real sides.
+    /// How much the regions raise the ground at a map fraction (with the domain warp there): the sum of their uplift
+    /// contributions, each weighted as <see cref="ConditionFields"/> lays it (inside x weight + outside x (1 - weight)). Below 0
+    /// where they lower it.
     /// </summary>
-    public static float CoastHalfWidth(int sizeX) => 0.5f - EdgeMarginCells / Mathf.Max(1, sizeX);
-
-    /// <summary>
-    /// How much the regions raise the ground at a map fraction (with the domain warp there), 0..1: the sum of their uplift
-    /// contributions, each weighted as <see cref="ConditionFields"/> lays it (inside x weight + outside x (1 - weight)).
-    /// </summary>
-    public static float HighGround(IReadOnlyList<FeatureRegion> regions, Vector2 at, Vector2 warp)
+    public static float Raised(IReadOnlyList<FeatureRegion> regions, Vector2 at, Vector2 warp)
     {
         float raised = 0f;
         foreach (FeatureRegion r in regions)
@@ -91,25 +86,32 @@ public static class DeltaRegionMath
                 raised += c.inside * w + c.outside * (1f - w);
             }
         }
-        return Mathf.Clamp01(raised);
+        return raised;
     }
 
     /// <summary>
     /// How far up the river from the shore it leaves the high ground that holds it in: walking up the river a cell at a time
     /// (<see cref="BackAlong"/>), the first point with high ground (<paramref name="isHigh"/>) on both sides of it, looking
-    /// straight across the river as far as the map goes. With none before the river's way leaves the map, the distance to the
-    /// map's edge and <paramref name="confined"/> false. Shares of the map width.
+    /// straight across the river as far as the map goes. The walk starts where the river's way first lies on the map (the shore
+    /// can lie beyond its edge). With no such point before the way leaves the map, the distance to the map's edge and
+    /// <paramref name="confined"/> false; <paramref name="reachesMap"/> false if the way never crosses the map. Shares of the map width.
     /// </summary>
     public static float ConfinementExit(Vector2 centre, Vector2 upstream, Vector2 shore, int sizeX, System.Func<Vector2, bool> onMap,
-        System.Func<Vector2, bool> isHigh, out bool confined)
+        System.Func<Vector2, bool> isHigh, out bool confined, out bool reachesMap)
     {
         float step = 1f / Mathf.Max(1, sizeX);
         float last = 0f;
+        reachesMap = false;
         for (float s = 0f; s <= 3f; s += step)
         {
             Vector2 at = BackAlong(centre, upstream, shore, s);
             if (!onMap(at))
-                break;
+            {
+                if (reachesMap)
+                    break;
+                continue;
+            }
+            reachesMap = true;
             last = s;
             Vector2 along = BackAlong(centre, upstream, shore, s + step) - at;
             if (along.sqrMagnitude < 1e-12f)
