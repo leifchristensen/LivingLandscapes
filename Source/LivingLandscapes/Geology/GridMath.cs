@@ -281,7 +281,7 @@ public static class GridMath
                 float drop = h[c] - h[nz * sizeX + nx];
                 if (drop <= 0f)
                     continue;
-                weights[d] = Mathf.Pow(drop / Dist[d], exponent);
+                weights[d] = Principles.DrainageNetwork.FlowWeightFloat(drop, Dist[d], exponent);
                 total += weights[d];
             }
             if (total <= 0f)
