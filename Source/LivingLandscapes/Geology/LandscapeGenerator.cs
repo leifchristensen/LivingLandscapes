@@ -548,6 +548,22 @@ public static class LandscapeGenerator
             (x, z) => Mathf.Clamp(Mathf.RoundToInt(originZ + z / mapCellsPerModelCell), 0, gz - 1) * gx
                       + Mathf.Clamp(Mathf.RoundToInt(originX + x / mapCellsPerModelCell), 0, gx - 1),
             ToMap);
+        // -ll-corridor=on: the map's edge toward a tile a world river comes from never drains (owner-authorized rule, 2026-12-12; the
+        // same rule as the model's border in ModelBaseLevels). The water the world brings in there must run on over the map.
+        if (FeatureSwitches.Corridor && world.HasRiver)
+        {
+            var mapCentre = new Vector2((sizeX - 1) * 0.5f, (sizeZ - 1) * 0.5f);
+            int closedUpstream = 0;
+            for (int i = 0; i < MapEdgeOpen.Length; i++)
+            {
+                if (MapEdgeOpen[i] && world.RiverComesFrom(new Vector2(i % sizeX, i / sizeX) - mapCentre))
+                {
+                    MapEdgeOpen[i] = false;
+                    closedUpstream++;
+                }
+            }
+            Log.Message($"[LivingLandscapes] Map edge toward the tiles world rivers come from closed at {closedUpstream} cell(s) (-ll-corridor=on).");
+        }
         Log.Message($"[LivingLandscapes] Map edge from the model (#97): open per side {OpenPerSide(MapEdgeOpen, sizeX, sizeZ)}; " +
                     $"model cells on the window's border sending water out {ModelOutPerSide(receiver, gx, gz, ToMap, sizeX, sizeZ)}.");
         // The channels the model carved, from its drainage tree; the world river is the one reaching its exit.
@@ -973,6 +989,9 @@ public static class LandscapeGenerator
             }
         }
         bool noOutletLogged = false;
+        if (FeatureSwitches.Corridor && world.HasRiver)
+            Log.Message($"[LivingLandscapes] Upstream edge (-ll-corridor=on): {(upstream == null ? 0 : upstream.Count(u => u))} border cell(s) of the erosion model's {gx}x{gz} grid toward a tile a world river comes from are closed; neighbours (heading, river from, water): " +
+                        string.Join(" ", world.Neighbours.Select(nb => $"({nb.heading.x:F2},{nb.heading.y:F2}){(nb.riverFrom ? " river" : "")}{(nb.water ? " water" : "")}")) + $"; river centre ({riverCentre.x:F1},{riverCentre.y:F1}).");
         float[] offset = Outlets.EdgeOffsets(gx, gz, world.Downhill);
         var entryCells = entries.Select(e => e.cell).ToList();
         var course = new List<int>();
