@@ -395,6 +395,7 @@ public class DepositLedgerTests
             }
         }
         Assert.True(t.RoomCells > 0);
+        Assert.True(t.Laid > 0.5f * t.Offered, $"the rest settled downstream: laid {t.Laid} of {t.Offered}, sea {t.Sea}, washload {t.Washload}, exit {t.Exit}, lake {t.Lake}, unplaced {t.Unplaced}");
         Assert.Equal(t.Offered, Booked(t), 2); // float sums of about 16 m3
         Assert.Equal(t.Laid, Sum(onGround), 2);
     }
@@ -448,6 +449,7 @@ public class DepositLedgerTests
         // the channel carries water (discharge), so it enters the sea as a jet: the open sea is no floodplain.
         LayTotals passed = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [a] = 0.01f }, RowDischarge(), p, out float[] fromA, out _, out _);
         LayTotals direct = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [b] = 0.01f }, RowDischarge(), p, out float[] atB, out _, out _);
+        Assert.True(passed.RoomCells > 0, $"A's ground had no room (room cells {passed.RoomCells}, direct {direct.RoomCells})");
         Assert.True(Sum(atB) > 0f, "B has room under its flood surface");
         for (int i = 0; i < fromA.Length; i++)
             Assert.Equal(atB[i], fromA[i], 6);

@@ -867,7 +867,6 @@ public static class Invariants
     /// <summary>Dot product of unit directions from the map centre above which a river counts as being on the world's side (about 60 degrees).</summary>
     private const float SideDot = 0.5f;
 
-    /// <summary>True when ocean water lies within <paramref name="reach"/> cells of the point, as the map was built.</summary>
     /// <summary>
     /// True when the drawn water of a river reaches ocean terrain: from the last point of <paramref name="course"/> whose terrain is
     /// water (walking back from its end), water cells joined side by side are followed until an ocean cell is met. Land between the
