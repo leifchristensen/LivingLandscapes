@@ -284,6 +284,28 @@
   </LivingLandscapes.Environment.EnvironmentLayerDef>
 
   <LivingLandscapes.Environment.EnvironmentLayerDef>
+    <defName>LL_SeaDeposit</defName>
+    <label>sea deposit</label>
+    <description>Metres of river sediment the sea kept and laid on its floor in front of the river mouths: the mouth bars, the shallow fan and the delta front. Zero on land and where the sea laid nothing.</description>
+    <workerClass>LivingLandscapes.Layers.SeaDepositWorker</workerClass>
+    <precision>UShort</precision>
+    <unit>m</unit>
+    <dependsOn>
+      <li>LL_Landform</li>
+    </dependsOn>
+    <overlay>
+      <toggle>false</toggle>
+      <labelFormat>0.00</labelFormat>
+      <fillOpacity>0.75</fillOpacity>
+      <colors>
+        <li><value>0</value><color>(0.9, 0.8, 0.5, 0)</color></li>
+        <li><value>0.05</value><color>(0.95, 0.85, 0.4, 0.6)</color></li>
+        <li><value>2</value><color>(0.6, 0.3, 0.1, 0.95)</color></li>
+      </colors>
+    </overlay>
+  </LivingLandscapes.Environment.EnvironmentLayerDef>
+
+  <LivingLandscapes.Environment.EnvironmentLayerDef>
     <defName>LL_SoilDepth</defName>
     <label>soil depth</label>
     <description>Depth of soil over bedrock. Thin on steep ground and crests, deep in hollows and valley floors; bedrock is exposed where none remains.</description>

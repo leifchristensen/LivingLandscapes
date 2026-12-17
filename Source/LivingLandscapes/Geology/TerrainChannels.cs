@@ -192,7 +192,7 @@ public static partial class TerrainChannels
                 system.Aggradation?.Snapshot(height, filled);
             }
             if (pass == 0 && p.riverInfillDepths > 0f)
-                infilled = InfillRiverHollows(height, filled, cells, world, depth, sizeX, sizeZ, p);
+                infilled = InfillRiverHollows(height, filled, cells, world, depth, sizeX, sizeZ, p, sea);
             if (pass == 0 && p.meander.enabled)
             {
                 // Bends: draw the sinuosity the regimes ask for as a trench along a meandering line, then route again.

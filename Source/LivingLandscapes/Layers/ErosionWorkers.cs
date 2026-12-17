@@ -36,6 +36,22 @@ public class DepositionWorker : EnvironmentLayerWorker
     }
 }
 
+/// <summary>
+/// Metres of sediment the sea kept and laid on its floor in front of the river mouths (the erosion model's sea fill: the jet, the mouth
+/// bars and the delta front's advance), on the map's cells. 0 where the sea laid nothing; null without a coast.
+/// </summary>
+public class SeaDepositWorker : EnvironmentLayerWorker
+{
+    public override GenerationStage StageFor(Map map) => EnvironmentLayerDefOf.LL_Landform.Worker.StageFor(map);
+
+    public override float[] Compute(EnvironmentContext context)
+    {
+        if (context.Get(EnvironmentLayerDefOf.LL_Landform) == null)
+            return null;
+        return Geology.LandscapeGenerator.LastSeaDeposit;
+    }
+}
+
 /// <summary>Hard beds below each cell's surface (<see cref="Geology.RockStrata.HardBedsBelow"/>): the terrace stages follow it.</summary>
 public class RockStageWorker : EnvironmentLayerWorker
 {

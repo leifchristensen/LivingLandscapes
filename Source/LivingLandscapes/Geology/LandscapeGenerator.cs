@@ -633,6 +633,37 @@ public static class LandscapeGenerator
         int seaCells = Coastline.Apply(map, result, seaLevel, p.coast, resistant, modelBed != null ? smooth : null, modelBed, LastSeaDeposit);
         if (seaCells > 0)
             Log.Message($"[LivingLandscapes] Coastline on {map}: {seaCells} sea cells set below the sea level ({seaLevel:F2} m, the model's base level); the land is the model's own.");
+        if (seaCells > 0 && LastSeaDeposit != null)
+        {
+            // What the sea fill left on the map: cells with river sediment on the sea floor, how thick, and how deep the water over them is now.
+            int laidCells = 0, thick = 0, shallowOver = 0, deepOver = 0;
+            float maxLaid = 0f;
+            double sumLaid = 0.0;
+            float shallowLimit = p.coast.shallowWaterDepth;
+            for (int i = 0; i < LastSeaDeposit.Length; i++)
+            {
+                float laid = LastSeaDeposit[i];
+                if (laid <= 0.01f || result[i] >= seaLevel)
+                    continue;
+                laidCells++;
+                sumLaid += laid;
+                maxLaid = Mathf.Max(maxLaid, laid);
+                if (laid >= 0.5f)
+                    thick++;
+                if (seaLevel - result[i] < shallowLimit)
+                    shallowOver++;
+                else
+                    deepOver++;
+            }
+            // Raw grids for the test pictures (-ll-export-raw): what the sea laid, and the water depth over the sea floor after it.
+            var depthNow = new float[result.Length];
+            for (int i = 0; i < result.Length; i++)
+                depthNow[i] = Mathf.Max(0f, seaLevel - result[i]);
+            ErosionGridExport.Write("SeaDeposit", LastSeaDeposit, map.Size.x, map.Size.z);
+            ErosionGridExport.Write("SeaDepth", depthNow, map.Size.x, map.Size.z);
+            Log.Message($"[LivingLandscapes] Sea deposit on the map: {laidCells} sea cells carry river sediment over 1 cm (of {seaCells}), {thick} of them 0.5 m or more, " +
+                        $"mean {(laidCells > 0 ? sumLaid / laidCells : 0.0):F2} m, thickest {maxLaid:F2} m; water over them now shallow (under {shallowLimit:F1} m) on {shallowOver}, deep on {deepOver}.");
+        }
         return result;
     }
 
