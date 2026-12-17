@@ -293,7 +293,7 @@ public static partial class Sediment
     /// </summary>
     private static float Floodplain(int c, float amount, float width, Vector2[] flow, int[] receiver, ConfluenceZones zones, float[] filled,
         float[] natural, int sizeX, int sizeZ, SedimentSettings p, SpreadBed bed, List<(int cell, float weight, float d)> weights,
-        float classGrain, float lateral, float stage)
+        float classGrain, float lateral, float stage, System.Func<int, bool> openSea = null)
     {
         float reach = Mathf.Min((float)Principles.SedimentTransport.FloodReach(width, p.floodplainWidths, lateral), p.maxReach);
         float level = filled[c] + stage;
@@ -336,6 +336,10 @@ public static partial class Sediment
                 // Hydraulic head (L18): the flood water stands at level; ground above it, and water standing above it (filled: a
                 // lake, a hollow's spill surface or another channel's water), lie higher than this cell's water can rise.
                 if (d > reach || natural[i] > level || filled[i] > level)
+                    continue;
+                // The open sea is no floodplain: flood water reaching it is sea water, and its load stays in the channel's water and
+                // goes on to the sea's own law (the jet, P27 and P29), never built up to a flood surface above the sea.
+                if (openSea != null && openSea(i))
                     continue;
                 if (downstream.x * dx + downstream.y * dz < 0f)
                     continue; // upstream of the dropping cell: the water does not carry its load there
@@ -556,6 +560,14 @@ public static partial class Sediment
         System.Array.Fill(regionLabel, -1);
         var regionCells = new List<List<int>>();
         var regionEdge = new List<bool>();
+        // Still water open to the map's edge: the sea (its region reaches the edge).
+        bool OpenSea(int i)
+        {
+            if (still == null || !still[i])
+                return false;
+            RegionOf(i);
+            return regionEdge[regionLabel[i]];
+        }
         List<int> RegionOf(int c)
         {
             if (regionLabel[c] >= 0)
@@ -732,7 +744,7 @@ public static partial class Sediment
                 offered += mud;
                 float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
                 PassOn(c, fines, Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights,
-                    p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p)));
+                    p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p), OpenSea));
             }
             // The cell's own deposit, by class: divided as the classes dropped it.
             System.Array.Clear(own, 0, classes);
@@ -789,8 +801,12 @@ public static partial class Sediment
                 jetAxis = momentum[c].normalized;
                 // Where the jet can lay depends on the mouth, not the class: find the cells and their Gaussians once.
                 jetBinSum = new float[jetSteps];
-                // The jet lays on ground up to the mouth's flood surface: one bankfull depth of the mouth above the still water (as a floodplain).
-                jetLevel = filled[c] + FloodStage(jetDepth, p);
+                // Under the still water the jet builds the floor up only until the water over it is 0.4 of the mouth's depth: there a
+                // mouth bar stalls and the flow goes round it (Principles.MouthAndShore.BarStagnationDepth, Edmonds and Slingerland 2007,
+                // P29). filled is the sea's surface. It used to be one flood depth ABOVE the water, which built a sand flat across the
+                // river's mouth. Only the open sea (still water reaching the map's edge) for now: water enclosed inside the map (a lake)
+                // keeps its flood surface, as the owner approved the limit for the sea (2026-12-17).
+                jetLevel = OpenSea(c) ? filled[c] - (float)Principles.MouthAndShore.BarStagnationDepth(jetDepth) : filled[c] + FloodStage(jetDepth, p);
                 JetKernel.ProfileShape(c, jetAxis.x, jetAxis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum);
             }
             float dx = r >= 0 ? Hydraulics.StepLength(c, r, sizeX) : 1f;
@@ -851,7 +867,7 @@ public static partial class Sediment
                 {
                     float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
                     onward += Floodplain(c, amount, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights, g.index, lateral,
-                        FloodStage(grains.Depth[c], p));
+                        FloodStage(grains.Depth[c], p), OpenSea);
                 }
                 PassOn(c, k, onward);
                 carry[k][c] = 0f;

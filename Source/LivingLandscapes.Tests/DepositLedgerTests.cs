@@ -379,7 +379,8 @@ public class DepositLedgerTests
         // the rest goes on down the channel to the still water at x = 12 (whose own flood surface, 1 m up, reaches back to x = 4).
         var p = new SedimentSettings { minThickness = 0f };
         int a = Row * SizeX + 2;
-        LayTotals t = FlatSpread(12, 12, 0f, 2f, new Dictionary<int, float> { [a] = 1f }, null, p, out _, out float[] natural, out _,
+        // The still water is 2 m deep (P29: a floor at its surface would have no room under the depth at which a mouth bar stalls).
+        LayTotals t = FlatSpread(12, 12, 2f, 2f, new Dictionary<int, float> { [a] = 1f }, null, p, out _, out float[] natural, out _,
             out float[] onGround, new Dictionary<int, float> { [a] = 0.02f });
         Assert.Equal(0.02f, onGround[a], 5);
         Assert.Equal(0f, natural[a] + onGround[a], 5); // no higher than the flood surface that laid it
@@ -443,8 +444,9 @@ public class DepositLedgerTests
         // where everything settles), and the result is exactly what B lays when the same load is B's own deposit.
         var p = new SedimentSettings { minThickness = 0f };
         int a = Row * SizeX + 5, b = a + 1;
-        LayTotals passed = FlatSpread(6, 6, 0f, 2f, new Dictionary<int, float> { [a] = 0.01f }, null, p, out float[] fromA, out _, out _);
-        LayTotals direct = FlatSpread(6, 6, 0f, 2f, new Dictionary<int, float> { [b] = 0.01f }, null, p, out float[] atB, out _, out _);
+        // B's still water is 2 m deep (P29: a floor at its surface would have no room under the depth at which a mouth bar stalls).
+        LayTotals passed = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [a] = 0.01f }, null, p, out float[] fromA, out _, out _);
+        LayTotals direct = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [b] = 0.01f }, null, p, out float[] atB, out _, out _);
         Assert.True(passed.RoomCells > 0, "A's ground had no room");
         Assert.True(Sum(atB) > 0f, "B has room under its flood surface");
         for (int i = 0; i < fromA.Length; i++)

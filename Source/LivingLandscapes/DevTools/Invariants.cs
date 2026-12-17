@@ -794,8 +794,10 @@ public static class Invariants
                 exits++;
                 Vector2 end = plan.Main[plan.Main.Count - 1];
                 bool atEdge = !Inside(map, end) || NearEdge(map, end, EdgeBand);
-                // An expected sea exit must reach ocean water on the map: the coast's sea cells include the beach band.
-                bool atSea = expectSea ? NearOcean(map, end, 3) : NearSea(map, sea, end, 3);
+                // An expected sea exit must reach ocean water on the map: the coast's sea cells include the beach band. Checked on the
+                // drawn map, after every deposit is laid: the river's own water must run on into the ocean, so a sand flat or bar laid
+                // across the channel's end (which leaves ocean a few cells away but the river closed off) fails.
+                bool atSea = expectSea ? WaterReachesOcean(map, plan.Main) : NearSea(map, sea, end, 3);
                 bool side = !expectSea && Vector2.Dot((end - centre).normalized, expectHeading) >= SideDot;
                 if (atSea || (atEdge && side))
                     exitsOk++;
@@ -866,6 +868,47 @@ public static class Invariants
     private const float SideDot = 0.5f;
 
     /// <summary>True when ocean water lies within <paramref name="reach"/> cells of the point, as the map was built.</summary>
+    /// <summary>
+    /// True when the drawn water of a river reaches ocean terrain: from the last point of <paramref name="course"/> whose terrain is
+    /// water (walking back from its end), water cells joined side by side are followed until an ocean cell is met. Land between the
+    /// river's water and the sea (a deposit laid across the mouth) stops the walk.
+    /// </summary>
+    private static bool WaterReachesOcean(Map map, List<Vector2> course)
+    {
+        IntVec3 start = IntVec3.Invalid;
+        for (int k = course.Count - 1; k >= 0 && !start.IsValid; k--)
+        {
+            var c = new IntVec3(Mathf.RoundToInt(course[k].x), 0, Mathf.RoundToInt(course[k].y));
+            if (c.InBounds(map) && map.terrainGrid.TerrainAt(c).IsWater)
+                start = c;
+        }
+        if (!start.IsValid)
+            return false;
+        var seen = new bool[map.Size.x * map.Size.z];
+        var queue = new Queue<IntVec3>();
+        queue.Enqueue(start);
+        seen[map.cellIndices.CellToIndex(start)] = true;
+        while (queue.Count > 0)
+        {
+            IntVec3 c = queue.Dequeue();
+            TerrainDef t = map.terrainGrid.TerrainAt(c);
+            if (t.IsOcean)
+                return true;
+            foreach (IntVec3 d in GenAdj.CardinalDirections)
+            {
+                IntVec3 q = c + d;
+                if (!q.InBounds(map))
+                    continue;
+                int i = map.cellIndices.CellToIndex(q);
+                if (seen[i] || !map.terrainGrid.TerrainAt(q).IsWater)
+                    continue;
+                seen[i] = true;
+                queue.Enqueue(q);
+            }
+        }
+        return false;
+    }
+
     private static bool NearOcean(Map map, Vector2 v, int reach)
     {
         int cx = Mathf.RoundToInt(v.x), cz = Mathf.RoundToInt(v.y);
