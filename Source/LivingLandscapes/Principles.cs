@@ -2147,6 +2147,16 @@ internal static class SolarGeometry
         Math.Max(0, CosIncidence(slopeAngle, zenithAngle, aspect, sunAzimuth)) / Math.Max(Math.Cos(zenithAngle), 1e-3);
 
     /// <summary>
+    /// Latitude where the sun is overhead through the year: -tilt x cos(2 pi day / year length). Day 0 is the winter solstice of
+    /// the northern hemisphere (the sign vanilla's own sun offset uses).
+    /// </summary>
+    /// <param name="dayOfYear">Day of the year (0 to year length).</param>
+    /// <param name="daysPerYear">Length of the year in days (60 in RimWorld).</param>
+    /// <param name="axialTiltDegrees">Tilt of the planet's axis (23.44 for Earth), the largest declination.</param>
+    public static double DeclinationDegrees(double dayOfYear, double daysPerYear, double axialTiltDegrees) =>
+        -axialTiltDegrees * Math.Cos(2.0 * Math.PI * dayOfYear / daysPerYear);
+
+    /// <summary>
     /// Sine of the sun's elevation: sin h = sin(lat) sin(decl) + cos(lat) cos(decl) cos(H). Zero at the horizon, 1 overhead,
     /// negative at night.
     /// </summary>

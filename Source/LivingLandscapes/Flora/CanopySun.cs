@@ -99,7 +99,7 @@ public readonly struct CanopySun
             }
         }
         int dayOfYear = GenDate.DayOfYear(Find.TickManager.TicksAbs, Find.WorldGrid.LongLatOf(map.Tile).x);
-        decl = -AxialTilt * Math.Cos(2.0 * Math.PI * dayOfYear / GenDate.DaysPerYear);
+        decl = Principles.SolarGeometry.DeclinationDegrees(dayOfYear, GenDate.DaysPerYear, AxialTilt);
         return From(lat, decl, (dayPercent - 0.5) * 2.0 * Math.PI, ReadCloud(map));
     }
 

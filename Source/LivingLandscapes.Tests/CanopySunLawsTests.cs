@@ -13,6 +13,14 @@ public class CanopySunLawsTests
     private static double H(double hours) => (hours - 12.0) / 24.0 * 2.0 * Math.PI;
 
     [Fact]
+    public void Declination_IsLowestAtDayZeroHighestHalfAYearLaterAndZeroAtTheEquinoxes()
+    {
+        Assert.Equal(-23.44, Principles.SolarGeometry.DeclinationDegrees(0, 60, 23.44), 9);
+        Assert.Equal(23.44, Principles.SolarGeometry.DeclinationDegrees(30, 60, 23.44), 9);
+        Assert.Equal(0.0, Principles.SolarGeometry.DeclinationDegrees(15, 60, 23.44), 9);
+    }
+
+    [Fact]
     public void SinElevation_IsOneOverheadAtTheEquatorOnAnEquinoxNoon()
         => Assert.Equal(1.0, Principles.SolarGeometry.SinElevation(0, 0, 0), 9);
 
