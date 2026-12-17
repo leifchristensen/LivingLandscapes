@@ -112,7 +112,7 @@ public class RiverBandTests
         double soft = ValleyWidth.LocalGradient(tile, 1.0, 2.0, 1.0, 1.0);
         Assert.True(hard > tile && soft < tile);
         Assert.True(Law().HalfStrength(hard, 12, 250) < Law().HalfStrength(soft, 12, 250));
-        Assert.Equal(tile, ValleyWidth.LocalGradient(tile, 0, 1, 1, 1)); // no land: the tile's
+        Assert.Equal(tile, ValleyWidth.LocalGradient(tile, 0, 1, 1, 1)); // no uplift here (U <= 0): the tile's gradient
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class RiverBandTests
     public void BentLeg_KeepsItsEnds_AndNoBendTighterThanTheLaw(float widthOnMap, float channel)
     {
         Vector2 a = new Vector2(10f, 20f), b = new Vector2(180f, 140f);
-        List<Vector2> line = WorldRiverCourse.Bend(a, b, widthOnMap, channel, Noise(3), out _);
+        List<Vector2> line = WorldRiverCourse.Bend(a, b, widthOnMap, channel, Noise(3), out _, out _);
         Assert.Equal(a, line[0]);
         Assert.Equal(b, line[line.Count - 1]);
         Assert.True(WorldRiverCourse.TightestRadius(line) >= Principles.FlowMomentum.MinBendRadius(channel, 2.5));
@@ -163,8 +163,8 @@ public class RiverBandTests
     public void BentLeg_SameSeedSameCourse()
     {
         Vector2 a = new Vector2(0f, 0f), b = new Vector2(200f, 50f);
-        List<Vector2> one = WorldRiverCourse.Bend(a, b, 14f, 12f, Noise(5), out _);
-        List<Vector2> two = WorldRiverCourse.Bend(a, b, 14f, 12f, Noise(5), out _);
+        List<Vector2> one = WorldRiverCourse.Bend(a, b, 14f, 12f, Noise(5), out _, out _);
+        List<Vector2> two = WorldRiverCourse.Bend(a, b, 14f, 12f, Noise(5), out _, out _);
         Assert.Equal(one, two);
     }
 
@@ -172,8 +172,8 @@ public class RiverBandTests
     public void BentLeg_AHugeRiverBendsMoreGentlyThanACreek()
     {
         Vector2 a = new Vector2(0f, 0f), b = new Vector2(240f, 0f);
-        double creek = WorldRiverCourse.TightestRadius(WorldRiverCourse.Bend(a, b, 4f, 3f, Noise(7), out _));
-        double huge = WorldRiverCourse.TightestRadius(WorldRiverCourse.Bend(a, b, 30f, 24f, Noise(7), out _));
+        double creek = WorldRiverCourse.TightestRadius(WorldRiverCourse.Bend(a, b, 4f, 3f, Noise(7), out _, out _));
+        double huge = WorldRiverCourse.TightestRadius(WorldRiverCourse.Bend(a, b, 30f, 24f, Noise(7), out _, out _));
         Assert.True(huge > creek, $"huge {huge} creek {creek}");
     }
 
@@ -183,9 +183,12 @@ public class RiverBandTests
         Vector2 a = new Vector2(0f, 0f), b = new Vector2(100f, 0f);
         // A very fast wiggle cannot be bent gently enough at any amplitude above the last halving.
         Func<float, float> fast = x => (float)Math.Sin(x * 3.0);
-        List<Vector2> line = WorldRiverCourse.Bend(a, b, 1f, 400f, fast, out int halvings);
-        Assert.True(halvings > 0);
-        Assert.True(WorldRiverCourse.TightestRadius(line) >= Principles.FlowMomentum.MinBendRadius(400f, 2.5));
+        List<Vector2> line = WorldRiverCourse.Bend(a, b, 1f, 400f, fast, out int halvings, out string reason);
+        // No amplitude is gentle enough: after the last halving the leg is drawn straight.
+        Assert.Equal(WorldRiverCourse.MaxHalvings + 1, halvings);
+        Assert.Equal("bend radius", reason);
+        Assert.True(double.IsPositiveInfinity(WorldRiverCourse.TightestRadius(line)));
+        Assert.All(line, q => Assert.Equal(0f, q.y, 4));
     }
 
     [Fact]
@@ -196,11 +199,89 @@ public class RiverBandTests
         Func<Vector2, bool> onMap = q => q.x >= -0.5f && q.y >= -0.5f && q.x <= 249.5f && q.y <= 249.5f;
         Func<float, float> pushOut = x => -1f; // across the leg toward the top edge
         Assert.False(WorldRiverCourse.StaysOn(WorldRiverCourse.Displaced(entry, meeting, 14f, pushOut, 40f), onMap));
-        List<Vector2> line = WorldRiverCourse.Bend(entry, meeting, 14f, 12f, pushOut, out int halvings, onMap: onMap);
+        List<Vector2> line = WorldRiverCourse.Bend(entry, meeting, 14f, 12f, pushOut, out int halvings, out string reason, onMap: onMap);
         Assert.True(halvings > 0);
+        Assert.Contains("map edge", reason);
         Assert.True(WorldRiverCourse.StaysOn(line, onMap));
         Assert.Equal(entry, line[0]);
         Assert.Equal(meeting, line[line.Count - 1]);
+    }
+
+    [Fact]
+    public void EndsJustOffTheMap_DoNotStraightenTheLeg()
+    {
+        // An entry on a model cell centre about one map cell beyond the east edge: the first samples are off the map at every
+        // amplitude, so without leaving out the points next to the ends the leg would always be drawn straight.
+        Vector2 entry = new Vector2(250.4f, 120f), meeting = new Vector2(120f, 125f);
+        Func<Vector2, bool> onMap = q => q.x >= -0.5f && q.y >= -0.5f && q.x <= 249.5f && q.y <= 249.5f;
+        List<Vector2> line = WorldRiverCourse.Bend(entry, meeting, 14f, 3f, Noise(2), out int halvings, out _, onMap: onMap, endReach: 2.5f);
+        Assert.True(halvings <= WorldRiverCourse.MaxHalvings);
+        Assert.False(double.IsPositiveInfinity(WorldRiverCourse.TightestRadius(line)));
+    }
+
+    // Uniform land of uplift 1 and erodibility 1 on a 40 x 40 model grid, all land unless told otherwise.
+    private static LandMeans Uniform(float uplift = 1f, float erodibility = 1f, Func<int, bool> land = null) =>
+        new LandMeans(Enumerable.Repeat(uplift, 1600).ToArray(), Enumerable.Repeat(erodibility, 1600).ToArray(), land ?? (i => true), 40, 40);
+
+    [Fact]
+    public void UniformLand_GivesExactlyTheTileWidth()
+    {
+        ValleyWidth law = Law();
+        LandMeans land = Uniform();
+        Assert.True(land.InBox(0, 0, 39, 39, out double u, out double k));
+        for (int c = 0; c < 5; c++)
+        {
+            double w = land.OuterExtentAt(law, G(c), 12, 250, 20, 20, 2.5, 0.5, true, u, k);
+            Assert.Equal(law.OuterExtent(G(c), 12, 250), w, 9);
+        }
+    }
+
+    [Fact]
+    public void MoreUpliftOrLessErodibleLand_NarrowsAMidClass_AndNeverWidensAny()
+    {
+        ValleyWidth law = Law();
+        for (int c = 0; c < 5; c++)
+        {
+            for (int s = 0; s < 4; s++)
+            {
+                double tile = law.OuterExtent(G(c), Widths[s], 250);
+                double rising = law.OuterExtent(ValleyWidth.LocalGradient(G(c), 2, 1, 1, 1), Widths[s], 250);
+                double hard = law.OuterExtent(ValleyWidth.LocalGradient(G(c), 1, 0.5, 1, 1), Widths[s], 250);
+                Assert.True(rising <= tile + 1e-9 && hard <= tile + 1e-9);
+            }
+        }
+        // SmallHills River: strictly narrower.
+        Assert.True(law.OuterExtent(ValleyWidth.LocalGradient(G(1), 2, 1, 1, 1), 6, 250) < law.OuterExtent(G(1), 6, 250));
+        Assert.True(law.OuterExtent(ValleyWidth.LocalGradient(G(1), 1, 0.5, 1, 1), 6, 250) < law.OuterExtent(G(1), 6, 250));
+    }
+
+    [Fact]
+    public void AClassOnTheFloor_StaysOnTheFloor()
+    {
+        ValleyWidth law = Law();
+        double floor = law.OuterExtent(G(4), Widths[0], 250);
+        Assert.Equal(floor, law.OuterExtent(ValleyWidth.LocalGradient(G(4), 2, 0.5, 1, 1), Widths[0], 250), 9);
+    }
+
+    [Fact]
+    public void ADiscWithNoLand_KeepsTheTileWidth()
+    {
+        ValleyWidth law = Law();
+        // Land only in the left half; a disc round (35, 20) of radius 5 holds none (the right half is sea).
+        LandMeans land = Uniform(uplift: 3f, land: i => i % 40 < 20);
+        Assert.True(land.InBox(0, 0, 39, 39, out double u, out double k));
+        double tileWidth = law.OuterExtent(G(1), 12, 250);
+        float rCells = (float)(0.5 * tileWidth / 2.5);
+        Assert.False(land.InDisc(35f, 20f, Math.Min(rCells, 4f), out _, out _));
+        Assert.Equal(tileWidth, land.OuterExtentAt(law, G(1), 12, 250, 39.9f, 20f, 50.0, 0.5, true, u, k), 9);
+    }
+
+    [Fact]
+    public void DegenerateWidthCurve_GivesNoNaN()
+    {
+        var law = new ValleyWidth(G(1), G(1), G(1), 6, 6);
+        double h = law.HalfStrength(G(1), 6, 250);
+        Assert.False(double.IsNaN(h));
     }
 
     [Fact]

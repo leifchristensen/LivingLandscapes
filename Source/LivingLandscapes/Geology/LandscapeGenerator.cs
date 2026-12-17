@@ -306,13 +306,15 @@ public static class LandscapeGenerator
         }
         // -ll-corridor=on: the world river's band is drawn from the world map before the regions (design PHASE2-DESIGN.md 4.2).
         bool corridor = FeatureSwitches.Corridor && world.HasRiver;
+        var modelGrid = new ModelGrid(gx, gz, sizeX, sizeZ, originX, originZ, mapCellsPerModelCell);
         WorldRiverBand band = null;
+        FeatureRegion bandValley = null;
         if (corridor)
         {
             SeaOnModel();
             Ends();
-            band = WorldRiverBand.Draw(map, world, entries, entryInflows, riverCentre, exitOnWindow, riverExit, seaDepth, gx, gz,
-                originX, originZ, mapCellsPerModelCell, sizeX, sizeZ, p.network.worldRiverWidth);
+            band = WorldRiverBand.Draw(map, world, entries, entryInflows, riverCentre, exitOnWindow, riverExit, seaDepth, modelGrid,
+                p.network.worldRiverWidth);
         }
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
@@ -345,6 +347,7 @@ public static class LandscapeGenerator
         {
             // The valley's width along the band from the land it crosses, as it would be without the regions placed along the river.
             FeatureRegion valley = plan.Regions.FirstOrDefault(r => r.type == FeatureTypeDefOf.LL_WorldRiverValley && r.kind == ShapeKind.Polyline);
+            bandValley = valley;
             var alongRiver = new HashSet<int>();
             for (int r = 0; r < plan.Regions.Count; r++)
             {
@@ -354,13 +357,35 @@ public static class LandscapeGenerator
             ConditionFields withoutRiver = conditions.Without(alongRiver.Contains);
             withoutRiver.grade = seaGrade;
             IEnumerable<FeatureRegion> others = plan.Regions.Where(r => r.kind == ShapeKind.Polyline && r != valley);
-            // The rock under each model cell at the height the land would stand at from its uplift (no ground exists yet).
-            float[] upliftNow = withoutRiver.UpliftAt(0f);
-            float upliftTop = Mathf.Max(1e-6f, upliftNow.Max());
-            RockStrata rocks = strata;
-            float RockErodibility(int c) => rocks.Erodibility(sites[c], upliftNow[c] / upliftTop * reliefCells);
-            string widths = band.SetValleyWidths(valley, others, withoutRiver, RockErodibility, seaDepth, gx, gz, originX, originZ, mapCellsPerModelCell, mapWindow,
-                sizeX, sizeZ, p, world.Hilliness, p.network.worldRiverWidth);
+            // Means over the time samples at which the model re-reads its conditions (design 5.1): every iteration for uplift,
+            // every strata update for erodibility; a single sample when no contribution has a time window.
+            var times = new List<float> { 0f };
+            if (withoutRiver.ChangeDuringRun)
+            {
+                for (int it = StrataUpdateInterval; it < p.erosionIterations; it += StrataUpdateInterval)
+                    times.Add(it / (float)p.erosionIterations);
+            }
+            float[] meanUplift = new float[gx * gz], meanErodibility = new float[gx * gz];
+            float[] u = new float[gx * gz], k = new float[gx * gz];
+            foreach (float t in times)
+            {
+                withoutRiver.UpliftAt(t, u);
+                withoutRiver.ErodibilityAt(t, k);
+                // The rock beds under each model cell, read at the height the land would stand at from its uplift (no ground
+                // exists yet; the model reads them at its height over its highest, the same share of the relief).
+                float upliftTop = Mathf.Max(1e-6f, u.Max());
+                for (int i = 0; i < u.Length; i++)
+                {
+                    meanUplift[i] += u[i] / times.Count;
+                    meanErodibility[i] += k[i] * strata.Erodibility(sites[i], u[i] / upliftTop * reliefCells) / times.Count;
+                }
+            }
+            float[] seaNow = seaDepth;
+            var land = new LandMeans(meanUplift, meanErodibility, i => seaNow == null || seaNow[i] <= 0f, gx, gz);
+            string widths = band.SetValleyWidths(valley, others, land, modelGrid, p, world.Hilliness, p.network.worldRiverWidth);
+            // The water regime's basin or knob at the river centre is sized from the valley's width there (design 5.1).
+            plan.ResizeRegimeCentre(map, water, WorldRiverBand.OuterExtentNear(valley, modelGrid, riverCentre) * mapCellsPerModelCell
+                * (float)(ValleyWidth.HalfStrengthShare / sizeX));
             Log.Message($"[LivingLandscapes] World river band (-ll-corridor=on): {band.ModelPieces.Count} courses, {widths}.");
             // The regions laid again with the band's widths; the background is kept (it drew the random numbers).
             ConditionFields banded = plan.Fields(gx, gz, Fraction);
@@ -409,8 +434,13 @@ public static class LandscapeGenerator
         float[] floor = p.antecedentRivers && riverExit >= 0 && courseStarts.Count > 0
             ? AntecedentCourses(courseStarts, riverCentre, exitOnWindow, riverExit, uplift, fixedOutlet, gx, gz, p.antecedentDepth, inflow,
                 0f, out courseFlow, out courseReceiver, out courseBed, band?.BentEntryLegs, band?.BentExitLeg) : null;
-        System.Action<float[], float[]> baseLevels = ModelBaseLevels(world, sea, floor, entries, riverExit, gx, gz,
-            (FeatureTypeDefOf.LL_WorldRiverValley.shape.size + FeatureTypeDefOf.LL_WorldRiverValley.shape.edge) * sizeX / mapCellsPerModelCell);
+        // The valley's half-width along the course (model cells): the band's own width there with -ll-corridor=on, else one width.
+        float fixedHalfWidth = (FeatureTypeDefOf.LL_WorldRiverValley.shape.size + FeatureTypeDefOf.LL_WorldRiverValley.shape.edge) * sizeX / mapCellsPerModelCell;
+        FeatureRegion widthValley = bandValley;
+        System.Func<int, float> valleyHalfWidth = widthValley != null
+            ? c => WorldRiverBand.OuterExtentNear(widthValley, modelGrid, modelGrid.At(c))
+            : c => fixedHalfWidth;
+        System.Action<float[], float[]> baseLevels = ModelBaseLevels(world, sea, floor, entries, riverExit, gx, gz, valleyHalfWidth);
         // Dev: -ll-export-raw also writes the model's own grid (DevTools/ErosionGridExport).
         ErosionGridExport.Begin();
         System.Action<int, float[], int[], float[], float[]> observe = null;
@@ -906,7 +936,7 @@ public static class LandscapeGenerator
     /// base level stands above the ground are closed, and every land area keeps an outlet.
     /// </summary>
     private static System.Action<float[], float[]> ModelBaseLevels(WorldContext world, SeaState sea, float[] floor,
-        List<(int cell, float width)> entries, int riverExit, int gx, int gz, float valleyHalfWidth)
+        List<(int cell, float width)> entries, int riverExit, int gx, int gz, System.Func<int, float> valleyHalfWidth)
     {
         int n = gx * gz;
         float[] offset = Outlets.EdgeOffsets(gx, gz, world.Downhill);
@@ -1031,6 +1061,34 @@ public static class LandscapeGenerator
                 : PrescribedCourse.Dedupe(Line(At(start), meeting).Concat(new[] { exitLeg[0] }));
             entryLegs.Add(leg);
             legs.Add(leg);
+        }
+        // Dev check (design 4.2): with the band, no cell is held to the course unless it lies on the bent line (within the
+        // rounding of one model cell).
+        if (bentExitLeg != null)
+        {
+            int Off(List<int> cells, List<Vector2> line)
+            {
+                int count = 0;
+                foreach (int c in cells)
+                {
+                    Vector2 q = At(c);
+                    float best = float.MaxValue;
+                    for (int k = 0; k + 1 < line.Count && best > 1f; k++)
+                    {
+                        Vector2 ab = line[k + 1] - line[k];
+                        float t = Mathf.Clamp01(Vector2.Dot(q - line[k], ab) / Mathf.Max(ab.sqrMagnitude, 1e-9f));
+                        best = Mathf.Min(best, (q - (line[k] + ab * t)).magnitude);
+                    }
+                    if (best > 1f)
+                        count++;
+                }
+                return count;
+            }
+            int off = Off(exitLeg, bentExitLeg.Concat(new[] { At(exitOnWindow), At(exit) }).ToList());
+            for (int e = 0; e < entryLegs.Count && bentEntryLegs != null && e < bentEntryLegs.Count; e++)
+                off += Off(entryLegs[e], bentEntryLegs[e].Concat(new[] { At(exitLeg[0]) }).ToList());
+            if (off > 0)
+                Log.Warning($"[LivingLandscapes] World river band: {off} model cells held to the course lie off the bent line.");
         }
         prescribed = PrescribedCourse.PrescribedReceivers(n, legs);
         for (int e = 0; e < starts.Count; e++)

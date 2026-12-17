@@ -830,11 +830,25 @@ internal static class ChannelPlanform
     /// <param name="minCount">Smallest valley width in channel widths (3).</param>
     /// <param name="maxCount">Largest valley width in channel widths (24).</param>
     public static double ValleyWidthInChannelWidths(double relief, double hillWavelength, double referenceCount,
-        double referenceGradient, double exponent, double minCount, double maxCount)
+        double referenceGradient, double exponent, double minCount, double maxCount) =>
+        ValleyWidthInChannelWidthsAtGradient(HillslopeGradient(relief, hillWavelength), referenceCount, referenceGradient, exponent,
+            minCount, maxCount);
+
+    /// <summary>
+    /// <see cref="ValleyWidthInChannelWidths"/> for a hillslope gradient G already known (where the land differs from the
+    /// tile's, G comes from the steady-state law, not from relief and wavelength): n = clamp(nRef (Gref / G)^beta, min, max).
+    /// </summary>
+    public static double ValleyWidthInChannelWidthsAtGradient(double gradient, double referenceCount, double referenceGradient,
+        double exponent, double minCount, double maxCount)
     {
-        double g = Math.Max(relief / Math.Max(hillWavelength / 2, 1e-6), 1e-6);
+        double g = Math.Max(gradient, 1e-6);
         return Math.Max(minCount, Math.Min(maxCount, referenceCount * Math.Pow(referenceGradient / g, exponent)));
     }
+
+    /// <summary>A hillslope's gradient: its relief over half the hill wavelength, G = relief / (lambda / 2) (metres per metre).</summary>
+    /// <param name="relief">Relief of the land (m).</param>
+    /// <param name="hillWavelength">Wavelength of the hills (m).</param>
+    public static double HillslopeGradient(double relief, double hillWavelength) => relief / Math.Max(hillWavelength / 2, 1e-6);
 }
 
 /// <summary>
@@ -970,6 +984,24 @@ internal static class StreamPowerErosion
         double slopeExponent) =>
         Math.Pow(Math.Max(uplift, 0) / Math.Max(erodibility * Math.Pow(Math.Max(drainageArea, 1e-9), areaExponent), 1e-12),
             1.0 / slopeExponent);
+
+    /// <summary>
+    /// How much steeper the land stands at steady state in one place than in another at the same drainage area:
+    /// S1 / S2 = ((U1 / K1) / (U2 / K2))^(1/n), from <see cref="SteadyStateSlope"/>. Hard or rising land stands steeper.
+    /// 1 when either place has no uplift or no erodibility.
+    /// </summary>
+    /// <param name="uplift">U1, the place's uplift.</param>
+    /// <param name="erodibility">K1, the place's erodibility.</param>
+    /// <param name="referenceUplift">U2, the reference's uplift.</param>
+    /// <param name="referenceErodibility">K2, the reference's erodibility.</param>
+    /// <param name="slopeExponent">n.</param>
+    public static double SteadyStateSlopeRatio(double uplift, double erodibility, double referenceUplift, double referenceErodibility,
+        double slopeExponent)
+    {
+        if (uplift <= 0 || erodibility <= 0 || referenceUplift <= 0 || referenceErodibility <= 0)
+            return 1;
+        return SteadyStateSlope(uplift, erodibility, 1, 0, slopeExponent) / SteadyStateSlope(referenceUplift, referenceErodibility, 1, 0, slopeExponent);
+    }
 
     /// <summary>
     /// Largest uplift a river can keep cutting through (the antecedent river): U_max = K A^m S_max^n. Where uplift exceeds

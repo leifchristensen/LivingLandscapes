@@ -43,7 +43,6 @@ public class FeaturePlan
 
     public IReadOnlyList<FeatureRegion> Regions => regions;
 
-    /// <param name="water">The water regime: its basin or knob at the river centre is a region (W5, <see cref="WaterFeatureMath"/>).</param>
     /// <summary>
     /// With "-ll-corridor=on": the world rivers' bent centre lines (map-width fractions from the map centre, one piece per
     /// course), on which every region placed along world rivers is laid as one bending band (design PHASE2-DESIGN.md 4.2).
@@ -51,6 +50,7 @@ public class FeaturePlan
     /// </summary>
     private readonly List<List<Vector2>> worldCourse;
 
+    /// <param name="water">The water regime: its basin or knob at the river centre is a region (W5, <see cref="WaterFeatureMath"/>).</param>
     /// <param name="worldCourse">The world rivers' bent centre lines (see <see cref="worldCourse"/>), or null for straight rays.</param>
     public FeaturePlan(Map map, WorldContext world, WaterRegimeDef water = null, List<List<Vector2>> worldCourse = null)
     {
@@ -215,6 +215,24 @@ public class FeaturePlan
                 new FeatureContribution { condition = Condition.RockArrangement, inside = disk.erodibility },
             },
         });
+    }
+
+    /// <summary>
+    /// With the world river's band: the regime's basin or knob sized again from the valley's half-strength half-width at the
+    /// meeting (<paramref name="valleySize"/>, map-width fractions) instead of the valley type's one size (design 5.1).
+    /// </summary>
+    public void ResizeRegimeCentre(Map map, WaterRegimeDef water, float valleySize)
+    {
+        if (water == null)
+            return;
+        float aspect = Mathf.Max(map.Size.x, map.Size.z) / (float)map.Size.x;
+        foreach (FeatureRegion region in regions.Where(r => r.type.anchor.kind == AnchorKind.WaterRegimeCentre))
+        {
+            var disk = WaterFeatureMath.Disk(water.centreRadiusShare * aspect, water.basinUpliftDrop, water.knobErodibility, valleySize);
+            region.size = disk.size;
+            region.edge = disk.edge;
+            region.warp = disk.warp;
+        }
     }
 
     /// <summary>One instance of a type's shape, its ranges drawn (offset first, then size scaled for the tile's hilliness).</summary>
@@ -394,8 +412,8 @@ public class ConditionFields
     /// </summary>
     public ConditionFields Without(System.Func<int, bool> leaveOut)
     {
+        // No caps: the land as its causes make it (design 5.1), before any limit along the river.
         var f = new ConditionFields(cells) { background = background, floor = floor, grade = grade, regionWeights = regionWeights };
-        f.caps.AddRange(caps);
         for (int i = 0; i < uplift.Count; i++)
         {
             if (!leaveOut(upliftRegion[i]))

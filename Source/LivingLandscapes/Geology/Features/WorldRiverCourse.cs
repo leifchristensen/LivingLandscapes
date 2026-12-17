@@ -17,6 +17,9 @@ public static class WorldRiverCourse
     /// <summary>Vanilla's bend amplitude (map cells) and wavelength factor (6 / the river's vanilla width).</summary>
     public const float VanillaAmplitude = 40f, VanillaWidthFactor = 6f;
 
+    /// <summary>Vanilla's bend noise (<c>TileMutatorWorker_River.GetCurveFrequency</c>): Perlin frequency, two octaves, persistence 1.</summary>
+    public const double VanillaFrequency = 0.007;
+
     /// <summary>A channel bends no tighter than this many of its widths (owner decision 12a-4).</summary>
     public const double BendRadiusWidths = 2.5;
 
@@ -34,19 +37,34 @@ public static class WorldRiverCourse
     /// Whether a point lies on the map. A leg's ends are where the world map has the river cross the map's edge (or meet), so
     /// no point between them may leave the map: a leg that would is bent less, as a leg that bends too tightly is. Null: no test.
     /// </param>
+    /// <param name="endReach">Points this close (map cells) to either end are not tested by <paramref name="onMap"/>: the ends
+    /// lie on the model's cell centres, which can sit up to one model cell beyond the map's edge.</param>
+    /// <param name="reason">Which check reduced the leg ("bend radius", "map edge" or both); null when it was not reduced.</param>
     public static List<Vector2> Bend(Vector2 from, Vector2 to, float widthOnMap, float channelWidth, Func<float, float> noise,
-        out int halvings, float amplitude = VanillaAmplitude, Func<Vector2, bool> onMap = null)
+        out int halvings, out string reason, float amplitude = VanillaAmplitude, Func<Vector2, bool> onMap = null, float endReach = 0f)
     {
         double rMin = Principles.FlowMomentum.MinBendRadius(channelWidth, BendRadiusWidths);
+        bool tight = false, off = false;
         for (halvings = 0; halvings <= MaxHalvings; halvings++)
         {
             List<Vector2> line = Displaced(from, to, widthOnMap, noise, amplitude);
-            if (TightestRadius(line) >= rMin && (onMap == null || StaysOn(line, onMap)))
+            bool tooTight = TightestRadius(line) < rMin;
+            bool leaves = onMap != null && !StaysOn(line, onMap, endReach);
+            if (!tooTight && !leaves)
+            {
+                reason = Reason(tight, off);
                 return line;
+            }
+            tight |= tooTight;
+            off |= leaves;
             amplitude *= 0.5f;
         }
+        reason = Reason(tight, off);
         return Displaced(from, to, widthOnMap, noise, 0f);
     }
+
+    private static string Reason(bool tight, bool off) =>
+        tight && off ? "bend radius and map edge" : tight ? "bend radius" : off ? "map edge" : null;
 
     /// <summary>Vanilla's displacement along a straight leg, sampled one map cell apart.</summary>
     public static List<Vector2> Displaced(Vector2 from, Vector2 to, float widthOnMap, Func<float, float> noise, float amplitude)
@@ -67,15 +85,28 @@ public static class WorldRiverCourse
         return line;
     }
 
-    /// <summary>Whether every interior point of a line passes the test (the ends are the world's and are not tested).</summary>
-    public static bool StaysOn(IList<Vector2> line, Func<Vector2, bool> onMap)
+    /// <summary>
+    /// Whether every interior point of a line passes the test, leaving out points within <paramref name="endReach"/> of either
+    /// end (the ends are the world's and are not tested).
+    /// </summary>
+    public static bool StaysOn(IList<Vector2> line, Func<Vector2, bool> onMap, float endReach = 0f)
     {
+        Vector2 first = line[0], last = line[line.Count - 1];
         for (int k = 1; k + 1 < line.Count; k++)
         {
+            if ((line[k] - first).magnitude <= endReach || (line[k] - last).magnitude <= endReach)
+                continue;
             if (!onMap(line[k]))
                 return false;
         }
         return true;
+    }
+
+    /// <summary>The heading (degrees, 0 along +x, counter-clockwise) of a line's first or last segment.</summary>
+    public static float Heading(IList<Vector2> line, bool atEnd)
+    {
+        Vector2 d = atEnd ? line[line.Count - 1] - line[line.Count - 2] : line[1] - line[0];
+        return (float)(Math.Atan2(d.y, d.x) * 180.0 / Math.PI);
     }
 
     /// <summary>
@@ -99,19 +130,5 @@ public static class WorldRiverCourse
             return double.PositiveInfinity;
         double ab = Math.Sqrt(abx * abx + aby * aby), bc = Math.Sqrt(bcx * bcx + bcy * bcy), ca = Math.Sqrt(cax * cax + cay * cay);
         return ab * bc * ca / (2 * Math.Abs(cross));
-    }
-
-    /// <summary>
-    /// Every <paramref name="step"/>-th point of a line, with its last point always kept: the band's vertices need not be
-    /// one map cell apart, only close enough to follow the bend.
-    /// </summary>
-    public static List<Vector2> Thin(IList<Vector2> line, int step)
-    {
-        var result = new List<Vector2>();
-        for (int k = 0; k < line.Count; k += Math.Max(1, step))
-            result.Add(line[k]);
-        if (result[result.Count - 1] != line[line.Count - 1])
-            result.Add(line[line.Count - 1]);
-        return result;
     }
 }
