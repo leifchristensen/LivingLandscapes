@@ -12,7 +12,7 @@ namespace LivingLandscapes.Geology;
 /// bend more speed; the speed excess is carried a little way downstream (the flow's memory); the outer bank retreats at a speed
 /// proportional to it and the point bar builds on the inner side, so the whole channel moves outward at that speed with its width kept.
 /// Steps go on until the line has the sinuosity the slope, discharge and bank strength ask for (<see cref="Node.Target"/>, from the
-/// channel regimes), or a bend closes on itself (a neck cutoff, which leaves the loop as an oxbow).
+/// channel regimes), or a bend closes on itself (a neck cutoff, which takes the loop off the course).
 /// </summary>
 public static class MeanderGrowth
 {
@@ -66,6 +66,8 @@ public static class MeanderGrowth
         public float CurvatureWidths = 1f;
         /// <summary>The map's size in cells (the line stays inside it, a channel and a half from the edge, except at the held ends); 0: no limit.</summary>
         public float MapSizeX, MapSizeZ;
+        /// <summary>How far from the map edge the line stays, in channel widths (never nearer than its distance from a held end).</summary>
+        public float EdgeWidths = 1.5f;
     }
 
     /// <summary>The line resampled to nodes one cell apart, with the nodes' properties interpolated.</summary>
@@ -222,7 +224,7 @@ public static class MeanderGrowth
                     // A channel and a half from the edge, but never nearer the edge than its own distance from a held end
                     // (those sit on the edge): the line leaves an end at 45 degrees or steeper and cannot run along the edge.
                     float dEnd = Math.Min(Dist(nd, ends0), Dist(nd, ends1));
-                    float margin = Math.Min(1.5f * nd.Width, dEnd);
+                    float margin = Math.Min(p.EdgeWidths * nd.Width, dEnd);
                     nd.X = Math.Max(margin, Math.Min(p.MapSizeX - margin, nd.X));
                     nd.Z = Math.Max(margin, Math.Min(p.MapSizeZ - margin, nd.Z));
                 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace LivingLandscapes.Principles;
 
@@ -374,6 +375,23 @@ internal static class FlowMomentum
     /// <summary>Speed where flows join, conserving momentum along the joined way: sum(Q u) / sum(Q).</summary>
     public static double JoinedSpeed(double momentumFluxSum, double dischargeSum) =>
         dischargeSum <= 0 ? 0 : momentumFluxSum / dischargeSum;
+
+    /// <summary>
+    /// Direction of the joined flow below a confluence: momentum is a vector and is conserved, so the water leaves along the sum of
+    /// the inflows' momentum fluxes, sum(Q u d) (a unit vector). Each inflow is a flux Q u (discharge times speed) along a unit
+    /// direction; the result is the unit vector of their sum, or the first inflow's direction where they cancel.
+    /// </summary>
+    public static (double X, double Z) JoinedDirection(IReadOnlyList<double> flux, IReadOnlyList<double> dirX, IReadOnlyList<double> dirZ)
+    {
+        double sx = 0, sz = 0;
+        for (int i = 0; i < flux.Count; i++)
+        {
+            sx += flux[i] * dirX[i];
+            sz += flux[i] * dirZ[i];
+        }
+        double length = Math.Sqrt(sx * sx + sz * sz);
+        return length < 1e-12 ? (dirX[0], dirZ[0]) : (sx / length, sz / length);
+    }
 }
 
 /// <summary>

@@ -90,6 +90,23 @@ public class WaterMomentumTests
         Assert.Equal(FlowMomentum.JetSpeed(u0, b0, 4 * b0), FlowMomentum.SpreadingSpeed(u0, b0, 4 * b0), Tol);
     }
 
+    // 6b. Joined direction: the momentum vectors add, so the joined flow leaves along their sum.
+    [Fact]
+    public void JoinedDirection_IsTheSumOfTheMomentumFluxes()
+    {
+        // Equal fluxes from the south heading north (0,-1) and from the west heading east (1,0): the resultant bisects them.
+        var (x, z) = FlowMomentum.JoinedDirection(new[] { 2.0, 2.0 }, new[] { 0.0, 1.0 }, new[] { -1.0, 0.0 });
+        Assert.Equal(Math.Sqrt(0.5), x, Tol);
+        Assert.Equal(-Math.Sqrt(0.5), z, Tol);
+        // A flux three times as big pulls the resultant toward itself.
+        var (x2, z2) = FlowMomentum.JoinedDirection(new[] { 6.0, 2.0 }, new[] { 0.0, 1.0 }, new[] { -1.0, 0.0 });
+        Assert.True(z2 < -0.9 && x2 > 0.0 && x2 < 0.4);
+        // Opposite equal fluxes cancel: the first inflow's direction is kept.
+        var (x3, z3) = FlowMomentum.JoinedDirection(new[] { 1.0, 1.0 }, new[] { 1.0, -1.0 }, new[] { 0.0, 0.0 });
+        Assert.Equal(1.0, x3, Tol);
+        Assert.Equal(0.0, z3, Tol);
+    }
+
     // 7. Joined speed: sum(Q u) / sum(Q); no flow gives 0.
     [Fact]
     public void JoinedSpeed_ConservesMomentumFlux()

@@ -6,7 +6,7 @@ using Verse.Noise;
 namespace LivingLandscapes.Geology;
 
 /// <summary>
-/// Meanders and oxbows (Docs/RIVER-PLANFORM.md, issue #42; growth by bank scour and point bars, issue #293, replacing rule R10, issue #296).
+/// Meanders (Docs/RIVER-PLANFORM.md, issue #42; growth by bank scour and point bars, issue #293, replacing rule R10, issue #296).
 /// The sinuosity the river wants comes from the channel regimes (the <c>sinuosity</c> nudge: slope, discharge, bank strength and
 /// confinement decide where it is high); the bends grow toward it by <see cref="MeanderGrowth"/>.
 /// </summary>
@@ -21,11 +21,8 @@ public class MeanderSettings
     public float trenchDepth = 0.35f;
     public float trenchPerSlope = 8f;
 
-    /// <summary>Oxbows (the loops neck cutoffs leave behind): their depth (m) and width (share of the channel's).</summary>
-    public float oxbowDepth = 0.7f;
-    /// <summary>An abandoned loop silts up at its ends (plug bars), so it stays shallower than the live channel: at most this share of the channel's dig.</summary>
-    public float oxbowDepthShare = 0.5f;
-    public float oxbowWidthShare = 0.8f;
+    /// <summary>How long the line is held at each end, in channel widths (half a meander wavelength), at least the flow's memory length.</summary>
+    public float heldEndWidths = 10f;
 
     /// <summary>Seed of the growth: the line starts this share of a channel width off the valley axis, in smooth noise (the small unevenness real banks have).</summary>
     public float seedWidths = 0.3f;
@@ -39,11 +36,11 @@ public class MeanderSettings
 
 public static class Meanders
 {
-    private struct Oxbow
+    /// <summary>A smaller stem that joins a larger one at <see cref="Cell"/>: the direction it arrives along and its momentum flux (discharge times speed; discharge goes as width squared).</summary>
+    private struct Inflow
     {
-        public List<Vector2> line;
-        public float radius;
-        public float depth;
+        public int Cell;
+        public float Dx, Dz, Flux;
     }
 
     /// <summary>A stem's grown course: the cells from its first cell to its last, for a world river's pinned course to follow.</summary>
@@ -57,13 +54,13 @@ public static class Meanders
     /// Grows the course of each wide enough channel stem by bank scour and point-bar deposition (<see cref="MeanderGrowth"/>) until it
     /// has the sinuosity the regimes ask for, carved into <paramref name="height"/> and <paramref name="filled"/> (a trench along the
     /// new line, below the old course's water profile, so the next routing follows it and the water still never climbs). Returns the
-    /// number of cells carved; <paramref name="oxbows"/> the number of oxbow hollows left by neck cutoffs; <paramref name="grown"/>
+    /// number of cells carved; <paramref name="cutoffs"/> the number of neck cutoffs (a bend that closed on itself and was cut off the course); <paramref name="grown"/>
     /// each stem's new cells.
     /// </summary>
     public static int Apply(float[] height, float[] filled, List<int> cells, int[] receiver, int[] main, float[] width, float[] depth, float[] sinuosity,
-        float[] valley, float[] rockStrength, int sizeX, int sizeZ, MeanderSettings p, List<GrownStem> grown, out int oxbows)
+        float[] valley, float[] rockStrength, int sizeX, int sizeZ, MeanderSettings p, List<GrownStem> grown, out int cutoffs)
     {
-        oxbows = 0;
+        cutoffs = 0;
         int n = height.Length;
         var inSet = new bool[n];
         var hasDonor = new bool[n];
@@ -79,7 +76,7 @@ public static class Meanders
         for (int i = 0; i < n; i++)
             trench[i] = float.MaxValue;
         int carved = 0;
-        var oxbowList = new List<Oxbow>();
+        var stems = new List<List<int>>();
         foreach (int head in cells)
         {
             if (hasDonor[head])
@@ -101,8 +98,36 @@ public static class Meanders
                 meanWidth += width[s];
             if (meanWidth / stem.Count < p.minWidth)
                 continue;
-            carved += CarveStem(stem, filled, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p, trench, oxbowList, grown);
+            stems.Add(stem);
         }
+        // Where a stem ends beside a larger one it joins it: the cell on the larger stem is a confluence.
+        var stemOfCell = new Dictionary<int, int>();
+        for (int k = 0; k < stems.Count; k++)
+        {
+            for (int j = 0; j + 1 < stems[k].Count; j++)
+                stemOfCell[stems[k][j]] = k;
+        }
+        var inflows = new List<Inflow>[stems.Count];
+        for (int k = 0; k < stems.Count; k++)
+            inflows[k] = new List<Inflow>();
+        for (int k = 0; k < stems.Count; k++)
+        {
+            List<int> t = stems[k];
+            int last = t[t.Count - 1];
+            if (!stemOfCell.TryGetValue(last, out int trunk) || trunk == k)
+                continue;
+            int back = Mathf.Max(0, t.Count - 1 - 6);
+            float dx = (last % sizeX) - (t[back] % sizeX), dz = (last / sizeX) - (t[back] / sizeX);
+            float len = Mathf.Sqrt(dx * dx + dz * dz);
+            if (len < 1e-3f)
+                continue;
+            float w = Mathf.Max(width[t[Mathf.Max(0, t.Count - 2)]], 1f), d = Mathf.Max(depth[t[Mathf.Max(0, t.Count - 2)]], 0.05f);
+            float slope = Mathf.Max(1e-4f, (filled[t[back]] - filled[last]) / len);
+            float speed = (float)Principles.FlowResistance.Speed(d, slope, p.manningN);
+            inflows[trunk].Add(new Inflow { Cell = last, Dx = dx / len, Dz = dz / len, Flux = w * w * speed });
+        }
+        for (int k = 0; k < stems.Count; k++)
+            carved += CarveStem(stems[k], inflows[k], filled, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p, trench, ref cutoffs, grown);
         for (int i = 0; i < n; i++)
         {
             if (trench[i] < float.MaxValue)
@@ -111,44 +136,11 @@ public static class Meanders
                 height[i] = Mathf.Min(height[i], trench[i]);
             }
         }
-        // Oxbows are hollows beside the new course, never in it: the lake model decides whether they hold water.
-        var dug = new HashSet<int>();
-        foreach (Oxbow ox in oxbowList)
-        {
-            bool any = false;
-            dug.Clear();
-            for (int k = 0; k + 1 < ox.line.Count; k++)
-            {
-                for (float t = 0f; t < 1f; t += 0.25f)
-                {
-                    Vector2 v = Vector2.Lerp(ox.line[k], ox.line[k + 1], t);
-                    int reach = Mathf.CeilToInt(ox.radius);
-                    for (int dz = -reach; dz <= reach; dz++)
-                    {
-                        for (int dx = -reach; dx <= reach; dx++)
-                        {
-                            int x = Mathf.FloorToInt(v.x) + dx, z = Mathf.FloorToInt(v.y) + dz;
-                            if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
-                                continue;
-                            float d = new Vector2(x + 0.5f - v.x, z + 0.5f - v.y).magnitude;
-                            int i = z * sizeX + x;
-                            if (d >= ox.radius || trench[i] < float.MaxValue || dug.Contains(i))
-                                continue;
-                            dug.Add(i);
-                            height[i] -= ox.depth * (1f - (d / ox.radius) * (d / ox.radius));
-                            any = true;
-                        }
-                    }
-                }
-            }
-            if (any)
-                oxbows++;
-        }
         return carved;
     }
 
-    private static int CarveStem(List<int> stem, float[] filled, float[] width, float[] depth, float[] sinuosity, float[] valley, float[] rockStrength,
-        int sizeX, int sizeZ, MeanderSettings p, float[] trench, List<Oxbow> oxbows, List<GrownStem> grown)
+    private static int CarveStem(List<int> stem, List<Inflow> inflows, float[] filled, float[] width, float[] depth, float[] sinuosity, float[] valley, float[] rockStrength,
+        int sizeX, int sizeZ, MeanderSettings p, float[] trench, ref int cutoffs, List<GrownStem> grown)
     {
         int count = stem.Count;
         // The valley axis: the routed cells' centres, smoothed over a few cells.
@@ -207,13 +199,18 @@ public static class Meanders
             // The flow's adaptation length L = d / (2 Cf) (Johannesson and Parker 1989).
             float memory = d / (2f * (float)Principles.FlowResistance.DragCoefficient(d, p.manningN));
             float strength = rockStrength != null ? Mathf.Clamp01(rockStrength[c]) : 0.5f;
-            float room = Mathf.Max(0f, (valley[c] - w) * 0.5f - 1f);
+            // The measured valley floor is only the low ground the river has already made; a river cuts its own valley where the
+            // bank rock is weak. So the room is at least the half-amplitude of a meander of the sinuosity asked for (the existing
+            // planform law), scaled by how erodible the bank is: only hard rock holds the river to the floor measured today.
+            float target0 = Mathf.Max(sinuosity[c], 1f);
+            float amplitude = (float)Principles.ChannelPlanform.MeanderAmplitude(Principles.ChannelPlanform.MeanderWavelength(w), target0);
+            float room = Mathf.Max(Mathf.Max(0f, (valley[c] - w) * 0.5f - 1f), amplitude * (1f - strength));
             // The seed: smooth noise across the valley axis, a fraction of the width.
             float seed = p.seedWidths * w * (float)seedNoise.GetValue(inWidths[i], 0.0, 0.0);
             float toEnd = Mathf.Min(arc[i], length - arc[i]);
             // Held at the ends, free beyond one memory length or half a meander wavelength (about five widths), whichever is
             // longer: a bend cannot turn tighter than the channel is wide. A quarter of the stem where that is shorter.
-            float ramp = Mathf.Max(Mathf.Min(Mathf.Max(memory, 5f * w), length * 0.25f), 4f);
+            float ramp = Mathf.Max(Mathf.Min(Mathf.Max(memory, p.heldEndWidths * w), length * 0.25f), 4f);
             float target = Mathf.Max(sinuosity[c], 1f);
             meanTarget += target;
             start.Add(new MeanderGrowth.Node
@@ -222,6 +219,41 @@ public static class Meanders
                 Memory = Mathf.Max(memory, 1f), Free = Mathf.SmoothStep(0f, 1f, toEnd / ramp), Room = room, AxisX = q[i].x, AxisZ = q[i].y,
                 Index = i, Target = target,
             });
+        }
+        // Confluences: momentum is conserved, so below a junction the water leaves along the sum of the inflows' momentum fluxes
+        // (Principles.FlowMomentum.JoinedDirection). The line is held at the junction, leaves it along that resultant and relaxes into
+        // its own course over a bend's length; the smaller stems are held where they arrive.
+        foreach (Inflow inflow in inflows)
+        {
+            int j = stem.IndexOf(inflow.Cell);
+            if (j < 3 || j > count - 4)
+                continue;
+            float wj = Mathf.Max(width[stem[j]], 1f);
+            float window = Mathf.Min(p.heldEndWidths * wj, 0.9f * Mathf.Min(arc[j], length - arc[j]));
+            if (window < 4f)
+                continue;
+            int up = Mathf.Max(0, j - 6);
+            float mx = (float)(start[j].X - start[up].X), mz = (float)(start[j].Z - start[up].Z);
+            float ml = Mathf.Sqrt(mx * mx + mz * mz);
+            if (ml < 1e-3f)
+                continue;
+            float fluxMain = start[j - 1].Width * start[j - 1].Width * start[j - 1].Speed;
+            var joined = Principles.FlowMomentum.JoinedDirection(new double[] { fluxMain, inflow.Flux },
+                new double[] { mx / ml, inflow.Dx }, new double[] { mz / ml, inflow.Dz });
+            MeanderGrowth.Node hub = start[j];
+            for (int i = 0; i < count; i++)
+            {
+                float s = arc[i] - arc[j];
+                float near = Mathf.SmoothStep(0f, 1f, Mathf.Abs(s) / window);
+                MeanderGrowth.Node nd = start[i];
+                nd.Free = Mathf.Min(nd.Free, near);
+                if (s > 0f && s < window)
+                {
+                    nd.X = Mathf.Lerp(hub.X + (float)joined.X * s, nd.X, near);
+                    nd.Z = Mathf.Lerp(hub.Z + (float)joined.Z * s, nd.Z, near);
+                }
+                start[i] = nd;
+            }
         }
         p.growth.MapSizeX = sizeX;
         p.growth.MapSizeZ = sizeZ;
@@ -298,16 +330,8 @@ public static class Meanders
             }
         }
 
-        // Oxbows: each loop a neck cutoff left behind.
-        foreach (List<MeanderGrowth.Node> loop in grownLine.Cutoffs)
-        {
-            if (loop.Count < 4)
-                continue;
-            var pts = new List<Vector2>(loop.Count);
-            foreach (MeanderGrowth.Node nd in loop)
-                pts.Add(new Vector2(nd.X, nd.Z));
-            oxbows.Add(new Oxbow { line = pts, radius = loop[loop.Count / 2].Width * 0.5f * p.oxbowWidthShare + 0.7f, depth = Mathf.Min(p.oxbowDepth, p.oxbowDepthShare * p.trenchDepth) });
-        }
+        // A neck cutoff takes its loop out of the course. The loop is left as it was; whether it holds water is the lake model's.
+        cutoffs += grownLine.Cutoffs.Count;
         return carved;
     }
 

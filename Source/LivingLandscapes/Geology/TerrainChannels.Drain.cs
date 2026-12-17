@@ -145,7 +145,7 @@ public static partial class TerrainChannels
 
         /// <summary>
         /// A grown bend that touches itself closes a loop the water cannot follow (a cell with two successors would send it round
-        /// the loop for ever): the loop is cut, as a neck cutoff leaves its oxbow behind.
+        /// the loop for ever): the loop is cut, as a neck cutoff takes it off the course.
         /// </summary>
         private static List<int> EraseLoops(List<int> cells)
         {
