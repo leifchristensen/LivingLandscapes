@@ -236,7 +236,7 @@ public class PlantEcologyDef : Def
     public float shadeCastScale = 0.6f;
 
     /// <summary>
-    /// Drawing only: the share of the canopy's sky cover the lighting overlay shows (owner 2026-11-06: the dark under
+    /// Drawing only: the share of the canopy shade the shade layer draws (SectionLayer_CanopyShade) (owner 2026-11-06: the dark under
     /// crowns looked too heavy). Ground light, which plants and gameplay read, is unchanged.
     /// </summary>
     public float visualShadeScale = 0.7f;
