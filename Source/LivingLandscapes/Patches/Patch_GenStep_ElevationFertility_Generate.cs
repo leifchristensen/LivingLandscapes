@@ -32,6 +32,16 @@ public static class Patch_GenStep_ElevationFertility_Generate
                 || !environment.TryGetGrid(EnvironmentLayerDefOf.LL_Landform, out EnvironmentGrid landform))
                 return;
 
+            // Biome border of a mixed-biome tile (#315): needs the ground height, before the terrain is laid.
+            try
+            {
+                Gameplay.Ecotone.Decide(map, TileMutatorDefOf.MixedBiome?.GetModExtension<Gameplay.EcotoneExtension>() ?? new Gameplay.EcotoneExtension(), landform.ToArray());
+            }
+            catch (Exception e)
+            {
+                Log.Error($"[LivingLandscapes] Biome border failed; the vanilla line stays. {e}");
+            }
+
             var generation = EnvironmentLayerDefOf.LL_Landform.GetModExtension<GeologyGenerationExtension>() ?? new GeologyGenerationExtension();
             var soilModel = EnvironmentLayerDefOf.LL_SoilDepth.GetModExtension<SoilModelExtension>() ?? new SoilModelExtension();
             var terraces = EnvironmentLayerDefOf.LL_Height.GetModExtension<TerraceExtension>() ?? new TerraceExtension();

@@ -649,44 +649,16 @@ public class MapComponent_Ecology : MapComponent
             for (int i = 0; i < area; i++)
                 meanOffset[i] = climate.MeanOffsetAt(i);
         }
-        var twelfths = new float[12];
-        for (int t = 0; t < 12; t++)
-            twelfths[t] = map.Tile.Valid ? GenTemperature.AverageTemperatureAtTileForTwelfth(map.Tile, (Twelfth)t) : 15f;
-        float Growing(float offset)
-        {
-            float sum = 0f;
-            foreach (float temperature in twelfths)
-                sum += PlantUtility.GrowthRateFactorFor_Temperature(def, temperature + offset);
-            return sum / 12f;
-        }
-        // g by offset in steps of a quarter kelvin: a few hundred evaluations per species instead of one per cell.
-        var table = new float[(int)((ThermalSpan.max - ThermalSpan.min) * 4f) + 1];
-        for (int k = 0; k < table.Length; k++)
-            table[k] = Growing(ThermalSpan.min + k / 4f);
+        float[] table = ThermalGrowth.Table(def, ThermalGrowth.Twelfths(map));
         grid = new float[area];
         for (int i = 0; i < area; i++)
-        {
-            float offset = meanOffset == null ? 0f : meanOffset[i];
-            grid[i] = table[Mathf.Clamp(Mathf.RoundToInt((offset - ThermalSpan.min) * 4f), 0, table.Length - 1)];
-        }
+            grid[i] = ThermalGrowth.Lookup(table, meanOffset == null ? 0f : meanOffset[i]);
         warmth[def] = grid;
         return grid;
     }
 
     /// <summary>g of a species at one mean local offset (K): the yearly mean of its temperature growth factor.</summary>
-    private float WarmthAt(ThingDef def, float offset)
-    {
-        float sum = 0f;
-        for (int t = 0; t < 12; t++)
-        {
-            float temperature = map.Tile.Valid ? GenTemperature.AverageTemperatureAtTileForTwelfth(map.Tile, (Twelfth)t) : 15f;
-            sum += PlantUtility.GrowthRateFactorFor_Temperature(def, temperature + offset);
-        }
-        return sum / 12f;
-    }
-
-    /// <summary>Range of mean local offsets (K) the thermal table covers.</summary>
-    private static readonly FloatRange ThermalSpan = new FloatRange(-30f, 15f);
+    private float WarmthAt(ThingDef def, float offset) => ThermalGrowth.At(def, ThermalGrowth.Twelfths(map), offset);
 
     /// <summary>Most a warmer cell can raise a species' cover over the map's mean (its g rises, but sun and space still limit it).</summary>
     private const float ThermalGain = 1.5f;

@@ -149,13 +149,12 @@ public class MapComponent_LocalClimate : MapComponent
         float[] filled = (float[])smooth.Clone();
         GridMath.FillDepressions(filled, sizeX, sizeZ, _ => false, 0f);
 
-        var heightPart = new float[landform.Length];
+        float[] heightPart = HeightPart(landform, mean, tuning);
         var sunPart = new float[landform.Length];
         var poolPart = new float[landform.Length];
         for (int i = 0; i < landform.Length; i++)
         {
             // P23 local climate, stored at full strength: the day/calm/clear factors are applied later in OffsetAt.
-            heightPart[i] = (float)Principles.LocalClimate.LapseOffset(landform[i], mean, tuning.lapseRate, tuning.lapseScale);
             sunPart[i] = (float)Principles.LocalClimate.SunOffset(1, tuning.sunWarming, exposure[i], meanExposure);
             poolPart[i] = (float)Principles.LocalClimate.PoolOffset(1, 1, 1, tuning.poolCooling, filled[i] - smooth[i],
                 Mathf.Max(tuning.poolDepthFull, 0.01f));
@@ -166,6 +165,19 @@ public class MapComponent_LocalClimate : MapComponent
         Log.Message($"[LivingLandscapes] Local climate on {map}: height {Range(height)} K, sun by day {Range(sun)} K, " +
                     $"cold pool on a calm clear night {Range(pool)} K, hollow cells {Share(pool, p => p < -0.5f):P0}.");
         return true;
+    }
+
+    /// <summary>
+    /// The height part of the local temperature offset (K) for each cell of a ground-height grid (lapse rate on the height
+    /// above the map's mean). Shared with the biome border (<see cref="Gameplay.Ecotone"/>), which reads it before the full
+    /// local climate can be built.
+    /// </summary>
+    public static float[] HeightPart(float[] landform, float mean, LocalClimateDef tuning)
+    {
+        var part = new float[landform.Length];
+        for (int i = 0; i < landform.Length; i++)
+            part[i] = (float)Principles.LocalClimate.LapseOffset(landform[i], mean, tuning.lapseRate, tuning.lapseScale);
+        return part;
     }
 
     private static string Range(float[] values)
