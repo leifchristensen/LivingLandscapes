@@ -116,18 +116,8 @@ public class WorldContext
     /// The edge cells of a <paramref name="sizeX"/> x <paramref name="sizeZ"/> grid that face a tile a world river comes from
     /// (<see cref="RiverComesFrom"/>, seen from <paramref name="centre"/>): the upstream side, which water never leaves by. Null if none.
     /// </summary>
-    public bool[] UpstreamEdge(int sizeX, int sizeZ, Vector2 centre)
-    {
-        bool[] upstream = null;
-        if (!HasRiver)
-            return null;
-        for (int i = 0; i < sizeX * sizeZ; i++)
-        {
-            if (Outlets.IsEdge(i, sizeX, sizeZ) && RiverComesFrom(new Vector2(i % sizeX, i / sizeX) - centre))
-                (upstream ??= new bool[sizeX * sizeZ])[i] = true;
-        }
-        return upstream;
-    }
+    public bool[] UpstreamEdge(int sizeX, int sizeZ, Vector2 centre, params int[] exempt) =>
+        HasRiver ? Outlets.UpstreamEdge(sizeX, sizeZ, centre.x, centre.y, (x, z) => RiverComesFrom(new Vector2(x, z)), exempt) : null;
 
     /// <param name="p">The generation settings: each neighbour's fall counts by the relief contrast of the two tiles'
     /// hilliness. Null counts every neighbour fully (callers that only need the river).</param>
