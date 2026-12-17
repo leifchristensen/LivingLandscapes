@@ -227,7 +227,7 @@ public class PlantEcologyDef : Def
     public float clusterReach = 3f;
 
     /// <summary>Shade: a canopy plant's crown is this high, as a share of its radius; its shadow is that height / tan(sun height) long, away from the sun (issue 103).</summary>
-    public float shadowShift = 0.5f;
+    public float shadowShift = 3f;
 
     /// <summary>
     /// Multiplies every canopy plant's shadeCast (the share of light one crown blocks at its centre). Below 1 the canopy
