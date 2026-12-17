@@ -64,6 +64,8 @@ public static class MeanderGrowth
         public float CutoffMinLoopWidths = 4f;
         /// <summary>A channel cannot hold a bend tighter than its own width: curvature is read over this many widths.</summary>
         public float CurvatureWidths = 1f;
+        /// <summary>The map's size in cells (the line stays inside it, a channel and a half from the edge, except at the held ends); 0: no limit.</summary>
+        public float MapSizeX, MapSizeZ;
     }
 
     /// <summary>The line resampled to nodes one cell apart, with the nodes' properties interpolated.</summary>
@@ -170,6 +172,7 @@ public static class MeanderGrowth
                 break;
             }
             int n = line.Count;
+            Node ends0 = line[0], ends1 = line[n - 1];
             float[] kappa = Curvature(line, p.CurvatureWidths);
             // The speed excess at each node, carried downstream with the flow's memory.
             var memory = new float[n];
@@ -212,6 +215,16 @@ public static class MeanderGrowth
                 {
                     nd.X = nd.AxisX + ox / off * nd.Room;
                     nd.Z = nd.AxisZ + oz / off * nd.Room;
+                }
+                if (p.MapSizeX > 0f)
+                {
+                    // The edge of the map is where water leaves: the line stays a channel and a half inside it.
+                    // A channel and a half from the edge, but never nearer the edge than its own distance from a held end
+                    // (those sit on the edge): the line leaves an end at 45 degrees or steeper and cannot run along the edge.
+                    float dEnd = Math.Min(Dist(nd, ends0), Dist(nd, ends1));
+                    float margin = Math.Min(1.5f * nd.Width, dEnd);
+                    nd.X = Math.Max(margin, Math.Min(p.MapSizeX - margin, nd.X));
+                    nd.Z = Math.Max(margin, Math.Min(p.MapSizeZ - margin, nd.Z));
                 }
                 line[i] = nd;
             }

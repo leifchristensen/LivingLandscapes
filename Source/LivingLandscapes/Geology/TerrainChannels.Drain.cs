@@ -144,6 +144,33 @@ public static partial class TerrainChannels
         }
 
         /// <summary>
+        /// A grown bend that touches itself closes a loop the water cannot follow (a cell with two successors would send it round
+        /// the loop for ever): the loop is cut, as a neck cutoff leaves its oxbow behind.
+        /// </summary>
+        private static List<int> EraseLoops(List<int> cells)
+        {
+            var result = new List<int>(cells.Count);
+            var at = new Dictionary<int, int>();
+            foreach (int c in cells)
+            {
+                if (at.TryGetValue(c, out int k))
+                {
+                    for (int j = result.Count - 1; j > k; j--)
+                    {
+                        at.Remove(result[j]);
+                        result.RemoveAt(j);
+                    }
+                }
+                else
+                {
+                    at[c] = result.Count;
+                    result.Add(c);
+                }
+            }
+            return result;
+        }
+
+        /// <summary>
         /// The river's bends: where a grown stem begins and ends on a leg, the leg runs along the grown course between them instead
         /// (the course is pinned at its ends and free between, issue #293). The binding follows the new line.
         /// </summary>
@@ -171,7 +198,7 @@ public static partial class TerrainChannels
                     spliced.AddRange(stem.Cells);
                     for (int k = last + 1; k < leg.Count; k++)
                         spliced.Add(leg[k]);
-                    Legs[l] = PrescribedCourse.Dedupe(spliced);
+                    Legs[l] = EraseLoops(PrescribedCourse.Dedupe(spliced));
                     changed++;
                 }
             }

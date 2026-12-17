@@ -204,8 +204,9 @@ public static class Meanders
             // The seed: smooth noise across the valley axis, a fraction of the width.
             float seed = p.seedWidths * w * (float)seedNoise.GetValue(arc[i], 0.0, 0.0);
             float toEnd = Mathf.Min(arc[i], length - arc[i]);
-            // Held at the ends, free beyond one memory length (or a quarter of the stem where that is shorter).
-            float ramp = Mathf.Max(Mathf.Min(memory, length * 0.25f), 4f);
+            // Held at the ends, free beyond one memory length or half a meander wavelength (about five widths), whichever is
+            // longer: a bend cannot turn tighter than the channel is wide. A quarter of the stem where that is shorter.
+            float ramp = Mathf.Max(Mathf.Min(Mathf.Max(memory, 5f * w), length * 0.25f), 4f);
             float target = Mathf.Max(sinuosity[c], 1f);
             meanTarget += target;
             start.Add(new MeanderGrowth.Node
@@ -215,8 +216,10 @@ public static class Meanders
                 Index = i, Target = target,
             });
         }
+        p.growth.MapSizeX = sizeX;
+        p.growth.MapSizeZ = sizeZ;
         MeanderGrowth.Result grownLine = MeanderGrowth.Grow(start, p.growth);
-        Log.Message($"[LivingLandscapes] Meander growth: stem of {count} cells, mean width {start[count / 2].Width:F1}, speed {start[count / 2].Speed:F2}, room {start[count / 2].Room:F1}, free {start[count / 2].Free:F2}, memory {start[count / 2].Memory:F0}, " +
+        Log.Message($"[LivingLandscapes] Meander growth: stem of {count} cells from ({start[0].X:F0},{start[0].Z:F0}) to ({start[count - 1].X:F0},{start[count - 1].Z:F0}), mean width {start[count / 2].Width:F1}, speed {start[count / 2].Speed:F2}, room {start[count / 2].Room:F1}, free {start[count / 2].Free:F2}, memory {start[count / 2].Memory:F0}, " +
                     $"asks sinuosity {meanTarget / count:F2}: {grownLine.Steps} steps, reached {grownLine.Sinuosity:F2}{(grownLine.ReachedTarget ? "" : " (stopped)")}, {grownLine.Cutoffs.Count} cutoffs.");
         List<MeanderGrowth.Node> nodes = grownLine.Line;
         if (nodes.Count < 5 || (grownLine.Sinuosity < 1.02f && grownLine.Cutoffs.Count == 0))
