@@ -2281,7 +2281,7 @@ internal static class LightTransmission
 
     /// <summary>Single-precision <see cref="SaturatedDepth"/> (issue #262).</summary>
     public static float SaturatedDepthFloat(float stackedDepth, float ceiling) =>
-        ceiling * (1f - (float)Math.Exp(-stackedDepth / ceiling));
+        ceiling * (1f - MathF.Exp(-stackedDepth / ceiling));
 
     /// <summary>
     /// Light a crown removes (in log transmittance) at a given distance from its centre: -ln(1 - min(cap, cast x exp(-d^2 / 2 r^2))).
@@ -2354,7 +2354,7 @@ internal static class NicheResponse
     {
         if (saturating && value >= optimum) return 1f;
         float d = (value - optimum) / Math.Max(tolerance, minTolerance);
-        return (float)Math.Exp(-0.5f * d * d);
+        return MathF.Exp(-0.5f * d * d);
     }
 
     /// <summary>Overall fitness: the product of the fitness on each axis.</summary>
@@ -2377,7 +2377,7 @@ internal static class NicheResponse
 
     /// <summary>Single-precision <see cref="RootRoom"/> (issue #262).</summary>
     public static float RootRoomFloat(float soilDepth, float rootingDepth, float exponent) =>
-        (float)Math.Pow(Math.Min(1f, soilDepth / Math.Max(rootingDepth, 1e-9f)), exponent);
+        MathF.Pow(Math.Min(1f, soilDepth / Math.Max(rootingDepth, 1e-9f)), exponent);
 
     /// <summary>
     /// Selection weight when choosing among candidates: fitness^k, so better-suited species are chosen more often but poorer ones still occur.
@@ -2387,7 +2387,7 @@ internal static class NicheResponse
     public static double ChoiceWeight(double fitness, double exponent) => Math.Pow(Math.Max(fitness, 0), exponent);
 
     /// <summary>Single-precision <see cref="ChoiceWeight"/> (issue #262).</summary>
-    public static float ChoiceWeightFloat(float fitness, float exponent) => (float)Math.Pow(Math.Max(fitness, 0f), exponent);
+    public static float ChoiceWeightFloat(float fitness, float exponent) => MathF.Pow(Math.Max(fitness, 0f), exponent);
 
     /// <summary>
     /// Growth vigour from fitness: lerp(min, max, fitness), so marginal sites give small, slow plants.
@@ -2437,7 +2437,7 @@ internal static class DispersalKernel
     /// <param name="alongSigma">Width along the slope (sigma x downhill stretch).</param>
     /// <param name="acrossSigma">Width across the slope (sigma x narrowing).</param>
     public static float HydrochoryDensityFloat(float distanceAlongSlope, float distanceAcrossSlope, float alongSigma, float acrossSigma) =>
-        (float)Math.Exp(-(distanceAlongSlope * distanceAlongSlope) / (2f * alongSigma * alongSigma)
+        MathF.Exp(-(distanceAlongSlope * distanceAlongSlope) / (2f * alongSigma * alongSigma)
             - (distanceAcrossSlope * distanceAcrossSlope) / (2f * acrossSigma * acrossSigma));
 
     /// <summary>
@@ -2453,7 +2453,7 @@ internal static class DispersalKernel
 
     /// <summary>Single-precision <see cref="ClusterRate"/> (issue #262).</summary>
     public static float ClusterRateFloat(float outsideRate, float insideRate, float neighbourDensity, float gain) =>
-        outsideRate + (insideRate - outsideRate) * (1f - (float)Math.Exp(-(neighbourDensity * gain)));
+        outsideRate + (insideRate - outsideRate) * (1f - MathF.Exp(-(neighbourDensity * gain)));
 
     /// <summary>
     /// Plants in a clump: pi x 4 sigma^2 (the area within two sigma) x fill share, so wider dispersal makes bigger clumps.
@@ -2499,7 +2499,7 @@ internal static class Competition
     /// <param name="newcomerDominance">d: dominance of the newcomer.</param>
     /// <param name="minDominance">Smallest dominance used (0.05 in the law).</param>
     public static float NewcomerWeightFloat(float crowding, float sensitivity, float newcomerDominance, float minDominance = 0.05f) =>
-        (float)Math.Exp(-sensitivity * (crowding / Math.Max(newcomerDominance, minDominance)));
+        MathF.Exp(-sensitivity * (crowding / Math.Max(newcomerDominance, minDominance)));
 
     /// <summary>
     /// Chance an individual dies in a growth step from crowding by others: strength x (1 - exp(-s C_others / own weight)) x share.
@@ -2580,7 +2580,7 @@ internal static class ResourceLimitation
     /// </summary>
     public static float CarryingShareFloat(float capacity, float referenceCapacity, float floorShare, float exponent) =>
         PrincipleMath.LerpClampedFloat(floorShare, 1f,
-            (float)Math.Pow(PrincipleMath.Clamp01Float(capacity / Math.Max(referenceCapacity, 1e-9f)), exponent));
+            MathF.Pow(PrincipleMath.Clamp01Float(capacity / Math.Max(referenceCapacity, 1e-9f)), exponent));
 
     /// <summary>
     /// Occupancy of ground in equilibrium: births equal deaths, O = aL / (1 + aL), where a is the attempts per day to establish
@@ -2655,8 +2655,8 @@ internal static class Succession
     /// <summary>Single-precision <see cref="PatchSizeFromUniform"/> (issue #262: the stand age map draws sizes in float).</summary>
     public static float PatchSizeFromUniformFloat(float uniformRandom, float exponent, float minSize, float maxSize)
     {
-        float lo = (float)Math.Pow(minSize, -exponent), hi = (float)Math.Pow(maxSize, -exponent);
-        return (float)Math.Pow(lo - uniformRandom * (lo - hi), -1f / exponent);
+        float lo = MathF.Pow(minSize, -exponent), hi = MathF.Pow(maxSize, -exponent);
+        return MathF.Pow(lo - uniformRandom * (lo - hi), -1f / exponent);
     }
 
     /// <summary>
