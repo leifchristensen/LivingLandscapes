@@ -112,6 +112,23 @@ public class WorldContext
     /// <summary>Least fall per metre along a world river's map (the real fall can be a metre in tens of kilometres).</summary>
     private const float MinRiverGradient = 0.0005f;
 
+    /// <summary>
+    /// The edge cells of a <paramref name="sizeX"/> x <paramref name="sizeZ"/> grid that face a tile a world river comes from
+    /// (<see cref="RiverComesFrom"/>, seen from <paramref name="centre"/>): the upstream side, which water never leaves by. Null if none.
+    /// </summary>
+    public bool[] UpstreamEdge(int sizeX, int sizeZ, Vector2 centre)
+    {
+        bool[] upstream = null;
+        if (!HasRiver)
+            return null;
+        for (int i = 0; i < sizeX * sizeZ; i++)
+        {
+            if (Outlets.IsEdge(i, sizeX, sizeZ) && RiverComesFrom(new Vector2(i % sizeX, i / sizeX) - centre))
+                (upstream ??= new bool[sizeX * sizeZ])[i] = true;
+        }
+        return upstream;
+    }
+
     /// <param name="p">The generation settings: each neighbour's fall counts by the relief contrast of the two tiles'
     /// hilliness. Null counts every neighbour fully (callers that only need the river).</param>
     public static WorldContext For(Map map, float tileSpacingMetres, GeologyGenerationExtension p = null)

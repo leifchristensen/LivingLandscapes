@@ -550,13 +550,13 @@ public static class LandscapeGenerator
             ToMap);
         // -ll-corridor=on: the map's edge toward a tile a world river comes from never drains (owner-authorized rule, 2026-12-12; the
         // same rule as the model's border in ModelBaseLevels). The water the world brings in there must run on over the map.
-        if (FeatureSwitches.Corridor && world.HasRiver)
+        if (FeatureSwitches.Corridor)
         {
-            var mapCentre = new Vector2((sizeX - 1) * 0.5f, (sizeZ - 1) * 0.5f);
+            bool[] upstreamEdge = world.UpstreamEdge(sizeX, sizeZ, new Vector2((sizeX - 1) * 0.5f, (sizeZ - 1) * 0.5f));
             int closedUpstream = 0;
-            for (int i = 0; i < MapEdgeOpen.Length; i++)
+            for (int i = 0; upstreamEdge != null && i < MapEdgeOpen.Length; i++)
             {
-                if (MapEdgeOpen[i] && world.RiverComesFrom(new Vector2(i % sizeX, i / sizeX) - mapCentre))
+                if (MapEdgeOpen[i] && upstreamEdge[i])
                 {
                     MapEdgeOpen[i] = false;
                     closedUpstream++;
@@ -979,19 +979,10 @@ public static class LandscapeGenerator
     {
         int n = gx * gz;
         // -ll-corridor=on: the border cells toward a tile a world river comes from are never outlets (owner-authorized rule, 2026-12-12).
-        bool[] upstream = null;
-        if (FeatureSwitches.Corridor && world.HasRiver)
-        {
-            for (int i = 0; i < n; i++)
-            {
-                if (Outlets.IsEdge(i, gx, gz) && i != riverExit && world.RiverComesFrom(new Vector2(i % gx, i / gx) - riverCentre))
-                    (upstream ??= new bool[n])[i] = true;
-            }
-        }
+        bool[] upstream = FeatureSwitches.Corridor ? world.UpstreamEdge(gx, gz, riverCentre) : null;
+        if (upstream != null && riverExit >= 0)
+            upstream[riverExit] = false;
         bool noOutletLogged = false;
-        if (FeatureSwitches.Corridor && world.HasRiver)
-            Log.Message($"[LivingLandscapes] Upstream edge (-ll-corridor=on): {(upstream == null ? 0 : upstream.Count(u => u))} border cell(s) of the erosion model's {gx}x{gz} grid toward a tile a world river comes from are closed; neighbours (heading, river from, water): " +
-                        string.Join(" ", world.Neighbours.Select(nb => $"({nb.heading.x:F2},{nb.heading.y:F2}){(nb.riverFrom ? " river" : "")}{(nb.water ? " water" : "")}")) + $"; river centre ({riverCentre.x:F1},{riverCentre.y:F1}).");
         float[] offset = Outlets.EdgeOffsets(gx, gz, world.Downhill);
         var entryCells = entries.Select(e => e.cell).ToList();
         var course = new List<int>();
