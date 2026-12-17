@@ -521,6 +521,12 @@ public class MapComponent_Ecology : MapComponent
     /// <summary>Rebuilds the direct-beam optical depth for the sun now (every crown's shadow at its new place).</summary>
     private void RestampShade()
     {
+        StampDirect();
+        RefreshAllLight();
+    }
+
+    private void StampDirect()
+    {
         System.Array.Clear(shadeLog, 0, shadeLog.Length);
         foreach (Thing thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Plant))
         {
@@ -533,7 +539,40 @@ public class MapComponent_Ecology : MapComponent
             (int x, int z) shift = ShadowShiftCells(ShadeWorker.ShadeRadius(habitat));
             Apply(shadeLog, plant.Position.x + shift.x, plant.Position.z + shift.z, ShadeKernel(plant.def, habitat, step), 1);
         }
-        RefreshAllLight();
+    }
+
+    /// <summary>Dev benchmark (-ll-bench-plants=light): milliseconds per call of the sun-driven light work, averaged over a few runs.</summary>
+    public string BenchmarkLight()
+    {
+        if (!Ready)
+            return "ecology not ready";
+        const int runs = 5;
+        double Time(System.Action action)
+        {
+            action();
+            long start = Stopwatch.GetTimestamp();
+            for (int i = 0; i < runs; i++)
+                action();
+            return (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency / runs;
+        }
+        double stamp = Time(StampDirect), refresh = Time(RefreshAllLight);
+        string layer = "shade layer not measured (no map drawer)";
+        Section[,] sections = map.mapDrawer == null ? null : SectionsOf(map.mapDrawer);
+        if (sections != null)
+        {
+            int count = 0;
+            double ms = Time(() =>
+            {
+                count = 0;
+                foreach (Section section in sections)
+                {
+                    section.GetLayer(typeof(SectionLayer_CanopyShade))?.Regenerate();
+                    count++;
+                }
+            });
+            layer = $"shade layer regenerate {ms:F1} ms for {count} sections";
+        }
+        return $"restamp direct shade {stamp:F1} ms ({map.listerThings.ThingsInGroup(ThingRequestGroup.Plant).Count} plants), refresh light {refresh:F1} ms ({transmittance.Length} cells), {layer}";
     }
 
     /// <summary>Recomputes ground light everywhere; redraws the glow where it moved by more than a visible step.</summary>

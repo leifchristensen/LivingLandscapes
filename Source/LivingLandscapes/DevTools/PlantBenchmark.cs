@@ -53,6 +53,12 @@ public static class PlantBenchmark
             Fungi(map);
             return;
         }
+        // "-ll-bench-plants=light": the cost of the sun-driven canopy light (issues 88, 103).
+        if (mode == "light")
+        {
+            Log.Message("[LivingLandscapes] Light benchmark: " + (map.GetComponent<LivingLandscapes.Flora.MapComponent_Ecology>()?.BenchmarkLight() ?? "no ecology"));
+            return;
+        }
         // "-ll-bench-plants=succession": burn a woodland block and watch it regrow through the stages.
         if (mode == "succession")
         {
