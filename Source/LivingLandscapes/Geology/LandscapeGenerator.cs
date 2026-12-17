@@ -402,11 +402,13 @@ public static class LandscapeGenerator
             WindowMargin = p.seaJetWindowMargin / mapCellsPerModelCell,
             MaxReach = p.seaJetMaxReach / mapCellsPerModelCell, KeepExit = riverExit, MetresPerReferenceRiver = p.seaMetresPerReferenceRiver, ReferenceRiverWidthMapCells = p.seaReferenceRiverWidth,
         };
+        long erosionStart = System.Diagnostics.Stopwatch.GetTimestamp();
         float[] h = Erode(uplift, erodibility, baseLevels, inflow, sea, seaFillOn, seaSettings, relief, gx, gz, p, strata, sites, reliefCells, out int[] receiver,
             out float[] area, out float modelTop, out float[] baseLevel, out float[] deposited, out ErosionKeepsOutput keeps, out ErosionLedger ledger,
             floor, observe, WaterBalance.LakeShare(map, out _), courseFlow, courseReceiver, courseBed,
             conditions.ChangeDuringRun ? conditions : null);
         LastLedger = ledger;
+        GenerationTimes.ErosionMs = GenerationTimes.Since(erosionStart);
         // The river's exit as built: land the sea fill put in front of the exit is crossed by the river down to the first sea still open.
         int exitAsBuilt = riverExit;
         if (sea != null && riverExit >= 0)
@@ -624,6 +626,7 @@ public static class LandscapeGenerator
             }
             Coastline.PromotedMask = promoted;
         }
+        GenerationTimes.GeologyMs = GenerationWatch?.ElapsedMilliseconds ?? 0;
         Log.Message($"[LivingLandscapes] Geology generation took {GenerationWatch?.ElapsedMilliseconds} ms before the coast step.");
         int seaCells = Coastline.Apply(map, result, seaLevel, p.coast, resistant, modelBed != null ? smooth : null, modelBed);
         if (seaCells > 0)
