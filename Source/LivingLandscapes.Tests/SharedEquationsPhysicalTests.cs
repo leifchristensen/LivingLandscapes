@@ -123,7 +123,7 @@ public class SharedEquationsPhysicalTests
         for (int i = 0; i < 100_000; i++)
         {
             float x = R(r, 0f, 1.2f);
-            Same(Mathf.Pow(x, 2f), ConfluenceHydraulics.SlowZoneCapacityFloat(x));
+            Same(MathF.Pow(x, 2f), ConfluenceHydraulics.SlowZoneCapacityFloat(x));
         }
     }
 
@@ -135,7 +135,7 @@ public class SharedEquationsPhysicalTests
         {
             float k = R(r, 0f, 0.5f), rockK = R(r, 0.2f, 5f), area = R(r, 1f, 5000f), m = R(r, 0.3f, 0.7f), d = i % 2 == 0 ? 1f : 1.4142135f;
             float h = R(r, 0f, 200f), hr = h - R(r, 0f, 5f);
-            float fOld = k * rockK * Mathf.Pow(area, m) / d;
+            float fOld = k * rockK * MathF.Pow(area, m) / d;
             float hOld = (h + fOld * hr) / (1f + fOld);
             float f = StreamPowerErosion.ImplicitStepFactorFloat(k * rockK, area, m, d);
             Same(fOld, f);
@@ -151,7 +151,7 @@ public class SharedEquationsPhysicalTests
         for (int i = 0; i < 100_000; i++)
         {
             float drop = R(r, 1e-4f, 30f), dist = i % 2 == 0 ? 1f : 1.4142135f, p = R(r, 0.5f, 3f);
-            Same(Mathf.Pow(drop / dist, p), DrainageNetwork.FlowWeightFloat(drop, dist, p));
+            Same(MathF.Pow(drop / dist, p), DrainageNetwork.FlowWeightFloat(drop, dist, p));
         }
         Assert.Equal(0f, DrainageNetwork.FlowWeightFloat(-1f, 1f, 1.1f));
     }
@@ -178,12 +178,12 @@ public class SharedEquationsPhysicalTests
         for (int i = 0; i < 100_000; i++)
         {
             float strength = R(r, 0f, 1f), mean = R(r, 0.2f, 0.9f), contrast = R(r, 0.5f, 3f);
-            Same(Mathf.Pow(mean / Mathf.Max(0.05f, strength), contrast), RockMechanics.ErodibilityFloat(strength, mean, contrast));
+            Same(MathF.Pow(mean / Mathf.Max(0.05f, strength), contrast), RockMechanics.ErodibilityFloat(strength, mean, contrast));
             float bed = R(r, 0f, 1f), weak = R(r, 0f, 1f), joint = R(r, 0f, 1f);
             Same(bed * (1f - weak * joint), RockMechanics.JointedStrengthFloat(bed, weak, joint));
             float from = R(r, 0f, 40f), width = Mathf.Max(0.5f, R(r, 0f, 12f));
             float w = from / width;
-            Same(Mathf.Exp(-w * w), RockMechanics.JointIntensityFloat(from, width));
+            Same(MathF.Exp(-w * w), RockMechanics.JointIntensityFloat(from, width));
         }
         Assert.Equal(RockMechanics.JointIntensity(2, 4), RockMechanics.JointIntensityFloat(2f, 4f), 5);
         Assert.Equal(RockMechanics.JointedStrength(0.8, 0.5, 0.5), RockMechanics.JointedStrengthFloat(0.8f, 0.5f, 0.5f), 5);
@@ -197,7 +197,7 @@ public class SharedEquationsPhysicalTests
         for (int i = 0; i < 100_000; i++)
         {
             float area = i % 7 == 0 ? 1f : R(r, 1f, 20000f);
-            float convOld = Mathf.Clamp01((float)Math.Log10(area) / 3f);
+            float convOld = Mathf.Clamp01(MathF.Log10(area) / 3f);
             Same(convOld, SoilProduction.ConvergenceFloat(area, 3f));
             float baseDepth = R(r, 0.5f, 3f), hollow = R(r, 0f, 1.5f), crest = R(r, 0f, 0.8f), grade = R(r, 0f, 1.5f), bare = R(r, 0.2f, 2f), rock = R(r, 0.3f, 1.5f);
             float landform = 1f + hollow * convOld - crest * (1f - convOld);

@@ -711,7 +711,7 @@ internal static class ConfluenceHydraulics
     public static double SlowZoneCapacity(double speedFraction) => speedFraction * speedFraction;
 
     /// <summary>Single-precision <see cref="SlowZoneCapacity"/> (issue #262).</summary>
-    public static float SlowZoneCapacityFloat(float speedFraction) => speedFraction * speedFraction;
+    public static float SlowZoneCapacityFloat(float speedFraction) => MathF.Pow(speedFraction, 2f);
 }
 
 /// <summary>
@@ -814,7 +814,7 @@ internal static class DrainageNetwork
 
     /// <summary>Single-precision <see cref="FlowWeight"/> (issue #262: routing compares heights).</summary>
     public static float FlowWeightFloat(float drop, float distance, float exponent) =>
-        drop <= 0f ? 0f : (float)Math.Pow(drop / distance, exponent);
+        drop <= 0f ? 0f : MathF.Pow(drop / distance, exponent);
 
     /// <summary>
     /// Montgomery and Dietrich's channel-initiation criterion: channels form where area x slope squared exceeds a threshold, so
@@ -956,7 +956,7 @@ internal static class StreamPowerErosion
     /// <param name="areaExponent">m.</param>
     /// <param name="distanceToReceiver">Distance to the cell it drains to (cells).</param>
     public static float ImplicitStepFactorFloat(float erodibility, float drainageArea, float areaExponent, float distanceToReceiver) =>
-        erodibility * (float)Math.Pow(drainageArea, areaExponent) / distanceToReceiver;
+        erodibility * MathF.Pow(drainageArea, areaExponent) / distanceToReceiver;
 
     /// <summary>
     /// Deposition from a transport-limited river (Davy and Lague 2009): the load Qs settles at a rate Qs / (L q), where L is a
@@ -1032,7 +1032,7 @@ internal static class RockMechanics
 
     /// <summary>Single-precision <see cref="Erodibility"/> (issue #262).</summary>
     public static float ErodibilityFloat(float strength, float meanStrength, float contrast, float strengthFloor = 0.05f) =>
-        (float)Math.Pow(meanStrength / Math.Max(strengthFloor, strength), contrast);
+        MathF.Pow(meanStrength / Math.Max(strengthFloor, strength), contrast);
 
     /// <summary>
     /// Strength of a bed weakened by joints: strength x (1 - jointWeakness x joint). Joints open the rock to frost and water.
@@ -1057,7 +1057,7 @@ internal static class RockMechanics
     public static float JointIntensityFloat(float distanceToJoint, float jointWidth)
     {
         float w = distanceToJoint / Math.Max(jointWidth, 1e-9f);
-        return (float)Math.Exp(-(w * w));
+        return MathF.Exp(-(w * w));
     }
 
     /// <summary>
@@ -1177,7 +1177,7 @@ internal static class SoilProduction
 
     /// <summary>Single-precision <see cref="Convergence"/> (issue #262).</summary>
     public static float ConvergenceFloat(float drainageAreaCells, float decadesForFull) =>
-        PrincipleMath.Clamp01Float((float)Math.Log10(Math.Max(drainageAreaCells, 1f)) / decadesForFull);
+        PrincipleMath.Clamp01Float(MathF.Log10(Math.Max(drainageAreaCells, 1f)) / decadesForFull);
 
     /// <summary>
     /// The empirical stand-in the code uses: depth = base x landform x steepness x rock, where landform = 1 + hollowBonus c - crestLoss (1 - c).
