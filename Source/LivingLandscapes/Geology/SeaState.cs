@@ -649,7 +649,7 @@ public static class SeaFillPass
             // nearest sea floor that still has room, round the mouth, ring by ring outward, up to the delta top (the bar's stall depth):
             // sediment is conserved. A STAND-IN RULE, not the alongshore law: it fills evenly in every direction, offshore as well as along
             // the shore, because Principles.MouthAndShore.AlongshoreSpread needs a longshore reach that has no value yet, and the top it
-            // fills to is the river bar's. Needs the owner's authorization or an issue (CLAUDE.md section 2).
+            // fills to is the river bar's. Authorized by the owner 2026-12-17, tracked in issue #342 (rule R47), until alongshore transport.
             if (r.RemovedByWaves > SeaFill.NegligibleLoad)
             {
                 if (sea.Version != waveOrderVersion)
