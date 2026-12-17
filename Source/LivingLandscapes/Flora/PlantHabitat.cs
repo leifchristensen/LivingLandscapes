@@ -90,15 +90,6 @@ public class PlantHabitat : DefModExtension
     /// </summary>
     public float lightLimit;
 
-    /// <summary>
-    /// The coldest-month mean temperature (C) the species' natural range reaches: it dies where the coldest month is colder
-    /// (Woodward 1987, R20 replaced). NaN: estimated from the species' growth range (<see cref="PlantEcologyDef.ColdLimit"/>).
-    /// </summary>
-    public float coldLimit = float.NaN;
-
-    /// <summary>The hottest-month mean temperature (C) the species' natural range reaches. NaN: estimated like <see cref="coldLimit"/>.</summary>
-    public float heatLimit = float.NaN;
-
     /// <summary>Metres of soil the roots want; shallower soil limits the plant (<see cref="PlantEcologyDef.rootRoomExponent"/>). 0: from the stratum.</summary>
     public float rootingDepth;
 

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace LivingLandscapes.Principles;
 
@@ -2225,47 +2224,23 @@ internal static class LocalClimate
 }
 
 /// <summary>
-/// Thermal range limits (P23; Woodward 1987, Climate and Plant Distribution). A species' range ends where the coldest month
-/// falls below the species' own lethal cold limit or the hottest month rises above its heat limit: extremes, not the mean,
-/// set where a plant lives. Each species carries its own two limits; for a species with no data they are estimated from
-/// the species that have, by a least-squares line against the growth temperature (a species that starts growing at a
-/// higher temperature also dies at a higher one).
+/// Cold death of plants that cannot overwinter (P23; Woodward 1987: chilling and frost set where tender species range). The
+/// game's own rule is used: a plant drops its leaves when the air is colder than its minimum growth temperature plus an offset
+/// drawn per plant between <c>lowOffset</c> and <c>highOffset</c> (RimWorld: -18 to -10 K), and a plant that dies when leafless
+/// then dies. So the share of such plants that live through a winter is the share whose threshold lies below the coldest month.
 /// </summary>
-internal static class ThermalRange
+internal static class ColdDeath
 {
     /// <summary>
-    /// Survival 0..1 on a cell: 1 when the coldest month is at least <paramref name="ramp"/> above the cold limit and the
-    /// hottest at least <paramref name="ramp"/> below the heat limit, falling linearly to 0 at each limit.
+    /// Share 0..1 of plants of a species that survive the coldest month: 1 at or above minimum growth + highOffset, 0 at or below
+    /// minimum growth + lowOffset, linear between (thresholds are uniform in the offset range).
     /// </summary>
     /// <param name="coldestMonth">Mean temperature of the coldest month (C).</param>
-    /// <param name="hottestMonth">Mean temperature of the hottest month (C).</param>
-    /// <param name="coldLimit">The coldest-month mean the species' range reaches (C).</param>
-    /// <param name="heatLimit">The hottest-month mean the species' range reaches (C).</param>
-    /// <param name="ramp">Width of the fall to zero (K); calibration of the call.</param>
-    public static double Survival(double coldestMonth, double hottestMonth, double coldLimit, double heatLimit, double ramp)
-    {
-        double width = Math.Max(ramp, 1e-6);
-        return PrincipleMath.Clamp01((coldestMonth - coldLimit) / width) * PrincipleMath.Clamp01((heatLimit - hottestMonth) / width);
-    }
-
-    /// <summary>
-    /// Least-squares line y = intercept + slope x through the points (x: a growth temperature, y: that species' limit).
-    /// One point gives a slope of 1 through it (same gap for all); none gives false.
-    /// </summary>
-    public static bool Fit(IReadOnlyList<double> x, IReadOnlyList<double> y, out double slope, out double intercept)
-    {
-        slope = 1; intercept = 0;
-        int n = x.Count;
-        if (n == 0) return false;
-        double mx = 0, my = 0;
-        for (int i = 0; i < n; i++) { mx += x[i]; my += y[i]; }
-        mx /= n; my /= n;
-        double sxx = 0, sxy = 0;
-        for (int i = 0; i < n; i++) { sxx += (x[i] - mx) * (x[i] - mx); sxy += (x[i] - mx) * (y[i] - my); }
-        slope = sxx < 1e-9 ? 1 : sxy / sxx;
-        intercept = my - slope * mx;
-        return true;
-    }
+    /// <param name="minGrowthTemperature">The species' minimum growth temperature (C).</param>
+    /// <param name="lowOffset">Lowest leaf-drop offset from the minimum growth temperature (K, negative).</param>
+    /// <param name="highOffset">Highest leaf-drop offset (K, negative, above lowOffset).</param>
+    public static double Survival(double coldestMonth, double minGrowthTemperature, double lowOffset, double highOffset) =>
+        PrincipleMath.InverseLerp(minGrowthTemperature + lowOffset, minGrowthTemperature + highOffset, coldestMonth);
 }
 
 /// <summary>

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 using LivingLandscapes.Principles;
 using Xunit;
@@ -8,85 +7,53 @@ using Xunit;
 namespace LivingLandscapes.Tests;
 
 /// <summary>
-/// #299 (rule R20 replaced): a species survives where the coldest and hottest months are inside its own limits
-/// (Woodward 1987); a species without limits is estimated from the species that have them.
+/// #299 (rule R20 replaced): a plant that the game kills when it drops its leaves dies where the coldest month is colder than
+/// its minimum growth temperature plus the game's per-plant leaf-drop offset (-18 to -10 K).
 /// </summary>
-public class ThermalRangeTests
+public class ColdDeathTests
 {
-    [Fact]
-    public void FullSurvivalWellInsideBothLimits() =>
-        Assert.Equal(1.0, ThermalRange.Survival(5, 25, -20, 38, 3), 6);
-
+    /// <summary>A plant with minimum growth 18 C has leaf-drop thresholds between 0 and 8 C.</summary>
     [Theory]
-    [InlineData(-20, 0.0)]
-    [InlineData(-18.5, 0.5)]
-    [InlineData(-30, 0.0)]
-    public void ColdMonthBelowTheLimitKillsIt(double coldest, double expected) =>
-        Assert.Equal(expected, ThermalRange.Survival(coldest, 25, -20, 38, 3), 6);
+    [InlineData(9.0, 1.0)]    // above every threshold: all live
+    [InlineData(8.0, 1.0)]
+    [InlineData(4.0, 0.5)]    // halfway: half of the plants have dropped their leaves for good
+    [InlineData(0.0, 0.0)]    // at the lowest threshold: all die
+    [InlineData(-10.0, 0.0)]
+    public void ShareSurvivingTheColdestMonth(double coldest, double expected) =>
+        Assert.Equal(expected, ColdDeath.Survival(coldest, 18, -18, -10), 6);
 
-    [Theory]
-    [InlineData(38, 0.0)]
-    [InlineData(36.5, 0.5)]
-    [InlineData(45, 0.0)]
-    public void HotMonthAboveTheLimitKillsIt(double hottest, double expected) =>
-        Assert.Equal(expected, ThermalRange.Survival(5, hottest, -20, 38, 3), 6);
-
-    /// <summary>The same cold winter that only pauses a hardy plant kills a tropical one: each species' own limit decides, not a class.</summary>
+    /// <summary>The same winter kills a tender plant and leaves a hardier one untouched: each plant's own minimum decides.</summary>
     [Fact]
-    public void SameWinterSuitsAHardyPlantNotATropicalOne()
+    public void LowerMinimumSurvivesColderWinters()
     {
-        Assert.Equal(1.0, ThermalRange.Survival(8, 24, -25, 36, 3), 6); // oak
-        Assert.Equal(0.0, ThermalRange.Survival(8, 24, 14, 40, 3), 6);  // teak
+        Assert.Equal(0.25, ColdDeath.Survival(2, 18, -18, -10), 6);  // thresholds 0..8: a quarter live
+        Assert.Equal(1.0, ColdDeath.Survival(2, 10, -18, -10), 6);   // thresholds -8..0: all live
     }
 
     [Fact]
-    public void FitRecoversALine()
+    public void RisesWithTheColdestMonth()
     {
-        var x = new List<double> { 3, 5, 10, 18 };
-        var y = x.Select(v => 2 * v - 40).ToList();
-        Assert.True(ThermalRange.Fit(x, y, out double slope, out double intercept));
-        Assert.Equal(2.0, slope, 6);
-        Assert.Equal(-40.0, intercept, 6);
+        double last = -1;
+        for (double t = -20; t <= 20; t += 1)
+        {
+            double s = ColdDeath.Survival(t, 12, -18, -10);
+            Assert.True(s >= last);
+            last = s;
+        }
     }
 
+    /// <summary>Every species the patch marks frost-sensitive has growth temperatures in the temperature patch (or is a mod plant that carries its own).</summary>
     [Fact]
-    public void FitOfNothingSaysSo() =>
-        Assert.False(ThermalRange.Fit(new List<double>(), new List<double>(), out _, out _));
-
-    /// <summary>
-    /// A plant that starts growing at a higher temperature also dies at a higher one: on the shipped data the line through
-    /// the species' own limits rises with the minimum growth temperature, and every explicit limit lies on the sensible
-    /// side of the plant's own growth temperatures.
-    /// </summary>
-    [Fact]
-    public void ShippedLimitsAreConsistentWithGrowthTemperatures()
+    public void FrostSensitivePlantsHaveGrowthTemperatures()
     {
-        string dir = AppContext_BaseDirectory();
-        string habitats = File.ReadAllText(Path.Combine(dir, "PlantHabitats.xml"));
+        string dir = System.AppContext.BaseDirectory;
+        string frost = File.ReadAllText(Path.Combine(dir, "PlantFrostSensitivity.xml"));
         string temps = File.ReadAllText(Path.Combine(dir, "PlantTemperature.xml"));
-        var growth = new Dictionary<string, (double min, double max)>();
-        foreach (Match m in Regex.Matches(temps, @"defName=""([^""]+)""\]/plant/(minGrowthTemperature|maxGrowthTemperature)</xpath>\s*<value><\w+>(-?[\d.]+)"))
-        {
-            var cur = growth.TryGetValue(m.Groups[1].Value, out var g) ? g : (0, 0);
-            double v = double.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
-            growth[m.Groups[1].Value] = m.Groups[2].Value == "minGrowthTemperature" ? (v, cur.max) : (cur.min, v);
-        }
-        var x = new List<double>(); var y = new List<double>(); int n = 0;
-        foreach (Match m in Regex.Matches(habitats, @"defName=""([^""]+)""\]</xpath>\s*<value>\s*<li Class=""LivingLandscapes\.Flora\.PlantHabitat"">\s*<coldLimit>(-?[\d.]+)</coldLimit><heatLimit>(-?[\d.]+)</heatLimit>"))
-        {
-            n++;
-            string name = m.Groups[1].Value;
-            double cold = double.Parse(m.Groups[2].Value), heat = double.Parse(m.Groups[3].Value);
-            Assert.True(growth.ContainsKey(name), name + " has no growth temperatures");
-            Assert.True(cold < growth[name].max, name + " cold limit above its maximum growth temperature");
-            Assert.True(heat > growth[name].min, name + " heat limit below its minimum growth temperature");
-            Assert.True(cold < heat, name);
-            x.Add(growth[name].min); y.Add(cold);
-        }
-        Assert.True(n >= 40, "expected the described wild plants to carry limits, found " + n);
-        Assert.True(ThermalRange.Fit(x, y, out double slope, out _));
-        Assert.True(slope > 0, "cold limit should rise with minimum growth temperature");
+        var flagged = new List<string>();
+        foreach (Match m in Regex.Matches(frost, @"<xpath>/Defs/ThingDef\[defName=""([^""]+)""\]/plant</xpath>\s*<match"))
+            flagged.Add(m.Groups[1].Value);
+        Assert.True(flagged.Count >= 20, "expected the frost-sensitive list, found " + flagged.Count);
+        foreach (string name in flagged)
+            Assert.Contains($"defName=\"{name}\"]/plant/minGrowthTemperature", temps);
     }
-
-    private static string AppContext_BaseDirectory() => System.AppContext.BaseDirectory;
 }

@@ -1,0 +1,478 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+
+  <!--
+    Frost-sensitive plants (#299, rule R20 replaced). RimWorld already has the mechanism: a plant drops its leaves when the air
+    is colder than its minimum growth temperature minus 10 to 18 K, and a plant with dieIfLeafless then dies; any other plant
+    just overwinters leafless. Vanilla sets that flag on crops only, so wild tropical trees and succulents would survive any
+    winter. This patch sets the flag on species that frost or chilling kills in nature (literature in each comment; peers for
+    fictional plants and for other mods' plants of the same species or genus). The map generator reads the same flag
+    (PlantEcologyDef.ColdSurvival), so what stands on a generated map is what survives in play. A mod's plant not listed keeps
+    its own setting; add it here or in your own patch with the same operation. Each entry is skipped if the plant is not installed.
+  -->
+
+  <!-- Plant_TreeTeak: Tectona grandis: killed by frost, chilling injury below about 10 C -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreeTeak"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreeTeak"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeTeak"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeTeak"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_TreeCecropia: Cecropia: lowland neotropical pioneer, frost-intolerant -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreeCecropia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreeCecropia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeCecropia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeCecropia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_TreePalm: coconut-type palm (Cocos nucifera): damaged below 10 C, killed by frost -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePalm"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePalm"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreePalm"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreePalm"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_CoconutPalm: Cocos nucifera -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_CoconutPalm"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_CoconutPalm"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_CoconutPalm"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_CoconutPalm"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_Alocasia: Alocasia: tropical aroid, chilling-sensitive -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_Alocasia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_Alocasia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_Alocasia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_Alocasia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_Clivia: Clivia miniata: frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_Clivia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_Clivia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_Clivia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_Clivia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_SaguaroCactus: Carnegiea gigantea: killed by prolonged frost -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_SaguaroCactus"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_SaguaroCactus"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_SaguaroCactus"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_SaguaroCactus"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_TreeDrago: Dracaena draco: frost-tender (Canary Islands) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreeDrago"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreeDrago"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeDrago"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeDrago"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_TreeBamboo: giant tropical bamboo (Bambusa/Dendrocalamus): frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreeBamboo"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreeBamboo"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeBamboo"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeBamboo"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_Chokevine: fictional tropical vine, peer of the tropical vines (min growth 15 C) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_Chokevine"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_Chokevine"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_Chokevine"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_Chokevine"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_RatPalm: fictional palm, peer of the palms (min growth 15 C) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_RatPalm"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_RatPalm"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_RatPalm"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_RatPalm"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_Rafflesia: Rafflesia: tropical rainforest parasite -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_Rafflesia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_Rafflesia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_Rafflesia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_Rafflesia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_NightRafflesia: Rafflesia peer -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_NightRafflesia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_NightRafflesia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_NightRafflesia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_NightRafflesia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_PebbleCactus: Lithops-type stone plant: frost-tender when wet -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_PebbleCactus"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_PebbleCactus"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_PebbleCactus"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_PebbleCactus"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_PincushionCactus: Mammillaria: frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_PincushionCactus"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_PincushionCactus"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_PincushionCactus"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_PincushionCactus"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_BananaTree: Musa: leaves killed at 0 C, plant by hard frost -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_BananaTree"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_BananaTree"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_BananaTree"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_BananaTree"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_OrangeTree: Citrus sinensis: killed below about -5 C -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_OrangeTree"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_OrangeTree"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_OrangeTree"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_OrangeTree"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_AloeVera: Aloe vera: killed by frost -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_AloeVera"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_AloeVera"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_AloeVera"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_AloeVera"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_AloeVera: Aloe vera -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_AloeVera"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_AloeVera"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_AloeVera"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_AloeVera"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_SnakePlant: Dracaena trifasciata: frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_SnakePlant"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_SnakePlant"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_SnakePlant"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_SnakePlant"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_JadePlant: Crassula ovata: frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_JadePlant"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_JadePlant"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_JadePlant"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_JadePlant"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_Echeveria: Echeveria: frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_Echeveria"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_Echeveria"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_Echeveria"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_Echeveria"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_BunnyEarsCactus: Opuntia microdasys: frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_BunnyEarsCactus"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_BunnyEarsCactus"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_BunnyEarsCactus"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_BunnyEarsCactus"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_FairyWashboard: Haworthia: frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_FairyWashboard"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_FairyWashboard"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_FairyWashboard"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_FairyWashboard"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_PeyotePlant: Lophophora: frost-tender when wet -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_PeyotePlant"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_PeyotePlant"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_PeyotePlant"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_PeyotePlant"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_PincushionPlant: Mammillaria peer -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_PincushionPlant"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_PincushionPlant"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_PincushionPlant"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_PincushionPlant"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VPEF_Plant_Saintpaulia: Saintpaulia: tropical -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VPEF_Plant_Saintpaulia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VPEF_Plant_Saintpaulia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VPEF_Plant_Saintpaulia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VPEF_Plant_Saintpaulia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VPEF_Plant_Strelitzia: Strelitzia: frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VPEF_Plant_Strelitzia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VPEF_Plant_Strelitzia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VPEF_Plant_Strelitzia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VPEF_Plant_Strelitzia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_Schlumbergera: Schlumbergera: frost-tender -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_Schlumbergera"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_Schlumbergera"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_Schlumbergera"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_Schlumbergera"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+</Patch>
