@@ -85,26 +85,18 @@ public class GeologyGenerationExtension : DefModExtension
 
     /// <summary>
     /// Rule R26: the sea keeps river sediment only while sea level stands still, the last share of the run (modern deltas formed in the
-    /// last ~7 000 years of stable sea level). Earlier the sea only carries what reaches it away. With deltaWaveEnergy and
-    /// waveEnergyReference this sets the size of a delta on the map: the one scale (never per hilliness), tuned on the 12-case battery.
+    /// last ~7 000 years of stable sea level). Earlier the sea only carries what reaches it away. The sea fill lays the river's real load
+    /// in that window (issue #274, layer 24); the map's limits (room, the jet's reach cap and margin, the ceiling behind the mouth) and the
+    /// waves decide where the land stops.
     /// </summary>
     public float stillstandShare = 0.03f;
-
-    /// <summary>
-    /// ONE constant for every map and every river (rule R24, one deposit scale): metres of sea floor, summed over the cells of the jet, that a
-    /// reference river (the Large class) delivers to its mouth in one pass of the stillstand window. A river delivers this times its discharge
-    /// against the reference's (width squared, hydraulic geometry), so a Huge river builds more than a Large one on the same coast and the order is
-    /// a result, not set per map. The model's own load has no physical size, so only the shares between mouths come from it.
-    /// </summary>
-    public float seaMetresPerReferenceRiver = 70f;
-
-    /// <summary>Map width (cells) of the reference river, the Large class (worldRiverWidth 14 -> 12): its discharge weight is 1; a Huge river (24) is 4, a River (6) a quarter.</summary>
-    public float seaReferenceRiverWidth = 12f;
 
     /// <summary>
     /// Rule R27 (stand-in until each shore cell has its own wave exposure, step D5): wave energy 0..1 at a river mouth. Tiles with the
     /// RiverDelta feature are river-dominated, sheltered places (low energy); a coast tile with a river but no such feature meets the open
     /// sea (higher). The waves' capacity at the biggest mouth is (energy / waveEnergyReference) x that mouth's own delivered load, so the river-to-wave ratio R there is waveEnergyReference / energy: 4.5 at a sheltered delta tile, 0.5 on an open coast.
+    /// Scaling the waves to each map's biggest river is itself a rule (no law gives the wave capacity's coefficient): authorised by the owner
+    /// 2026-12-17, tracked in issue #331 until each shore cell has its own wave exposure.
     /// </summary>
     public float deltaWaveEnergy = 0.1f;
     public float openWaveEnergy = 0.9f;
@@ -400,7 +392,7 @@ public static class LandscapeGenerator
             ReferenceWidthModelCells = Mathf.Max(1f, (world.Mouth.Present ? world.Mouth.Width : world.RiverExitWidth) / mapCellsPerModelCell),
             WindowMinX = mapWindow.xMin, WindowMinZ = mapWindow.yMin, WindowMaxX = mapWindow.xMax, WindowMaxZ = mapWindow.yMax,
             WindowMargin = p.seaJetWindowMargin / mapCellsPerModelCell,
-            MaxReach = p.seaJetMaxReach / mapCellsPerModelCell, KeepExit = riverExit, MetresPerReferenceRiver = p.seaMetresPerReferenceRiver, ReferenceRiverWidthMapCells = p.seaReferenceRiverWidth,
+            MaxReach = p.seaJetMaxReach / mapCellsPerModelCell, KeepExit = riverExit,
         };
         float[] h = Erode(uplift, erodibility, baseLevels, inflow, sea, seaFillOn, seaSettings, relief, gx, gz, p, strata, sites, reliefCells, out int[] receiver,
             out float[] area, out float modelTop, out float[] baseLevel, out float[] deposited, out ErosionKeepsOutput keeps, out ErosionLedger ledger,
@@ -1493,7 +1485,7 @@ public static class LandscapeGenerator
             float mph = lastMetresPerHeight > 0f ? lastMetresPerHeight : relief / Mathf.Max(1e-6f, h.Max());
             Log.Message($"[LivingLandscapes] Sea fill (D3): {(seaFillOn ? $"on, stillstand window from iteration {windowStart} ({seaPasses} passes)" : "off (-ll-sea-fill=off)")}, " +
                         $"{sea.Initial} sea cells in the model, {sea.Promoted - enclosedTotal} filled to land and {enclosedTotal} cut off from the open sea and made land ({(float)sea.Promoted / Mathf.Max(1, sea.Initial):P1} of the sea), " +
-                        $"sediment delivered to the sea in the window {seaDeliveredSum * mph:F1} m of model cell thickness ({seaMetresSum:G4} m summed over cells at {p.seaMetresPerReferenceRiver:G3} m per reference river per pass); " +
+                        $"sediment delivered to the sea in the window {seaDeliveredSum * mph:F1} m of model cell thickness ({seaMetresSum:G4} m summed over cells, laid as delivered); " +
                         $"ledger in model height units: eroded {ledger.Eroded:G5} + yield {ledger.Yield:G5} = kept {ledger.Kept:G5} + lake {ledger.Lake:G5} + retained at sea {ledger.RetainedAtSea:G5} " +
                         $"+ removed by waves {ledger.RemovedByWaves:G5} + washload past the jet {ledger.WashloadAtSea:G5} + no room {ledger.NoRoom:G5} + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
                         $"main mouth, last pass: Q_s {seaLastPass?.MainQs:G4} m, Q_w {seaLastPass?.MainQw:G4} m, R {seaLastPass?.MainR:G4}, kept {seaLastPass?.MainRetainedMetres:G4} m, raised {seaLastPass?.MainRaisedCells:F0} cells by {seaLastPass?.MainThickness:G3} m on average; " +

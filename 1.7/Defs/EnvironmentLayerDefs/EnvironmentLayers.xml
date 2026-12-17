@@ -140,15 +140,14 @@
         <hillslopeDiffusion>0.12</hillslopeDiffusion>
         <regionalUpliftBias>0.5</regionalUpliftBias>
         <!-- Deltas (DELTA-MODEL-PLAN.md D3): the sea keeps river sediment in the last stillstandShare of the run (R26). The waves' capacity
-             at the biggest mouth is energy / waveEnergyReference of its own load (river-to-wave ratio R = reference / energy); the energy is a stand-in (R27) until
+             at the biggest mouth is energy / waveEnergyReference of its own load (river-to-wave ratio R = reference / energy; a rule authorised 2026-12-17, issue #331);
+             the sea fill lays the river's real load (no hand-set amount, issue #274 layer 24); the energy is a stand-in (R27) until
              each shore cell has its own exposure: low at a RiverDelta tile, higher on an open coast. The jet settles each grain class over its own
              settling length (speed x depth / fall speed), the speed falling as the jet spreads (P27, the map-drawing step's law). One scale for delta size, never per hilliness. -->
         <stillstandShare>0.03</stillstandShare>
         <deltaWaveEnergy>0.1</deltaWaveEnergy>
         <openWaveEnergy>0.9</openWaveEnergy>
         <waveEnergyReference>0.45</waveEnergyReference>
-        <seaMetresPerReferenceRiver>70</seaMetresPerReferenceRiver>
-        <seaReferenceRiverWidth>12</seaReferenceRiverWidth>
         <seaJetMaxReach>50</seaJetMaxReach>
         <seaJetWindowMargin>8</seaJetWindowMargin>
         <seaJetSpread>0.12</seaJetSpread>

@@ -144,10 +144,10 @@ public class SeaStateTests
         return h;
     }
 
-    private static SeaFillPass.Settings Settings(double wave = 0.0, float metresPerRiver = 200f, float referenceWidth = 6f) => new SeaFillPass.Settings
+    private static SeaFillPass.Settings Settings(double wave = 0.0) => new SeaFillPass.Settings
     {
         WaveShare = wave, SpreadRate = 0.12f,
-        MapCellsPerModelCell = 2f, MetresPerModelCell = 2f, ManningN = 0.035f, Sediment = new SedimentSettings(), ReferenceWidthModelCells = 3f, KeepExit = -1, MetresPerReferenceRiver = metresPerRiver, ReferenceRiverWidthMapCells = referenceWidth,
+        MapCellsPerModelCell = 2f, MetresPerModelCell = 2f, ManningN = 0.035f, Sediment = new SedimentSettings(), ReferenceWidthModelCells = 3f, KeepExit = -1,
     };
 
     [Fact]
@@ -562,55 +562,80 @@ public class SeaStateTests
         Assert.Equal(exit, SeaExit.Extend(sea, receiver, area, new float[GX * GZ], exit, new List<int>()));
     }
 
-    [Fact]
-    public void Scale_DoesNotDependOnTheMagnitudeOfTheModelsLoad()
+    // Layer 24 (#274): the sea fill lays the river's real load, converted with the model's own metres per height unit; no hand-set amount
+    // per pass and no weight by the mouth's width.
+
+    /// <summary>One pass of the river at (12, 15) delivering <paramref name="load"/> into a sea <paramref name="depth"/> deep, no waves; the beds' total rise (metres).</summary>
+    private static (SeaPassResult r, double rise) Lay(float depth, float load, float metresPerHeight = 1f, double wave = 0.0)
     {
-        // The model's load has no physical size: the same river with a thousand times the load lays the same floor.
-        float[] Beds(float load)
-        {
-            SeaState sea = NewSea(0.5f);
-            var (delivered, outlet, receiver, area) = River(sea, load);
-            SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(0.0, 20f), new float[GX * GZ]);
-            Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
-            return sea.Bed;
-        }
-        float[] a = Beds(70f), b = Beds(70000f);
-        for (int i = 0; i < a.Length; i++)
-            Assert.Equal(a[i], b[i], 4);
-        Assert.Contains(a, v => v > -0.5f); // and it did lay something
+        SeaState sea = NewSea(depth);
+        float[] before = (float[])sea.Bed.Clone();
+        var (delivered, outlet, receiver, area) = River(sea, load);
+        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), metresPerHeight, Settings(wave), new float[GX * GZ]);
+        double rise = 0.0;
+        for (int i = 0; i < sea.Bed.Length; i++)
+            rise += sea.Bed[i] - before[i];
+        return (r, rise);
     }
 
     [Fact]
-    public void Run_AWiderRiverOnTheSameCoastBuildsMoreLand()
+    public void Run_LoadsInTheRatioOneToAThousandLaySeaFloorInThatRatio_UntilRoomRunsOut()
     {
-        // Same coast, same constant, same load in the model: the river whose mouth is twice as wide (four times the discharge) lays more floor.
-        (int promoted, double floorRise, double metres) Build(float referenceWidth)
+        // A deep sea: neither load fills a cell, so the floor laid is in the ratio of the loads.
+        var small = Lay(5f, 0.02f);
+        var large = Lay(5f, 20f);
+        Assert.True(small.rise > 0.0);
+        // Beds are floats 5 m below sea level, so the small rise carries rounding of about 1e-4 of itself.
+        Assert.InRange(large.rise / small.rise, 999.0, 1001.0);
+        Assert.InRange(large.r.Retained / small.r.Retained, 999.0, 1001.0);
+        Assert.Equal(0.0, large.r.NoRoom, 6);
+        // A shallow sea: the large load runs out of room, the rest is noRoom, and the floor laid falls below the ratio.
+        var smallShallow = Lay(0.5f, 2f);
+        var largeShallow = Lay(0.5f, 2000f);
+        Assert.True(largeShallow.r.NoRoom > 0.0, "the large load fills its room");
+        Assert.True(largeShallow.rise / smallShallow.rise < 1000.0, $"ratio {largeShallow.rise / smallShallow.rise}");
+        Assert.True(largeShallow.r.PromotedCells > smallShallow.r.PromotedCells);
+    }
+
+    [Fact]
+    public void Run_TheMouthsWidthDoesNotWeightTheLoad()
+    {
+        // The same load through a mouth three times as wide lays the same metres: only the load sets the amount.
+        double Metres(float referenceWidth)
         {
-            SeaState sea = NewSea(0.5f);
-            var (delivered, outlet, receiver, area) = River(sea, 100f);
-            SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(0.3, 1500f, referenceWidth), new float[GX * GZ]);
-            return (sea.Promoted, sea.Bed.Sum() - NewSea(0.5f).Bed.Sum(), r.Metres);
+            SeaState sea = NewSea(5f);
+            var (delivered, outlet, receiver, area) = River(sea, 10f);
+            var s = Settings();
+            s.ReferenceWidthModelCells = referenceWidth;
+            return SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, s, new float[GX * GZ]).Metres;
         }
-        var small = Build(12f); // mouth 6 map cells against a reference of 12: weight 1/4
-        var huge = Build(6f);   // weight 1
-        Assert.Equal(4.0, huge.metres / small.metres, 6);
-        Assert.True(huge.floorRise > small.floorRise, $"floor rise huge {huge.floorRise} small {small.floorRise}");
-        Assert.True(huge.promoted >= small.promoted, $"promoted huge {huge.promoted} small {small.promoted}");
-        Assert.True(huge.promoted > 0);
+        Assert.Equal(10.0, Metres(1f), 6);
+        Assert.Equal(10.0, Metres(3f), 6);
+    }
+
+    [Fact]
+    public void Run_TheLedgerClosesWithTheRealLoad()
+    {
+        // 7 model units at 3 m per unit: 21 m of sea floor delivered; what the beds gained is the retained part, in metres.
+        var (r, rise) = Lay(0.5f, 7f, metresPerHeight: 3f, wave: 0.3);
+        Assert.Equal(21.0, r.Metres, 5);
+        Assert.Equal(7.0, r.Delivered, 9);
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
+        Assert.Equal(r.Retained * 3.0, rise, 3);
+        Assert.True(r.RemovedByWaves > 0.0);
     }
 
     [Theory]
-    [InlineData(0f, 6f)]
-    [InlineData(float.NaN, 6f)]
-    [InlineData(float.PositiveInfinity, 6f)]
-    [InlineData(0.5f, 0f)]
-    [InlineData(0.5f, float.NaN)]
-    public void Run_WithNoScaleEverythingIsNoRoomAndNothingIsLost(float metresPerRiver, float referenceWidth)
+    [InlineData(0f)]
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void Run_WithNoValidUnitEverythingIsNoRoomAndNothingIsLost(float metresPerHeight)
     {
         SeaState sea = NewSea(0.5f);
         var (delivered, outlet, receiver, area) = River(sea, 40f);
         float[] before = (float[])sea.Bed.Clone();
-        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(0.3, metresPerRiver, referenceWidth), new float[GX * GZ]);
+        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), metresPerHeight, Settings(0.3), new float[GX * GZ]);
         Assert.Equal(40.0, r.NoRoom, 9);
         Assert.Equal(40.0, r.Delivered, 9);
         Assert.Equal(0.0, r.Retained);
@@ -624,8 +649,8 @@ public class SeaStateTests
     public void Run_TheJetStopsShortOfTheMapEdgeAndTheReachCap()
     {
         SeaState sea = NewSea(0.5f);
-        var (delivered, outlet, receiver, area) = River(sea, 400f);
-        var s = Settings(0.0, 3000f);
+        var (delivered, outlet, receiver, area) = River(sea, 3000f);
+        var s = Settings(0.0);
         // The map window ends 14 cells east of the mouth; with an 8 cell margin the lobe can reach 6 cells.
         s.WindowMinX = 0; s.WindowMinZ = 0; s.WindowMaxX = 12 + 14; s.WindowMaxZ = GZ; s.WindowMargin = 8f;
         s.MaxReach = 40f;
@@ -645,7 +670,7 @@ public class SeaStateTests
         var promoted = new HashSet<int>();
         for (int pass = 0; pass < 6; pass++)
         {
-            var (delivered, outlet, receiver, area) = River(sea, 3f);
+            var (delivered, outlet, receiver, area) = River(sea, 200f);
             SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(), landHeight);
             foreach (int c in r.Cells)
                 Assert.True(promoted.Add(c), "a cell was promoted twice");
@@ -683,7 +708,7 @@ public class SeaStateTests
         float[] Once()
         {
             SeaState sea = NewSea(0.4f);
-            var (delivered, outlet, receiver, area) = River(sea, 2f);
+            var (delivered, outlet, receiver, area) = River(sea, 200f);
             SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(0.1), new float[GX * GZ]);
             return sea.Bed;
         }
@@ -749,14 +774,14 @@ public class SeaStateTests
     }
 
     /// <summary>One pass of a river whose load has grain index <paramref name="grain"/> into a deep sea (no cell fills up), land 'land' metres high behind the mouth.</summary>
-    private static (SeaPassResult r, double mean, double total) Settle(float land, float grain, float metresPerRiver = 20f)
+    private static (SeaPassResult r, double mean, double total) Settle(float land, float grain)
     {
         SeaState sea = NewSea(5f);
         float[] before = (float[])sea.Bed.Clone();
-        var (delivered, outlet, receiver, area) = River(sea, 10f);
+        var (delivered, outlet, receiver, area) = River(sea, 20f);
         var g = new float[GX * GZ];
         g[15 * GX + 12] = grain;
-        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(land), 1f, Settings(0.0, metresPerRiver), new float[GX * GZ], g);
+        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(land), 1f, Settings(0.0), new float[GX * GZ], g);
         Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
         var (mean, total) = RiseCentre(sea, before);
         return (r, mean, total);

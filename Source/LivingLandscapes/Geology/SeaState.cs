@@ -95,7 +95,7 @@ public sealed class SeaPassResult
 {
     /// <summary>delivered = Retained + RemovedByWaves + Washload + NoRoom. Washload: what the settling law leaves suspended past the jet's reach.</summary>
     public double Delivered, Retained, RemovedByWaves, Washload, NoRoom;
-    /// <summary>What the pass delivered, in metres of sea floor summed over cells (delivered x scale); 0 with no scale.</summary>
+    /// <summary>What the pass delivered, in metres of sea floor summed over cells (delivered x metresPerHeight); 0 with no valid metresPerHeight.</summary>
     public double Metres;
 
     // The biggest mouth's terms of the chain, for the report: load it delivers (metres summed over cells), the waves' capacity at its width
@@ -132,7 +132,7 @@ public static class SeaFillPass
     /// <summary>The settings a pass reads (game-free copy of what <c>GeologyGenerationExtension</c> holds).</summary>
     public struct Settings
     {
-        public double WaveShare;              // E / E_ref = 1/R: wave capacity of the main mouth as a share of its delivered load (R3 to 5 sheltered, below 1 open)
+        public double WaveShare;              // E / E_ref = 1/R: wave capacity of the main mouth as a share of its own delivered load (rule, issue #331)
         public float SpreadRate;              // the jet's half-width grows by this per cell along its axis (the map-drawing step's jetSpreadRate)
         public float MapCellsPerModelCell;
         public float MetresPerModelCell;       // one model cell in metres: the jet's step length in the bed-drag law and the run of the mouth's slope
@@ -143,8 +143,6 @@ public static class SeaFillPass
         public float WindowMinX, WindowMinZ, WindowMaxX, WindowMaxZ; // the map window on the model grid (model cells); a lobe keeps a margin of open sea inside it
         public float WindowMargin;             // model cells
         public float MaxReach;                 // the jet never reaches farther than this from the mouth (model cells; a rule tracked in #311); what would settle farther is washload
-        public float ReferenceRiverWidthMapCells; // map width of the reference river (the Large class): a river of this width has discharge weight 1
-        public float MetresPerReferenceRiver;  // ONE constant for every map: metres of sea floor (summed over cells) a reference river (the Large class) delivers to its mouth in one pass
     }
 
     /// <summary>The Nth axis for a sea outlet cell: the way its biggest donor drains into it (null where nothing drains into it).</summary>
@@ -197,40 +195,8 @@ public static class SeaFillPass
     }
 
     /// <summary>
-    /// The discharge of the main mouth against the reference river's: hydraulic geometry gives width ~ sqrt(discharge), so the ratio is (width /
-    /// reference width) squared. 0 when a width is missing. Note (issue #274, layer 20): the erosion model's own inflow follows each world
-    /// river's flow (its old floor of 8 x the region's cells set the inflow on none of the logged maps, and is gone), so this width-class
-    /// weight and <see cref="Scale"/> (70 m per pass, R24 in this code, not the register's R24) replace a load that already carries the
-    /// river's size. They are rules without a law; removing them waits for the owner's decision on the units of that load (one worldwide
-    /// factor turning the model's load into metres of sea floor, and how much time one pass stands for).
-    /// </summary>
-    public static double DischargeWeight(Settings s)
-    {
-        if (!(s.ReferenceRiverWidthMapCells > 0f) || !(s.ReferenceWidthModelCells > 0f) || !(s.MapCellsPerModelCell > 0f))
-            return 0.0;
-        // P3 inverted: discharge from width. The width ratio is formed in float as before, so the result is unchanged (#262).
-        return Principles.HydraulicGeometry.DischargeForWidth(
-            s.ReferenceWidthModelCells * s.MapCellsPerModelCell / s.ReferenceRiverWidthMapCells, widthPerSqrtDischarge: 1.0);
-    }
-
-    /// <summary>
-    /// Metres of sea floor (summed over cells) per unit of the model's load this pass: the biggest mouth delivers
-    /// <see cref="Settings.MetresPerReferenceRiver"/> times its discharge weight, every other mouth its share of the biggest's load. The model's load
-    /// itself has no defined physical size yet (no worldwide load-to-metres factor and no time per pass, issue #274; it spans about seven
-    /// orders of magnitude between the logged maps), so only its proportions between mouths are used. 0 when anything is missing or not a finite positive number (no scale: every load is booked as
-    /// noRoom, never lost and never NaN).
-    /// </summary>
-    public static double Scale(Settings s, double mainLoad)
-    {
-        double weight = DischargeWeight(s);
-        if (!(mainLoad > 0.0) || double.IsInfinity(mainLoad) || !(s.MetresPerReferenceRiver > 0f) || float.IsInfinity(s.MetresPerReferenceRiver)
-            || !(weight > 0.0) || double.IsInfinity(weight))
-            return 0.0;
-        return s.MetresPerReferenceRiver * weight / mainLoad;
-    }
-
-    /// <summary>
-    /// One pass: every sea outlet cell holding delivered load hands it (x the supply scale) to <see cref="SeaFill.Apply"/>
+    /// One pass: every sea outlet cell holding delivered load hands it, converted to metres of sea floor with the model's own
+    /// <paramref name="metresPerHeight"/> (conservation of sediment: the real load, no hand-set amount and no width weight, issue #274 layer 24), to <see cref="SeaFill.Apply"/>
     /// along its own jet; the cells filled to the promotion height (the mouth's depth) become land with the height their bed reached.
     /// <paramref name="landHeight"/> receives that height (model units) for each promoted cell. Cells are visited in index order (deterministic).
     /// <paramref name="deliveredGrain"/> is the grain index (the grain table's scale) of the load each cell delivers; null: every load is the
@@ -247,7 +213,7 @@ public static class SeaFillPass
         for (int i = 0; i < n; i++)
             ground[i] = sea.Sea[i] ? sea.Bed[i] : float.PositiveInfinity;
         float reference = 0f;
-        double mainLoad = 0.0; // the biggest mouth's delivered load this pass, in metres: the wave capacity is set against it, so both share one unit
+        double mainLoad = 0.0; // the biggest mouth's delivered load this pass (model units): the wave capacity is set against it (rule, issue #331)
         for (int c = 0; c < n; c++)
         {
             if (delivered[c] > 0f && sea.Sea[c])
@@ -256,11 +222,13 @@ public static class SeaFillPass
                 mainLoad = Math.Max(mainLoad, (double)delivered[c]);
             }
         }
-        // Capacity per model cell of front: the main mouth (width = the reference width) has Q_w = WaveShare x its own load, so R = Q_s/Q_w = 1/WaveShare there.
-        double scale = Scale(s, mainLoad);
-        if (scale <= 0.0)
+        // The load in its own units: model height units x metres per height unit = metres of sea floor per model cell (as SeaSupply and the
+        // log's "sediment delivered to the sea" compute it). Nothing rescales it: the map's limits (room, the reach cap and margin of #311,
+        // the ceiling behind the mouth) and the waves decide how much is laid.
+        double scale = metresPerHeight > 0f && !float.IsInfinity(metresPerHeight) ? metresPerHeight : 0.0;
+        if (scale <= 0.0 || !(mainLoad > 0.0) || double.IsInfinity(mainLoad))
         {
-            // No scale: nothing can be laid, so every load that reached the sea is booked as noRoom (the ledger still closes).
+            // No valid unit: nothing can be laid, so every load that reached the sea is booked as noRoom (the ledger still closes).
             for (int c = 0; c < n; c++)
             {
                 if (delivered[c] > 0f && sea.Sea[c])
@@ -280,12 +248,12 @@ public static class SeaFillPass
         float mapPerModel = Math.Max(1e-6f, s.MapCellsPerModelCell);
         var jetShape = new List<(int cell, int bin, float gauss)>();
         float[] jetSpeed = null, jetHalfWidth = null, jetBinSum = null, laidClass = null, laidAll = null;
-        // Wave capacity per model cell of front: ONE absolute figure for every river. The reference river (the Large class, whose mouth is
-        // ReferenceRiverWidthMapCells wide) delivers MetresPerReferenceRiver, and the waves can carry WaveShare times that over its own width, so its
-        // river-to-wave ratio is 1/WaveShare. A bigger river is wider by sqrt(discharge) and carries more per width, so its ratio R and its retained
-        // share rise with size; a small river on the same coast keeps less. No per-map or per-hilliness factor.
-        double referenceWidthModelCells = Math.Max(1.0, s.ReferenceRiverWidthMapCells / Math.Max(1e-6f, s.MapCellsPerModelCell));
-        double capacityPerWidth = s.WaveShare * s.MetresPerReferenceRiver / referenceWidthModelCells;
+        // Wave capacity per model cell of front (Principles.MouthAndShore.WaveCapacity, Q_w = k x E x W). Its coefficient k has no derived
+        // value, so the waves are scaled to this map's biggest mouth: there they carry WaveShare (wave energy / waveEnergyReference) times
+        // that mouth's own real load over its own width, so its river-to-wave ratio is R = 1/WaveShare (4.5 sheltered, 0.5 open). Every
+        // other mouth meets the same waves per width, so a smaller mouth on the same coast keeps less. A rule: a per-map scaling of the
+        // waves to the river, authorised by the owner 2026-12-17 and tracked in issue #331 (to be replaced by wave exposure per shore cell, D5).
+        double capacityPerWidth = s.WaveShare * mainLoad * scale / Math.Max(1.0, s.ReferenceWidthModelCells);
         int mainCell = -1;
         for (int c = 0; c < n; c++)
         {
