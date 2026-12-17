@@ -23,6 +23,8 @@ public class MeanderSettings
 
     /// <summary>Oxbows (the loops neck cutoffs leave behind): their depth (m) and width (share of the channel's).</summary>
     public float oxbowDepth = 0.7f;
+    /// <summary>An abandoned loop silts up at its ends (plug bars), so it stays shallower than the live channel: at most this share of the channel's dig.</summary>
+    public float oxbowDepthShare = 0.5f;
     public float oxbowWidthShare = 0.8f;
 
     /// <summary>Seed of the growth: the line starts this share of a channel width off the valley axis, in smooth noise (the small unevenness real banks have).</summary>
@@ -188,7 +190,12 @@ public static class Meanders
 
         // What the flow and the ground are along the course, for the growth law.
         var start = new List<MeanderGrowth.Node>(count);
-        var seedNoise = new Perlin(1.0 / Mathf.Max(4f, 4f * Mathf.Max(1f, width[stem[count / 2]])), 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        // The seed varies on the scale of the channel's own width wherever it runs (a wide reach gets long gentle bends, a narrow
+        // one short ones), so it is sampled along the distance measured in local widths, not in cells.
+        var seedNoise = new Perlin(0.25, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        var inWidths = new float[count];
+        for (int i = 1; i < count; i++)
+            inWidths[i] = inWidths[i - 1] + (arc[i] - arc[i - 1]) / Mathf.Max(1f, width[stem[i]]);
         float meanTarget = 0f;
         for (int i = 0; i < count; i++)
         {
@@ -202,7 +209,7 @@ public static class Meanders
             float strength = rockStrength != null ? Mathf.Clamp01(rockStrength[c]) : 0.5f;
             float room = Mathf.Max(0f, (valley[c] - w) * 0.5f - 1f);
             // The seed: smooth noise across the valley axis, a fraction of the width.
-            float seed = p.seedWidths * w * (float)seedNoise.GetValue(arc[i], 0.0, 0.0);
+            float seed = p.seedWidths * w * (float)seedNoise.GetValue(inWidths[i], 0.0, 0.0);
             float toEnd = Mathf.Min(arc[i], length - arc[i]);
             // Held at the ends, free beyond one memory length or half a meander wavelength (about five widths), whichever is
             // longer: a bend cannot turn tighter than the channel is wide. A quarter of the stem where that is shorter.
@@ -299,7 +306,7 @@ public static class Meanders
             var pts = new List<Vector2>(loop.Count);
             foreach (MeanderGrowth.Node nd in loop)
                 pts.Add(new Vector2(nd.X, nd.Z));
-            oxbows.Add(new Oxbow { line = pts, radius = loop[loop.Count / 2].Width * 0.5f * p.oxbowWidthShare + 0.7f, depth = p.oxbowDepth });
+            oxbows.Add(new Oxbow { line = pts, radius = loop[loop.Count / 2].Width * 0.5f * p.oxbowWidthShare + 0.7f, depth = Mathf.Min(p.oxbowDepth, p.oxbowDepthShare * p.trenchDepth) });
         }
         return carved;
     }
