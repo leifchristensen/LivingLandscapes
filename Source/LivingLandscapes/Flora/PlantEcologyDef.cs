@@ -226,7 +226,7 @@ public class PlantEcologyDef : Def
     /// <summary>The cluster footprint of a plant reaches this many sigma (beyond it the weight is under 2%).</summary>
     public float clusterReach = 3f;
 
-    /// <summary>Shade: a canopy plant's shadow is shifted toward the pole by this share of its radius.</summary>
+    /// <summary>Shade: a canopy plant's crown is this high, as a share of its radius; its shadow is that height / tan(sun height) long, away from the sun (issue 103).</summary>
     public float shadowShift = 0.5f;
 
     /// <summary>

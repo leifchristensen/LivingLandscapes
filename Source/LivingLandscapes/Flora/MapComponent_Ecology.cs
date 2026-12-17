@@ -57,7 +57,7 @@ public class MapComponent_Ecology : MapComponent
     private readonly Dictionary<ThingDef, float[]> density2 = new Dictionary<ThingDef, float[]>();
     private readonly float[][] crowding = new float[3][];
     private readonly Dictionary<int, Kernel> clusterKernels = new Dictionary<int, Kernel>();
-    private readonly Dictionary<(ThingDef, int), (Kernel kernel, (int x, int z) shift)> shadeKernels = new Dictionary<(ThingDef, int), (Kernel, (int, int))>();
+    private readonly Dictionary<(ThingDef, int), Kernel> shadeKernels = new Dictionary<(ThingDef, int), Kernel>();
     private readonly Dictionary<(ThingDef, int), Kernel> skyKernels = new Dictionary<(ThingDef, int), Kernel>();
 
     /// <summary>The size step (quarters of growth, 1-4) each tree was stamped with, so its removal takes off what was added.</summary>
@@ -136,6 +136,8 @@ public class MapComponent_Ecology : MapComponent
         sizeX = map.Size.x;
         sizeZ = map.Size.z;
         latitude = SunWorker.LatitudeOf(map);
+        this.sun = stampSun = CanopySun.Read(map, latitude);
+        stamped = true;
         sampler = new HabitatSampler(map, moisture, soilDepth, sun);
         shadeLog = new float[sizeX * sizeZ];
         skyLog = new float[sizeX * sizeZ];
@@ -245,7 +247,8 @@ public class MapComponent_Ecology : MapComponent
         }
         if (habitat.shadeCast > 0f)
         {
-            (Kernel kernel, (int x, int z) shift) = ShadeKernel(def, habitat, step);
+            Kernel kernel = ShadeKernel(def, habitat, step);
+            (int x, int z) shift = ShadowShiftCells(ShadeWorker.ShadeRadius(habitat));
             Apply(shadeLog, at.x + shift.x, at.z + shift.z, kernel, sign);
             // Skylight comes from all round: the same crown, blurred over the sky view, centred on the plant.
             Kernel sky = SkyKernel(def, kernel, step);
@@ -448,18 +451,95 @@ public class MapComponent_Ecology : MapComponent
         return new IntVec3(Mathf.RoundToInt(parent.x + a * Mathf.Cos(angle) - c * Mathf.Sin(angle)), 0, Mathf.RoundToInt(parent.z + a * Mathf.Sin(angle) + c * Mathf.Cos(angle)));
     }
 
-    private (Kernel, (int x, int z)) ShadeKernel(ThingDef def, PlantHabitat habitat, int step)
+    private Kernel ShadeKernel(ThingDef def, PlantHabitat habitat, int step)
     {
-        if (shadeKernels.TryGetValue((def, step), out var cached))
+        if (shadeKernels.TryGetValue((def, step), out Kernel cached))
             return cached;
         // A sapling's crown blocks a share of light in proportion to its size.
         float radius = ShadeWorker.ShadeRadius(habitat), strength = habitat.shadeCast * PlantEcologyDef.Current.shadeCastScale * step / 4f;
         // Light reaches the ground through the gaps in the canopy: shade adds as -ln(transmittance), so it can be removed.
         Kernel kernel = Build(Mathf.CeilToInt(radius * 2f), d2 => (float)Principles.LightTransmission.CrownLogAttenuation(strength, Mathf.Sqrt(d2), radius));
-        Vector2 shift = ShadeWorker.ShadowShift(latitude, radius) * (PlantEcologyDef.Current.shadowShift / 0.5f);
-        var result = (kernel, (Mathf.RoundToInt(shift.x), Mathf.RoundToInt(shift.y)));
-        shadeKernels[(def, step)] = result;
-        return result;
+        shadeKernels[(def, step)] = kernel;
+        return kernel;
+    }
+
+    /// <summary>
+    /// Where a crown's shadow falls from the tree (cells): a crown of height shadowShift x radius casts a shadow height / tan(sun
+    /// height) long, away from the sun (issue 103). Shifts change only in <see cref="RestampShade"/>, so a plant removed takes off
+    /// the shadow it added.
+    /// </summary>
+    private (int x, int z) ShadowShiftCells(float radius) => ShadowShiftCells(radius, stampSun);
+
+    private static (int x, int z) ShadowShiftCells(float radius, CanopySun s)
+    {
+        double length = Principles.SolarGeometry.ShadowLength(PlantEcologyDef.Current.shadowShift * radius, s.ElevationDegrees);
+        return (Mathf.RoundToInt((float)(-s.GroundEast * length)), Mathf.RoundToInt((float)(-s.GroundNorth * length)));
+    }
+
+    /// <summary>The sun now (light scalars), and the sun the shadows were last stamped for (their positions).</summary>
+    private CanopySun sun, stampSun;
+    private bool stamped;
+    private int nextSunUpdate;
+    private const int SunUpdateTicks = 500;
+
+    /// <summary>
+    /// The sun moves, so the direct share of daylight, the beam's path through the crowns and the shadow's position change
+    /// (issue 103). The first two are scalars applied on reading light; the shadow is re-stamped when a typical crown's shadow has moved a whole cell.
+    /// </summary>
+    public override void MapComponentTick()
+    {
+        base.MapComponentTick();
+        if (!built)
+            return;
+        int now = Find.TickManager.TicksGame;
+        if (now < nextSunUpdate)
+            return;
+        nextSunUpdate = now + SunUpdateTicks;
+        sun = CanopySun.Read(map, latitude);
+        // How far a typical crown's shadow tip has moved since the stamps were made.
+        (int x, int z) before = ShadowShiftCells(ShadeRadiusRules.CanopyDefault, stampSun), after = ShadowShiftCells(ShadeRadiusRules.CanopyDefault, sun);
+        bool moved = !stamped || Mathf.Abs(after.x - before.x) + Mathf.Abs(after.z - before.z) > 0;
+        if (moved)
+        {
+            stamped = true;
+            stampSun = sun;
+            RestampShade();
+        }
+        else
+            RefreshAllLight();
+    }
+
+    /// <summary>Rebuilds the direct-beam optical depth for the sun now (every crown's shadow at its new place).</summary>
+    private void RestampShade()
+    {
+        System.Array.Clear(shadeLog, 0, shadeLog.Length);
+        foreach (Thing thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Plant))
+        {
+            if (thing is not Plant plant || plant.def.IsDeadPlant || !plant.Position.InBounds(map))
+                continue;
+            PlantHabitat habitat = PlantHabitat.For(plant.def);
+            if (habitat.shadeCast <= 0f)
+                continue;
+            int step = habitat.stratum == PlantStratum.Canopy && treeSteps.TryGetValue(plant.thingIDNumber, out int stamped) ? stamped : 4;
+            (int x, int z) shift = ShadowShiftCells(ShadeWorker.ShadeRadius(habitat));
+            Apply(shadeLog, plant.Position.x + shift.x, plant.Position.z + shift.z, ShadeKernel(plant.def, habitat, step), 1);
+        }
+        RefreshAllLight();
+    }
+
+    /// <summary>Recomputes ground light everywhere; redraws the glow where it moved by more than a visible step.</summary>
+    private void RefreshAllLight()
+    {
+        float biggest = 0f;
+        for (int i = 0; i < transmittance.Length; i++)
+        {
+            float value = LightAt(i);
+            if (Mathf.Abs(value - transmittance[i]) > biggest)
+                biggest = Mathf.Abs(value - transmittance[i]);
+            transmittance[i] = value;
+        }
+        if (biggest > 0.01f && map.mapDrawer != null && SectionsOf(map.mapDrawer) != null)
+            map.mapDrawer.WholeMapChanged(MapMeshFlagDefOf.GroundGlow);
     }
 
     /// <summary>
@@ -736,8 +816,10 @@ public class MapComponent_Ecology : MapComponent
     public float LightAt(int index)
     {
         PlantEcologyDef tuning = PlantEcologyDef.Current;
-        float d = tuning.directShare;
-        return (float)Principles.LightTransmission.GroundLight(d, Depth(shadeLog[index], tuning), Depth(skyLog[index], tuning));
+        // The beam's share and its path through the crowns follow the sun (issue 103); at a clear noon both are the authored values.
+        float d = (float)Principles.LightTransmission.DirectShareNow(tuning.directShare, sun.SinElevation, sun.CloudCover);
+        float path = (float)Principles.LightTransmission.PathLengthRatio(sun.SinElevationNoon, sun.SinElevation);
+        return (float)Principles.LightTransmission.GroundLight(d, Depth(shadeLog[index] * path, tuning), Depth(skyLog[index], tuning));
     }
 
     /// <summary>A stacked optical depth under the leaf area ceiling (<see cref="PlantEcologyDef.canopyDepthMax"/>).</summary>
@@ -748,7 +830,7 @@ public class MapComponent_Ecology : MapComponent
     }
 
     /// <summary>The direct stream alone (dev metrics): the sun through the crowns on its path.</summary>
-    public float DirectLightAt(int index) => (float)Principles.LightTransmission.Transmittance(Depth(shadeLog[index], PlantEcologyDef.Current));
+    public float DirectLightAt(int index) => (float)Principles.LightTransmission.Transmittance(Depth(shadeLog[index] * (float)Principles.LightTransmission.PathLengthRatio(sun.SinElevationNoon, sun.SinElevation), PlantEcologyDef.Current));
 
     /// <summary>Canopy transmittance for vanilla's glow: 1 where the ecology is off or not built yet.</summary>
     public static float TransmittanceAt(Map map, IntVec3 c)
