@@ -419,7 +419,7 @@ public class MapComponent_Ecology : MapComponent
             for (int dx = -reach; dx <= reach; dx++)
             {
                 float a = dx * cos + dz * sin - s, c = -dx * sin + dz * cos;
-                values[(dz + reach) * (2 * reach + 1) + dx + reach] = Mathf.Exp(-(a * a) / (2f * along * along) - (c * c) / (2f * across * across));
+                values[(dz + reach) * (2 * reach + 1) + dx + reach] = Principles.DispersalKernel.HydrochoryDensityFloat(a, c, along, across);
             }
         }
         kernel = new Kernel { Reach = reach, Values = values };
@@ -744,7 +744,7 @@ public class MapComponent_Ecology : MapComponent
     private static float Depth(float stacked, PlantEcologyDef tuning)
     {
         float max = tuning.canopyDepthMax;
-        return max <= 0f ? stacked : max * (1f - Mathf.Exp(-stacked / max));
+        return max <= 0f ? stacked : Principles.LightTransmission.SaturatedDepthFloat(stacked, max);
     }
 
     /// <summary>The direct stream alone (dev metrics): the sun through the crowns on its path.</summary>
@@ -794,9 +794,10 @@ public class MapComponent_Ecology : MapComponent
         PlantEcologyDef tuning = PlantEcologyDef.Current;
         float factor;
         if (habitat.stratum == PlantStratum.Canopy)
-            factor = Maturity(age, tuning.canopyClosureYears * Mathf.Lerp(1.4f, 0.6f, habitat.pace));
+            factor = Principles.Succession.EstablishmentWeightFloat(Maturity(age, tuning.canopyClosureYears * Mathf.Lerp(1.4f, 0.6f, habitat.pace)),
+                false, habitat.pace, tuning.pioneerBoost);
         else
-            factor = 1f + tuning.pioneerBoost * (1f - Maturity(age, tuning.canopyClosureYears)) * habitat.pace;
+            factor = Principles.Succession.EstablishmentWeightFloat(Maturity(age, tuning.canopyClosureYears), true, habitat.pace, tuning.pioneerBoost);
         return Mathf.Lerp(1f, factor, Strength);
     }
 
@@ -913,17 +914,15 @@ public class MapComponent_Ecology : MapComponent
             return 1f;
         PlantEcologyDef tuning = PlantEcologyDef.Current;
         float strength = Strength;
-        float crowding = ClusterDensity(def, index) * tuning.clusterGainPerNeighbour;
         float inside = Mathf.Lerp(1f, Mathf.Min(habitat.ClusterRatio(def), tuning.clusterMaxRatio) * habitat.Kernel.clumpScale, strength);
         float outside = Mathf.Lerp(1f, tuning.clusterNucleation * habitat.NucleationScale, strength);
-        float pull = outside + (inside - outside) * (1f - Mathf.Exp(-crowding));
+        float pull = Principles.DispersalKernel.ClusterRateFloat(outside, inside, ClusterDensity(def, index), tuning.clusterGainPerNeighbour);
         // The larger scale: forests and clearings.
         if (habitat.clusterRadius2 > 0f && habitat.clusterStrength2 > 1f)
         {
-            float wide = ClusterDensity2(def, index) * tuning.clusterGain2PerNeighbour;
             float inside2 = Mathf.Lerp(1f, habitat.clusterStrength2, strength);
             float outside2 = Mathf.Lerp(1f, tuning.clusterNucleation2, strength);
-            pull *= outside2 + (inside2 - outside2) * (1f - Mathf.Exp(-wide));
+            pull *= Principles.DispersalKernel.ClusterRateFloat(outside2, inside2, ClusterDensity2(def, index), tuning.clusterGain2PerNeighbour);
         }
         return pull;
     }
@@ -1003,7 +1002,7 @@ public class MapComponent_Ecology : MapComponent
         float weights = 0f, sum = 0f;
         foreach (BiomePlantRecord record in biome.wildPlants)
         {
-            float weight = record.commonality * Mathf.Pow(ClusterPull(record.plant, index), PlantEcologyDef.Current.establishmentPull);
+            float weight = record.commonality * Principles.NicheResponse.ChoiceWeightFloat(ClusterPull(record.plant, index), PlantEcologyDef.Current.establishmentPull);
             weights += weight;
             sum += weight * CarryingFitness(record.plant, index);
         }
@@ -1014,7 +1013,7 @@ public class MapComponent_Ecology : MapComponent
     private float Share(float capacity)
     {
         PlantEcologyDef tuning = PlantEcologyDef.Current;
-        return Mathf.Lerp(tuning.capacityFloor, 1f, Mathf.Pow(Mathf.Clamp01(capacity / capacityReference), tuning.densityContrast));
+        return Principles.ResourceLimitation.CarryingShareFloat(capacity, capacityReference, tuning.capacityFloor, tuning.densityContrast);
     }
 
     /// <summary>
@@ -1109,6 +1108,6 @@ public class MapComponent_Ecology : MapComponent
         // The ground only: light reaches growth through vanilla's own light factor (the canopy-dimmed glow).
         float fitness = SiteGrid(plant.def, habitat)[map.cellIndices.CellToIndex(plant.Position)];
         PlantEcologyDef def = PlantEcologyDef.Current;
-        return Mathf.Lerp(1f, Mathf.Lerp(def.vitalityMin, def.vitalityMax, Mathf.Sqrt(fitness)), Strength);
+        return Mathf.Lerp(1f, Principles.NicheResponse.VitalityFloat(Mathf.Sqrt(fitness), def.vitalityMin, def.vitalityMax), Strength);
     }
 }

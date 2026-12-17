@@ -51,15 +51,15 @@ public static class Patch_WildPlantSpawner_PlantChoiceWeight
             __result *= Mathf.Pow(ShareBias.Evaluate(raw / scale) / Mathf.Max(ShareBias.Evaluate(raw), 0.01f), strength);
 
         // 2. Fitness, and the stand's succession stage (young stands favour pioneers, old ones the canopy).
-        __result *= Mathf.Lerp(1f, Mathf.Pow(ecology.Fitness(plantDef, index), tuning.fitnessExponent), strength) * ecology.Succession(plantDef, index);
+        __result *= Mathf.Lerp(1f, Principles.NicheResponse.ChoiceWeightFloat(ecology.Fitness(plantDef, index), tuning.fitnessExponent), strength) * ecology.Succession(plantDef, index);
 
         // 3. Competition: plants of its own layer around the cell crowd a newcomer out, big species more than small ones.
         PlantHabitat habitat = PlantHabitat.For(plantDef);
         StratumThinning thinning = tuning.ThinningFor(habitat.stratum);
         if (thinning != null)
         {
-            float crowded = ecology.CrowdingAt(habitat.stratum, index) / Mathf.Max(habitat.dominance, 0.1f);
-            __result *= Mathf.Lerp(1f, Mathf.Exp(-thinning.strength * crowded), strength);
+            __result *= Mathf.Lerp(1f, Principles.Competition.NewcomerWeightFloat(ecology.CrowdingAt(habitat.stratum, index), thinning.strength,
+                habitat.dominance, 0.1f), strength);
         }
 
         // 4. Clusters.

@@ -155,8 +155,7 @@ public class StandAgeWorker : EnvironmentLayerWorker
     /// <summary>Inverse CDF of the truncated power law P(size > s) ~ s^-beta on [min, max].</summary>
     private static float DrawSize(IntRange range, float beta)
     {
-        float a = Mathf.Pow(range.min, -beta), b = Mathf.Pow(range.max, -beta);
-        return Mathf.Pow(a - Rand.Value * (a - b), -1f / beta);
+        return Principles.Succession.PatchSizeFromUniformFloat(Rand.Value, beta, range.min, range.max);
     }
 
     private static float MeanSize(IntRange range, float beta)
@@ -164,9 +163,8 @@ public class StandAgeWorker : EnvironmentLayerWorker
         // Sampled once per map; a closed form exists but this stays obviously right for any beta.
         double sum = 0;
         var state = new System.Random(17);
-        float a = Mathf.Pow(range.min, -beta), b = Mathf.Pow(range.max, -beta);
         for (int k = 0; k < 4000; k++)
-            sum += Mathf.Pow(a - (float)state.NextDouble() * (a - b), -1f / beta);
+            sum += Principles.Succession.PatchSizeFromUniformFloat((float)state.NextDouble(), beta, range.min, range.max);
         return (float)(sum / 4000);
     }
 

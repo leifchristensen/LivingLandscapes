@@ -113,10 +113,10 @@ public static class PlantSeeder
         float room = 1f;
         if (thinning != null)
         {
-            float crowded = ecology.CrowdingAt(habitat.stratum, map.cellIndices.CellToIndex(c)) / Mathf.Max(habitat.dominance, 0.1f);
-            room = Mathf.Lerp(1f, Mathf.Exp(-thinning.strength * crowded), MapComponent_Ecology.Strength);
+            room = Mathf.Lerp(1f, Principles.Competition.NewcomerWeightFloat(ecology.CrowdingAt(habitat.stratum, map.cellIndices.CellToIndex(c)),
+                thinning.strength, habitat.dominance, 0.1f), MapComponent_Ecology.Strength);
         }
-        return Rand.Value < Mathf.Pow(Mathf.Clamp01(fitness / tuning.seedFitnessReference), tuning.fitnessExponent) * room;
+        return Rand.Value < Principles.NicheResponse.ChoiceWeightFloat(Mathf.Clamp01(fitness / tuning.seedFitnessReference), tuning.fitnessExponent) * room;
     }
 
     /// <summary>Plants placed per layer, and how many of them under deep shade at the time (dev log: do clumps end up under canopy that closes later?).</summary>
