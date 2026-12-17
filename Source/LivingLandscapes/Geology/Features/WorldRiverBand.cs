@@ -33,6 +33,9 @@ public sealed class WorldRiverBand
     /// <summary>Band vertices this many map cells apart: close enough to follow a bend no tighter than 2.5 channel widths.</summary>
     private const int VertexSpacing = 4;
 
+    /// <summary>The averaging circle's radius as a share of the valley's outer extent (owner choice 2026-12-17: half).</summary>
+    public const double DiscShare = 0.5;
+
     /// <summary>
     /// Draws the courses from world facts only (no ground): the entries, the meeting and the exit as <c>RiverEnds</c> placed
     /// them. Each bent leg has its own random state, so drawing the band moves no other random number.
@@ -143,7 +146,10 @@ public sealed class WorldRiverBand
     /// </summary>
     /// <param name="others">Other regions on the band (the river bluffs): their size and edge are scaled at each vertex by the
     /// valley's width there over the valley's width on the tile's own land, so their walls stay where the valley's walls are.</param>
-    public string SetValleyWidths(FeatureRegion valley, IEnumerable<FeatureRegion> others, ConditionFields withoutRiverRegions, float[] seaDepth, int gx, int gz,
+    /// <param name="rockErodibility">How easily the rock under a model cell is cut (<see cref="RockStrata.Erodibility"/>): hard
+    /// rock less than 1, soft rock more. It multiplies the regions' own erodibility.</param>
+    public string SetValleyWidths(FeatureRegion valley, IEnumerable<FeatureRegion> others, ConditionFields withoutRiverRegions,
+        System.Func<int, float> rockErodibility, float[] seaDepth, int gx, int gz,
         float originX, float originZ, float mapCellsPerModelCell, Rect mapWindow, int sizeX, int sizeZ, GeologyGenerationExtension p,
         RimWorld.Planet.Hilliness hilliness, SimpleCurve worldRiverWidth)
     {
@@ -151,6 +157,8 @@ public sealed class WorldRiverBand
             return "no band";
         float[] uplift = withoutRiverRegions.UpliftAt(0f);
         float[] erodibility = withoutRiverRegions.ErodibilityAt(0f);
+        for (int i = 0; i < erodibility.Length; i++)
+            erodibility[i] *= rockErodibility(i);
         bool Land(int i) => seaDepth == null || seaDepth[i] <= 0f;
 
         double G(RimWorld.Planet.Hilliness h) => ValleyWidth.Gradient(p.ReliefFor(h), p.LandformWavelengthFor(h));
@@ -192,7 +200,9 @@ public sealed class WorldRiverBand
             Vector2 f = valley.points[v];
             float mx = f.x * sizeX + sizeX * 0.5f, mz = f.y * sizeX + sizeZ * 0.5f;
             float cx = mx / mapCellsPerModelCell + originX, cz = mz / mapCellsPerModelCell + originZ;
-            float r = (float)outer / mapCellsPerModelCell;
+            // Averaged over a circle half the valley's outer extent across (owner, 2026-12-17), so the width follows the rock
+            // over shorter stretches of the river than a circle the valley's full width would.
+            float r = (float)(DiscShare * outer) / mapCellsPerModelCell;
             double u = 0, k = 0;
             int n = 0;
             for (int z = Mathf.Max(0, Mathf.FloorToInt(cz - r)); z <= Mathf.Min(gz - 1, Mathf.CeilToInt(cz + r)); z++)

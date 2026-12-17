@@ -324,29 +324,6 @@ public static class LandscapeGenerator
             return FeatureShapeMath.MapFraction(m.x, m.y, sizeX, sizeZ);
         }
         ConditionFields conditions = UpliftField(world, p, gx, gz, metresPerModelCell, plan, Fraction);
-        if (band != null)
-        {
-            // The valley's width along the band from the land it crosses, as it would be without the regions placed along the river.
-            FeatureRegion valley = plan.Regions.FirstOrDefault(r => r.type == FeatureTypeDefOf.LL_WorldRiverValley && r.kind == ShapeKind.Polyline);
-            var alongRiver = new HashSet<int>();
-            for (int r = 0; r < plan.Regions.Count; r++)
-            {
-                if (plan.Regions[r].kind == ShapeKind.Polyline)
-                    alongRiver.Add(r);
-            }
-            ConditionFields withoutRiver = conditions.Without(alongRiver.Contains);
-            withoutRiver.grade = seaGrade;
-            IEnumerable<FeatureRegion> others = plan.Regions.Where(r => r.kind == ShapeKind.Polyline && r != valley);
-            string widths = band.SetValleyWidths(valley, others, withoutRiver, seaDepth, gx, gz, originX, originZ, mapCellsPerModelCell, mapWindow,
-                sizeX, sizeZ, p, world.Hilliness, p.network.worldRiverWidth);
-            Log.Message($"[LivingLandscapes] World river band (-ll-corridor=on): {band.ModelPieces.Count} courses, {widths}.");
-            // The regions laid again with the band's widths; the background is kept (it drew the random numbers).
-            ConditionFields banded = plan.Fields(gx, gz, Fraction);
-            banded.background = conditions.background;
-            conditions = banded;
-        }
-        // Where each region lies, kept for the dev overlay and the test exports; the generator does not read it.
-        Regions = new PlannedRegions(plan, conditions, sizeX, sizeZ, gx, gz, MapPosition);
         // Rock beds, in map cells around the map's centre; heights in cells above the lowest ground.
         // A plains feature (butte, escarpment, bluffs) stands above or cuts below the tile's own relief.
         float relief = p.ReliefFor(world.Hilliness) + plan.ExtraRelief;
@@ -364,6 +341,34 @@ public static class LandscapeGenerator
             for (int x = 0; x < gx; x++)
                 sites[z * gx + x] = strata.At((x - originX) * mapCellsPerModelCell, (z - originZ) * mapCellsPerModelCell);
         }
+        if (band != null)
+        {
+            // The valley's width along the band from the land it crosses, as it would be without the regions placed along the river.
+            FeatureRegion valley = plan.Regions.FirstOrDefault(r => r.type == FeatureTypeDefOf.LL_WorldRiverValley && r.kind == ShapeKind.Polyline);
+            var alongRiver = new HashSet<int>();
+            for (int r = 0; r < plan.Regions.Count; r++)
+            {
+                if (plan.Regions[r].kind == ShapeKind.Polyline)
+                    alongRiver.Add(r);
+            }
+            ConditionFields withoutRiver = conditions.Without(alongRiver.Contains);
+            withoutRiver.grade = seaGrade;
+            IEnumerable<FeatureRegion> others = plan.Regions.Where(r => r.kind == ShapeKind.Polyline && r != valley);
+            // The rock under each model cell at the height the land would stand at from its uplift (no ground exists yet).
+            float[] upliftNow = withoutRiver.UpliftAt(0f);
+            float upliftTop = Mathf.Max(1e-6f, upliftNow.Max());
+            RockStrata rocks = strata;
+            float RockErodibility(int c) => rocks.Erodibility(sites[c], upliftNow[c] / upliftTop * reliefCells);
+            string widths = band.SetValleyWidths(valley, others, withoutRiver, RockErodibility, seaDepth, gx, gz, originX, originZ, mapCellsPerModelCell, mapWindow,
+                sizeX, sizeZ, p, world.Hilliness, p.network.worldRiverWidth);
+            Log.Message($"[LivingLandscapes] World river band (-ll-corridor=on): {band.ModelPieces.Count} courses, {widths}.");
+            // The regions laid again with the band's widths; the background is kept (it drew the random numbers).
+            ConditionFields banded = plan.Fields(gx, gz, Fraction);
+            banded.background = conditions.background;
+            conditions = banded;
+        }
+        // Where each region lies, kept for the dev overlay and the test exports; the generator does not read it.
+        Regions = new PlannedRegions(plan, conditions, sizeX, sizeZ, gx, gz, MapPosition);
 
         if (!corridor)
             SeaOnModel();
