@@ -336,7 +336,8 @@ public static class LandscapeGenerator
             }
             ConditionFields withoutRiver = conditions.Without(alongRiver.Contains);
             withoutRiver.grade = seaGrade;
-            string widths = band.SetValleyWidths(valley, withoutRiver, seaDepth, gx, gz, originX, originZ, mapCellsPerModelCell, mapWindow,
+            IEnumerable<FeatureRegion> others = plan.Regions.Where(r => r.kind == ShapeKind.Polyline && r != valley);
+            string widths = band.SetValleyWidths(valley, others, withoutRiver, seaDepth, gx, gz, originX, originZ, mapCellsPerModelCell, mapWindow,
                 sizeX, sizeZ, p, world.Hilliness, p.network.worldRiverWidth);
             Log.Message($"[LivingLandscapes] World river band (-ll-corridor=on): {band.ModelPieces.Count} courses, {widths}.");
             // The regions laid again with the band's widths; the background is kept (it drew the random numbers).

@@ -189,6 +189,21 @@ public class RiverBandTests
     }
 
     [Fact]
+    public void BentLeg_RunningCloseAlongTheMapEdge_NeverLeavesTheMap()
+    {
+        // An entry on the right edge with the meeting just inside: vanilla's full bend would swing the leg off the map.
+        Vector2 entry = new Vector2(249f, 216f), meeting = new Vector2(120f, 240f);
+        Func<Vector2, bool> onMap = q => q.x >= -0.5f && q.y >= -0.5f && q.x <= 249.5f && q.y <= 249.5f;
+        Func<float, float> pushOut = x => -1f; // across the leg toward the top edge
+        Assert.False(WorldRiverCourse.StaysOn(WorldRiverCourse.Displaced(entry, meeting, 14f, pushOut, 40f), onMap));
+        List<Vector2> line = WorldRiverCourse.Bend(entry, meeting, 14f, 12f, pushOut, out int halvings, onMap: onMap);
+        Assert.True(halvings > 0);
+        Assert.True(WorldRiverCourse.StaysOn(line, onMap));
+        Assert.Equal(entry, line[0]);
+        Assert.Equal(meeting, line[line.Count - 1]);
+    }
+
+    [Fact]
     public void EraseLoops_CutsALoopBackToItsFirstVisit()
     {
         List<int> cells = PrescribedCourse.EraseLoops(new[] { 1, 2, 3, 4, 2, 5 });

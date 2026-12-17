@@ -55,15 +55,18 @@ public sealed class WorldRiverBand
             // Vanilla's bend noise (TileMutatorWorker_River: frequency 0.007, lacunarity 2, persistence 1, two octaves).
             var perlin = new Perlin(0.007, 2.0, 1.0, 2, Rand.Int, QualityMode.Medium);
             Rand.PopState();
+            // The leg's ends are the world's crossings of the map's edge: no point between them leaves the map (invariant 11:
+            // world rivers cross the map on the sides the world says).
             List<Vector2> onMap = WorldRiverCourse.Bend(ToMap(fromModel), ToMap(toModel), widthOnMap, channel,
-                x => (float)perlin.GetValue(x, 0.0, 0.0), out int halvings);
+                x => (float)perlin.GetValue(x, 0.0, 0.0), out int halvings,
+                onMap: q => q.x >= -0.5f && q.y >= -0.5f && q.x <= sizeX - 0.5f && q.y <= sizeZ - 0.5f);
             if (halvings > WorldRiverCourse.MaxHalvings)
                 band.Straight++;
             else if (halvings > 0)
                 band.Reduced++;
             if (halvings > 0)
                 Log.Message($"[LivingLandscapes] World river band: leg {legIndex} bent {(halvings > WorldRiverCourse.MaxHalvings ? "straight" : $"at 1/{1 << halvings} of vanilla's amplitude")} " +
-                            $"to keep its bends no tighter than {WorldRiverCourse.BendRadiusWidths} channel widths ({channel:F0} cells).");
+                            $"to keep its bends no tighter than {WorldRiverCourse.BendRadiusWidths} channel widths ({channel:F0} cells) and its course on the map.");
             return onMap;
         }
 
@@ -138,7 +141,9 @@ public sealed class WorldRiverBand
     /// without the regions placed along world rivers), averaged over the land of a disc of the valley's own width.
     /// Returns a line for the log.
     /// </summary>
-    public string SetValleyWidths(FeatureRegion valley, ConditionFields withoutRiverRegions, float[] seaDepth, int gx, int gz,
+    /// <param name="others">Other regions on the band (the river bluffs): their size and edge are scaled at each vertex by the
+    /// valley's width there over the valley's width on the tile's own land, so their walls stay where the valley's walls are.</param>
+    public string SetValleyWidths(FeatureRegion valley, IEnumerable<FeatureRegion> others, ConditionFields withoutRiverRegions, float[] seaDepth, int gx, int gz,
         float originX, float originZ, float mapCellsPerModelCell, Rect mapWindow, int sizeX, int sizeZ, GeologyGenerationExtension p,
         RimWorld.Planet.Hilliness hilliness, SimpleCurve worldRiverWidth)
     {
@@ -205,6 +210,13 @@ public sealed class WorldRiverBand
             // A disc with no land keeps the tile's width (design 5.1).
             double g = n > 0 && nTile > 0 ? ValleyWidth.LocalGradient(tileG, u / n, k / n, uTile, kTile) : tileG;
             double wv = law.OuterExtent(g, channel, L);
+            foreach (FeatureRegion other in others)
+            {
+                if (other.sizes == null || v >= other.sizes.Count)
+                    continue;
+                other.sizes[v] = (float)(other.size * wv / outer);
+                other.edges[v] = (float)(other.edge * wv / outer);
+            }
             valley.sizes[v] = (float)(ValleyWidth.HalfStrengthShare * wv / sizeX);
             valley.edges[v] = (float)(ValleyWidth.EdgeShare * wv / sizeX);
             narrowest = Mathf.Min(narrowest, (float)(ValleyWidth.HalfStrengthShare * wv));

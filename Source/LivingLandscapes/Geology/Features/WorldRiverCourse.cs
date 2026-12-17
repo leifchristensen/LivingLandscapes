@@ -30,14 +30,18 @@ public static class WorldRiverCourse
     /// <param name="channelWidth">The river's planned channel width (map cells): the tightest-bend law's width.</param>
     /// <param name="noise">The bend noise at a sample coordinate (vanilla: Perlin, frequency 0.007, two octaves), about -1..1.</param>
     /// <param name="halvings">How often the amplitude was halved; <see cref="MaxHalvings"/> + 1 when the leg was drawn straight.</param>
+    /// <param name="onMap">
+    /// Whether a point lies on the map. A leg's ends are where the world map has the river cross the map's edge (or meet), so
+    /// no point between them may leave the map: a leg that would is bent less, as a leg that bends too tightly is. Null: no test.
+    /// </param>
     public static List<Vector2> Bend(Vector2 from, Vector2 to, float widthOnMap, float channelWidth, Func<float, float> noise,
-        out int halvings, float amplitude = VanillaAmplitude)
+        out int halvings, float amplitude = VanillaAmplitude, Func<Vector2, bool> onMap = null)
     {
         double rMin = Principles.FlowMomentum.MinBendRadius(channelWidth, BendRadiusWidths);
         for (halvings = 0; halvings <= MaxHalvings; halvings++)
         {
             List<Vector2> line = Displaced(from, to, widthOnMap, noise, amplitude);
-            if (TightestRadius(line) >= rMin)
+            if (TightestRadius(line) >= rMin && (onMap == null || StaysOn(line, onMap)))
                 return line;
             amplitude *= 0.5f;
         }
@@ -61,6 +65,17 @@ public static class WorldRiverCourse
         }
         line.Add(to);
         return line;
+    }
+
+    /// <summary>Whether every interior point of a line passes the test (the ends are the world's and are not tested).</summary>
+    public static bool StaysOn(IList<Vector2> line, Func<Vector2, bool> onMap)
+    {
+        for (int k = 1; k + 1 < line.Count; k++)
+        {
+            if (!onMap(line[k]))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>
