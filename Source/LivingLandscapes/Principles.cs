@@ -2239,6 +2239,16 @@ internal static class GrowingSeason
     public static double SeasonFactor(double growingShare, double minShare, double fullShare) =>
         PrincipleMath.InverseLerp(minShare, fullShare, growingShare);
 
+    /// <summary>
+    /// Single-precision <see cref="SeasonFactor"/> (issue #262): clamp((g - gMin) / max(gFull - gMin, minSpan)).
+    /// </summary>
+    /// <param name="growingShare">g: share of the year warm enough for growth.</param>
+    /// <param name="minShare">gMin.</param>
+    /// <param name="fullShare">gFull.</param>
+    /// <param name="minSpan">Smallest span used, so equal edges give a finite ramp (0.01 for the plants' season).</param>
+    public static float SeasonFactorFloat(float growingShare, float minShare, float fullShare, float minSpan = 1e-9f) =>
+        PrincipleMath.Clamp01Float((growingShare - minShare) / Math.Max(fullShare - minShare, minSpan));
+
     /// <summary>Understory potential U = G x W x N: growing season times water times nutrients.</summary>
     /// <param name="season">G: season factor 0..1.</param>
     /// <param name="water">W: available water 0..1 (see <see cref="WaterBalance"/>).</param>
@@ -2259,6 +2269,19 @@ internal static class LightTransmission
     /// <param name="leafAreaIndex">L: leaf area above the point per unit ground (m^2 / m^2).</param>
     public static double Light(double lightAbove, double extinctionCoefficient, double leafAreaIndex) =>
         lightAbove * Math.Exp(-extinctionCoefficient * leafAreaIndex);
+
+    /// <summary>
+    /// Canopy depth that saturates: stacked crowns add depth with diminishing return, ceiling x (1 - exp(-stacked / ceiling)),
+    /// the same exponential approach as Beer-Lambert's, so the first layers count in full and each further one less.
+    /// </summary>
+    /// <param name="stackedDepth">Sum of the depths of the crowns stacked over the cell.</param>
+    /// <param name="ceiling">Depth the stack approaches (above 0).</param>
+    public static double SaturatedDepth(double stackedDepth, double ceiling) =>
+        ceiling * (1 - Math.Exp(-stackedDepth / Math.Max(ceiling, 1e-9)));
+
+    /// <summary>Single-precision <see cref="SaturatedDepth"/> (issue #262).</summary>
+    public static float SaturatedDepthFloat(float stackedDepth, float ceiling) =>
+        ceiling * (1f - MathF.Exp(-stackedDepth / ceiling));
 
     /// <summary>
     /// Light a crown removes (in log transmittance) at a given distance from its centre: -ln(1 - min(cap, cast x exp(-d^2 / 2 r^2))).
@@ -2318,6 +2341,22 @@ internal static class NicheResponse
         return PrincipleMath.Gaussian(value - optimum, tolerance);
     }
 
+    /// <summary>
+    /// Single-precision <see cref="AxisFitness"/> for plant habitat curves, which are evaluated in float (issue #262): the exponent
+    /// -0.5 d^2 with d = (value - optimum) / tolerance formed in float, then one exp. A tolerance below the floor is read as the floor.
+    /// </summary>
+    /// <param name="value">Value on the axis.</param>
+    /// <param name="optimum">Where fitness is 1.</param>
+    /// <param name="tolerance">Width of the curve.</param>
+    /// <param name="saturating">Stays 1 above the optimum.</param>
+    /// <param name="minTolerance">Smallest tolerance used (0.001), so a zero tolerance gives a finite curve.</param>
+    public static float AxisFitnessFloat(float value, float optimum, float tolerance, bool saturating = false, float minTolerance = 0.001f)
+    {
+        if (saturating && value >= optimum) return 1f;
+        float d = (value - optimum) / Math.Max(tolerance, minTolerance);
+        return MathF.Exp(-0.5f * d * d);
+    }
+
     /// <summary>Overall fitness: the product of the fitness on each axis.</summary>
     /// <param name="axisFitnesses">Fitness on each axis, 0..1.</param>
     public static double Fitness(params double[] axisFitnesses)
@@ -2336,12 +2375,19 @@ internal static class NicheResponse
     public static double RootRoom(double soilDepth, double rootingDepth, double exponent) =>
         Math.Pow(Math.Min(1, soilDepth / Math.Max(rootingDepth, 1e-9)), exponent);
 
+    /// <summary>Single-precision <see cref="RootRoom"/> (issue #262).</summary>
+    public static float RootRoomFloat(float soilDepth, float rootingDepth, float exponent) =>
+        MathF.Pow(Math.Min(1f, soilDepth / Math.Max(rootingDepth, 1e-9f)), exponent);
+
     /// <summary>
     /// Selection weight when choosing among candidates: fitness^k, so better-suited species are chosen more often but poorer ones still occur.
     /// </summary>
     /// <param name="fitness">Fitness 0..1.</param>
     /// <param name="exponent">k (1.5): how strongly good fitness is favoured.</param>
     public static double ChoiceWeight(double fitness, double exponent) => Math.Pow(Math.Max(fitness, 0), exponent);
+
+    /// <summary>Single-precision <see cref="ChoiceWeight"/> (issue #262).</summary>
+    public static float ChoiceWeightFloat(float fitness, float exponent) => MathF.Pow(Math.Max(fitness, 0f), exponent);
 
     /// <summary>
     /// Growth vigour from fitness: lerp(min, max, fitness), so marginal sites give small, slow plants.
@@ -2351,6 +2397,10 @@ internal static class NicheResponse
     /// <param name="maxVitality">Vitality at perfect fitness (1.2).</param>
     public static double Vitality(double fitness, double minVitality, double maxVitality) =>
         PrincipleMath.Lerp(minVitality, maxVitality, PrincipleMath.Clamp01(fitness));
+
+    /// <summary>Single-precision <see cref="Vitality"/> (issue #262).</summary>
+    public static float VitalityFloat(float fitness, float minVitality, float maxVitality) =>
+        PrincipleMath.LerpClampedFloat(minVitality, maxVitality, fitness);
 }
 
 /// <summary>
@@ -2378,6 +2428,19 @@ internal static class DispersalKernel
         PrincipleMath.Gaussian(distanceAlongSlope, sigma * downhillStretch) * PrincipleMath.Gaussian(distanceAcrossSlope, sigma * acrossNarrowing);
 
     /// <summary>
+    /// Single-precision <see cref="HydrochoryDensity"/> for the dispersal kernel table, which is built in float (issue #262): the
+    /// product of the two Gaussians written as one exponential, exp(-a^2 / 2 sA^2 - c^2 / 2 sC^2), with the two widths already
+    /// stretched and narrowed.
+    /// </summary>
+    /// <param name="distanceAlongSlope">Distance along the downhill direction from the parent's mean landing point.</param>
+    /// <param name="distanceAcrossSlope">Distance across it.</param>
+    /// <param name="alongSigma">Width along the slope (sigma x downhill stretch).</param>
+    /// <param name="acrossSigma">Width across the slope (sigma x narrowing).</param>
+    public static float HydrochoryDensityFloat(float distanceAlongSlope, float distanceAcrossSlope, float alongSigma, float acrossSigma) =>
+        MathF.Exp(-(distanceAlongSlope * distanceAlongSlope) / (2f * alongSigma * alongSigma)
+            - (distanceAcrossSlope * distanceAcrossSlope) / (2f * acrossSigma * acrossSigma));
+
+    /// <summary>
     /// Density where a place sits among clusters: outside + (inside - outside) x (1 - exp(-neighbourDensity x gain)), so places
     /// next to parents are raised toward the inside value and isolated places keep the low outside rate.
     /// </summary>
@@ -2387,6 +2450,10 @@ internal static class DispersalKernel
     /// <param name="gain">How quickly density rises with neighbours (7.4).</param>
     public static double ClusterRate(double outsideRate, double insideRate, double neighbourDensity, double gain) =>
         outsideRate + (insideRate - outsideRate) * (1 - Math.Exp(-neighbourDensity * gain));
+
+    /// <summary>Single-precision <see cref="ClusterRate"/> (issue #262).</summary>
+    public static float ClusterRateFloat(float outsideRate, float insideRate, float neighbourDensity, float gain) =>
+        outsideRate + (insideRate - outsideRate) * (1f - MathF.Exp(-(neighbourDensity * gain)));
 
     /// <summary>
     /// Plants in a clump: pi x 4 sigma^2 (the area within two sigma) x fill share, so wider dispersal makes bigger clumps.
@@ -2422,6 +2489,17 @@ internal static class Competition
     /// <param name="newcomerDominance">The newcomer's dominance.</param>
     public static double NewcomerWeight(double crowding, double sensitivity, double newcomerDominance) =>
         Math.Exp(-sensitivity * crowding / Math.Max(newcomerDominance, 0.05));
+
+    /// <summary>
+    /// Single-precision <see cref="NewcomerWeight"/> (issue #262): the crowding is shared by the newcomer's dominance first, then
+    /// scaled by the sensitivity, exp(-s (C / d)).
+    /// </summary>
+    /// <param name="crowding">C: crowding by larger neighbours.</param>
+    /// <param name="sensitivity">s.</param>
+    /// <param name="newcomerDominance">d: dominance of the newcomer.</param>
+    /// <param name="minDominance">Smallest dominance used (0.05 in the law).</param>
+    public static float NewcomerWeightFloat(float crowding, float sensitivity, float newcomerDominance, float minDominance = 0.05f) =>
+        MathF.Exp(-sensitivity * (crowding / Math.Max(newcomerDominance, minDominance)));
 
     /// <summary>
     /// Chance an individual dies in a growth step from crowding by others: strength x (1 - exp(-s C_others / own weight)) x share.
@@ -2497,6 +2575,14 @@ internal static class ResourceLimitation
         PrincipleMath.Lerp(floorShare, 1, Math.Min(1, Math.Pow(capacity / Math.Max(referenceCapacity, 1e-9), exponent)));
 
     /// <summary>
+    /// Single-precision <see cref="CarryingShare"/> (issue #262): the capacity ratio is clamped to 0..1 before the power, as the
+    /// ecology always did.
+    /// </summary>
+    public static float CarryingShareFloat(float capacity, float referenceCapacity, float floorShare, float exponent) =>
+        PrincipleMath.LerpClampedFloat(floorShare, 1f,
+            MathF.Pow(PrincipleMath.Clamp01Float(capacity / Math.Max(referenceCapacity, 1e-9f)), exponent));
+
+    /// <summary>
     /// Occupancy of ground in equilibrium: births equal deaths, O = aL / (1 + aL), where a is the attempts per day to establish
     /// and L the lifespan in days.
     /// </summary>
@@ -2566,6 +2652,13 @@ internal static class Succession
         return Math.Pow(lo - uniformRandom * (lo - hi), -1.0 / exponent);
     }
 
+    /// <summary>Single-precision <see cref="PatchSizeFromUniform"/> (issue #262: the stand age map draws sizes in float).</summary>
+    public static float PatchSizeFromUniformFloat(float uniformRandom, float exponent, float minSize, float maxSize)
+    {
+        float lo = MathF.Pow(minSize, -exponent), hi = MathF.Pow(maxSize, -exponent);
+        return MathF.Pow(lo - uniformRandom * (lo - hi), -1f / exponent);
+    }
+
     /// <summary>
     /// Rotation from climate: the disturbance rate 1 / R rises with fuel (rain grows it) and falls with wetness (too wet will not burn),
     /// so it peaks at intermediate rainfall: 1/R = r0 x (1 - exp(-P / P0)) x exp(-P / P1) x warmth.
@@ -2599,6 +2692,10 @@ internal static class Succession
     /// <param name="pioneerBoost">Extra weight of pioneers on open ground (3).</param>
     public static double EstablishmentWeight(double maturity, bool isPioneer, double pace, double pioneerBoost) =>
         isPioneer ? 1 + pioneerBoost * (1 - maturity) * pace : maturity;
+
+    /// <summary>Single-precision <see cref="EstablishmentWeight"/> (issue #262).</summary>
+    public static float EstablishmentWeightFloat(float maturity, bool isPioneer, float pace, float pioneerBoost) =>
+        isPioneer ? 1f + pioneerBoost * (1f - maturity) * pace : maturity;
 }
 
 /// <summary>

@@ -138,7 +138,7 @@ public class PlantEcologyDef : Def
         if (seasonOfMap.TryGetValue(map, out var cached))
             return cached.Value;
         int twelfths = GenTemperature.TwelfthsInAverageTemperatureRange(map.Tile, growingTemperature.min, growingTemperature.max)?.Count ?? 12;
-        float season = Mathf.Clamp01((twelfths / 12f - seasonShare.min) / Mathf.Max(seasonShare.max - seasonShare.min, 0.01f));
+        float season = Principles.GrowingSeason.SeasonFactorFloat(twelfths / 12f, seasonShare.min, seasonShare.max, 0.01f);
         seasonOfMap.AddOrUpdate(map, new System.Runtime.CompilerServices.StrongBox<float>(season));
         return season;
     }

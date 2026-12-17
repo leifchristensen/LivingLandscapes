@@ -41,7 +41,7 @@ public class HabitatSampler
         float water = Water(index);
         float fitness = habitat.water == null ? 1f : fundamental ? habitat.water.ResponseUpTo(water) : habitat.water.Response(water);
         if (soilDepth != null && habitat.rootingDepth > 0f)
-            fitness *= Mathf.Pow(Mathf.Min(1f, soilDepth[index] / habitat.rootingDepth), PlantEcologyDef.Current.rootRoomExponent);
+            fitness *= Principles.NicheResponse.RootRoomFloat(soilDepth[index], habitat.rootingDepth, PlantEcologyDef.Current.rootRoomExponent);
         return fitness;
     }
 }

@@ -45,18 +45,12 @@ public class HabitatCurve
     /// </summary>
     public float ResponseUpTo(float value)
     {
-        if (value >= optimum)
-            return 1f;
-        float d = (value - optimum) / Mathf.Max(tolerance, 0.001f);
-        return Mathf.Exp(-0.5f * d * d);
+        return Principles.NicheResponse.AxisFitnessFloat(value, optimum, tolerance, saturating: true);
     }
 
     public float Response(float value)
     {
-        if (saturating && value >= optimum)
-            return 1f;
-        float d = (value - optimum) / Mathf.Max(tolerance, 0.001f);
-        return Mathf.Exp(-0.5f * d * d);
+        return Principles.NicheResponse.AxisFitnessFloat(value, optimum, tolerance, saturating);
     }
 }
 
