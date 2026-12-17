@@ -17,6 +17,13 @@ public static class FeatureSwitches
     public static bool On => !(GenCommandLine.TryGetCommandLineArg("ll-features", out string mode) && mode == "off");
 
     /// <summary>
+    /// "-ll-corridor=on" (test switch, off by default until the owner accepts it; design PHASE2-DESIGN.md 4.2 and 5.1): each
+    /// world river's valley is one bending band drawn from the world map, its width varying along the river with the land
+    /// it crosses, instead of straight rays of one width.
+    /// </summary>
+    public static bool Corridor => GenCommandLine.TryGetCommandLineArg("ll-corridor", out string mode) && mode == "on";
+
+    /// <summary>
     /// The map's rock types: the tile's, or with "-ll-rock=Granite" (or "A+B") those instead, so a plains feature that
     /// needs a certain rock (buttes, inselbergs) can be tested on any tile. Vanilla's own rock choices are not changed.
     /// </summary>

@@ -44,8 +44,17 @@ public class FeaturePlan
     public IReadOnlyList<FeatureRegion> Regions => regions;
 
     /// <param name="water">The water regime: its basin or knob at the river centre is a region (W5, <see cref="WaterFeatureMath"/>).</param>
-    public FeaturePlan(Map map, WorldContext world, WaterRegimeDef water = null)
+    /// <summary>
+    /// With "-ll-corridor=on": the world rivers' bent centre lines (map-width fractions from the map centre, one piece per
+    /// course), on which every region placed along world rivers is laid as one bending band (design PHASE2-DESIGN.md 4.2).
+    /// Null: the straight rays of today.
+    /// </summary>
+    private readonly List<List<Vector2>> worldCourse;
+
+    /// <param name="worldCourse">The world rivers' bent centre lines (see <see cref="worldCourse"/>), or null for straight rays.</param>
+    public FeaturePlan(Map map, WorldContext world, WaterRegimeDef water = null, List<List<Vector2>> worldCourse = null)
     {
+        this.worldCourse = worldCourse;
         warpX = new Perlin(4.0, 2.0, 0.5, 3, Rand.Int, QualityMode.Medium);
         warpZ = new Perlin(4.0, 2.0, 0.5, 3, Rand.Int, QualityMode.Medium);
         WorldFacts facts = FactsOf(map, world);
@@ -157,6 +166,12 @@ public class FeaturePlan
             {
                 // One shape for every link: from where the rivers meet toward each river's side, and toward the exit.
                 FeatureRegion template = Draw(type, scale, world, map);
+                if (worldCourse != null && worldCourse.Count > 0)
+                {
+                    // One bending band over every course, so where courses meet or run close the weight is the strongest, not the sum.
+                    regions.Add(Banded(template, worldCourse));
+                    break;
+                }
                 foreach (WorldContext.RiverInflow inflow in world.RiverInflows)
                     regions.Add(Placed(template, inflow.From, world.RiverCentre));
                 regions.Add(Placed(template, world.RiverExit, world.RiverCentre));
@@ -236,6 +251,29 @@ public class FeaturePlan
         return points;
     }
 
+    /// <summary>A region laid as one bending band along the world rivers' courses, the template's size and edge at every vertex.</summary>
+    private static FeatureRegion Banded(FeatureRegion template, List<List<Vector2>> course)
+    {
+        var region = new FeatureRegion
+        {
+            type = template.type, kind = ShapeKind.Polyline, side = template.side, direction = Vector2.zero, origin = Vector2.zero,
+            offset = 0f, size = template.size, edge = template.edge, warp = 0f, radius = template.radius,
+            contributions = template.contributions,
+            points = new List<Vector2>(), sizes = new List<float>(), edges = new List<float>(), pieceStarts = new List<int>(),
+        };
+        foreach (List<Vector2> piece in course)
+        {
+            region.pieceStarts.Add(region.points.Count);
+            foreach (Vector2 v in piece)
+            {
+                region.points.Add(v);
+                region.sizes.Add(template.size);
+                region.edges.Add(template.edge);
+            }
+        }
+        return region;
+    }
+
     private static FeatureRegion Placed(FeatureRegion template, Vector2 direction, Vector2 origin) => new FeatureRegion
     {
         type = template.type, kind = template.kind, side = template.side, direction = direction, origin = origin,
@@ -307,9 +345,13 @@ public class FeaturePlan
                     for (int i = 0; i < w.Length; i++)
                         values[i] = c.inside * w[i] + c.outside * (1f - w[i]);
                     fields.uplift.Add(new UpliftContribution(values, c.window));
+                    fields.upliftRegion.Add(r);
                 }
                 else if (c.condition == Condition.RockArrangement)
+                {
                     fields.rock.Add(new RockContribution(w, c.operation, c.inside, c.window));
+                    fields.rockRegion.Add(r);
+                }
             }
         }
         return fields;
@@ -341,7 +383,37 @@ public class ConditionFields
     /// <summary>Computed upper limits per cell (phase 2: the stream-power cap along a world river's corridor).</summary>
     public readonly List<float[]> caps = new List<float[]>();
 
+    /// <summary>The plan's index of the region each uplift and each rock contribution came from, in the lists' order.</summary>
+    public readonly List<int> upliftRegion = new List<int>(), rockRegion = new List<int>();
+
     public ConditionFields(int cells) => this.cells = cells;
+
+    /// <summary>
+    /// The same conditions with the contributions of some regions left out (the land as it would be without them), sharing
+    /// the background, floor, coastal grade and caps.
+    /// </summary>
+    public ConditionFields Without(System.Func<int, bool> leaveOut)
+    {
+        var f = new ConditionFields(cells) { background = background, floor = floor, grade = grade, regionWeights = regionWeights };
+        f.caps.AddRange(caps);
+        for (int i = 0; i < uplift.Count; i++)
+        {
+            if (!leaveOut(upliftRegion[i]))
+            {
+                f.uplift.Add(uplift[i]);
+                f.upliftRegion.Add(upliftRegion[i]);
+            }
+        }
+        for (int i = 0; i < rock.Count; i++)
+        {
+            if (!leaveOut(rockRegion[i]))
+            {
+                f.rock.Add(rock[i]);
+                f.rockRegion.Add(rockRegion[i]);
+            }
+        }
+        return f;
+    }
 
     /// <summary>True when some contribution acts for part of the run only, so the erosion model re-reads the conditions as it runs.</summary>
     public bool ChangeDuringRun => ConditionCombine.ChangesDuringRun(uplift, rock);

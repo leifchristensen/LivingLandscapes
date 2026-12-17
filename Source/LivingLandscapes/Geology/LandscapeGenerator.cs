@@ -260,14 +260,90 @@ public static class LandscapeGenerator
         float originX = (gx - 1) * 0.5f - sizeX * 0.5f / mapCellsPerModelCell;
         float originZ = (gz - 1) * 0.5f - sizeZ * 0.5f / mapCellsPerModelCell;
 
+        WorldContext tile = world;
+        WaterRegimeDef regime = water;
+        // The river centre in model cells: rivers enter and leave along rays from it, as vanilla lays them.
+        var riverCentre = new Vector2(originX + (0.5f + world.RiverCentre.x) * sizeX / mapCellsPerModelCell,
+                                      originZ + (0.5f * sizeZ + world.RiverCentre.y * sizeX) / mapCellsPerModelCell);
+        var mapWindow = new Rect(originX, originZ, sizeX / mapCellsPerModelCell, sizeZ / mapCellsPerModelCell);
+        // The sea, on the model's grid, is the base level rivers grade to, and its depth (metres, Coastline's sea floor profile)
+        // the room their sediment fills. Draws no random number.
+        float[] seaDepth = null, seaGrade = null;
+        void SeaOnModel()
+        {
+            if (!Coastline.TryOffshore(map, out System.Func<float, float, float> offshoreAt))
+                return;
+            var seaCell = new bool[gx * gz];
+            for (int z = 0; z < gz; z++)
+            {
+                for (int x = 0; x < gx; x++)
+                    seaCell[z * gx + x] = offshoreAt((x - originX) * mapCellsPerModelCell, (z - originZ) * mapCellsPerModelCell) > 0f;
+            }
+            float[] fromLand = GridMath.DistanceTo(i => !seaCell[i], gx, gz);
+            seaDepth = new float[gx * gz];
+            for (int i = 0; i < seaDepth.Length; i++)
+                seaDepth[i] = seaCell[i] ? Mathf.Max(0.01f, p.coast.SeaDepth(fromLand[i] * mapCellsPerModelCell, tile.Hilliness)) : 0f;
+            // Ground beside base level is graded (P1): the uplift fades to nothing toward the sea over the coastal plain.
+            float plainWidth = p.coast.PlainWidthFor(tile.Hilliness);
+            float[] fromSeaModel = GridMath.DistanceTo(i => seaCell[i], gx, gz);
+            seaGrade = new float[gx * gz];
+            for (int i = 0; i < seaGrade.Length; i++)
+                seaGrade[i] = seaCell[i] ? 1f : CoastMath.PlainUplift(fromSeaModel[i] * mapCellsPerModelCell, plainWidth);
+        }
+        // Where the world rivers enter and leave (world facts, the grid and the coast only; no random number).
+        var entryInflows = new List<int>();
+        List<(int cell, float width)> entries = null;
+        List<float> entryFlows = null;
+        int riverExit = -1, exitOnWindow = -1;
+        void Ends()
+        {
+            RiverEnds(tile, regime, gx, gz, riverCentre, out entries, out entryFlows, out riverExit, seaDepth, mapWindow, entryInflows);
+            // Where the world says the river leaves the map window: the course passes through it on its way to the region's exit.
+            exitOnWindow = riverExit >= 0 ? EdgeCellToward(tile.RiverExit, gx, gz, riverCentre, mapWindow) : -1;
+            if (exitOnWindow >= 0 && (new Vector2(riverExit % gx, riverExit / gx) - riverCentre).sqrMagnitude
+                <= (new Vector2(exitOnWindow % gx, exitOnWindow / gx) - riverCentre).sqrMagnitude)
+                exitOnWindow = riverExit; // the sea comes first, inside the window
+        }
+        // -ll-corridor=on: the world river's band is drawn from the world map before the regions (design PHASE2-DESIGN.md 4.2).
+        bool corridor = FeatureSwitches.Corridor && world.HasRiver;
+        WorldRiverBand band = null;
+        if (corridor)
+        {
+            SeaOnModel();
+            Ends();
+            band = WorldRiverBand.Draw(map, world, entries, entryInflows, riverCentre, exitOnWindow, riverExit, seaDepth, gx, gz,
+                originX, originZ, mapCellsPerModelCell, sizeX, sizeZ, p.network.worldRiverWidth);
+        }
+
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
-        var plan = new FeaturePlan(map, world, water);
+        var plan = new FeaturePlan(map, world, water, band?.FractionPieces);
         Vector2 MapPosition(int x, int z) => new Vector2((x - originX) * mapCellsPerModelCell, (z - originZ) * mapCellsPerModelCell);
-        ConditionFields conditions = UpliftField(world, p, gx, gz, metresPerModelCell, plan, (x, z) =>
+        Vector2 Fraction(int x, int z)
         {
             Vector2 m = MapPosition(x, z);
             return FeatureShapeMath.MapFraction(m.x, m.y, sizeX, sizeZ);
-        });
+        }
+        ConditionFields conditions = UpliftField(world, p, gx, gz, metresPerModelCell, plan, Fraction);
+        if (band != null)
+        {
+            // The valley's width along the band from the land it crosses, as it would be without the regions placed along the river.
+            FeatureRegion valley = plan.Regions.FirstOrDefault(r => r.type == FeatureTypeDefOf.LL_WorldRiverValley && r.kind == ShapeKind.Polyline);
+            var alongRiver = new HashSet<int>();
+            for (int r = 0; r < plan.Regions.Count; r++)
+            {
+                if (plan.Regions[r].kind == ShapeKind.Polyline)
+                    alongRiver.Add(r);
+            }
+            ConditionFields withoutRiver = conditions.Without(alongRiver.Contains);
+            withoutRiver.grade = seaGrade;
+            string widths = band.SetValleyWidths(valley, withoutRiver, seaDepth, gx, gz, originX, originZ, mapCellsPerModelCell, mapWindow,
+                sizeX, sizeZ, p, world.Hilliness, p.network.worldRiverWidth);
+            Log.Message($"[LivingLandscapes] World river band (-ll-corridor=on): {band.ModelPieces.Count} courses, {widths}.");
+            // The regions laid again with the band's widths; the background is kept (it drew the random numbers).
+            ConditionFields banded = plan.Fields(gx, gz, Fraction);
+            banded.background = conditions.background;
+            conditions = banded;
+        }
         // Where each region lies, kept for the dev overlay and the test exports; the generator does not read it.
         Regions = new PlannedRegions(plan, conditions, sizeX, sizeZ, gx, gz, MapPosition);
         // Rock beds, in map cells around the map's centre; heights in cells above the lowest ground.
@@ -288,40 +364,16 @@ public static class LandscapeGenerator
                 sites[z * gx + x] = strata.At((x - originX) * mapCellsPerModelCell, (z - originZ) * mapCellsPerModelCell);
         }
 
-        // The river centre in model cells: rivers enter and leave along rays from it, as vanilla lays them.
-        var riverCentre = new Vector2(originX + (0.5f + world.RiverCentre.x) * sizeX / mapCellsPerModelCell,
-                                      originZ + (0.5f * sizeZ + world.RiverCentre.y * sizeX) / mapCellsPerModelCell);
-        // The sea, on the model's grid, is the base level rivers grade to, and its depth (metres, Coastline's sea floor profile)
-        // the room their sediment fills.
-        float[] seaDepth = null;
-        if (Coastline.TryOffshore(map, out System.Func<float, float, float> offshoreAt))
-        {
-            var seaCell = new bool[gx * gz];
-            for (int z = 0; z < gz; z++)
-            {
-                for (int x = 0; x < gx; x++)
-                    seaCell[z * gx + x] = offshoreAt((x - originX) * mapCellsPerModelCell, (z - originZ) * mapCellsPerModelCell) > 0f;
-            }
-            float[] fromLand = GridMath.DistanceTo(i => !seaCell[i], gx, gz);
-            seaDepth = new float[gx * gz];
-            for (int i = 0; i < seaDepth.Length; i++)
-                seaDepth[i] = seaCell[i] ? Mathf.Max(0.01f, p.coast.SeaDepth(fromLand[i] * mapCellsPerModelCell, world.Hilliness)) : 0f;
-            // Ground beside base level is graded (P1): the uplift fades to nothing toward the sea over the coastal plain.
-            float plainWidth = p.coast.PlainWidthFor(world.Hilliness);
-            float[] fromSeaModel = GridMath.DistanceTo(i => seaCell[i], gx, gz);
-            conditions.grade = new float[gx * gz];
-            for (int i = 0; i < conditions.grade.Length; i++)
-                conditions.grade[i] = seaCell[i] ? 1f : CoastMath.PlainUplift(fromSeaModel[i] * mapCellsPerModelCell, plainWidth);
-        }
+        if (!corridor)
+            SeaOnModel();
+        conditions.grade = seaGrade;
         // The sea as the model's own state: a mutable mask and a floor in metres (below 0) that rises where the sea keeps river sediment.
         SeaState sea = seaDepth != null ? new SeaState(gx, gz, seaDepth) : null;
         // Every region's contribution combined by its condition's rule, then the limits last, over the whole map (at the run's start).
         float[] uplift = conditions.UpliftAt(0f);
         float[] erodibility = conditions.ErodibilityAt(0f);
-        var mapWindow = new Rect(originX, originZ, sizeX / mapCellsPerModelCell, sizeZ / mapCellsPerModelCell);
-        var entryInflows = new List<int>();
-        RiverEnds(world, water, gx, gz, riverCentre, out List<(int cell, float width)> entries, out List<float> entryFlows,
-            out int riverExit, seaDepth, mapWindow, entryInflows);
+        if (!corridor)
+            Ends();
         // Cells at base level from the start: the sea and the river's exit.
         var fixedOutlet = new bool[gx * gz];
         for (int i = 0; i < fixedOutlet.Length; i++)
@@ -337,11 +389,6 @@ public static class LandscapeGenerator
             inflow[entries[k].cell] += Principles.DrainageNetwork.DrainageAreaFromFlowFloat(entryFlows[k], rainfall) * cellsPerTile;
 
         float[] courseFlow = null;
-        // Where the world says the river leaves the map window: the course passes through it on its way to the region's exit.
-        int exitOnWindow = riverExit >= 0 ? EdgeCellToward(world.RiverExit, gx, gz, riverCentre, mapWindow) : -1;
-        if (exitOnWindow >= 0 && (new Vector2(riverExit % gx, riverExit / gx) - riverCentre).sqrMagnitude
-            <= (new Vector2(exitOnWindow % gx, exitOnWindow / gx) - riverCentre).sqrMagnitude)
-            exitOnWindow = riverExit; // the sea comes first, inside the window
         int[] courseReceiver = null;
         float[] courseBed = null;
         // Where each world river's course starts: at the map window's edge crossing for a river that enters; a river that rises
@@ -355,7 +402,7 @@ public static class LandscapeGenerator
         }
         float[] floor = p.antecedentRivers && riverExit >= 0 && courseStarts.Count > 0
             ? AntecedentCourses(courseStarts, riverCentre, exitOnWindow, riverExit, uplift, fixedOutlet, gx, gz, p.antecedentDepth, inflow,
-                0f, out courseFlow, out courseReceiver, out courseBed) : null;
+                0f, out courseFlow, out courseReceiver, out courseBed, band?.BentEntryLegs, band?.BentExitLeg) : null;
         System.Action<float[], float[]> baseLevels = ModelBaseLevels(world, sea, floor, entries, riverExit, gx, gz,
             (FeatureTypeDefOf.LL_WorldRiverValley.shape.size + FeatureTypeDefOf.LL_WorldRiverValley.shape.edge) * sizeX / mapCellsPerModelCell);
         // Dev: -ll-export-raw also writes the model's own grid (DevTools/ErosionGridExport).
@@ -921,7 +968,8 @@ public static class LandscapeGenerator
     /// and lies <paramref name="depth"/> of the starting relief below the ground along it; NaN elsewhere.
     /// </summary>
     private static float[] AntecedentCourses(List<int> starts, Vector2 meeting, int exitOnWindow, int exit, float[] uplift,
-        bool[] outlet, int gx, int gz, float depth, float[] inflow, float baseLevel, out float[] courseFlow, out int[] prescribed, out float[] bedOut)
+        bool[] outlet, int gx, int gz, float depth, float[] inflow, float baseLevel, out float[] courseFlow, out int[] prescribed, out float[] bedOut,
+        List<List<Vector2>> bentEntryLegs = null, List<Vector2> bentExitLeg = null)
     {
         int n = gx * gz;
         var floor = new float[n];
@@ -955,12 +1003,26 @@ public static class LandscapeGenerator
         // then (start height plus one step), below its lowest bank along the course: the river is entrenched from the first routing
         // on, however unevenly the land rises across it. The floor is returned as a start height (less the first step's uplift).
         // The exit leg (meeting -> window exit -> region exit) is one path shared by every entry; each entry has its own leg to the meeting cell.
-        List<int> exitLeg = PrescribedCourse.Dedupe(Line(meeting, At(exitOnWindow)).Concat(Line(At(exitOnWindow), At(exit))));
+        // -ll-corridor=on: the legs follow the band's bent centre line (design 4.2), cell by cell along its points; a leg that
+        // touches itself has the loop cut, so no cell has two successors.
+        List<int> Through(List<Vector2> points)
+        {
+            var cells = new List<int>();
+            for (int k = 0; k + 1 < points.Count; k++)
+                cells.AddRange(Line(points[k], points[k + 1]));
+            return cells;
+        }
+        List<int> exitLeg = bentExitLeg != null && bentExitLeg.Count > 1
+            ? PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Through(bentExitLeg).Concat(Line(At(exitOnWindow), At(exit)))))
+            : PrescribedCourse.Dedupe(Line(meeting, At(exitOnWindow)).Concat(Line(At(exitOnWindow), At(exit))));
         var legs = new List<IReadOnlyList<int>> { exitLeg };
         var entryLegs = new List<List<int>>();
-        foreach (int start in starts)
+        for (int e = 0; e < starts.Count; e++)
         {
-            List<int> leg = PrescribedCourse.Dedupe(Line(At(start), meeting).Concat(new[] { exitLeg[0] }));
+            int start = starts[e];
+            List<int> leg = bentEntryLegs != null && e < bentEntryLegs.Count && bentEntryLegs[e].Count > 1
+                ? PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Through(bentEntryLegs[e]).Concat(new[] { exitLeg[0] })))
+                : PrescribedCourse.Dedupe(Line(At(start), meeting).Concat(new[] { exitLeg[0] }));
             entryLegs.Add(leg);
             legs.Add(leg);
         }
