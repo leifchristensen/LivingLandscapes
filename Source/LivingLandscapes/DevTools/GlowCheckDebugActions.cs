@@ -21,13 +21,17 @@ public static class GlowCheckDebugActions
         Map map = Find.CurrentMap;
         IntVec3 start = UI.MouseCell();
         var report = new StringBuilder("[LivingLandscapes] Glow check at " + start + " (night: set the hour in dev time tools)\n");
-        for (int i = 0; i < Defs.Length; i++)
+        // Two rows, the second in reverse order and 12 cells south, so a difference between the vanilla and the forest fungi can be
+        // told from a difference between places.
+        for (int n = 0; n < Defs.Length * 2; n++)
         {
-            ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(Defs[i]);
-            IntVec3 cell = start + new IntVec3(i * 12, 0, 0);
+            int i = n % Defs.Length;
+            string name = n < Defs.Length ? Defs[i] : Defs[Defs.Length - 1 - i];
+            ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(name);
+            IntVec3 cell = CellOf(start, n);
             if (def == null || !cell.InBounds(map))
             {
-                report.AppendLine($"  {Defs[i]}: not available");
+                report.AppendLine($"  {name}: not available");
                 continue;
             }
             foreach (Thing old in cell.GetThingList(map).ToArray())
@@ -39,8 +43,8 @@ public static class GlowCheckDebugActions
             plant.Growth = 1f;
             GenSpawn.Spawn(plant, cell, map);
             CompGlower glower = plant.GetComp<CompGlower>();
-            report.AppendLine($"  {def.defName} at {cell}: glower radius {glower?.Props.glowRadius}, colour {glower?.Props.glowColor}, " +
-                              $"altitude layer {def.altitudeLayer}, draw size {def.plant.visualSizeRange}");
+            report.AppendLine($"  {def.defName} at {cell}: glower radius {glower?.Props.glowRadius}, colour {glower?.Props.glowColor}, glows {glower?.Glows}, " +
+                              $"cave plant {def.plant.cavePlant}, override {glower?.Props.overrideIsCavePlant}, altitude layer {def.altitudeLayer}, draw size {def.plant.visualSizeRange}");
         }
         lastStart = start;
         Log.Message(report.ToString());
@@ -48,6 +52,11 @@ public static class GlowCheckDebugActions
     }
 
     private static IntVec3 lastStart = IntVec3.Invalid;
+
+    private static IntVec3 CellOf(IntVec3 start, int n) =>
+        n < Defs.Length ? start + new IntVec3(n * 12, 0, 0) : start + new IntVec3((n - Defs.Length) * 12, 0, -12);
+
+    private static string NameOf(int n) => n < Defs.Length ? Defs[n] : Defs[Defs.Length * 2 - 1 - n];
 
     [DebugAction("Living Landscapes", "Glow check: report numbers", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap)]
     private static void Report()
@@ -57,16 +66,16 @@ public static class GlowCheckDebugActions
         if (!start.IsValid)
             return;
         var report = new StringBuilder("[LivingLandscapes] Glow check numbers\n");
-        for (int i = 0; i < Defs.Length; i++)
+        for (int n = 0; n < Defs.Length * 2; n++)
         {
-            IntVec3 cell = start + new IntVec3(i * 12, 0, 0);
+            IntVec3 cell = CellOf(start, n);
             if (!cell.InBounds(map))
                 continue;
             foreach (int offset in new[] { 0, 3 })
             {
                 IntVec3 c = cell + new IntVec3(offset, 0, 0);
                 Color32 visual = map.glowGrid.VisualGlowAt(c);
-                report.AppendLine($"  {Defs[i]} +{offset} cells: visual glow ({visual.r},{visual.g},{visual.b}) sky cover {visual.a}, " +
+                report.AppendLine($"  {NameOf(n)} (row {n / Defs.Length + 1}) +{offset} cells: visual glow ({visual.r},{visual.g},{visual.b}) sky cover {visual.a}, " +
                                   $"Lit {map.glowGrid.GroundGlowAt(c, ignoreCavePlants: false, ignoreSky: true):P0}, roofed {map.roofGrid.Roofed(c)}");
             }
         }
