@@ -815,10 +815,11 @@ internal static class ChannelPlanform
     /// <summary>
     /// Weight of the bend upstream on the speed excess here: the flow keeps its distorted velocity profile for a while after a
     /// curve (the lag that makes bends migrate downstream and fixes their wavelength). w(s) = exp(-s / L) for a distance s
-    /// upstream, with L the adaptation length L = (d / (2 Cf)) of the flow (Johannesson and Parker 1989).
+    /// upstream, with L the adaptation length of the flow: d / (2 Cf) at true scale
+    /// (Johannesson and Parker 1989), <see cref="AdaptationLength"/> at map scale.
     /// </summary>
     /// <param name="distanceUpstream">Distance s upstream (m), not negative.</param>
-    /// <param name="adaptationLength">L (m): depth / (2 drag coefficient), see <see cref="FlowResistance.DragCoefficient"/>.</param>
+    /// <param name="adaptationLength">L (m).</param>
     public static double UpstreamMemory(double distanceUpstream, double adaptationLength) =>
         adaptationLength <= 0 ? (distanceUpstream <= 0 ? 1 : 0) : Math.Exp(-Math.Max(0, distanceUpstream) / adaptationLength);
 

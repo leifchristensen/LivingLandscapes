@@ -173,6 +173,26 @@ public class RiverBandTests
     }
 
     [Fact]
+    public void ValleyLine_BendsAllAlong_NotOnlyWhereBendsPileUpAtTheExit()
+    {
+        // Tile 91886: bends travel downstream; held at the map's edge they piled up there and the rest of the river stayed straight.
+        List<Vector2> line = Grown(new Vector2(140f, 250f), new Vector2(156f, 0f), 6f, Soft(sinuosity: 1.6f), out MeanderGrowth.Result result);
+        Assert.True(result.ReachedTarget, $"stopped at {result.Sinuosity} after {result.Steps} steps");
+        foreach ((float low, float high) in new[] { (10f, 85f), (85f, 165f), (165f, 240f) })
+        {
+            List<Vector2> part = line.Where(q => q.y > low && q.y < high).ToList();
+            Assert.True(part.Max(q => q.x) - part.Min(q => q.x) > 10f, $"straight between {low} and {high}");
+        }
+    }
+
+    [Fact]
+    public void ValleyLine_CloseAlongTheEdge_LeavesTheMapOnlyAtItsEnds()
+    {
+        List<Vector2> line = Grown(new Vector2(0f, 25f), new Vector2(250f, 40f), 6f, Soft(), out _);
+        Assert.All(line.Skip(12).Take(line.Count - 24), q => Assert.True(q.x > 2f && q.x < 248f && q.y > 2f && q.y < 248f, $"({q.x}, {q.y}) at the edge"));
+    }
+
+    [Fact]
     public void ValleyLine_BendsInSoftRock_AndHardlyInHard()
     {
         Vector2 a = new Vector2(0f, 125f), b = new Vector2(250f, 125f);

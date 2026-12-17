@@ -41,10 +41,15 @@ public static class WorldRiverCourse
         return line;
     }
 
+    /// <summary>How far the river is grown beyond each end of its line, in bend lengths.</summary>
+    private const float BendsBeyond = 2f;
+
     /// <summary>
-    /// Grows a river's bends from its line between the world's points. The ends stay where they are. With <paramref name="held"/> at
-    /// least 0 that point stays too (rivers meet there) and the line leaves it along <paramref name="leaving"/>, the direction of the
-    /// joined momentum.
+    /// Grows a river's bends from its line between the world's points. A river does not begin or end at the map's edge: bends travel
+    /// downstream, so they come in from above and leave below. The line is therefore grown as part of a longer river that runs straight
+    /// on past both ends, and the stretch between the ends is kept and laid through the world's points. With <paramref name="held"/>
+    /// at least 0 that point does not move (rivers meet there) and the line leaves it along <paramref name="leaving"/>, the direction
+    /// of the joined momentum.
     /// </summary>
     /// <param name="line">The line to start from, points about one map cell apart.</param>
     /// <param name="width">Channel width (map cells) at each point.</param>
@@ -52,63 +57,157 @@ public static class WorldRiverCourse
     public static List<Vector2> Grow(IList<Vector2> line, IList<float> width, int held, Vector2 leaving, Conditions conditions,
         out int split, out MeanderGrowth.Result result)
     {
+        MeanderGrowth.Settings growth = conditions.Growth.Copy();
         int n = line.Count;
-        var arc = new float[n];
-        for (int i = 1; i < n; i++)
-            arc[i] = arc[i - 1] + (line[i] - line[i - 1]).magnitude;
-        float length = arc[n - 1], inWidths = 0f;
-        var nodes = new List<MeanderGrowth.Node>(n);
+        // The longer river: before, the line itself, after.
+        var axis = new List<Vector2>();
+        var widths = new List<float>();
+        void Beyond(int end, int inside, bool before)
+        {
+            Vector2 along = line[end] - line[inside];
+            along = along.magnitude > 1e-5f ? along * (1f / along.magnitude) : new Vector2(1f, 0f);
+            int cells = (int)Math.Ceiling(BendsBeyond * Principles.ChannelPlanform.MeanderWavelength(Math.Max(width[end], 1f)));
+            for (int k = 1; k <= cells; k++)
+            {
+                axis.Add(line[end] + along * (before ? cells + 1 - k : k));
+                widths.Add(width[end]);
+            }
+        }
+        Beyond(0, Math.Min(n - 1, 8), true);
+        int first = axis.Count, last = first + n - 1, hub = held >= 0 ? first + held : -1;
         for (int i = 0; i < n; i++)
         {
-            float w = Math.Max(width[i], 1f);
+            axis.Add(line[i]);
+            widths.Add(width[i]);
+        }
+        Beyond(n - 1, Math.Max(0, n - 9), false);
+
+        int count = axis.Count;
+        var arc = new float[count];
+        for (int i = 1; i < count; i++)
+            arc[i] = arc[i - 1] + (axis[i] - axis[i - 1]).magnitude;
+        float length = arc[count - 1], inWidths = 0f;
+        var nodes = new List<MeanderGrowth.Node>(count);
+        for (int i = 0; i < count; i++)
+        {
+            float w = Math.Max(widths[i], 1f);
             if (i > 0)
                 inWidths += (arc[i] - arc[i - 1]) / w;
             // World rivers run far below the critical speed (F^2 well under 0.1 against a scour factor of 2.89): left out before
             // there is ground to read a slope from.
-            float memory = (float)Principles.ChannelPlanform.AdaptationLength(Principles.ChannelPlanform.MeanderWavelength(w), 0.0, conditions.Growth.ScourFactor);
-            Vector2 t = line[Math.Min(n - 1, i + 2)] - line[Math.Max(0, i - 2)];
+            float memory = (float)Principles.ChannelPlanform.AdaptationLength(Principles.ChannelPlanform.MeanderWavelength(w), 0.0, growth.ScourFactor);
+            Vector2 t = axis[Math.Min(count - 1, i + 2)] - axis[Math.Max(0, i - 2)];
             t = t.magnitude > 1e-5f ? t * (1f / t.magnitude) : new Vector2(1f, 0f);
-            // Held at its ends, free beyond one memory length: the water cannot turn faster than it forgets the way it was going.
-            float free = Smooth(Math.Min(arc[i], length - arc[i]) / Math.Max(Math.Min(memory, length * 0.25f), 4f));
-            Vector2 p = line[i];
-            if (held >= 0)
+            float free = Smooth(Math.Min(arc[i], length - arc[i]) / Math.Max(memory, 4f));
+            Vector2 p = axis[i];
+            if (hub >= 0)
             {
-                float s = arc[i] - arc[held], near = Smooth(Math.Abs(s) / Math.Max(memory, 4f));
+                float s = arc[i] - arc[hub], near = Smooth(Math.Abs(s) / Math.Max(memory, 4f));
                 free = Math.Min(free, near);
                 if (s > 0f && near < 1f && leaving.magnitude > 0f)
-                    p = (line[held] + leaving * s) * (1f - near) + p * near;
+                    p = (axis[hub] + leaving * s) * (1f - near) + p * near;
             }
             p += new Vector2(-t.y, t.x) * (conditions.SeedWidths * w * conditions.Seed(inWidths) * free);
             nodes.Add(new MeanderGrowth.Node
             {
-                X = p.x, Z = p.y, Width = w, Speed = 1f, Erodibility = Math.Max(0f, conditions.Erodibility(line[i])), Memory = memory, Free = free,
-                Room = float.MaxValue, AxisX = line[i].x, AxisZ = line[i].y, Index = i, Target = Math.Max(1f, conditions.Sinuosity(line[i], w)),
+                X = p.x, Z = p.y, Width = w, Speed = 1f, Erodibility = Math.Max(0f, conditions.Erodibility(axis[i])), Memory = memory, Free = free,
+                Room = float.MaxValue, AxisX = axis[i].x, AxisZ = axis[i].y, Index = i, Target = Math.Max(1f, conditions.Sinuosity(axis[i], w)),
             });
         }
-        result = MeanderGrowth.Grow(nodes, conditions.Growth);
-        var grown = new List<Vector2>(result.Line.Count);
-        foreach (MeanderGrowth.Node node in result.Line)
+        float sizeX = growth.MapSizeX, sizeZ = growth.MapSizeZ;
+        growth.MapSizeX = growth.MapSizeZ = 0f;
+        growth.CountFrom = first;
+        growth.CountTo = last;
+        result = MeanderGrowth.Grow(nodes, growth);
+
+        // The stretch between the ends, laid through the world's points: each stretch between two of them is shifted evenly.
+        int from = Nearest(result.Line, first), to = Nearest(result.Line, last), at = hub >= 0 ? Nearest(result.Line, hub) : -1;
+        List<MeanderGrowth.Node> kept = result.Line.GetRange(from, to - from + 1);
+        split = at > from && at < to ? at - from : -1;
+        var grown = new List<Vector2>(kept.Count);
+        foreach (MeanderGrowth.Node node in kept)
             grown.Add(new Vector2(node.X, node.Z));
-        // The world's points are kept exactly (an end can lie up to one model cell beyond the map, where the growth does not go).
-        grown[0] = line[0];
-        grown[grown.Count - 1] = line[n - 1];
-        split = -1;
-        if (held >= 0)
+        if (split >= 0)
         {
-            float best = float.MaxValue;
-            for (int i = 1; i + 1 < grown.Count; i++)
-            {
-                float d = (grown[i] - line[held]).magnitude;
-                if (d < best)
-                {
-                    best = d;
-                    split = i;
-                }
-            }
-            if (split >= 0)
-                grown[split] = line[held];
+            Lay(grown, 0, split, line[0], line[held]);
+            Lay(grown, split, grown.Count - 1, line[held], line[n - 1]);
         }
+        else
+            Lay(grown, 0, grown.Count - 1, line[0], line[n - 1]);
+        if (sizeX > 0f)
+            KeepOnMap(grown, kept, split, growth.EdgeWidths, sizeX, sizeZ);
         return grown;
+    }
+
+    private static int Nearest(List<MeanderGrowth.Node> line, int index)
+    {
+        int best = 0;
+        for (int i = 1; i < line.Count; i++)
+        {
+            if (Math.Abs(line[i].Index - index) < Math.Abs(line[best].Index - index))
+                best = i;
+        }
+        return best;
+    }
+
+    /// <summary>Shifts the points a..b so the two end points land on the given places, the shift changing evenly along the line.</summary>
+    private static void Lay(List<Vector2> line, int a, int b, Vector2 atA, Vector2 atB)
+    {
+        var arc = new float[b - a + 1];
+        for (int i = a + 1; i <= b; i++)
+            arc[i - a] = arc[i - a - 1] + (line[i] - line[i - 1]).magnitude;
+        Vector2 shiftA = atA - line[a], shiftB = atB - line[b];
+        for (int i = a; i <= b; i++)
+        {
+            float t = arc[i - a] / Math.Max(arc[b - a], 1e-6f);
+            line[i] += shiftA * (1f - t) + shiftB * t;
+        }
+        line[a] = atA;
+        line[b] = atB;
+    }
+
+    /// <summary>
+    /// Bends that would leave the map swing less: the line's distance from its axis is scaled down there, easing over half a bend
+    /// length either side, so the bend keeps its form. The world map says where the river crosses the edge (invariant 11: world rivers
+    /// cross the map on the sides the world says), so it may not leave anywhere else.
+    /// </summary>
+    private static void KeepOnMap(List<Vector2> grown, List<MeanderGrowth.Node> nodes, int split, float edgeWidths, float sizeX, float sizeZ)
+    {
+        int n = grown.Count;
+        Vector2 a = grown[0], b = grown[n - 1];
+        var share = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            share[i] = 1f;
+            if (i == 0 || i == n - 1 || i == split)
+                continue;
+            float margin = Math.Min(edgeWidths * nodes[i].Width, Math.Min((grown[i] - a).magnitude, (grown[i] - b).magnitude));
+            Vector2 axis = new Vector2(nodes[i].AxisX, nodes[i].AxisZ), off = grown[i] - axis;
+            float Fit(float start, float move, float low, float high) =>
+                start + move < low && move < 0f ? Math.Max(0f, (low - start) / move) : start + move > high && move > 0f ? Math.Max(0f, (high - start) / move) : 1f;
+            share[i] = Math.Min(1f, Math.Min(Fit(axis.x, off.x, margin, sizeX - margin), Fit(axis.y, off.y, margin, sizeZ - margin)));
+        }
+        var least = new float[n];
+        int Reach(int i) => Math.Max(1, (int)(0.5 * Principles.ChannelPlanform.MeanderWavelength(nodes[i].Width)));
+        for (int i = 0; i < n; i++)
+        {
+            least[i] = 1f;
+            for (int k = Math.Max(0, i - Reach(i)); k <= Math.Min(n - 1, i + Reach(i)); k++)
+                least[i] = Math.Min(least[i], share[k]);
+        }
+        for (int i = 1; i + 1 < n; i++)
+        {
+            if (i == split)
+                continue;
+            float sum = 0f;
+            int lo = Math.Max(0, i - Reach(i)), hi = Math.Min(n - 1, i + Reach(i));
+            for (int k = lo; k <= hi; k++)
+                sum += least[k];
+            Vector2 axis = new Vector2(nodes[i].AxisX, nodes[i].AxisZ);
+            Vector2 q = axis + (grown[i] - axis) * (sum / (hi - lo + 1));
+            // An axis that itself runs along the edge leaves no room to scale into.
+            grown[i] = new Vector2(Math.Max(0f, Math.Min(sizeX, q.x)), Math.Max(0f, Math.Min(sizeZ, q.y)));
+        }
     }
 
     private static float Smooth(float t)

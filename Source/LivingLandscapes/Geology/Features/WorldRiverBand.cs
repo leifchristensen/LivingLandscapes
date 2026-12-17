@@ -209,9 +209,9 @@ public sealed class WorldRiverBand
             if (k != main)
                 BentEntryLegs[k] = GrowLine(BentEntryLegs[k].Select(grid.ToMap).ToList(), Enumerable.Repeat(Channel[k], BentEntryLegs[k].Count).ToList(),
                     -1, Vector2.zero, entryInflows[k], out _).Select(grid.ToModel).ToList();
-            // Momentum flux: discharge goes as the width squared, at one speed.
+            // Momentum flux: discharge times speed, at one speed for all.
             Vector2 d = (hub - grid.ToMap(BentEntryLegs[k][0])).normalized;
-            flux.Add(Channel[k] * Channel[k]);
+            flux.Add(Principles.HydraulicGeometry.DischargeForWidth(Channel[k], 1.0));
             dx.Add(d.x);
             dz.Add(d.y);
         }

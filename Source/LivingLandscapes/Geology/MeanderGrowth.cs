@@ -71,6 +71,15 @@ public static class MeanderGrowth
         public float MapSizeX, MapSizeZ;
         /// <summary>How far from the map edge the line stays, in channel widths (never nearer than its distance from a held end).</summary>
         public float EdgeWidths = 1.5f;
+        /// <summary>
+        /// The stretch that counts, by <see cref="Node.Index"/>: its sinuosity is compared with the target and its fastest bank sets the
+        /// time step. Nodes outside it are the river beyond the map, which brings bends in and carries them away.
+        /// </summary>
+        public float CountFrom = float.NegativeInfinity, CountTo = float.PositiveInfinity;
+
+        public Settings Copy() => (Settings)MemberwiseClone();
+
+        public bool Counts(Node node) => node.Index >= CountFrom && node.Index <= CountTo;
     }
 
     /// <summary>The line resampled to nodes one cell apart, with the nodes' properties interpolated.</summary>
@@ -118,13 +127,15 @@ public static class MeanderGrowth
     /// Sinuosity P: the channel's length over the length of its valley (<see cref="Principles.ChannelPlanform.Sinuosity"/>). The valley
     /// is the path of the valley axis the nodes carry, so a river whose whole valley bends is not counted as winding for that.
     /// </summary>
-    public static float SinuosityOf(IList<Node> line)
+    public static float SinuosityOf(IList<Node> line, Settings p = null)
     {
         if (line.Count < 2)
             return 1f;
         float length = 0f, valley = 0f;
         for (int i = 1; i < line.Count; i++)
         {
+            if (p != null && !(p.Counts(line[i - 1]) && p.Counts(line[i])))
+                continue;
             length += Dist(line[i - 1], line[i]);
             valley += MathF.Sqrt((line[i].AxisX - line[i - 1].AxisX) * (line[i].AxisX - line[i - 1].AxisX)
                                  + (line[i].AxisZ - line[i - 1].AxisZ) * (line[i].AxisZ - line[i - 1].AxisZ));
@@ -164,14 +175,20 @@ public static class MeanderGrowth
         if (line.Count > 0)
         {
             float sum = 0f;
+            int counted = 0;
             foreach (Node nd in line)
+            {
+                if (!p.Counts(nd))
+                    continue;
                 sum += nd.Target;
-            target = Math.Max(1f, sum / line.Count);
+                counted++;
+            }
+            target = Math.Max(1f, sum / Math.Max(1, counted));
         }
         int step = 0;
         for (; step < p.MaxSteps && line.Count >= 5; step++)
         {
-            if (SinuosityOf(line) >= target)
+            if (SinuosityOf(line, p) >= target)
             {
                 result.ReachedTarget = true;
                 break;
@@ -194,7 +211,8 @@ public static class MeanderGrowth
                 carried = carried * keep + (1f - keep) * length * source;
                 memory[i] = carried;
                 rate[i] = (float)Principles.ChannelPlanform.BankMigrationSpeed(nd.Erodibility, nd.Speed, memory[i]) * nd.Free;
-                biggest = Math.Max(biggest, MathF.Abs(rate[i]));
+                if (p.Counts(nd))
+                    biggest = Math.Max(biggest, MathF.Abs(rate[i]));
             }
             // Time is scaled so the fastest bank moves StepCells; the shape of growth is what the speeds decide.
             float dt = p.StepCells / biggest;
@@ -208,7 +226,8 @@ public static class MeanderGrowth
                     continue;
                 // Left normal; the channel moves toward its outer bank, away from the centre of the bend.
                 float nx = -tz / tl, nz = tx / tl;
-                float d = -rate[i] * dt;
+                // Only a node outside the stretch that counts can be faster than the one that sets the step.
+                float d = Math.Max(-p.StepCells, Math.Min(p.StepCells, -rate[i] * dt));
                 move[i] = (nx * d, nz * d);
             }
             for (int i = 0; i < n; i++)
@@ -243,7 +262,7 @@ public static class MeanderGrowth
         }
         result.Steps = step;
         result.Line = line;
-        result.Sinuosity = SinuosityOf(line);
+        result.Sinuosity = SinuosityOf(line, p);
         if (result.Sinuosity >= target)
             result.ReachedTarget = true;
         return result;

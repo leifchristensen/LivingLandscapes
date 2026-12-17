@@ -418,7 +418,7 @@ public class ConditionFields
 
     /// <summary>
     /// The same conditions with the contributions of some regions left out (the land as it would be without them), sharing
-    /// the background, floor, coastal grade and caps.
+    /// the background, floor and coastal grade.
     /// </summary>
     public ConditionFields Without(System.Func<int, bool> leaveOut)
     {

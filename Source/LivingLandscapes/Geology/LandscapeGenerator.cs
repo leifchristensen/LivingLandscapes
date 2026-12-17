@@ -357,15 +357,15 @@ public static class LandscapeGenerator
             ConditionFields withoutRiver = conditions.Without(alongRiver.Contains);
             withoutRiver.grade = seaGrade;
             IEnumerable<FeatureRegion> others = plan.Regions.Where(r => r.kind == ShapeKind.Polyline && r != valley);
-            // Means over the time samples at which the model re-reads its conditions (design 5.1): every iteration for uplift,
-            // every strata update for erodibility; a single sample when no contribution has a time window.
+            // Means over the time samples at which the model re-reads its conditions (design 5.1): every StrataUpdateInterval iterations,
+            // when the rock beds are read again; a single sample when no contribution has a time window.
             var times = new List<float> { 0f };
             if (withoutRiver.ChangeDuringRun)
             {
                 for (int it = StrataUpdateInterval; it < p.erosionIterations; it += StrataUpdateInterval)
                     times.Add(it / (float)p.erosionIterations);
             }
-            float[] meanUplift = new float[gx * gz], meanErodibility = new float[gx * gz];
+            float[] meanUplift = new float[gx * gz], meanErodibility = new float[gx * gz], meanRegionErodibility = new float[gx * gz];
             float[] u = new float[gx * gz], k = new float[gx * gz];
             foreach (float t in times)
             {
@@ -377,6 +377,7 @@ public static class LandscapeGenerator
                 for (int i = 0; i < u.Length; i++)
                 {
                     meanUplift[i] += u[i] / times.Count;
+                    meanRegionErodibility[i] += k[i] / times.Count;
                     meanErodibility[i] += k[i] * strata.Erodibility(sites[i], u[i] / upliftTop * reliefCells) / times.Count;
                 }
             }
@@ -387,7 +388,7 @@ public static class LandscapeGenerator
             int CellAt(Vector2 m) => Mathf.Clamp(Mathf.RoundToInt(m.y), 0, gz - 1) * gx + Mathf.Clamp(Mathf.RoundToInt(m.x), 0, gx - 1);
             RockStrata beds = strata;
             float StrengthAt(Vector2 m) => beds.Strength(sites[CellAt(m)], meanUplift[CellAt(m)] / highest * reliefCells);
-            float regionK = Mathf.Max(1e-6f, k.Max());
+            float regionK = Mathf.Max(1e-6f, meanRegionErodibility.Max());
             var reach = new Dictionary<string, float>();
             float SinuosityAt(Vector2 m, float channel)
             {
@@ -400,12 +401,13 @@ public static class LandscapeGenerator
                 return WaterRegimes.Nudges(reach, regime, out _).sinuosity;
             }
             bool centreFeature = regime != null && (regime.basinUpliftDrop > 0f || regime.knobErodibility < 1f);
-            band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * k[CellAt(m)] / regionK, SinuosityAt);
+            band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK, SinuosityAt);
             foreach (FeatureRegion along in plan.Regions.Where(r => r.kind == ShapeKind.Polyline))
                 FeaturePlan.LayBand(along, band.FractionPieces);
             string widths = band.SetValleyWidths(valley, others, land, modelGrid, p, world.Hilliness, p.network.worldRiverWidth);
             // The water regime's basin or knob at the river centre is sized from the valley's width there (design 5.1).
-            plan.ResizeRegimeCentre(map, water, WorldRiverBand.OuterExtentNear(valley, modelGrid, riverCentre) * mapCellsPerModelCell
+            if (valley != null)
+                plan.ResizeRegimeCentre(map, water, WorldRiverBand.OuterExtentNear(valley, modelGrid, riverCentre) * mapCellsPerModelCell
                 * (float)(ValleyWidth.HalfStrengthShare / sizeX));
             Log.Message($"[LivingLandscapes] World river band (-ll-corridor=on): {band.ModelPieces.Count} courses, {widths}.");
             // The regions laid again with the band's widths; the background is kept (it drew the random numbers).

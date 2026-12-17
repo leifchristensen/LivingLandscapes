@@ -55,7 +55,7 @@ public sealed class ValleyWidth
     {
         double x = Count(gradient) * width;
         // Where the smallest and largest valleys coincide (a degenerate width curve) there is no spacing to place x in.
-        double f = xMax > xMin ? Math.Max(0, Math.Min(1, Math.Log(x / xMin) / Math.Log(xMax / xMin))) : (x >= xMax ? 1 : 0);
+        double f = xMin > 0 && xMax > xMin ? Math.Max(0, Math.Min(1, Math.Log(x / xMin) / Math.Log(xMax / xMin))) : (x >= xMax ? 1 : 0);
         return FloorShare * mapWidth + (CeilingShare - FloorShare) * mapWidth * Math.Pow(f, LeanExponent);
     }
 
