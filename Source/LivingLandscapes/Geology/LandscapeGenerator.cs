@@ -229,6 +229,13 @@ public static class LandscapeGenerator
     /// <summary>The erosion model's sediment ledger of the map generated last (the Delta report prints its closure).</summary>
     public static ErosionLedger LastLedger;
 
+    /// <summary>
+    /// Metres of sediment the sea fill laid on each map cell of the map generated last, and the mean grain index of it (the grain table's
+    /// scale); null without a sea fill. The sediment step adds it to the rivers' own deposits where the sea fill built land, so that land
+    /// is drawn from what it is made of (sand bars, silty flats), not as ordinary soil.
+    /// </summary>
+    public static float[] LastSeaDeposit, LastSeaDepositGrain;
+
     /// <summary>The sea is kept open round the river's exit as built within this many model cells, so the river ends in water.</summary>
     private const float ExitOpenRadiusModelCells = 1.5f;
 
@@ -237,6 +244,8 @@ public static class LandscapeGenerator
     {
         world = WorldContext.For(map, p.tileSpacingMetres, p);
         Coastline.LastBuilt = null;
+        LastSeaDeposit = null;
+        LastSeaDepositGrain = null;
         GenerationWatch = System.Diagnostics.Stopwatch.StartNew();
         Coastline.ExitSea = null;
         Coastline.OriginalWater = null;
@@ -583,11 +592,23 @@ public static class LandscapeGenerator
             for (int i = 0; i < bedModel.Length; i++)
                 bedModel[i] = sea.Sea[i] ? Mathf.Min(sea.Bed[i], 0f) : 0f;
             modelBed = new float[sizeX * sizeZ];
+            var deposit = new float[sizeX * sizeZ];
+            var depositGrain = new float[sizeX * sizeZ];
             for (int z = 0; z < sizeZ; z++)
             {
                 for (int x = 0; x < sizeX; x++)
-                    modelBed[z * sizeX + x] = Bilinear(bedModel, gx, gz, originX + x / mapCellsPerModelCell, originZ + z / mapCellsPerModelCell);
+                {
+                    float mx = originX + x / mapCellsPerModelCell, mz = originZ + z / mapCellsPerModelCell;
+                    int i = z * sizeX + x;
+                    modelBed[i] = Bilinear(bedModel, gx, gz, mx, mz);
+                    // Thickness and thickness x grain are both interpolated, so their ratio is the thickness-weighted grain.
+                    float laid = Bilinear(sea.Laid, gx, gz, mx, mz);
+                    deposit[i] = laid;
+                    depositGrain[i] = laid > 0f ? Bilinear(sea.LaidGrain, gx, gz, mx, mz) / laid : 0f;
+                }
             }
+            LastSeaDeposit = deposit;
+            LastSeaDepositGrain = depositGrain;
         }
         // Built land is only what the sea fill made: map cells within a model cell of a promoted cell (the coast's own fringe where vanilla's
         // water mask and the model's shore differ by a cell is not a delta).

@@ -1712,6 +1712,19 @@ internal static class MouthAndShore
         basinDepth < barDepthRatio * channelDepth;
 
     /// <summary>
+    /// Depth of water left over a river-mouth bar when the bar stops building basinward (stagnates): h = 0.4 h0, h0 the depth of the
+    /// channel at its mouth. Below it the water pressure on the bar's upstream face forces the flow round the bar instead of over it;
+    /// the flow over the crest slows, the bar aggrades in place (runaway aggradation, the start of an island) and the channel splits
+    /// round it. Edmonds and Slingerland (2007), Mechanics of river mouth bar formation, J. Geophys. Res. 112, F02034, section 5.4 and
+    /// paragraph 59: 75% of the modelled bars stagnate at h/h0 below 0.40.
+    /// </summary>
+    /// <param name="inletDepth">h0: depth of the channel at its mouth (m).</param>
+    public static double BarStagnationDepth(double inletDepth) => BarStagnationDepthRatio * inletDepth;
+
+    /// <summary>h/h0 at which a river-mouth bar stagnates (Edmonds and Slingerland 2007, see <see cref="BarStagnationDepth"/>).</summary>
+    public const double BarStagnationDepthRatio = 0.4;
+
+    /// <summary>
     /// Wave energy reaching a shore: exposure x exp(-shelfWidth / damping). A wide shelf takes the energy out of waves before they land.
     /// </summary>
     /// <param name="exposure">Share of directions that open to the sea out to the fetch (0..1).</param>

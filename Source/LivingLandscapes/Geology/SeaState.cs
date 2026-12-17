@@ -19,6 +19,15 @@ public sealed class SeaState
     /// <summary>Sea floor in metres relative to sea level (negative); the bed of a promoted cell stays as it was when it became land.</summary>
     public readonly float[] Bed;
 
+    /// <summary>Metres of sediment the sea fill laid on each cell, over all passes (a promoted cell keeps what it had when it became land).</summary>
+    public readonly float[] Laid;
+
+    /// <summary>
+    /// Sum over the sea fill's deposits of thickness x grain index (the grain table's scale), per cell: <see cref="Laid"/> divides it into
+    /// the mean grain of the deposit, so the drawing step can tell a sand bar from a silty flat.
+    /// </summary>
+    public readonly float[] LaidGrain;
+
     /// <summary>Cells that began as land (never sea) or were promoted: not part of the sea.</summary>
     public int Promoted { get; private set; }
 
@@ -34,6 +43,8 @@ public sealed class SeaState
         Gz = gz;
         Sea = new bool[gx * gz];
         Bed = new float[gx * gz];
+        Laid = new float[gx * gz];
+        LaidGrain = new float[gx * gz];
         for (int i = 0; i < Sea.Length; i++)
         {
             if (depthMetres[i] > 0f)
@@ -247,7 +258,9 @@ public static class SeaFillPass
         // Map cells per model cell: the settling length is in map cells (one cell, one metre), the march in model cells.
         float mapPerModel = Math.Max(1e-6f, s.MapCellsPerModelCell);
         var jetShape = new List<(int cell, int bin, float gauss)>();
-        float[] jetSpeed = null, jetHalfWidth = null, jetBinSum = null, laidClass = null, laidAll = null;
+        float[] jetSpeed = null, jetHalfWidth = null, jetBinSum = null, laidClass = null, laidAll = null, laidIndex = null;
+        var bar = new List<(int cell, float weight, float d)>();
+        var barTops = new List<float>();
         // Wave capacity per model cell of front (Principles.MouthAndShore.WaveCapacity, Q_w = k x E x W). Its coefficient k has no derived
         // value, so the waves are scaled to this map's biggest mouth: there they carry WaveShare (wave energy / waveEnergyReference) times
         // that mouth's own real load over its own width, so its river-to-wave ratio is R = 1/WaveShare (4.5 sheltered, 0.5 open). Every
@@ -298,6 +311,7 @@ public static class SeaFillPass
                 jetBinSum = new float[steps];
                 laidClass = new float[steps];
                 laidAll = new float[steps];
+                laidIndex = new float[steps];
             }
             JetProfile.March(u0, depth, w, s.SpreadRate, s.ManningN, steps, jetSpeed, jetHalfWidth, s.MetresPerModelCell);
             // Where the jet can lay: the sea cells (finite ground) of each step, with their Gaussian across the axis.
@@ -305,6 +319,7 @@ public static class SeaFillPass
             float grain = deliveredGrain != null ? deliveredGrain[c] : referenceGrain;
             grains.Mix(grain, shares);
             Array.Clear(laidAll, 0, steps);
+            Array.Clear(laidIndex, 0, steps);
             float suspended = 0f;
             for (int k = 0; k < classes; k++)
             {
@@ -312,30 +327,80 @@ public static class SeaFillPass
                     continue;
                 int cls = k;
                 float left = JetProfile.Settle(jetSpeed, steps, u => grains.Length(cls, u, depth) / mapPerModel, laidClass);
+                float index = grains.P.grains[k].index;
                 for (int b = 0; b < steps; b++)
+                {
                     laidAll[b] += shares[k] * laidClass[b];
+                    laidIndex[b] += shares[k] * laidClass[b] * index;
+                }
                 suspended += shares[k] * left;
             }
             JetKernel.ProfileWeights(jetShape, jetBinSum, laidAll, steps, kernel, out float unlaid);
             // The part of the load that settles on sea floor within reach; the rest (still suspended at the reach, or over a step with no
             // sea cell) leaves with the sea as washload.
             double settling = Math.Max(0.0, 1.0 - suspended - unlaid);
-            // Shallow cells first from the mouth: the kernel's cells are sea (finite ground) at or below the promotion height.
-            float[] bedBefore = null;
-            if (c == mainCell)
-            {
-                bedBefore = new float[kernel.Count];
-                for (int k = 0; k < kernel.Count; k++)
-                    bedBefore[k] = sea.Bed[kernel[k].cell];
-            }
+            var bedBefore = new float[kernel.Count];
+            for (int k = 0; k < kernel.Count; k++)
+                bedBefore[k] = sea.Bed[kernel[k].cell];
             // The delta's graded top: highest (the mouth's depth) where the river enters, falling to the least bar height at the front (the topset
             // slope), never below that. Not capped by the land behind the mouth: on a flat coast the new plain still has the mouth's depth of room.
             var tops = new float[kernel.Count];
             float minTop = MinMouthDepth * MinCeilingShare;
             for (int k = 0; k < kernel.Count; k++)
                 tops[k] = Math.Max(minTop, depth * (1f - Math.Min(1f, kernel[k].d / Math.Max(1f, reach))));
-            SeaFillResult r = SeaFill.Apply(sea.Bed, ceiling, kernel, metres, capacityPerWidth, w, w, 0f, tops, settling);
-            if (bedBefore != null)
+            // Under water, the mouth-bar law (Principles.MouthAndShore.BarStagnationDepth, Edmonds and Slingerland 2007): the jet builds the
+            // sea floor up only until the water over it is 0.4 of the mouth's depth. There the flow goes round the bar instead of over it,
+            // so the floor stops rising and the load moves on: a wide shallow fan, not dry land. Nothing laid under water becomes land.
+            float platform = -(float)Principles.MouthAndShore.BarStagnationDepth(depth);
+            SeaFillResult r = SeaFill.Apply(sea.Bed, platform, kernel, metres, capacityPerWidth, w, w, 0f, null, settling);
+            r.Promoted.Clear();
+            // When the fan is at that depth all through the jet's reach, the bar that stalled keeps catching what the river brings (the
+            // paper's runaway aggradation) and grows up out of the water into an island, up to the delta's graded top (highest at the mouth,
+            // falling to the front); the channel then splits round it in the next pass. The bar is where the jet drops most of its
+            // load (the bin of the settling profile with the largest share), across the jet's own width there; the mouth's own cell stays water.
+            if (r.NoRoom > SeaFill.NegligibleLoad)
+            {
+                int barBin = -1;
+                for (int b = 0; b < steps; b++)
+                {
+                    if (jetBinSum[b] > 0f && (barBin < 0 || laidAll[b] > laidAll[barBin]))
+                        barBin = b;
+                }
+                bar.Clear();
+                barTops.Clear();
+                float barEdge = barBin >= 0 ? (float)Principles.PrincipleMath.Gaussian(jetHalfWidth[barBin], jetHalfWidth[barBin]) : 0f;
+                for (int k = 0; k < kernel.Count; k++)
+                {
+                    // The bar spans the jet's own width (its half-width either side of the axis), as the paper's bar stands in front of
+                    // the channel; the kernel lists the cells in the order of the shape, so jetShape[k] is kernel[k]'s Gaussian.
+                    if ((int)kernel[k].d == barBin && kernel[k].cell != c && kernel[k].weight > 0f && jetShape[k].gauss >= barEdge)
+                    {
+                        bar.Add(kernel[k]);
+                        barTops.Add(tops[k]);
+                    }
+                }
+                if (bar.Count > 0)
+                {
+                    SeaFillResult island = SeaFill.Apply(sea.Bed, ceiling, bar, r.NoRoom, 0.0, w, w, 0f, barTops.ToArray());
+                    r.Retained += island.Retained;
+                    r.NoRoom = island.NoRoom;
+                    r.Promoted.AddRange(island.Promoted);
+                }
+            }
+            // What each cell received, and the grain of it (the settling profile's mix at the cell's distance from the mouth), for the
+            // drawing step: a sand bar near the mouth, finer flats farther out.
+            for (int k = 0; k < kernel.Count; k++)
+            {
+                int cell = kernel[k].cell;
+                float d = sea.Bed[cell] - bedBefore[k];
+                if (d <= 0f)
+                    continue;
+                int b = Math.Min(steps - 1, Math.Max(0, (int)kernel[k].d));
+                float g = laidAll[b] > 0f ? laidIndex[b] / laidAll[b] : grain;
+                sea.Laid[cell] += d;
+                sea.LaidGrain[cell] += d * g;
+            }
+            if (c == mainCell)
             {
                 double rise = 0.0;
                 int raised = 0;

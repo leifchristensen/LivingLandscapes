@@ -668,16 +668,87 @@ public class SeaStateTests
         SeaState sea = NewSea(0.3f);
         var landHeight = new float[GX * GZ];
         var promoted = new HashSet<int>();
+        int enclosed = 0;
         for (int pass = 0; pass < 6; pass++)
         {
             var (delivered, outlet, receiver, area) = River(sea, 200f);
             SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(), landHeight);
+            enclosed += r.EnclosedCells;
             foreach (int c in r.Cells)
                 Assert.True(promoted.Add(c), "a cell was promoted twice");
             foreach (int c in promoted)
                 Assert.False(sea.Sea[c], "a promoted cell went back to sea");
         }
-        Assert.Equal(promoted.Count, sea.Promoted);
+        // Every land cell is one a pass promoted or one the new land cut off from the open sea (an island's lagoon), each counted once.
+        Assert.Equal(promoted.Count + enclosed, sea.Promoted);
+    }
+
+    // The mouth's depth of the test river (reference width 3 model cells, 2 map cells per model cell), as SeaFillPass computes it.
+    private static float TestMouthDepth() =>
+        Math.Max(SeaFillPass.MinMouthDepth, SeaFillPass.MouthDepthPerRootWidth * (float)Math.Sqrt(3f * 2f));
+
+    [Fact]
+    public void Run_UnderWaterTheFloorStopsWhereAMouthBarStalls()
+    {
+        // The mouth-bar law (Edmonds and Slingerland 2007): the floor rises only until the water over it is 0.4 of the mouth's depth.
+        // A load too small to fill the jet's reach to that depth makes shallows and no land.
+        float platform = -(float)Principles.MouthAndShore.BarStagnationDepth(TestMouthDepth());
+        SeaState sea = NewSea(5f);
+        float[] before = (float[])sea.Bed.Clone();
+        var (delivered, outlet, receiver, area) = River(sea, 20f);
+        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(), new float[GX * GZ]);
+        Assert.True(r.Retained > 0.0);
+        Assert.Equal(0, r.PromotedCells);
+        for (int i = 0; i < sea.Bed.Length; i++)
+        {
+            if (sea.Bed[i] > before[i])
+                Assert.True(sea.Bed[i] <= platform + 1e-4f, $"bed {sea.Bed[i]} rose above the stalled bar's depth {platform}");
+        }
+    }
+
+    [Fact]
+    public void Run_OnceTheFanIsShallowTheStalledBarBecomesAnIsland()
+    {
+        // Enough load to bring the whole reach to the stalled-bar depth: the rest builds the bar up out of the water, and only the bar.
+        float platform = -(float)Principles.MouthAndShore.BarStagnationDepth(TestMouthDepth());
+        SeaState sea = NewSea(0.5f + -platform);
+        var (delivered, outlet, receiver, area) = River(sea, 4000f);
+        var landHeight = new float[GX * GZ];
+        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(), landHeight);
+        Assert.True(r.PromotedCells > 0, "no island");
+        int shallows = 0;
+        for (int i = 0; i < sea.Bed.Length; i++)
+        {
+            if (sea.Sea[i] && sea.Laid[i] > 0f && sea.Bed[i] <= platform + 1e-4f)
+                shallows++;
+        }
+        Assert.True(shallows > r.PromotedCells, $"the shallow fan ({shallows} cells) should be wider than the island ({r.PromotedCells} cells)");
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
+    }
+
+    [Fact]
+    public void Run_RecordsWhatItLaidAndItsGrain()
+    {
+        SeaState sea = NewSea(3f);
+        float[] before = (float[])sea.Bed.Clone();
+        var (delivered, outlet, receiver, area) = River(sea, 50f);
+        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(), new float[GX * GZ]);
+        var table = new SedimentSettings().grains;
+        float finest = float.MaxValue, coarsest = float.MinValue;
+        foreach (var g in table)
+        {
+            finest = Math.Min(finest, g.index);
+            coarsest = Math.Max(coarsest, g.index);
+        }
+        double laid = 0.0;
+        for (int i = 0; i < sea.Bed.Length; i++)
+        {
+            Assert.Equal(sea.Bed[i] - before[i], sea.Laid[i], 4);
+            laid += sea.Laid[i];
+            if (sea.Laid[i] > 0f)
+                Assert.InRange(sea.LaidGrain[i] / sea.Laid[i], finest - 1e-4f, coarsest + 1e-4f);
+        }
+        Assert.Equal(r.Retained, laid, 3);
     }
 
     [Fact]
