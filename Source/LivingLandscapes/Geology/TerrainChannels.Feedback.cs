@@ -3,24 +3,10 @@ using UnityEngine;
 
 namespace LivingLandscapes.Geology;
 
-/// <summary>Tuning of <see cref="TerrainChannels"/>' feedback passes (P7 deposits change the ground the water is routed over).</summary>
-public class FeedbackSettings
-{
-    /// <summary>Routing passes in which the network's deposits raise the ground before the water is routed again (0: none).</summary>
-    public int passes = 3;
-
-    /// <summary>
-    /// Share of a pass's alluvium (the sediment budget's deposits spread as it lays them down, in metres) that raises the ground
-    /// before the next routing: each pass stands for a span of the river's history, the share for how much of the map's
-    /// alluvium builds up in that span.
-    /// </summary>
-    public float aggradationShare = 0.6f;
-}
-
 /// <summary>
 /// Stage 3c, feedback (P7 -> routing): between routing passes the sediment budget runs on the network as it stands, its
 /// deposits spread over the ground near the water as they settle (bars in the channel, banks and floodplain beside it, the load
-/// dropped where the river meets still water), and a share of that alluvium raises the ground. The water is then routed again
+/// dropped where the river meets still water), and raises the ground. Each pass lays its share of the accumulation time. The water is then routed again
 /// over the changed ground: a channel that silts up stands higher than the ground beside it and loses its water to a lower way
 /// (avulsion), a bar raised in the flow divides it, and a mouth bar that rises above the sea becomes land the river must go
 /// around. Nothing here names a delta: it is what the river's own deposits do to its routing.
@@ -60,15 +46,17 @@ public static partial class TerrainChannels
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out _, out _, out _, out _, sand: sand, zones: zones, secondary: secondary, secondaryShare: secondaryShare,
             grains: grains);
+        // This pass stands for its share of the accumulation time, so it lays that share of the load: the metres one budget unit makes
+        // (kappa) shrink with the time, and the room each deposit has is measured against what this pass lays.
         // The ground rises by every deposit laid, traces thinner than the alluvium layer's minThickness included (L14b review: a
         // trace is on the ground, not lost). A seep lays nothing: what its walk dropped travels on with its water (L16).
-        Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, ledger, out _,
+        Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, new DepositLedger(p.sediment, p.feedback.PassShare), out _,
             out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving);
         // Accommodation (D5, #186): a standing-water bed rises only through the room left below its water surface, so a lake
-        // shallows over the passes instead of climbing out of the hole it fills. Everywhere else the rise is the plain share of
-        // the alluvium.
+        // shallows over the passes instead of climbing out of the hole it fills. Everywhere else the rise is the whole deposit of
+        // this pass.
         float[] roomCap = RoomBelowWater(stillNow, standing, height, depth);
-        float[] rises = ledger.Raise(alluvium, p.feedback.aggradationShare, roomCap, out raisedVolume);
+        float[] rises = ledger.Raise(alluvium, 1f, roomCap, out raisedVolume);
         Hydraulics.GradeRises(cells, receiver, secondary, filled, rises);
         accom.Observe(rises, stillNow, standing);
         if (trace != null)

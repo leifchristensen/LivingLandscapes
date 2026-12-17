@@ -95,4 +95,34 @@ public class JetProfileWeightsTests
         Assert.True(unlaid > 0f, "bins past the map edge must be reported as unlaid");
         Assert.Equal(1f, sum + unlaid, 5);
     }
+
+    [Theory]
+    [InlineData(1f, 0f)]
+    [InlineData(1f, 1f)]
+    [InlineData(2f, 1f)]
+    [InlineData(1f, 3f)]
+    public void AJetInAnyDirectionLaysNoStripes(float dirX, float dirZ)
+    {
+        // An even load per step along a jet of even width: along its middle the thickness is even too, whatever the direction. With each cell
+        // in its nearest step only, a slanting jet laid neighbouring steps on one and two rows of cells in turn: twice the thickness apart.
+        float length = (float)Math.Sqrt(dirX * dirX + dirZ * dirZ), ax = dirX / length, az = dirZ / length;
+        var halfWidth = new float[Steps];
+        Array.Fill(halfWidth, 4f);
+        var weights = new List<(int cell, float weight, float d)>();
+        JetKernel.ProfileWeights(30 + 30 * Size, ax, az, 1f, Natural(0f), Size, Size, Laid(), halfWidth, Steps, weights, out _);
+        var thickness = new Dictionary<int, float>();
+        foreach (var (cell, weight, _) in weights)
+            thickness[cell] = (thickness.TryGetValue(cell, out float t) ? t : 0f) + weight;
+        float least = float.MaxValue, most = 0f;
+        foreach (var (cell, t) in thickness)
+        {
+            float dx = cell % Size - 30, dz = cell / Size - 30, along = dx * ax + dz * az, side = -dx * az + dz * ax;
+            if (along < 3f || along > Steps - 4f || Math.Abs(side) > 3f)
+                continue;
+            float even = t / (float)Principles.PrincipleMath.Gaussian(side, 4f);
+            least = Math.Min(least, even);
+            most = Math.Max(most, even);
+        }
+        Assert.True(most / least < 1.25f, $"thickness varies {most / least:F2} times along the jet");
+    }
 }

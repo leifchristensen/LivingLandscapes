@@ -12,7 +12,7 @@ public static class JetProfile
     /// <summary>
     /// Fills <paramref name="speed"/> and <paramref name="halfWidth"/> (length <paramref name="steps"/>) with the jet's
     /// speed and half-width at each step. One step = one cell; <paramref name="stepMetres"/> is how many metres a cell is
-    /// (1 on the map, where one cell is one metre; the erosion model's sea fill passes its own cell size). The half-width is in
+    /// (1 on the map, where one cell is one metre). The half-width is in
     /// cells (the mouth width's unit), so the spreading is the same shape at any cell size.
     /// </summary>
     public static void March(float u0, float depth, float mouthWidth, float spreadRate, float manningN, int steps,

@@ -122,6 +122,17 @@ public static partial class TerrainChannels
             pockets, islands, checker, atMouth, closure);
     }
 
+    /// <summary>Cells of the coast's water the rivers have built up above the sea; null without a coast.</summary>
+    private static bool[] BuiltLand(bool[] water, float[] height, float seaLevel)
+    {
+        if (water == null || water.Length != height.Length || float.IsNaN(seaLevel))
+            return null;
+        var built = new bool[water.Length];
+        for (int i = 0; i < built.Length; i++)
+            built[i] = water[i] && height[i] > seaLevel;
+        return built;
+    }
+
     /// <summary>Area of the convex hull of the points (monotone chain).</summary>
     private static float HullArea(List<Vector2> points)
     {

@@ -37,8 +37,8 @@ public class DepositionWorker : EnvironmentLayerWorker
 }
 
 /// <summary>
-/// Metres of sediment the sea kept and laid on its floor in front of the river mouths (the erosion model's sea fill: the jet, the mouth
-/// bars and the delta front's advance), on the map's cells. 0 where the sea laid nothing; null without a coast.
+/// Metres of sediment the map's rivers laid on the sea floor in front of their mouths (the river step's rise of the ground, on the cells
+/// the coast paints as water). 0 elsewhere; null without a coast.
 /// </summary>
 public class SeaDepositWorker : EnvironmentLayerWorker
 {
@@ -48,7 +48,14 @@ public class SeaDepositWorker : EnvironmentLayerWorker
     {
         if (context.Get(EnvironmentLayerDefOf.LL_Landform) == null)
             return null;
-        return Geology.LandscapeGenerator.LastSeaDeposit;
+        float[] risen = context.Environment.PlannedRivers?.Aggraded;
+        bool[] water = Geology.Coastline.WaterCells(context.Map);
+        if (water == null)
+            return null;
+        var laid = new float[water.Length];
+        for (int i = 0; risen != null && i < laid.Length; i++)
+            laid[i] = water[i] ? risen[i] : 0f;
+        return laid;
     }
 }
 

@@ -1586,7 +1586,7 @@ internal static class SedimentBudget
 
     /// <summary>Rise of the bed in a step: the smaller of the share of the alluvium that settles and the room available.</summary>
     /// <param name="alluvium">Thickness of deposit supplied (m).</param>
-    /// <param name="aggradationShare">Share of the supplied deposit that raises the bed in one pass (0.6).</param>
+    /// <param name="aggradationShare">Share of the supplied deposit that raises the bed in one pass.</param>
     /// <param name="room">Room from <see cref="Room"/> (m).</param>
     public static double Aggradation(double alluvium, double aggradationShare, double room) =>
         Math.Min(aggradationShare * alluvium, room);

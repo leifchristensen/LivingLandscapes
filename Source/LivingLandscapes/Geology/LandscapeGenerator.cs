@@ -83,28 +83,6 @@ public class GeologyGenerationExtension : DefModExtension
     /// </summary>
     public float deposition = 1f;
 
-    /// <summary>
-    /// Rule R27 (stand-in until each shore cell has its own wave exposure, step D5): wave energy 0..1 at a river mouth. Tiles with the
-    /// RiverDelta feature are river-dominated, sheltered places (low energy); a coast tile with a river but no such feature meets the open
-    /// sea (higher). The waves' capacity at the biggest mouth is (energy / waveEnergyReference) x that mouth's own delivered load, so the river-to-wave ratio R there is waveEnergyReference / energy: 4.5 at a sheltered delta tile, 0.5 on an open coast.
-    /// Scaling the waves to each map's biggest river is itself a rule (no law gives the wave capacity's coefficient): authorised by the owner
-    /// 2026-12-17, tracked in issue #331 until each shore cell has its own wave exposure.
-    /// </summary>
-    public float deltaWaveEnergy = 0.1f;
-    public float openWaveEnergy = 0.9f;
-    public float waveEnergyReference = 0.45f;
-
-    /// <summary>The farthest the sea fill's jet reaches from the mouth, in map cells: a delta lobe stays inside the map (plan: 40 to 60 cells deep). A rule tracked in #311.</summary>
-    public float seaJetMaxReach = 50f;
-    /// <summary>Open sea the lobe leaves between its tip and the map edge along the river's direction, in map cells, so the river ends in water on the map. A rule tracked in #311.</summary>
-    public float seaJetWindowMargin = 8f;
-    /// <summary>
-    /// The mouth jet on the sea floor (principle P27, the settling law the map-drawing step uses; layer 21, issue #274): the river enters at
-    /// the Manning speed of its mouth, the jet slows by bed drag and by spreading seaJetSpread per cell along its axis, and each grain class of
-    /// terrainChannels.sediment settles over its own length u d / w_s. What is still suspended at the reach leaves with the sea (washload).
-    /// </summary>
-    public float seaJetSpread = 0.12f;
-
     /// <summary>What the erosion model remembers for the shore pass (issue #186); all off by default.</summary>
     public ErosionKeeps erosionKeeps = new ErosionKeeps();
 
@@ -221,25 +199,11 @@ public static class LandscapeGenerator
     /// <summary>The erosion model's sediment ledger of the map generated last (the Delta report prints its closure).</summary>
     public static ErosionLedger LastLedger;
 
-    /// <summary>
-    /// Metres of sediment the sea fill laid on each map cell of the map generated last, and the mean grain index of it (the grain table's
-    /// scale); null without a sea fill. The sediment step adds it to the rivers' own deposits where the sea fill built land, so that land
-    /// is drawn from what it is made of (sand bars, silty flats), not as ordinary soil.
-    /// </summary>
-    public static float[] LastSeaDeposit, LastSeaDepositGrain;
-
-    /// <summary>The sea is kept open round the river's exit as built within this many model cells, so the river ends in water.</summary>
-    private const float ExitOpenRadiusModelCells = 1.5f;
-
     public static float[] Generate(Map map, GeologyGenerationExtension p, out WorldContext world, out WaterRegimeDef water,
         out List<ChannelCourse> channels, out RockStrata strata, out float[] rockStrength, out ThingDef[] rock, out int[] rockStage, out ErosionFields erosion)
     {
         world = WorldContext.For(map, p.tileSpacingMetres, p);
-        Coastline.LastBuilt = null;
-        LastSeaDeposit = null;
-        LastSeaDepositGrain = null;
         GenerationWatch = System.Diagnostics.Stopwatch.StartNew();
-        Coastline.ExitSea = null;
         Coastline.OriginalWater = null;
         LastLedger = null;
         water = WaterRegimes.Select(map, world);
@@ -306,8 +270,8 @@ public static class LandscapeGenerator
             for (int i = 0; i < conditions.grade.Length; i++)
                 conditions.grade[i] = seaCell[i] ? 1f : CoastMath.PlainUplift(fromSeaModel[i] * mapCellsPerModelCell, plainWidth);
         }
-        // The sea as the model's own state: a mutable mask and a floor in metres (below 0) that rises where the sea keeps river sediment.
-        SeaState sea = seaDepth != null ? new SeaState(gx, gz, seaDepth) : null;
+        // The sea: a fixed base level at 0. The erosion model lays nothing in it; the map's river step does (owner decision 2026-12-17).
+        bool[] sea = seaDepth?.Select(d => d > 0f).ToArray();
         // Every region's contribution combined by its condition's rule, then the limits last, over the whole map (at the run's start).
         float[] uplift = conditions.UpliftAt(0f);
         float[] erodibility = conditions.ErodibilityAt(0f);
@@ -380,74 +344,15 @@ public static class LandscapeGenerator
             p.erosionKeeps.seaSupply = all || keepsArg.Contains("sea");
             p.erosionKeeps.looseGround = all || keepsArg.Contains("loose");
         }
-        // Dev: -ll-sea-fill=off keeps the sea a fixed base level, as before deltas (temporary, for A/B; removed in step D6).
-        bool seaFillOn = !(GenCommandLine.TryGetCommandLineArg("ll-sea-fill", out string seaFillArg) && seaFillArg == "off");
-        // Waves at the mouth (rule R27): sheltered with the RiverDelta tile feature, open without it.
-        float waveEnergy = world.Mouth.DeltaFeature ? p.deltaWaveEnergy : p.openWaveEnergy;
-        // Real units for the sea (owner 2026-12-17): the world rivers come in where, and as large as, the map step brings them in
-        // (TerrainChannels.Inflow): each at its entry, or at the springs round the river centre when the river rises on the map.
-        var sedimentP = p.terrainChannels.sediment;
-        var riverSources = new List<int>();
-        var sourceDischarge = new List<double>();
-        foreach ((int cell, float width) in entries)
-        {
-            riverSources.Add(cell);
-            sourceDischarge.Add(TerrainChannels.DischargeFor(width, p.network.worldRiverWidth, p.terrainChannels));
-        }
-        if (world.HasRiver && entries.Count == 0 && InflowsAtSea == 0)
-        {
-            int cx = Mathf.Clamp(Mathf.RoundToInt(riverCentre.x), 0, gx - 1), cz = Mathf.Clamp(Mathf.RoundToInt(riverCentre.y), 0, gz - 1);
-            riverSources.Add(cz * gx + cx);
-            sourceDischarge.Add(TerrainChannels.DischargeFor(world.RiverExitWidth, p.network.worldRiverWidth, p.terrainChannels));
-        }
-        var seaSettings = new SeaFillPass.Settings
-        {
-            RiverSources = riverSources.ToArray(), SourceDischarge = sourceDischarge.ToArray(),
-            MetresPerBudgetUnit = DepositLedger.KappaOf(sedimentP) / (double)Mathf.Max(1, p.erosionIterations) / (mapCellsPerModelCell * mapCellsPerModelCell),
-            CapacityPerPower = sedimentP.capacityPerPower, EntryGrade = sedimentP.entryGrade,
-            WaveShare = waveEnergy / Mathf.Max(1e-6f, p.waveEnergyReference),
-            SpreadRate = p.seaJetSpread,
-            MapCellsPerModelCell = mapCellsPerModelCell, MetresPerModelCell = metresPerModelCell,
-            ManningN = p.terrainChannels.impact.manningN, Sediment = p.terrainChannels.sediment,
-            ReferenceWidthModelCells = Mathf.Max(1f, (world.Mouth.Present ? world.Mouth.Width : world.RiverExitWidth) / mapCellsPerModelCell),
-            WindowMinX = mapWindow.xMin, WindowMinZ = mapWindow.yMin, WindowMaxX = mapWindow.xMax, WindowMaxZ = mapWindow.yMax,
-            WindowMargin = p.seaJetWindowMargin / mapCellsPerModelCell,
-            MaxReach = p.seaJetMaxReach / mapCellsPerModelCell, KeepExit = riverExit,
-        };
-        float[] h = Erode(uplift, erodibility, baseLevels, inflow, sea, seaFillOn, seaSettings, relief, gx, gz, p, strata, sites, reliefCells, out int[] receiver,
+        float[] h = Erode(uplift, erodibility, baseLevels, inflow, sea, relief, gx, gz, p, strata, sites, reliefCells, out int[] receiver,
             out float[] area, out float modelTop, out float[] baseLevel, out float[] deposited, out ErosionKeepsOutput keeps, out ErosionLedger ledger,
             floor, observe, WaterBalance.LakeShare(map, out _), courseFlow, courseReceiver, courseBed,
             conditions.ChangeDuringRun ? conditions : null);
         LastLedger = ledger;
-        // The river's exit as built: land the sea fill put in front of the exit is crossed by the river down to the first sea still open.
-        int exitAsBuilt = riverExit;
-        if (sea != null && riverExit >= 0)
-        {
-            var crossed = new List<int>();
-            exitAsBuilt = SeaExit.Extend(sea, receiver, area, h, riverExit, crossed);
-            if (exitAsBuilt != riverExit)
-            {
-                if (courseReceiver != null)
-                {
-                    int prev = riverExit;
-                    foreach (int c in crossed)
-                    {
-                        courseReceiver[prev] = c;
-                        prev = c;
-                    }
-                    courseReceiver[prev] = exitAsBuilt;
-                    courseReceiver[exitAsBuilt] = -1;
-                }
-                Log.Message($"[LivingLandscapes] River exit as built (D3): the sea fill walled in the exit at {riverExit % gx},{riverExit / gx}; the world river runs {crossed.Count + 1} model cells on across the new land to the sea at {exitAsBuilt % gx},{exitAsBuilt / gx}, " +
-                            $"over the barrier's lowest gap (highest ground crossed {crossed.Append(exitAsBuilt).Max(c => h[c]):F3} model height units, exit {h[riverExit]:F3}).");
-            }
-        }
         ErosionGridExport.Write("BaseLevel", baseLevel, gx, gz);
         Log.Message($"[LivingLandscapes] Erosion model base levels (#97), edge cells draining per side: {Outlets.EdgeSummary(baseLevel, h, gx, gz)}.");
         // The map's edge drains where the model's water there flows on out of the map (#97, ADR 0001).
         Vector2 ToMap(int c) => new Vector2((c % gx - originX) * mapCellsPerModelCell, (c / gx - originZ) * mapCellsPerModelCell);
-        if (sea != null && exitAsBuilt >= 0)
-            Coastline.ExitSea = (ToMap(exitAsBuilt), mapCellsPerModelCell * ExitOpenRadiusModelCells);
         MapEdgeOpen = Outlets.MapEdgesFromModel(sizeX, sizeZ, receiver,
             (x, z) => Mathf.Clamp(Mathf.RoundToInt(originZ + z / mapCellsPerModelCell), 0, gz - 1) * gx
                       + Mathf.Clamp(Mathf.RoundToInt(originX + x / mapCellsPerModelCell), 0, gx - 1),
@@ -457,7 +362,7 @@ public static class LandscapeGenerator
         // The channels the model carved, from its drainage tree; the world river is the one reaching its exit.
         channels = RiverNetwork.Extract(receiver, area, gx, gz,
             c => new Vector2((c % gx - originX) * mapCellsPerModelCell, (c / gx - originZ) * mapCellsPerModelCell),
-            mapCellsPerModelCell, sizeX, sizeZ, entries, exitAsBuilt, world.RiverExitWidth,
+            mapCellsPerModelCell, sizeX, sizeZ, entries, riverExit, world.RiverExitWidth,
             water?.sourceShare.RandomInRange ?? p.network.sourceShare, p.network);
         WorldCourses = WorldCoursesOnMap(courseStarts, courseReceiver, ToMap, sizeX, sizeZ);
         if (entries.Count > 0)
@@ -595,93 +500,18 @@ public static class LandscapeGenerator
         int bodies = resistant.Count(v => v >= 0.5f);
         if (bodies > 0)
             Log.Message($"[LivingLandscapes] Resistant rock bodies (plugs, dikes) cover {(float)bodies / resistant.Length:P1} of {map}.");
-        // The sea floor the model built: its bed in metres below sea level (land it made counts as 0), on the map's cells.
-        float[] modelBed = null;
-        if (sea != null && seaFillOn)
-        {
-            var bedModel = new float[gx * gz];
-            for (int i = 0; i < bedModel.Length; i++)
-                bedModel[i] = sea.Sea[i] ? Mathf.Min(sea.Bed[i], 0f) : 0f;
-            modelBed = new float[sizeX * sizeZ];
-            var deposit = new float[sizeX * sizeZ];
-            var depositGrain = new float[sizeX * sizeZ];
-            for (int z = 0; z < sizeZ; z++)
-            {
-                for (int x = 0; x < sizeX; x++)
-                {
-                    float mx = originX + x / mapCellsPerModelCell, mz = originZ + z / mapCellsPerModelCell;
-                    int i = z * sizeX + x;
-                    modelBed[i] = Bilinear(bedModel, gx, gz, mx, mz);
-                    // Thickness and thickness x grain are both interpolated, so their ratio is the thickness-weighted grain.
-                    float laid = Bilinear(sea.Laid, gx, gz, mx, mz);
-                    deposit[i] = laid;
-                    depositGrain[i] = laid > 0f ? Bilinear(sea.LaidGrain, gx, gz, mx, mz) / laid : 0f;
-                }
-            }
-            LastSeaDeposit = deposit;
-            LastSeaDepositGrain = depositGrain;
-        }
-        // Built land is only what the sea fill made: map cells within a model cell of a promoted cell (the coast's own fringe where vanilla's
-        // water mask and the model's shore differ by a cell is not a delta).
-        Coastline.PromotedMask = null;
-        if (modelBed != null)
-        {
-            var promoted = new bool[sizeX * sizeZ];
-            for (int z = 0; z < sizeZ; z++)
-            {
-                for (int x = 0; x < sizeX; x++)
-                {
-                    int mx = Mathf.RoundToInt(originX + x / mapCellsPerModelCell), mz = Mathf.RoundToInt(originZ + z / mapCellsPerModelCell);
-                    for (int dz = -1; dz <= 1 && !promoted[z * sizeX + x]; dz++)
-                    {
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            int qx = mx + dx, qz = mz + dz;
-                            if (qx >= 0 && qz >= 0 && qx < gx && qz < gz && !sea.Sea[qz * gx + qx] && sea.Bed[qz * gx + qx] > 0f)
-                            {
-                                promoted[z * sizeX + x] = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            Coastline.PromotedMask = promoted;
-        }
         Log.Message($"[LivingLandscapes] Geology generation took {GenerationWatch?.ElapsedMilliseconds} ms before the coast step.");
-        int seaCells = Coastline.Apply(map, result, seaLevel, p.coast, resistant, modelBed != null ? smooth : null, modelBed, LastSeaDeposit);
+        int seaCells = Coastline.Apply(map, result, seaLevel, p.coast, resistant);
         if (seaCells > 0)
             Log.Message($"[LivingLandscapes] Coastline on {map}: {seaCells} sea cells set below the sea level ({seaLevel:F2} m, the model's base level); the land is the model's own.");
-        if (seaCells > 0 && LastSeaDeposit != null)
+        if (seaCells > 0 && ErosionGridExport.Enabled)
         {
-            // What the sea fill left on the map: cells with river sediment on the sea floor, how thick, and how deep the water over them is now.
-            int laidCells = 0, thick = 0, shallowOver = 0, deepOver = 0;
-            float maxLaid = 0f;
-            double sumLaid = 0.0;
-            float shallowLimit = p.coast.shallowWaterDepth;
-            for (int i = 0; i < LastSeaDeposit.Length; i++)
-            {
-                float laid = LastSeaDeposit[i];
-                if (laid <= 0.01f || result[i] >= seaLevel)
-                    continue;
-                laidCells++;
-                sumLaid += laid;
-                maxLaid = Mathf.Max(maxLaid, laid);
-                if (laid >= 0.5f)
-                    thick++;
-                if (seaLevel - result[i] < shallowLimit)
-                    shallowOver++;
-                else
-                    deepOver++;
-            }
-            // Raw grids for the test pictures (-ll-export-raw): what the sea laid, and the water depth over the sea floor after it.
-            var depthNow = new float[result.Length];
+            // Raw grid for the test pictures (-ll-export-raw): the water depth before the rivers lay anything on the sea floor.
+            var depth = new float[result.Length];
+            bool[] coastWater = Coastline.OriginalWater;
             for (int i = 0; i < result.Length; i++)
-                depthNow[i] = Mathf.Max(0f, seaLevel - result[i]);
-            ErosionGridExport.Write("SeaDeposit", LastSeaDeposit, map.Size.x, map.Size.z);
-            ErosionGridExport.Write("SeaDepth", depthNow, map.Size.x, map.Size.z);
-            Log.Message($"[LivingLandscapes] Sea deposit on the map: {laidCells} sea cells carry river sediment over 1 cm (of {seaCells}), {thick} of them 0.5 m or more, " +
-                        $"mean {(laidCells > 0 ? sumLaid / laidCells : 0.0):F2} m, thickest {maxLaid:F2} m; water over them now shallow (under {shallowLimit:F1} m) on {shallowOver}, deep on {deepOver}.");
+                depth[i] = coastWater != null && coastWater[i] ? Mathf.Max(0f, seaLevel - result[i]) : 0f;
+            ErosionGridExport.Write("SeaDepth", depth, map.Size.x, map.Size.z);
         }
         return result;
     }
@@ -904,7 +734,7 @@ public static class LandscapeGenerator
     /// the surface's own regional trend, and Bed from the world rivers' antecedent courses as they are cut down. Edges whose
     /// base level stands above the ground are closed, and every land area keeps an outlet.
     /// </summary>
-    private static System.Action<float[], float[]> ModelBaseLevels(WorldContext world, SeaState sea, float[] floor,
+    private static System.Action<float[], float[]> ModelBaseLevels(WorldContext world, bool[] sea, float[] floor,
         List<(int cell, float width)> entries, int riverExit, int gx, int gz, float valleyHalfWidth)
     {
         int n = gx * gz;
@@ -918,20 +748,10 @@ public static class LandscapeGenerator
         }
         float[] toEntry = null;
         int[][] valley = course.Count > 0 ? Outlets.Valleys(gx, gz, course, entryCells, valleyHalfWidth, out toEntry) : null;
-        // The mask is the sea as it stands now: cells the sea filled to land leave it, so the land regions are labelled again then.
-        bool Land(int i) => sea == null || !sea.Sea[i];
+        bool Land(int i) => sea == null || !sea[i];
         int regionCount = GridMath.LabelRegions(Land, gx, gz, out int[] regions);
-        int regionsVersion = sea?.Version ?? 0;
-        bool[] openSea = null;
-        int openVersion = -1;
-        bool walledLogged = false;
         return (h, b) =>
         {
-            if (sea != null && sea.Version != regionsVersion)
-            {
-                regionCount = GridMath.LabelRegions(Land, gx, gz, out regions);
-                regionsVersion = sea.Version;
-            }
             for (int i = 0; i < n; i++)
                 b[i] = Land(i) ? float.NaN : 0f;
             float rise = Outlets.RegionalRise(h, gx, gz, world.Downhill, Land);
@@ -940,28 +760,6 @@ public static class LandscapeGenerator
             float riverSlope = course.Count > 0 ? Mathf.Max(0f, entryLevel) * Mathf.Max(1, entryCells.Count) / course.Count : 0f;
             Outlets.EdgeLevels(b, offset, 0f, rise, valley, toEntry, h, entryLevel, riverSlope, 0f, h.Max(), riverExit, 0f, entryCells);
             Outlets.CloseAboveGround(b, h, gx, gz, riverExit);
-            // Sea level is the base level of the open sea (P1). Once the sea fill walls the river's exit in with new land, the exit is a
-            // pit in that land, not open sea: it is no outlet, so the routing fills it to its spill level and the water leaves over the
-            // lowest gap of its rim to the open sea, where stream-power erosion cuts the outlet down (L15 round 3, #305).
-            // The first test repeats the cheap part of SeaExit.WalledIn, so the open-sea flood below runs only once land has been made.
-            if (sea != null && riverExit >= 0 && sea.Promoted > 0 && sea.Sea[riverExit])
-            {
-                if (openVersion != sea.Version)
-                {
-                    openSea = SeaExit.OpenSea(sea);
-                    openVersion = sea.Version;
-                }
-                if (SeaExit.WalledIn(sea, riverExit, openSea))
-                {
-                    b[riverExit] = float.NaN;
-                    if (!walledLogged)
-                    {
-                        walledLogged = true;
-                        Log.Message($"[LivingLandscapes] River exit walled in (D3, the sea fill stage): the sea fill closed the exit at {riverExit % gx},{riverExit / gx} with new land; " +
-                                    "from now on the erosion model drains it over the lowest gap of its rim to the open sea.");
-                    }
-                }
-            }
             Outlets.KeepOneOutlet(b, h, gx, gz, regions, regionCount);
         };
     }
@@ -1139,8 +937,7 @@ public static class LandscapeGenerator
     /// Uplift, stream-power incision and hillslope creep. Rock strength is read from the beds exposed at each cell's
     /// current height (scaled to the tile's relief), so cutting down through a hard bed into a soft one speeds up.
     /// </summary>
-    private static float[] Erode(float[] uplift, float[] erodibility, System.Action<float[], float[]> baseLevels, float[] inflow, SeaState sea,
-        bool seaFillOn, SeaFillPass.Settings seaSettings,
+    private static float[] Erode(float[] uplift, float[] erodibility, System.Action<float[], float[]> baseLevels, float[] inflow, bool[] sea,
         float relief, int gx, int gz, GeologyGenerationExtension p, RockStrata strata, RockStrata.Site[] sites, float reliefCells,
         out int[] receiverOut, out float[] areaOut, out float modelTop, out float[] baseLevelOut, out float[] depositedOut,
         out ErosionKeepsOutput keepsOut, out ErosionLedger ledgerOut, float[] initialFloor = null,
@@ -1240,7 +1037,7 @@ public static class LandscapeGenerator
 
         for (int i = 0; i < n; i++)
         {
-            h[i] = sea != null && sea.Sea[i] ? 0f : uplift[i] * 0.01f;
+            h[i] = sea != null && sea[i] ? 0f : uplift[i] * 0.01f;
             // A world river's antecedent course (it starts below the ground around it).
             if (initialFloor != null && !float.IsNaN(initialFloor[i]))
                 h[i] = Mathf.Min(h[i], initialFloor[i]);
@@ -1265,19 +1062,6 @@ public static class LandscapeGenerator
         var depositBefore = new float[n];
         float keptTotal = 0f, deliveredTotal = 0f, sinkFillTotal = 0f, lostTotal = 0f, erodedTotal = 0f, yieldTotal = 0f;
         float passSinkFill = 0f, passLost = 0f;
-        // Cells the sea built into land (D3) and the height each took; the rest of the sea fill's own bookkeeping.
-        var builtLand = new bool[n];
-        var landHeight = new float[n];
-        // The sea keeps the river's sediment on every erosion step (owner decision 2026-12-17, option 1; rule R26 retired): the model's sea
-        // level never changes during the run, so nothing makes the early load different from the late one. Where it stops is set by laws:
-        // the mouth bar stalls under water (P29), islands grow only from stalled bars, the waves carry their share (rule, issue #331), and
-        // the jet's reach and room limit how far it goes. A sea that rises during the run belongs to the feature regions' timeline.
-        int windowStart = seaFillOn && sea != null ? 0 : int.MaxValue;
-        int seaPasses = 0;
-        int enclosedTotal = 0;
-        double seaDeliveredSum = 0.0, seaMetresSum = 0.0, seaProgradedSum = 0.0, seaWaveSum = 0.0;
-        SeaPassResult seaLastPass = null;
-        float lastMetresPerHeight = 0f;
         float inflowSum = 0f;
         for (int i = 0; i < n; i++)
             inflowSum += inflow[i];
@@ -1371,7 +1155,7 @@ public static class LandscapeGenerator
             // Uplift (not of the sea floor).
             for (int i = 0; i < n; i++)
             {
-                if ((sea == null || !sea.Sea[i]) && !builtLand[i])
+                if (sea == null || !sea[i])
                     h[i] += uplift[i];
             }
             CapAtBed();
@@ -1416,22 +1200,13 @@ public static class LandscapeGenerator
                 // The ledger path hands back what each base-level cell delivers; its arithmetic is Deposit's (pinned by ErosionDepositTests).
                 if (keepLedger)
                     DepositWithKeeps();
-                else if (iteration >= windowStart)
-                {
-                    // The sea fill settles each grain class over its own length (layer 21), so it needs the grain of what each mouth
-                    // delivers: the same pass with the grain tracked (bookkeeping only; the heights and loads are Apply's exactly).
-                    SupplyGrains();
-                    Array.Copy(deposited, depositBefore, n);
-                    ErosionDeposit.ApplyWithGrain(h, eroded, load, inflow, receiver, area, stack, count, outlet, sink, baseLevel, deposited,
-                        p.deposition, delivered, supplyGrain, keeps.inflowGrain, passGrain, deliveredGrain, out passSinkFill, out passLost);
-                }
                 else
                 {
                     Array.Copy(deposited, depositBefore, n);
                     ErosionDeposit.ApplyWithLedger(h, eroded, load, inflow, receiver, area, stack, count, outlet, sink, baseLevel, deposited,
                         p.deposition, delivered, out passSinkFill, out passLost);
                 }
-                // The ledger of this pass (double sums): where the load went, before the sea fill changes the mask.
+                // The ledger of this pass (double sums): where the load went.
                 double deliveredToSea = 0.0, deliveredToLandEdge = 0.0, kept = 0.0, erodedSum = 0.0;
                 for (int i = 0; i < n; i++)
                 {
@@ -1440,26 +1215,11 @@ public static class LandscapeGenerator
                         kept += Math.Max(0f, deposited[i] - depositBefore[i]);
                     if (delivered[i] > 0f)
                     {
-                        if (sea != null && sea.Sea[i])
+                        if (sea != null && sea[i])
                             deliveredToSea += delivered[i];
                         else
                             deliveredToLandEdge += delivered[i];
                     }
-                }
-                // The sea keeps part of what reaches it while sea level stands still (D3); the rest is carried away.
-                SeaPassResult seaPass = null;
-                if (iteration >= windowStart)
-                {
-                    float top = Mathf.Max(1e-6f, h.Max());
-                    lastMetresPerHeight = relief / top;
-                    seaPass = SeaFillPass.Run(sea, delivered, outlet, receiver, area, h, lastMetresPerHeight, seaSettings, landHeight, deliveredGrain);
-                    foreach (int cell in seaPass.Cells)
-                    {
-                        builtLand[cell] = true;
-                        h[cell] = landHeight[cell];
-                    }
-                    seaPasses++;
-                    enclosedTotal += seaPass.EnclosedCells;
                 }
                 ledger.Eroded += erodedSum;
                 ledger.Yield += ErosionLedger.YieldDivisor(eroded, outlet, out _) * inflowSum;
@@ -1467,23 +1227,7 @@ public static class LandscapeGenerator
                 ledger.Lake += passSinkFill;
                 ledger.Lost += passLost;
                 ledger.LandEdgeOutlet += deliveredToLandEdge;
-                if (seaPass != null)
-                {
-                    ledger.RetainedAtSea += seaPass.Retained;
-                    ledger.RemovedByWaves += seaPass.RemovedByWaves;
-                    ledger.WashloadAtSea += seaPass.Washload;
-                    ledger.NoRoom += seaPass.NoRoom;
-                    ledger.PastMapEdge += seaPass.PastMapEdge;
-                    seaProgradedSum += seaPass.Prograded;
-                    seaWaveSum += seaPass.WaveSpread;
-                    seaDeliveredSum += seaPass.Delivered;
-                    seaMetresSum += seaPass.Metres;
-                    seaLastPass = seaPass;
-                }
-                else
-                {
-                    ledger.RemovedByWaves += deliveredToSea;
-                }
+                ledger.Sea += deliveredToSea;
             }
 
             // Hillslope creep.
@@ -1551,17 +1295,9 @@ public static class LandscapeGenerator
         }
         ledgerOut = ledger;
         if (sea != null)
-        {
-            float mph = lastMetresPerHeight > 0f ? lastMetresPerHeight : relief / Mathf.Max(1e-6f, h.Max());
-            Log.Message($"[LivingLandscapes] Sea fill (D3): {(seaFillOn ? $"on, every erosion step ({seaPasses} passes)" : "off (-ll-sea-fill=off)")}, " +
-                        $"{sea.Initial} sea cells in the model, {sea.Promoted - enclosedTotal} filled to land and {enclosedTotal} cut off from the open sea and made land ({(float)sea.Promoted / Mathf.Max(1, sea.Initial):P1} of the sea), " +
-                        $"sediment delivered to the sea in real units {seaMetresSum:G4} m of model-cell sea floor summed over cells (the world rivers' capacity load over the slope from their entry, Bagnold over {p.terrainChannels.sediment.accumulationYears:F0} years); " +
-                        $"ledger in model height units: eroded {ledger.Eroded:G5} + yield {ledger.Yield:G5} = kept {ledger.Kept:G5} + lake {ledger.Lake:G5} + retained at sea {ledger.RetainedAtSea:G5} " +
-                        $"+ removed by waves {ledger.RemovedByWaves:G5} + washload past the jet {ledger.WashloadAtSea:G5} + no room {ledger.NoRoom:G5} + carried past the map edge to the next tile {ledger.PastMapEdge:G5} (of retained, laid by the front's advance {seaProgradedSum:G5}, laid round the mouths by the waves {seaWaveSum:G5}) + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
-                        $"main mouth, last pass: Q_s {seaLastPass?.MainQs:G4} m, Q_w {seaLastPass?.MainQw:G4} m, R {seaLastPass?.MainR:G4}, kept {seaLastPass?.MainRetainedMetres:G4} m, raised {seaLastPass?.MainRaisedCells:F0} cells by {seaLastPass?.MainThickness:G3} m on average, front built out to {seaLastPass?.MainFrontReach:F0} map cells; " +
-                        $"its jet (settling law): speed {seaLastPass?.MainSpeed:G3} m/s, depth {seaLastPass?.MainDepth:G3} m, grain {seaLastPass?.MainGrain:F2}, settles within reach {seaLastPass?.MainSettlingShare:P1} at a mean {seaLastPass?.MainSettleDistance:F1} map cells from the mouth (reach {seaLastPass?.MainReach:F0}); " +
+            Log.Message($"[LivingLandscapes] Erosion model ledger, in model height units: eroded {ledger.Eroded:G5} + yield {ledger.Yield:G5} = kept {ledger.Kept:G5} + lake {ledger.Lake:G5} " +
+                        $"+ handed to the sea {ledger.Sea:G5} (leaves this model; the map's river step lays the rivers' load there) + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
                         $"+ dropped by the outlet clamp and bed cap {ledger.Dropped:G5} (closure {ledger.Closure:F6}; against the eroded ground alone {ledger.ErodedClosure:F6}).");
-        }
         receiverOut = receiver;
         areaOut = area;
         baseLevelOut = baseLevel;

@@ -6,7 +6,7 @@ namespace LivingLandscapes.Geology;
 /// <summary>
 /// Where a river that enters still water lays its load (principle P27, the jet settling kernel): density exp(-x / settle) along the
 /// jet axis times a Gaussian across it whose half-width is w / 2 + spreadRate x. Extracted from <c>Sediment.Jet</c> so the same
-/// numbers serve the channel stage and the sea fill (<see cref="SeaFill"/>). Game-free: no RimWorld or Verse types.
+/// numbers serve the channel stage. Game-free: no RimWorld or Verse types.
 /// </summary>
 public static class JetKernel
 {
@@ -54,9 +54,11 @@ public static class JetKernel
     /// The shape of a jet profile on the map, which depends only on the mouth (cell, axis, water level) and the march's
     /// half-widths, not on the grain class: every cell of the box around the mouth that lies from half a cell behind it to
     /// <paramref name="steps"/> cells along the axis, whose <paramref name="natural"/> ground is no higher than
-    /// <paramref name="level"/>, with its bin (bin = round(along)) and its Gaussian across the axis of half-width
-    /// <paramref name="halfWidth"/>[bin] (cells more than 3 half-widths aside are left out). <paramref name="binSum"/>[bin] is the
-    /// sum of the Gaussians of the bin's cells (0 when the bin has no cell: off the map, blocked, or beyond the Gaussian cut).
+    /// <paramref name="level"/>, with its bin and its Gaussian across the axis of half-width
+    /// <paramref name="halfWidth"/>[bin] (cells more than 3 half-widths aside are left out). A cell lies between two bins (one per cell of
+    /// length along the axis) and belongs to each by how near it is, so it has an entry for both. With whole cells in the nearest bin, a
+    /// slanting axis gave neighbouring bins one and two rows of cells in turn, and the bins' equal loads drew stripes across the jet.
+    /// <paramref name="binSum"/>[bin] is the sum of the Gaussians (times that nearness) of the bin's cells (0 when the bin has no cell: off the map, blocked, or beyond the Gaussian cut).
     /// Compute it once per mouth and pass it to <see cref="ProfileWeights(List{ValueTuple{int, int, float}}, float[], float[], int, List{ValueTuple{int, float, float}}, out float)"/>
     /// once per class.
     /// </summary>
@@ -84,12 +86,17 @@ public static class JetKernel
                 int i = z * sizeX + x;
                 if (natural[i] > level)
                     continue;
-                int bin = Mathf.Max(Mathf.RoundToInt(along), 0);
-                if (bin >= steps || Mathf.Abs(side) > 3f * halfWidth[bin])
-                    continue;
-                float g = (float)Principles.PrincipleMath.Gaussian(side, halfWidth[bin]);
-                binSum[bin] += g;
-                shape.Add((i, bin, g));
+                float at = Mathf.Max(along, 0f);
+                int near = (int)at;
+                for (int bin = near; bin <= near + 1; bin++)
+                {
+                    float share = 1f - Mathf.Abs(at - bin);
+                    if (share <= 0f || bin >= steps || Mathf.Abs(side) > 3f * halfWidth[bin])
+                        continue;
+                    float g = share * (float)Principles.PrincipleMath.Gaussian(side, halfWidth[bin]);
+                    binSum[bin] += g;
+                    shape.Add((i, bin, g));
+                }
             }
         }
     }

@@ -139,17 +139,6 @@
         <areaExponent>0.5</areaExponent>
         <hillslopeDiffusion>0.12</hillslopeDiffusion>
         <regionalUpliftBias>0.5</regionalUpliftBias>
-        <!-- Deltas (DELTA-MODEL-PLAN.md D3): the sea keeps river sediment on every erosion step (R26 retired 2026-12-17). The waves' capacity
-             at the biggest mouth is energy / waveEnergyReference of its own load (river-to-wave ratio R = reference / energy; a rule authorised 2026-12-17, issue #331);
-             the sea fill lays the river's real load (no hand-set amount, issue #274 layer 24); the energy is a stand-in (R27) until
-             each shore cell has its own exposure: low at a RiverDelta tile, higher on an open coast. The jet settles each grain class over its own
-             settling length (speed x depth / fall speed), the speed falling as the jet spreads (P27, the map-drawing step's law). One scale for delta size, never per hilliness. -->
-        <deltaWaveEnergy>0.1</deltaWaveEnergy>
-        <openWaveEnergy>0.9</openWaveEnergy>
-        <waveEnergyReference>0.45</waveEnergyReference>
-        <seaJetMaxReach>50</seaJetMaxReach>
-        <seaJetWindowMargin>8</seaJetWindowMargin>
-        <seaJetSpread>0.12</seaJetSpread>
         <!-- Channel network (rules V1-V3): channels first, valleys follow; widths compressed to map scale. -->
         <network>
           <sourceShare>0.02</sourceShare>
@@ -286,7 +275,7 @@
   <LivingLandscapes.Environment.EnvironmentLayerDef>
     <defName>LL_SeaDeposit</defName>
     <label>sea deposit</label>
-    <description>Metres of river sediment the sea kept and laid on its floor in front of the river mouths: the mouth bars, the shallow fan and the delta front. Zero on land and where the sea laid nothing.</description>
+    <description>Metres of sediment the map's rivers laid on the sea floor in front of their mouths. Zero on land and where nothing was laid.</description>
     <workerClass>LivingLandscapes.Layers.SeaDepositWorker</workerClass>
     <precision>UShort</precision>
     <unit>m</unit>

@@ -729,7 +729,6 @@ public static partial class Sediment
                     seepEnds[SeepEndLowPoint] += units;
             }
         }
-        grains.OpenSeaMouth = new float[classes];
         var own = new float[classes];
         var carriedHere = new float[classes];
         var settlesHere = new float[classes];
@@ -835,8 +834,6 @@ public static partial class Sediment
                 GrainClass g = p.grains[k];
                 if (amount > 0f && jet)
                 {
-                    if (OpenSea(c))
-                        grains.OpenSeaMouth[k] += amount;
                     // The jet settles each class over its own length; what is left suspended or unlaid spreads over the still region.
                     float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
                     float unlaid;

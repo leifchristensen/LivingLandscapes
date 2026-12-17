@@ -114,10 +114,13 @@ public sealed class DepositLedger
     {
     }
 
-    /// <summary>The ledger of <paramref name="p"/>: kappa from its physical conversion.</summary>
-    public DepositLedger(SedimentSettings p)
+    /// <summary>
+    /// The ledger of <paramref name="p"/>: kappa from its physical conversion, over <paramref name="timeShare"/> of the accumulation time
+    /// (kappa is proportional to the time: <see cref="Principles.SedimentBudget.MetresPerBudgetUnit"/>).
+    /// </summary>
+    public DepositLedger(SedimentSettings p, float timeShare = 1f)
     {
-        Kappa = KappaOf(p);
+        Kappa = KappaOf(p) * timeShare;
     }
 
     /// <summary>

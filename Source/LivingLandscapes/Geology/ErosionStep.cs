@@ -83,7 +83,7 @@ namespace LivingLandscapes.Geology
         /// Water cannot circle: a loop in the receivers (only possible where a world river's fixed course meets steepest-descent routing,
         /// for example a walled-in river exit whose lowest neighbour on the filled surface is the course cell that drains into it, L15
         /// round 3, #305) is opened by the closed-basin fill. Each cell of a loop, and each cell on its way out, takes the next cell of
-        /// the path whose highest point on <paramref name="filled"/> is lowest (<see cref="SeaExit.SpillRoutes"/>) to a cell that already
+        /// the path whose highest point on <paramref name="filled"/> is lowest (<see cref="SpillPaths.SpillRoutes"/>) to a cell that already
         /// drains to a base level (the first <paramref name="count"/> cells of <paramref name="stack"/>, from <see cref="Order"/>). Those
         /// paths form a tree that ends in draining cells, so no loop is left; nothing else changes. Returns the number of loops opened.
         /// </summary>
@@ -121,7 +121,7 @@ namespace LivingLandscapes.Geology
             }
             if (loops == 0)
                 return 0;
-            int[] next = SeaExit.SpillRoutes(filled, drains, gx, gz, out _);
+            int[] next = SpillPaths.SpillRoutes(filled, drains, gx, gz, out _);
             var rerouted = new bool[n];
             foreach (int start in loopCells)
             {

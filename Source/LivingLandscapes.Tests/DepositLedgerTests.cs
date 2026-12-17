@@ -848,4 +848,20 @@ public class DepositLedgerTests
         // separate delivery step is needed (the map probe of step W1 says the same thing on real maps, with real numbers).
         Assert.True(Sum(alluvium) > onStanding, "nothing is laid outside standing water: the profile is all lake");
     }
+
+    [Fact]
+    public void TheAggradationPassesTogetherLayTheLoadOnce()
+    {
+        // Each pass stands for an even share of the accumulation time, so the passes lay one load between them, however many there are.
+        var p = new SedimentSettings();
+        float whole = new DepositLedger(p).Metres(2f);
+        foreach (int passes in new[] { 1, 3, 7 })
+        {
+            float sum = 0f, share = new FeedbackSettings { passes = passes }.PassShare;
+            for (int i = 0; i < passes; i++)
+                sum += new DepositLedger(p, share).Metres(2f);
+            Assert.Equal(whole, sum, 3);
+        }
+        Assert.Equal(0f, new FeedbackSettings { passes = 0 }.PassShare);
+    }
 }

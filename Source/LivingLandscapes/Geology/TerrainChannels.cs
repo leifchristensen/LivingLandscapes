@@ -100,14 +100,9 @@ public static partial class TerrainChannels
             dischargeScale = OwnDischargeScale(filled, receiver, inflow, worldSource, runoff, threshold, mapSpread, sizeX, sizeZ, p,
                 worldRiverWidth, worldFlow, loss, runoffAt, lakeShare, out ownWater);
         float[] carried = null, seepCapacity = null;
-        // Dev: -ll-feedback=share,passes overrides the feedback tuning for sweeps.
+        // Dev: -ll-feedback=passes overrides the number of rounds for sweeps (they always lay one load between them).
         if (GenCommandLine.TryGetCommandLineArg("ll-feedback", out string feedbackArg))
-        {
-            string[] parts = feedbackArg.Split(',');
-            p.feedback.aggradationShare = float.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
-            if (parts.Length > 1)
-                p.feedback.passes = int.Parse(parts[1]);
-        }
+            p.feedback.passes = int.Parse(feedbackArg);
         // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration.
         if (GenCommandLine.TryGetCommandLineArg("ll-flood", out string floodArg))
             p.sediment.floodShare = float.Parse(floodArg, System.Globalization.CultureInfo.InvariantCulture);
@@ -346,7 +341,7 @@ public static partial class TerrainChannels
                 }
             }
             Log.Message($"[LivingLandscapes] Delta report: {DeltaReport(mouth, coast, hilliness, cells, receiver, main, world, discharge, filled, height, width, depth, sea, seaLevel, system, sizeX, sizeZ, p, branchesToSea, seaDeposited)}; " +
-                        $"shape: {DeltaShape(Coastline.LastBuilt, Coastline.OriginalWater, height, seaLevel, sizeX, sizeZ, shapeMouth, shapeMouth >= 0 ? depth[shapeMouth] : 0f, mouth.SeaDirection, LandscapeGenerator.LastLedger)}");
+                        $"shape: {DeltaShape(BuiltLand(Coastline.OriginalWater, height, seaLevel), Coastline.OriginalWater, height, seaLevel, sizeX, sizeZ, shapeMouth, shapeMouth >= 0 ? depth[shapeMouth] : 0f, mouth.SeaDirection, LandscapeGenerator.LastLedger)}");
         }
         return system;
     }
