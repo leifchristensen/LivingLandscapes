@@ -210,7 +210,8 @@ public class PlantEcologyDef : Def
 
     private static void NoteEstimated(ThingDef def)
     {
-        if (def.GetModExtension<PlantHabitat>()?.coldLimit is float c && !float.IsNaN(c))
+        var habitat = def.GetModExtension<PlantHabitat>();
+        if (habitat != null && !float.IsNaN(habitat.coldLimit) && !float.IsNaN(habitat.heatLimit))
             return;
         if (warned.Add(def))
             Log.Message($"[LivingLandscapes] {def.defName} has no coldLimit/heatLimit in its PlantHabitat; limits estimated from its growth temperatures (add them to its habitat XML, Docs/HABITAT-XML.md).");
