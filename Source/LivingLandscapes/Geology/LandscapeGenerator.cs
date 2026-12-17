@@ -382,6 +382,27 @@ public static class LandscapeGenerator
             }
             float[] seaNow = seaDepth;
             var land = new LandMeans(meanUplift, meanErodibility, i => seaNow == null || seaNow[i] <= 0f, gx, gz);
+            // The valley's bends grow in that rock, by the law the river bends by (owner 2026-12-17), and the regions are laid along them.
+            float highest = Mathf.Max(1e-6f, meanUplift.Max());
+            int CellAt(Vector2 m) => Mathf.Clamp(Mathf.RoundToInt(m.y), 0, gz - 1) * gx + Mathf.Clamp(Mathf.RoundToInt(m.x), 0, gx - 1);
+            RockStrata beds = strata;
+            float StrengthAt(Vector2 m) => beds.Strength(sites[CellAt(m)], meanUplift[CellAt(m)] / highest * reliefCells);
+            float regionK = Mathf.Max(1e-6f, k.Max());
+            var reach = new Dictionary<string, float>();
+            float SinuosityAt(Vector2 m, float channel)
+            {
+                // The channel regimes, read with what is known before there is ground: the river's own discharge, the valley width law
+                // and the rock. A world river's bed is nearly level at map scale, so the slope is taken as 0.
+                reach["Discharge"] = Mathf.Log10(Mathf.Max(1f, Principles.HydraulicGeometry.DischargeForWidthFloat(channel, p.terrainChannels.widthPerSqrtDischarge)));
+                reach["Slope"] = 0f;
+                reach["BankStrength"] = StrengthAt(m);
+                reach["Confinement"] = band.TileValleyInChannelWidths(p, tile.Hilliness, p.network.worldRiverWidth, modelGrid, channel);
+                return WaterRegimes.Nudges(reach, regime, out _).sinuosity;
+            }
+            bool centreFeature = regime != null && (regime.basinUpliftDrop > 0f || regime.knobErodibility < 1f);
+            band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * k[CellAt(m)] / regionK, SinuosityAt);
+            foreach (FeatureRegion along in plan.Regions.Where(r => r.kind == ShapeKind.Polyline))
+                FeaturePlan.LayBand(along, band.FractionPieces);
             string widths = band.SetValleyWidths(valley, others, land, modelGrid, p, world.Hilliness, p.network.worldRiverWidth);
             // The water regime's basin or knob at the river centre is sized from the valley's width there (design 5.1).
             plan.ResizeRegimeCentre(map, water, WorldRiverBand.OuterExtentNear(valley, modelGrid, riverCentre) * mapCellsPerModelCell

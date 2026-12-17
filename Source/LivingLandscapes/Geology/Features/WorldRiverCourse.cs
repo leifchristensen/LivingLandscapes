@@ -5,101 +5,116 @@ using UnityEngine;
 namespace LivingLandscapes.Geology;
 
 /// <summary>
-/// The centre line of a world river's band, drawn from world facts only, before any ground exists (design PHASE2-DESIGN.md
-/// 4.2). Each leg (an entry to the river centre, the river centre to the exit on the map window) is bent the way vanilla bends
-/// its rivers (<c>TileMutatorWorker_River.GetDisplacedPoint</c>): an offset across the leg of amplitude x 4t(1-t) x noise
-/// sampled along the leg, so the ends stay where the world puts them. A bend tighter than a channel can turn
-/// (<see cref="Principles.FlowMomentum.MinBendRadius"/>) halves the leg's amplitude until it is not. Game-free: the noise is
-/// passed in. All lengths in map cells.
+/// The centre line of a world river's valley (issue 293). The world map gives where the river crosses the map's edge and where rivers
+/// meet; between those points the line grows its bends by the law the river itself bends by (<see cref="MeanderGrowth"/>: momentum,
+/// friction and bank scour), reading how erodible the rock is along it. It is grown before any ground exists: a river that bends while
+/// it cuts down leaves a valley with its bends, so the land is shaped round this line. No game calls, so unit tests link this file.
 /// </summary>
 public static class WorldRiverCourse
 {
-    /// <summary>Vanilla's bend amplitude (map cells) and wavelength factor (6 / the river's vanilla width).</summary>
-    public const float VanillaAmplitude = 40f, VanillaWidthFactor = 6f;
-
-    /// <summary>Vanilla's bend noise (<c>TileMutatorWorker_River.GetCurveFrequency</c>): Perlin frequency, two octaves, persistence 1.</summary>
-    public const double VanillaFrequency = 0.007;
-
-    /// <summary>A channel bends no tighter than this many of its widths (owner decision 12a-4).</summary>
-    public const double BendRadiusWidths = 2.5;
-
-    /// <summary>How many times a leg's amplitude is halved before it is drawn straight (design 4.2).</summary>
-    public const int MaxHalvings = 10;
-
-    /// <summary>
-    /// One leg bent: points one map cell apart from <paramref name="from"/> to <paramref name="to"/> (both kept exactly).
-    /// </summary>
-    /// <param name="widthOnMap">Vanilla's map width of the river (sets the bend wavelength, as vanilla).</param>
-    /// <param name="channelWidth">The river's planned channel width (map cells): the tightest-bend law's width.</param>
-    /// <param name="noise">The bend noise at a sample coordinate (vanilla: Perlin, frequency 0.007, two octaves), about -1..1.</param>
-    /// <param name="halvings">How often the amplitude was halved; <see cref="MaxHalvings"/> + 1 when the leg was drawn straight.</param>
-    /// <param name="onMap">
-    /// Whether a point lies on the map. A leg's ends are where the world map has the river cross the map's edge (or meet), so
-    /// no point between them may leave the map: a leg that would is bent less, as a leg that bends too tightly is. Null: no test.
-    /// </param>
-    /// <param name="endReach">Points this close (map cells) to either end are not tested by <paramref name="onMap"/>: the ends
-    /// lie on the model's cell centres, which can sit up to one model cell beyond the map's edge.</param>
-    /// <param name="reason">Which check reduced the leg ("bend radius", "map edge" or both); null when it was not reduced.</param>
-    public static List<Vector2> Bend(Vector2 from, Vector2 to, float widthOnMap, float channelWidth, Func<float, float> noise,
-        out int halvings, out string reason, float amplitude = VanillaAmplitude, Func<Vector2, bool> onMap = null, float endReach = 0f)
+    /// <summary>What a valley line grows in: the rock and the river, by map position.</summary>
+    public sealed class Conditions
     {
-        double rMin = Principles.FlowMomentum.MinBendRadius(channelWidth, BendRadiusWidths);
-        bool tight = false, off = false;
-        for (halvings = 0; halvings <= MaxHalvings; halvings++)
-        {
-            List<Vector2> line = Displaced(from, to, widthOnMap, noise, amplitude);
-            bool tooTight = TightestRadius(line) < rMin;
-            bool leaves = onMap != null && !StaysOn(line, onMap, endReach);
-            if (!tooTight && !leaves)
-            {
-                reason = Reason(tight, off);
-                return line;
-            }
-            tight |= tooTight;
-            off |= leaves;
-            amplitude *= 0.5f;
-        }
-        reason = Reason(tight, off);
-        return Displaced(from, to, widthOnMap, noise, 0f);
+        /// <summary>How erodible the bank is at a map position (relative; hard rock near 0).</summary>
+        public Func<Vector2, float> Erodibility;
+
+        /// <summary>The sinuosity a river of a given width asks for at a map position (from the channel regimes).</summary>
+        public Func<Vector2, float, float> Sinuosity;
+
+        /// <summary>Smooth noise along the river, by distance in channel widths: the unevenness of real banks the bends grow from.</summary>
+        public Func<float, float> Seed;
+
+        /// <summary>Size of that unevenness, in channel widths.</summary>
+        public float SeedWidths;
+
+        public MeanderGrowth.Settings Growth;
     }
 
-    private static string Reason(bool tight, bool off) =>
-        tight && off ? "bend radius and map edge" : tight ? "bend radius" : off ? "map edge" : null;
-
-    /// <summary>Vanilla's displacement along a straight leg, sampled one map cell apart.</summary>
-    public static List<Vector2> Displaced(Vector2 from, Vector2 to, float widthOnMap, Func<float, float> noise, float amplitude)
+    /// <summary>Points one map cell apart from one position to another, both kept exactly.</summary>
+    public static List<Vector2> Straight(Vector2 from, Vector2 to)
     {
-        Vector2 d = to - from;
-        float length = d.magnitude;
-        int n = Math.Max(1, (int)Math.Ceiling(length));
-        var normal = length > 1e-6f ? new Vector2(-d.y / length, d.x / length) : Vector2.zero;
-        float factor = VanillaWidthFactor / Math.Max(widthOnMap, 1e-3f);
-        var line = new List<Vector2>(n + 1) { from };
-        for (int k = 1; k < n; k++)
-        {
-            float t = (float)k / n;
-            float hump = 4f * t * (1f - t);
-            line.Add(from + d * t + normal * (amplitude * hump * noise(t * length * factor)));
-        }
+        int n = Math.Max(1, (int)Math.Ceiling((to - from).magnitude));
+        var line = new List<Vector2>(n + 1);
+        for (int k = 0; k < n; k++)
+            line.Add(from + (to - from) * ((float)k / n));
         line.Add(to);
         return line;
     }
 
     /// <summary>
-    /// Whether every interior point of a line passes the test, leaving out points within <paramref name="endReach"/> of either
-    /// end (the ends are the world's and are not tested).
+    /// Grows a river's bends from its line between the world's points. The ends stay where they are. With <paramref name="held"/> at
+    /// least 0 that point stays too (rivers meet there) and the line leaves it along <paramref name="leaving"/>, the direction of the
+    /// joined momentum.
     /// </summary>
-    public static bool StaysOn(IList<Vector2> line, Func<Vector2, bool> onMap, float endReach = 0f)
+    /// <param name="line">The line to start from, points about one map cell apart.</param>
+    /// <param name="width">Channel width (map cells) at each point.</param>
+    /// <param name="split">Where the held point lies in the result (-1 without one).</param>
+    public static List<Vector2> Grow(IList<Vector2> line, IList<float> width, int held, Vector2 leaving, Conditions conditions,
+        out int split, out MeanderGrowth.Result result)
     {
-        Vector2 first = line[0], last = line[line.Count - 1];
-        for (int k = 1; k + 1 < line.Count; k++)
+        int n = line.Count;
+        var arc = new float[n];
+        for (int i = 1; i < n; i++)
+            arc[i] = arc[i - 1] + (line[i] - line[i - 1]).magnitude;
+        float length = arc[n - 1], inWidths = 0f;
+        var nodes = new List<MeanderGrowth.Node>(n);
+        for (int i = 0; i < n; i++)
         {
-            if ((line[k] - first).magnitude <= endReach || (line[k] - last).magnitude <= endReach)
-                continue;
-            if (!onMap(line[k]))
-                return false;
+            float w = Math.Max(width[i], 1f);
+            if (i > 0)
+                inWidths += (arc[i] - arc[i - 1]) / w;
+            // World rivers run far below the critical speed (F^2 well under 0.1 against a scour factor of 2.89): left out before
+            // there is ground to read a slope from.
+            float memory = (float)Principles.ChannelPlanform.AdaptationLength(Principles.ChannelPlanform.MeanderWavelength(w), 0.0, conditions.Growth.ScourFactor);
+            Vector2 t = line[Math.Min(n - 1, i + 2)] - line[Math.Max(0, i - 2)];
+            t = t.magnitude > 1e-5f ? t * (1f / t.magnitude) : new Vector2(1f, 0f);
+            // Held at its ends, free beyond one memory length: the water cannot turn faster than it forgets the way it was going.
+            float free = Smooth(Math.Min(arc[i], length - arc[i]) / Math.Max(Math.Min(memory, length * 0.25f), 4f));
+            Vector2 p = line[i];
+            if (held >= 0)
+            {
+                float s = arc[i] - arc[held], near = Smooth(Math.Abs(s) / Math.Max(memory, 4f));
+                free = Math.Min(free, near);
+                if (s > 0f && near < 1f && leaving.magnitude > 0f)
+                    p = (line[held] + leaving * s) * (1f - near) + p * near;
+            }
+            p += new Vector2(-t.y, t.x) * (conditions.SeedWidths * w * conditions.Seed(inWidths) * free);
+            nodes.Add(new MeanderGrowth.Node
+            {
+                X = p.x, Z = p.y, Width = w, Speed = 1f, Erodibility = Math.Max(0f, conditions.Erodibility(line[i])), Memory = memory, Free = free,
+                Room = float.MaxValue, AxisX = line[i].x, AxisZ = line[i].y, Index = i, Target = Math.Max(1f, conditions.Sinuosity(line[i], w)),
+            });
         }
-        return true;
+        result = MeanderGrowth.Grow(nodes, conditions.Growth);
+        var grown = new List<Vector2>(result.Line.Count);
+        foreach (MeanderGrowth.Node node in result.Line)
+            grown.Add(new Vector2(node.X, node.Z));
+        // The world's points are kept exactly (an end can lie up to one model cell beyond the map, where the growth does not go).
+        grown[0] = line[0];
+        grown[grown.Count - 1] = line[n - 1];
+        split = -1;
+        if (held >= 0)
+        {
+            float best = float.MaxValue;
+            for (int i = 1; i + 1 < grown.Count; i++)
+            {
+                float d = (grown[i] - line[held]).magnitude;
+                if (d < best)
+                {
+                    best = d;
+                    split = i;
+                }
+            }
+            if (split >= 0)
+                grown[split] = line[held];
+        }
+        return grown;
+    }
+
+    private static float Smooth(float t)
+    {
+        t = Math.Max(0f, Math.Min(1f, t));
+        return t * t * (3f - 2f * t);
     }
 
     /// <summary>The heading (degrees, 0 along +x, counter-clockwise) of a line's first or last segment.</summary>
@@ -107,28 +122,5 @@ public static class WorldRiverCourse
     {
         Vector2 d = atEnd ? line[line.Count - 1] - line[line.Count - 2] : line[1] - line[0];
         return (float)(Math.Atan2(d.y, d.x) * 180.0 / Math.PI);
-    }
-
-    /// <summary>
-    /// The tightest bend radius (map cells) of a line at its interior points, from each point and its two neighbours
-    /// (the circle through three points); infinite for a straight line. The two ends are not interior.
-    /// </summary>
-    public static double TightestRadius(IList<Vector2> line)
-    {
-        double tightest = double.PositiveInfinity;
-        for (int k = 1; k + 1 < line.Count; k++)
-            tightest = Math.Min(tightest, Radius(line[k - 1], line[k], line[k + 1]));
-        return tightest;
-    }
-
-    /// <summary>Radius of the circle through three points; infinite when they lie on a line.</summary>
-    public static double Radius(Vector2 a, Vector2 b, Vector2 c)
-    {
-        double abx = b.x - a.x, aby = b.y - a.y, bcx = c.x - b.x, bcy = c.y - b.y, cax = a.x - c.x, cay = a.y - c.y;
-        double cross = abx * (c.y - a.y) - aby * (c.x - a.x);
-        if (Math.Abs(cross) < 1e-9)
-            return double.PositiveInfinity;
-        double ab = Math.Sqrt(abx * abx + aby * aby), bc = Math.Sqrt(bcx * bcx + bcy * bcy), ca = Math.Sqrt(cax * cax + cay * cay);
-        return ab * bc * ca / (2 * Math.Abs(cross));
     }
 }

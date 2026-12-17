@@ -37,7 +37,7 @@ public static class MeanderGrowth
         public float Room;
         /// <summary>Where the valley axis passes (cells): the line may stray from it by <see cref="Room"/> only.</summary>
         public float AxisX, AxisZ;
-        /// <summary>Position along the original course (in nodes): carried with the node, so ground levels can be read for it.</summary>
+        /// <summary>Position along the original course (in nodes, so node i starts with i): carried with the node, so ground levels can be read for it.</summary>
         public float Index;
         /// <summary>The sinuosity this reach asks for (channel length over valley length).</summary>
         public float Target;
@@ -237,6 +237,7 @@ public static class MeanderGrowth
                 line[i] = nd;
             }
             line = Resample(line);
+            HoldAsAtStart(line, start);
             if (step % 8 == 7)
                 line = CutOff(line, p, result.Cutoffs);
         }
@@ -246,6 +247,22 @@ public static class MeanderGrowth
         if (result.Sinuosity >= target)
             result.ReachedTarget = true;
         return result;
+    }
+
+    /// <summary>
+    /// How free each node is, read again from the starting line by its place along it. Resampling every step would otherwise smear a
+    /// held point into its neighbours, and a junction would drift away from where the rivers meet.
+    /// </summary>
+    private static void HoldAsAtStart(List<Node> line, IList<Node> start)
+    {
+        for (int i = 0; i < line.Count; i++)
+        {
+            Node nd = line[i];
+            int lo = Math.Max(0, Math.Min(start.Count - 1, (int)nd.Index)), hi = Math.Min(start.Count - 1, lo + 1);
+            float t = Math.Max(0f, Math.Min(1f, nd.Index - lo));
+            nd.Free = start[lo].Free + (start[hi].Free - start[lo].Free) * t;
+            line[i] = nd;
+        }
     }
 
     /// <summary>

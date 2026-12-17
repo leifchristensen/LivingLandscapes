@@ -279,17 +279,27 @@ public class FeaturePlan
             contributions = template.contributions,
             points = new List<Vector2>(), sizes = new List<float>(), edges = new List<float>(), pieceStarts = new List<int>(),
         };
+        LayBand(region, course);
+        return region;
+    }
+
+    /// <summary>Lays a band region along courses (again): its vertices, each with the region's own size and edge.</summary>
+    public static void LayBand(FeatureRegion region, List<List<Vector2>> course)
+    {
+        region.points.Clear();
+        region.sizes.Clear();
+        region.edges.Clear();
+        region.pieceStarts.Clear();
         foreach (List<Vector2> piece in course)
         {
             region.pieceStarts.Add(region.points.Count);
             foreach (Vector2 v in piece)
             {
                 region.points.Add(v);
-                region.sizes.Add(template.size);
-                region.edges.Add(template.edge);
+                region.sizes.Add(region.size);
+                region.edges.Add(region.edge);
             }
         }
-        return region;
     }
 
     private static FeatureRegion Placed(FeatureRegion template, Vector2 direction, Vector2 origin) => new FeatureRegion

@@ -145,78 +145,55 @@ public class RiverBandTests
     private static Func<float, float> Noise(int seed) =>
         x => (float)(0.6 * Math.Sin(2 * Math.PI * 0.007 * x + seed) + 0.4 * Math.Sin(2 * Math.PI * 0.014 * x + 2.1 * seed));
 
-    [Theory]
-    [InlineData(4f, 3f)]
-    [InlineData(30f, 24f)]
-    public void BentLeg_KeepsItsEnds_AndNoBendTighterThanTheLaw(float widthOnMap, float channel)
+    private static WorldRiverCourse.Conditions Soft(Func<Vector2, float> erodibility = null, float sinuosity = 1.5f) => new WorldRiverCourse.Conditions
     {
-        Vector2 a = new Vector2(10f, 20f), b = new Vector2(180f, 140f);
-        List<Vector2> line = WorldRiverCourse.Bend(a, b, widthOnMap, channel, Noise(3), out _, out _);
+        Erodibility = erodibility ?? (_ => 0.5f), Sinuosity = (_, _) => sinuosity, SeedWidths = 0.3f,
+        Seed = x => (float)(0.6 * Math.Sin(0.57 * x + 1.0) + 0.4 * Math.Sin(1.3 * x)),
+        Growth = new MeanderGrowth.Settings { MapSizeX = 250, MapSizeZ = 250 },
+    };
+
+    private static List<Vector2> Grown(Vector2 from, Vector2 to, float width, WorldRiverCourse.Conditions conditions, out MeanderGrowth.Result result)
+    {
+        List<Vector2> line = WorldRiverCourse.Straight(from, to);
+        return WorldRiverCourse.Grow(line, Enumerable.Repeat(width, line.Count).ToList(), -1, Vector2.zero, conditions, out _, out result);
+    }
+
+    [Theory]
+    [InlineData(4f)]
+    [InlineData(7.5f)]
+    public void ValleyLine_KeepsItsEnds_WindsAsAsked_AndStaysOnTheMap(float width)
+    {
+        // The ends may lie one model cell beyond the map.
+        Vector2 a = new Vector2(-2f, 120f), b = new Vector2(251f, 130f);
+        List<Vector2> line = Grown(a, b, width, Soft(), out MeanderGrowth.Result result);
         Assert.Equal(a, line[0]);
         Assert.Equal(b, line[line.Count - 1]);
-        Assert.True(WorldRiverCourse.TightestRadius(line) >= Principles.FlowMomentum.MinBendRadius(channel, 2.5));
-        for (int k = 1; k < line.Count; k++)
-            Assert.InRange((line[k] - line[k - 1]).magnitude, 0.5f, 3f); // samples about one map cell apart
+        Assert.True(result.ReachedTarget, $"stopped at {result.Sinuosity} after {result.Steps} steps");
+        Assert.All(line.Skip(1).Take(line.Count - 2), q => Assert.True(q.x >= 0f && q.y >= 0f && q.x <= 250f && q.y <= 250f, $"{q} off the map"));
     }
 
     [Fact]
-    public void BentLeg_SameSeedSameCourse()
+    public void ValleyLine_BendsInSoftRock_AndHardlyInHard()
     {
-        Vector2 a = new Vector2(0f, 0f), b = new Vector2(200f, 50f);
-        List<Vector2> one = WorldRiverCourse.Bend(a, b, 14f, 12f, Noise(5), out _, out _);
-        List<Vector2> two = WorldRiverCourse.Bend(a, b, 14f, 12f, Noise(5), out _, out _);
-        Assert.Equal(one, two);
+        Vector2 a = new Vector2(0f, 125f), b = new Vector2(250f, 125f);
+        List<Vector2> line = Grown(a, b, 5f, Soft(q => q.x < 125f ? 0.02f : 0.6f), out _);
+        float hard = line.Where(q => q.x > 20f && q.x < 110f).Max(q => Math.Abs(q.y - 125f));
+        float soft = line.Where(q => q.x > 140f && q.x < 230f).Max(q => Math.Abs(q.y - 125f));
+        Assert.True(soft > 3f * hard, $"swings {soft} in soft rock, {hard} in hard");
     }
 
     [Fact]
-    public void BentLeg_AHugeRiverBendsMoreGentlyThanACreek()
+    public void ValleyLine_HoldsTheMeeting_AndLeavesItAlongTheJoinedMomentum()
     {
-        Vector2 a = new Vector2(0f, 0f), b = new Vector2(240f, 0f);
-        double creek = WorldRiverCourse.TightestRadius(WorldRiverCourse.Bend(a, b, 4f, 3f, Noise(7), out _, out _));
-        double huge = WorldRiverCourse.TightestRadius(WorldRiverCourse.Bend(a, b, 30f, 24f, Noise(7), out _, out _));
-        Assert.True(huge > creek, $"huge {huge} creek {creek}");
-    }
-
-    [Fact]
-    public void BentLeg_TooTight_IsHalvedThenStraight()
-    {
-        Vector2 a = new Vector2(0f, 0f), b = new Vector2(100f, 0f);
-        // A very fast wiggle cannot be bent gently enough at any amplitude above the last halving.
-        Func<float, float> fast = x => (float)Math.Sin(x * 3.0);
-        List<Vector2> line = WorldRiverCourse.Bend(a, b, 1f, 400f, fast, out int halvings, out string reason);
-        // No amplitude is gentle enough: after the last halving the leg is drawn straight.
-        Assert.Equal(WorldRiverCourse.MaxHalvings + 1, halvings);
-        Assert.Equal("bend radius", reason);
-        Assert.True(double.IsPositiveInfinity(WorldRiverCourse.TightestRadius(line)));
-        Assert.All(line, q => Assert.Equal(0f, q.y, 4));
-    }
-
-    [Fact]
-    public void BentLeg_RunningCloseAlongTheMapEdge_NeverLeavesTheMap()
-    {
-        // An entry on the right edge with the meeting just inside: vanilla's full bend would swing the leg off the map.
-        Vector2 entry = new Vector2(249f, 216f), meeting = new Vector2(120f, 240f);
-        Func<Vector2, bool> onMap = q => q.x >= -0.5f && q.y >= -0.5f && q.x <= 249.5f && q.y <= 249.5f;
-        Func<float, float> pushOut = x => -1f; // across the leg toward the top edge
-        Assert.False(WorldRiverCourse.StaysOn(WorldRiverCourse.Displaced(entry, meeting, 14f, pushOut, 40f), onMap));
-        List<Vector2> line = WorldRiverCourse.Bend(entry, meeting, 14f, 12f, pushOut, out int halvings, out string reason, onMap: onMap);
-        Assert.True(halvings > 0);
-        Assert.Contains("map edge", reason);
-        Assert.True(WorldRiverCourse.StaysOn(line, onMap));
-        Assert.Equal(entry, line[0]);
-        Assert.Equal(meeting, line[line.Count - 1]);
-    }
-
-    [Fact]
-    public void EndsJustOffTheMap_DoNotStraightenTheLeg()
-    {
-        // An entry on a model cell centre about one map cell beyond the east edge: the first samples are off the map at every
-        // amplitude, so without leaving out the points next to the ends the leg would always be drawn straight.
-        Vector2 entry = new Vector2(250.4f, 120f), meeting = new Vector2(120f, 125f);
-        Func<Vector2, bool> onMap = q => q.x >= -0.5f && q.y >= -0.5f && q.x <= 249.5f && q.y <= 249.5f;
-        List<Vector2> line = WorldRiverCourse.Bend(entry, meeting, 14f, 3f, Noise(2), out int halvings, out _, onMap: onMap, endReach: 2.5f);
-        Assert.True(halvings <= WorldRiverCourse.MaxHalvings);
-        Assert.False(double.IsPositiveInfinity(WorldRiverCourse.TightestRadius(line)));
+        Vector2 a = new Vector2(0f, 60f), hub = new Vector2(125f, 125f), b = new Vector2(250f, 125f);
+        List<Vector2> line = WorldRiverCourse.Straight(a, hub);
+        int held = line.Count - 1;
+        line.AddRange(WorldRiverCourse.Straight(hub, b).Skip(1));
+        Vector2 leaving = new Vector2(0.958f, 0.287f);
+        List<Vector2> grown = WorldRiverCourse.Grow(line, Enumerable.Repeat(6f, line.Count).ToList(), held, leaving, Soft(sinuosity: 1.2f), out int split, out _);
+        Assert.Equal(hub, grown[split]);
+        Vector2 left = grown[split + 4] - grown[split];
+        Assert.True((left.x * leaving.x + left.y * leaving.y) / left.magnitude > 0.9f, $"leaves along " + string.Join(" ", grown.Skip(split - 6).Take(16).Select(q => $"({q.x:F1},{q.y:F1})")));
     }
 
     // Uniform land of uplift 1 and erodibility 1 on a 40 x 40 model grid, all land unless told otherwise.

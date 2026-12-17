@@ -143,6 +143,35 @@ public static partial class TerrainChannels
             Receivers = PrescribedCourse.PrescribedReceivers(cellCount, Legs);
         }
 
+        /// <summary>
+        /// Takes the bends a course already has off the sinuosity its cells ask for. Sinuosity is the river's length over the straight
+        /// distance down its valley; the length is measured over points a few cells apart, so the steps between cells do not count.
+        /// </summary>
+        public void CountBends(float[] sinuosity, int sizeX)
+        {
+            const int Stride = 6;
+            var counted = new HashSet<int>();
+            foreach (IReadOnlyList<int> leg in Legs)
+            {
+                if (leg.Count < 2 * Stride)
+                    continue;
+                Vector2 At(int k) => new Vector2(leg[k] % sizeX, leg[k] / sizeX);
+                float length = 0f;
+                int last = 0;
+                for (int k = Stride; k < leg.Count; k += Stride)
+                {
+                    length += (At(k) - At(last)).magnitude;
+                    last = k;
+                }
+                length += (At(leg.Count - 1) - At(last)).magnitude;
+                float has = (float)Principles.ChannelPlanform.Sinuosity(length, (At(leg.Count - 1) - At(0)).magnitude);
+                foreach (int c in leg)
+                {
+                    if (counted.Add(c))
+                        sinuosity[c] = Mathf.Max(1f, sinuosity[c] / Mathf.Max(1f, has));
+                }
+            }
+        }
 
         /// <summary>
         /// The river's bends: where a grown stem begins and ends on a leg, the leg runs along the grown course between them instead

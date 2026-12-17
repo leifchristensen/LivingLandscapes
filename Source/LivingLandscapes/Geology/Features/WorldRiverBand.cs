@@ -36,7 +36,7 @@ public readonly struct ModelGrid
 
 /// <summary>
 /// The world river's band with "-ll-corridor=on" (design PHASE2-DESIGN.md 4.2 and 5.1; issue 293): each world river is drawn
-/// from the world map as a bending centre line (<see cref="WorldRiverCourse"/>), and every region placed along world rivers
+/// from the world map, its centre line grown into bends by the river's own law (<see cref="WorldRiverCourse"/>), and every region placed along world rivers
 /// is laid on it as one bending band. The valley's width then varies along the river with the land it crosses
 /// (<see cref="ValleyWidth"/>): wide where the rock is soft and the land low, slim where it is hard or rising.
 /// </summary>
@@ -55,13 +55,19 @@ public sealed class WorldRiverBand
     public readonly List<List<Vector2>> BentEntryLegs = new List<List<Vector2>>();
     public List<Vector2> BentExitLeg;
 
-    /// <summary>Legs whose bend amplitude was halved (to keep the tightest-bend law or the course on the map), and legs drawn straight.</summary>
-    public int Reduced, Straight;
+    /// <summary>What the growth of the bends did, for the log.</summary>
+    public string Growth = "not grown";
+
+    /// <summary>The straight runs beyond the window that the band adds to the courses: before each entry, and after the exit.</summary>
+    private readonly List<Vector2> beforeEntry = new List<Vector2>();
+    private readonly List<Vector2> afterExit = new List<Vector2>();
+    private readonly List<int> entryInflows = new List<int>();
+    private int seed;
 
     /// <summary>The headings (degrees) at the meeting of each entry leg's last segment and the exit leg's first: the junction angle (design 5.4).</summary>
     public string MeetingHeadings = "";
 
-    /// <summary>Band vertices this many map cells apart: close enough to follow a bend no tighter than 2.5 channel widths.</summary>
+    /// <summary>Band vertices this many map cells apart: close enough to follow a river's bends (about 11 channel widths long).</summary>
     private const int VertexSpacing = 4;
 
     /// <summary>The averaging circle's radius as a share of the valley's outer extent (owner choice 2026-12-17: half).</summary>
@@ -83,27 +89,7 @@ public sealed class WorldRiverBand
         int seed = Gen.HashCombineInt(Find.World.info.Seed, map.Tile.tileId);
         int sizeX = grid.SizeX, sizeZ = grid.SizeZ, gx = grid.Gx, gz = grid.Gz;
 
-        List<Vector2> BendLeg(Vector2 fromModel, Vector2 toModel, float widthOnMap, float channel, int legSeed)
-        {
-            Rand.PushState(Gen.HashCombineInt(seed, legSeed));
-            var perlin = new Perlin(WorldRiverCourse.VanillaFrequency, 2.0, 1.0, 2, Rand.Int, QualityMode.Medium);
-            Rand.PopState();
-            // The leg's ends are the world's crossings of the map's edge: no point between them leaves the map (invariant 11:
-            // world rivers cross the map on the sides the world says). The ends sit on model cell centres, up to one model
-            // cell beyond the edge, so points that close to them are not tested.
-            List<Vector2> onMap = WorldRiverCourse.Bend(grid.ToMap(fromModel), grid.ToMap(toModel), widthOnMap, channel,
-                x => (float)perlin.GetValue(x, 0.0, 0.0), out int halvings, out string reason,
-                onMap: q => q.x >= -0.5f && q.y >= -0.5f && q.x <= sizeX - 0.5f && q.y <= sizeZ - 0.5f,
-                endReach: grid.MapCellsPerModelCell);
-            if (halvings > WorldRiverCourse.MaxHalvings)
-                band.Straight++;
-            else if (halvings > 0)
-                band.Reduced++;
-            if (halvings > 0)
-                Log.Message($"[LivingLandscapes] World river band: leg {legSeed} bent {(halvings > WorldRiverCourse.MaxHalvings ? "straight" : $"at 1/{1 << halvings} of vanilla's amplitude")} " +
-                            $"({reason}: bends no tighter than {WorldRiverCourse.BendRadiusWidths} channel widths of {channel:F0} cells, course on the map).");
-            return onMap;
-        }
+        band.seed = seed;
 
         // Where a straight line from a point along a direction leaves the model grid (or, at the sea, first meets land).
         Vector2 RayEnd(Vector2 from, Vector2 direction, bool stopAtLand)
@@ -125,7 +111,6 @@ public sealed class WorldRiverBand
         }
 
         var channels = new List<double>();
-        var headings = new List<string>();
         for (int k = 0; k < entries.Count; k++)
         {
             float widthOnMap = entries[k].width;
@@ -133,35 +118,37 @@ public sealed class WorldRiverBand
             channels.Add(channel);
             Vector2 entry = grid.At(entries[k].cell);
             Vector2 from = world.RiverInflows[entryInflows[k]].From;
-            // Seeded by the world inflow, so an inflow left out (at the sea) moves no other leg's bend.
-            List<Vector2> bentOnMap = BendLeg(entry, meeting, widthOnMap, channel, entryInflows[k]);
-            headings.Add($"in {WorldRiverCourse.Heading(bentOnMap, true):F0}");
-            var model = new List<Vector2> { RayEnd(entry, from, false) };
-            model.AddRange(bentOnMap.Select(grid.ToModel));
-            band.BentEntryLegs.Add(bentOnMap.Select(grid.ToModel).ToList());
-            band.ModelPieces.Add(model);
+            band.entryInflows.Add(entryInflows[k]);
+            band.beforeEntry.Add(RayEnd(entry, from, false));
+            band.BentEntryLegs.Add(WorldRiverCourse.Straight(grid.ToMap(entry), grid.ToMap(meeting)).Select(grid.ToModel).ToList());
             band.Channel.Add(channel);
         }
         // Below the meeting the channel carries the joined discharge: its width grows as the square root of the summed squares.
         float exitChannel = worldRiverWidth.Evaluate(world.RiverExitWidth);
         float trunk = channels.Count > 0 ? Mathf.Max(exitChannel, (float)Principles.HydraulicGeometry.JoinedWidth(channels.ToArray())) : exitChannel;
-        List<Vector2> exitOnMap = BendLeg(meeting, grid.At(exitOnWindow), world.RiverExitWidth, trunk, ExitLegSeed);
-        headings.Add($"out {WorldRiverCourse.Heading(exitOnMap, false):F0}");
-        band.MeetingHeadings = string.Join(", ", headings);
-        band.BentExitLeg = exitOnMap.Select(grid.ToModel).ToList();
-        var exitModel = new List<Vector2>(band.BentExitLeg);
+        band.BentExitLeg = WorldRiverCourse.Straight(grid.ToMap(meeting), grid.ToMap(grid.At(exitOnWindow))).Select(grid.ToModel).ToList();
         if (riverExit != exitOnWindow)
-            exitModel.Add(grid.At(riverExit));
+            band.afterExit.Add(grid.At(riverExit));
         // At the sea the band (not the bound course) runs on through the sea to the first land beyond, so land the river's
         // own mud builds later lies inside it (design 4.3a).
         if (seaDepth != null && seaDepth[riverExit] > 0f)
-            exitModel.Add(RayEnd(grid.At(riverExit), world.RiverExit, true));
-        band.ModelPieces.Add(exitModel);
+            band.afterExit.Add(RayEnd(grid.At(riverExit), world.RiverExit, true));
         band.Channel.Add(trunk);
+        band.Lay(grid);
+        return band;
+    }
 
-        foreach (List<Vector2> piece in band.ModelPieces)
+    /// <summary>The courses as the band draws them, from the legs and the straight runs beyond the window.</summary>
+    private void Lay(ModelGrid grid)
+    {
+        ModelPieces.Clear();
+        FractionPieces.Clear();
+        for (int k = 0; k < BentEntryLegs.Count; k++)
+            ModelPieces.Add(new List<Vector2> { beforeEntry[k] }.Concat(BentEntryLegs[k]).ToList());
+        ModelPieces.Add(BentExitLeg.Concat(afterExit).ToList());
+        foreach (List<Vector2> piece in ModelPieces)
         {
-            // Bent legs are one map cell apart; the band needs a vertex only every few cells (the straight rays keep their two ends).
+            // Legs are one map cell apart; the band needs a vertex only every few cells (the straight runs keep their two ends).
             List<Vector2> onMap = piece.Select(grid.ToMap).ToList();
             var thinned = new List<Vector2> { onMap[0] };
             for (int i = 1; i < onMap.Count - 1; i++)
@@ -170,10 +157,116 @@ public sealed class WorldRiverBand
                     thinned.Add(onMap[i]);
             }
             thinned.Add(onMap[onMap.Count - 1]);
-            band.FractionPieces.Add(thinned.Select(m => FeatureShapeMath.MapFraction(m.x, m.y, sizeX, sizeZ)).ToList());
+            FractionPieces.Add(thinned.Select(m => FeatureShapeMath.MapFraction(m.x, m.y, grid.SizeX, grid.SizeZ)).ToList());
         }
-        return band;
     }
+
+    /// <summary>
+    /// Grows the valley's bends in the rock the river crosses (<see cref="WorldRiverCourse.Grow"/>), before any ground exists. The
+    /// widest entry and the exit are one river; other entries end at the meeting. The meeting stays in place where rivers join or a
+    /// feature stands in the river there; elsewhere the river bends through it freely. Each river has its own random state, so
+    /// growing the band moves no other random number.
+    /// </summary>
+    /// <param name="holdMeeting">A feature of the water regime (an island, a basin) lies at the meeting.</param>
+    /// <param name="erodibility">Bank erodibility at a model position.</param>
+    /// <param name="sinuosity">The sinuosity a channel of a width (map cells) asks for at a model position.</param>
+    public void Grow(ModelGrid grid, bool holdMeeting, MeanderSettings meander, System.Func<Vector2, float> erodibility,
+        System.Func<Vector2, float, float> sinuosity)
+    {
+        if (BentExitLeg == null)
+            return;
+        meander.growth.MapSizeX = grid.SizeX;
+        meander.growth.MapSizeZ = grid.SizeZ;
+        var log = new List<string>();
+        List<Vector2> GrowLine(List<Vector2> line, List<float> width, int held, Vector2 leaving, int lineSeed, out int split)
+        {
+            Rand.PushState(Gen.HashCombineInt(seed, lineSeed));
+            var perlin = new Perlin(0.25, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+            Rand.PopState();
+            List<Vector2> grown = WorldRiverCourse.Grow(line, width, held, leaving, new WorldRiverCourse.Conditions
+            {
+                Erodibility = q => erodibility(grid.ToModel(q)), Sinuosity = (q, w) => sinuosity(grid.ToModel(q), w),
+                Seed = x => (float)perlin.GetValue(x, 0.0, 0.0), SeedWidths = meander.seedWidths, Growth = meander.growth,
+            }, out split, out MeanderGrowth.Result result);
+            log.Add($"{result.Sinuosity:F2} in {result.Steps} steps{(result.ReachedTarget ? "" : " (stopped)")}, {result.Cutoffs.Count} cutoffs");
+            return grown;
+        }
+
+        int entries = BentEntryLegs.Count, main = -1;
+        for (int k = 0; k < entries; k++)
+        {
+            if (main < 0 || Channel[k] > Channel[main])
+                main = k;
+        }
+        float trunk = Channel[entries];
+        var headings = new List<string>();
+        var flux = new List<double>();
+        var dx = new List<double>();
+        var dz = new List<double>();
+        Vector2 hub = grid.ToMap(BentExitLeg[0]);
+        for (int k = 0; k < entries; k++)
+        {
+            if (k != main)
+                BentEntryLegs[k] = GrowLine(BentEntryLegs[k].Select(grid.ToMap).ToList(), Enumerable.Repeat(Channel[k], BentEntryLegs[k].Count).ToList(),
+                    -1, Vector2.zero, entryInflows[k], out _).Select(grid.ToModel).ToList();
+            // Momentum flux: discharge goes as the width squared, at one speed.
+            Vector2 d = (hub - grid.ToMap(BentEntryLegs[k][0])).normalized;
+            flux.Add(Channel[k] * Channel[k]);
+            dx.Add(d.x);
+            dz.Add(d.y);
+        }
+        List<Vector2> line = main >= 0 ? BentEntryLegs[main].Select(grid.ToMap).ToList() : new List<Vector2> { hub };
+        int meeting = line.Count - 1;
+        List<float> widths = Enumerable.Repeat(main >= 0 ? Channel[main] : trunk, meeting).ToList();
+        line.AddRange(BentExitLeg.Skip(1).Select(grid.ToMap));
+        widths.AddRange(Enumerable.Repeat(trunk, line.Count - meeting));
+        bool hold = main >= 0 && (entries > 1 || holdMeeting);
+        Vector2 leaving = Vector2.zero;
+        if (entries > 1)
+        {
+            (double x, double z) = Principles.FlowMomentum.JoinedDirection(flux, dx, dz);
+            leaving = new Vector2((float)x, (float)z).normalized;
+        }
+        List<Vector2> river = GrowLine(line, widths, hold ? meeting : -1, leaving, main >= 0 ? entryInflows[main] : ExitLegSeed, out int at);
+        if (main >= 0)
+        {
+            if (at < 0)
+            {
+                // Free at the meeting: the two legs part where the river passes nearest to it.
+                at = 1;
+                for (int i = 1; i + 1 < river.Count; i++)
+                {
+                    if ((river[i] - hub).sqrMagnitude < (river[at] - hub).sqrMagnitude)
+                        at = i;
+                }
+            }
+            BentEntryLegs[main] = river.Take(at + 1).Select(grid.ToModel).ToList();
+            BentExitLeg = river.Skip(at).Select(grid.ToModel).ToList();
+        }
+        else
+            BentExitLeg = river.Select(grid.ToModel).ToList();
+        foreach (List<Vector2> leg in BentEntryLegs)
+            headings.Add($"in {WorldRiverCourse.Heading(leg, true):F0}");
+        headings.Add($"out {WorldRiverCourse.Heading(BentExitLeg, false):F0}");
+        MeetingHeadings = string.Join(", ", headings);
+        Growth = "bends grown to sinuosity " + string.Join("; ", log);
+        Lay(grid);
+    }
+
+    private static ValleyWidth Law(GeologyGenerationExtension p, SimpleCurve worldRiverWidth)
+    {
+        double G(RimWorld.Planet.Hilliness h) => ValleyWidth.Gradient(p.ReliefFor(h), p.LandformWavelengthFor(h));
+        // The smallest and largest world rivers are the width curve's narrowest and widest channels.
+        float narrowestChannel = worldRiverWidth.Points.Min(c => c.y), widestChannel = worldRiverWidth.Points.Max(c => c.y);
+        return new ValleyWidth(G(RimWorld.Planet.Hilliness.SmallHills), G(RimWorld.Planet.Hilliness.Impassable),
+            G(RimWorld.Planet.Hilliness.Flat), narrowestChannel, widestChannel);
+    }
+
+    /// <summary>The valley floor over the channel width on the tile's own land (the regimes' Confinement), from the valley width law.</summary>
+    public float TileValleyInChannelWidths(GeologyGenerationExtension p, RimWorld.Planet.Hilliness hilliness, SimpleCurve worldRiverWidth,
+        ModelGrid grid, float channel) =>
+        (float)(2.0 * Law(p, worldRiverWidth).HalfStrength(ValleyWidth.Gradient(p.ReliefFor(hilliness), p.LandformWavelengthFor(hilliness)),
+            channel, Mathf.Min(grid.SizeX, grid.SizeZ)) / Mathf.Max(channel, 1f));
 
     /// <summary>
     /// Sets the valley's size and edge at every band vertex from the valley width law (design 5.1): the tile's hillslope
@@ -189,12 +282,8 @@ public sealed class WorldRiverBand
     {
         if (valley?.points == null || valley.pieceStarts == null)
             return "no band";
-        double G(RimWorld.Planet.Hilliness h) => ValleyWidth.Gradient(p.ReliefFor(h), p.LandformWavelengthFor(h));
-        // The smallest and largest world rivers are the width curve's narrowest and widest channels.
-        float narrowestChannel = worldRiverWidth.Points.Min(c => c.y), widestChannel = worldRiverWidth.Points.Max(c => c.y);
-        var law = new ValleyWidth(G(RimWorld.Planet.Hilliness.SmallHills), G(RimWorld.Planet.Hilliness.Impassable),
-            G(RimWorld.Planet.Hilliness.Flat), narrowestChannel, widestChannel);
-        double tileG = G(hilliness);
+        ValleyWidth law = Law(p, worldRiverWidth);
+        double tileG = ValleyWidth.Gradient(p.ReliefFor(hilliness), p.LandformWavelengthFor(hilliness));
         double L = Mathf.Min(grid.SizeX, grid.SizeZ);
         Rect w = grid.Window;
         bool tileHasLand = land.InBox(Mathf.FloorToInt(w.xMin), Mathf.FloorToInt(w.yMin), Mathf.CeilToInt(w.xMax), Mathf.CeilToInt(w.yMax),
@@ -223,7 +312,7 @@ public sealed class WorldRiverBand
             widest = Mathf.Max(widest, (float)(ValleyWidth.HalfStrengthShare * wv));
         }
         return $"valley half-strength half-width {narrowest:F0} to {widest:F0} map cells along {valley.points.Count} band vertices " +
-               $"(tile gradient {tileG:F3}; {Reduced} legs with gentler bends, {Straight} straight; headings at the meeting {MeetingHeadings})";
+               $"(tile gradient {tileG:F3}; {Growth}; headings at the meeting {MeetingHeadings})";
     }
 
     /// <summary>
