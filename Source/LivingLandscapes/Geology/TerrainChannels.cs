@@ -296,6 +296,12 @@ public static partial class TerrainChannels
         }
         // Measurement only (#186 grain order 4): the final walk's grain loads, for the invariant 9 diagnosis table.
         system.FinalGrains = grains;
+        if (grains != null)
+        {
+            grains.HollowDepth = new float[filled.Length];
+            for (int i = 0; i < filled.Length; i++)
+                grains.HollowDepth[i] = filled[i] - height[i] - depth[i];
+        }
         // Water-energy report lines (#275, TerrainChannels.Report.cs): read-only, for the export summary.
         system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
             inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system);
