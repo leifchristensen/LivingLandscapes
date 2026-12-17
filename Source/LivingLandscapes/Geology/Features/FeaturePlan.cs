@@ -217,7 +217,7 @@ public class FeaturePlan
     /// A delta (issue #274, owner decision 2026-12-17, option A): the low ground the world river opens onto, from its apex to the
     /// coast. The apex is where the river leaves the high ground that holds it in (a river cannot divide between walls); with no
     /// such ground it is where the river's way enters the map. The region is a front across the river there, facing the sea, kept
-    /// where the ground is low (<see cref="DeltaRegionMath.HighGround"/> below half, relative to the river at the shore), where it
+    /// where the ground is low (the regions' uplift, graded over the coastal plain as the model grades it, below half), where it
     /// is land, and <see cref="DeltaRegionMath.EdgeMarginCells"/> inside the map's edges. The backwater law's apex
     /// (<see cref="Principles.Backwater.AvulsionNodeDistance"/>) is reported, not used, until the world map's river slopes are
     /// real (then the apex is the law's, pushed out of confinement).
@@ -237,11 +237,23 @@ public class FeaturePlan
             Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the river's way out does not reach the sea.");
             return;
         }
-        // The regions already laid that change uplift; how much higher than the river at the shore they leave the ground is
-        // what holds the river in.
+        // The regions already laid that change uplift, graded as the erosion model grades them (CoastMath.PlainUplift): ground
+        // at base level keeps none of its uplift at the shore and all of it a coastal plain's width inland, so a river's bluffs
+        // end where the plain begins. What stays raised is what holds the river in.
         List<FeatureRegion> raisers = regions.Where(r => r.contributions.Any(c => c.condition == Condition.Uplift)).ToList();
-        float riverLevel = DeltaRegionMath.Raised(raisers, shore, WarpAt(shore));
-        float HighGround(Vector2 at, Vector2 warp) => Mathf.Clamp01(DeltaRegionMath.Raised(raisers, at, warp) - riverLevel);
+        const int step = 2;
+        int gx = 3 * sizeX / step, gz = 3 * sizeZ / step;
+        float CellX(int i) => -sizeX + i * step;
+        float CellZ(int j) => -sizeZ + j * step;
+        float[] fromSea = GridMath.DistanceTo(k => offshore(CellX(k % gx), CellZ(k / gx)) > 0f, gx, gz);
+        float plainWidth = p.coast.PlainWidthFor(world.Hilliness);
+        float Grade(Vector2 f)
+        {
+            int i = Mathf.Clamp(Mathf.RoundToInt((f.x * sizeX + sizeX * 0.5f + sizeX) / step), 0, gx - 1);
+            int j = Mathf.Clamp(Mathf.RoundToInt((f.y * sizeX + sizeZ * 0.5f + sizeZ) / step), 0, gz - 1);
+            return CoastMath.PlainUplift(fromSea[j * gx + i] * step, plainWidth);
+        }
+        float HighGround(Vector2 at, Vector2 warp) => Mathf.Clamp01(DeltaRegionMath.Raised(raisers, at, warp) * Grade(at));
         float halfZ = sizeZ * 0.5f / sizeX;
         bool OnMap(Vector2 f) => Mathf.Abs(f.x) <= 0.5f && Mathf.Abs(f.y) <= halfZ;
         Vector2 upstream = world.RiverInflows.Count > 0 ? world.RiverInflows[0].From.normalized : -exit;
