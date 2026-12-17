@@ -125,7 +125,7 @@ public sealed class SeaPassResult
 }
 
 /// <summary>
-/// The sea keeps part of what the model's rivers deliver to it during the stillstand window (rule R26) and lays it on the sea floor with the
+/// The sea keeps part of what the model's rivers deliver to it on every erosion step and lays it on the sea floor with the
 /// jet kernel (rules E4 to E6 of the plan); cells it fills to the promotion height become land. The loop over the mouths and the metre
 /// conversion live here so a test can run them without the game.
 /// </summary>

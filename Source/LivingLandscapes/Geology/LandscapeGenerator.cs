@@ -84,14 +84,6 @@ public class GeologyGenerationExtension : DefModExtension
     public float deposition = 1f;
 
     /// <summary>
-    /// Rule R26: the sea keeps river sediment only while sea level stands still, the last share of the run (modern deltas formed in the
-    /// last ~7 000 years of stable sea level). Earlier the sea only carries what reaches it away. The sea fill lays the river's real load
-    /// in that window (issue #274, layer 24); the map's limits (room, the jet's reach cap and margin, the ceiling behind the mouth) and the
-    /// waves decide where the land stops.
-    /// </summary>
-    public float stillstandShare = 0.03f;
-
-    /// <summary>
     /// Rule R27 (stand-in until each shore cell has its own wave exposure, step D5): wave energy 0..1 at a river mouth. Tiles with the
     /// RiverDelta feature are river-dominated, sheltered places (low energy); a coast tile with a river but no such feature meets the open
     /// sea (higher). The waves' capacity at the biggest mouth is (energy / waveEnergyReference) x that mouth's own delivered load, so the river-to-wave ratio R there is waveEnergyReference / energy: 4.5 at a sheltered delta tile, 0.5 on an open coast.
@@ -638,7 +630,7 @@ public static class LandscapeGenerator
             Coastline.PromotedMask = promoted;
         }
         Log.Message($"[LivingLandscapes] Geology generation took {GenerationWatch?.ElapsedMilliseconds} ms before the coast step.");
-        int seaCells = Coastline.Apply(map, result, seaLevel, p.coast, resistant, modelBed != null ? smooth : null, modelBed);
+        int seaCells = Coastline.Apply(map, result, seaLevel, p.coast, resistant, modelBed != null ? smooth : null, modelBed, LastSeaDeposit);
         if (seaCells > 0)
             Log.Message($"[LivingLandscapes] Coastline on {map}: {seaCells} sea cells set below the sea level ({seaLevel:F2} m, the model's base level); the land is the model's own.");
         return result;
@@ -1226,7 +1218,11 @@ public static class LandscapeGenerator
         // Cells the sea built into land (D3) and the height each took; the rest of the sea fill's own bookkeeping.
         var builtLand = new bool[n];
         var landHeight = new float[n];
-        int windowStart = seaFillOn && sea != null ? p.erosionIterations - Mathf.Max(1, Mathf.CeilToInt(p.erosionIterations * p.stillstandShare)) : int.MaxValue;
+        // The sea keeps the river's sediment on every erosion step (owner decision 2026-12-17, option 1; rule R26 retired): the model's sea
+        // level never changes during the run, so nothing makes the early load different from the late one. Where it stops is set by laws:
+        // the mouth bar stalls under water (P29), islands grow only from stalled bars, the waves carry their share (rule, issue #331), and
+        // the jet's reach and room limit how far it goes. A sea that rises during the run belongs to the feature regions' timeline.
+        int windowStart = seaFillOn && sea != null ? 0 : int.MaxValue;
         int seaPasses = 0;
         int enclosedTotal = 0;
         double seaDeliveredSum = 0.0, seaMetresSum = 0.0;
@@ -1504,9 +1500,9 @@ public static class LandscapeGenerator
         if (sea != null)
         {
             float mph = lastMetresPerHeight > 0f ? lastMetresPerHeight : relief / Mathf.Max(1e-6f, h.Max());
-            Log.Message($"[LivingLandscapes] Sea fill (D3): {(seaFillOn ? $"on, stillstand window from iteration {windowStart} ({seaPasses} passes)" : "off (-ll-sea-fill=off)")}, " +
+            Log.Message($"[LivingLandscapes] Sea fill (D3): {(seaFillOn ? $"on, every erosion step ({seaPasses} passes)" : "off (-ll-sea-fill=off)")}, " +
                         $"{sea.Initial} sea cells in the model, {sea.Promoted - enclosedTotal} filled to land and {enclosedTotal} cut off from the open sea and made land ({(float)sea.Promoted / Mathf.Max(1, sea.Initial):P1} of the sea), " +
-                        $"sediment delivered to the sea in the window {seaDeliveredSum * mph:F1} m of model cell thickness ({seaMetresSum:G4} m summed over cells, laid as delivered); " +
+                        $"sediment delivered to the sea {seaDeliveredSum * mph:F1} m of model cell thickness ({seaMetresSum:G4} m summed over cells, laid as delivered); " +
                         $"ledger in model height units: eroded {ledger.Eroded:G5} + yield {ledger.Yield:G5} = kept {ledger.Kept:G5} + lake {ledger.Lake:G5} + retained at sea {ledger.RetainedAtSea:G5} " +
                         $"+ removed by waves {ledger.RemovedByWaves:G5} + washload past the jet {ledger.WashloadAtSea:G5} + no room {ledger.NoRoom:G5} + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
                         $"main mouth, last pass: Q_s {seaLastPass?.MainQs:G4} m, Q_w {seaLastPass?.MainQw:G4} m, R {seaLastPass?.MainR:G4}, kept {seaLastPass?.MainRetainedMetres:G4} m, raised {seaLastPass?.MainRaisedCells:F0} cells by {seaLastPass?.MainThickness:G3} m on average; " +

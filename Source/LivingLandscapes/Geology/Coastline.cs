@@ -239,7 +239,7 @@ public static class Coastline
     /// planned on the map for the terrain patch and the sea masks; without them this is the old drawn sea floor.
     /// </summary>
     public static int Apply(Map map, float[] height, float seaLevel, CoastlineExtension p, float[] resistant = null,
-        float[] smoothGround = null, float[] modelBed = null)
+        float[] smoothGround = null, float[] modelBed = null, float[] seaLaid = null)
     {
         TileMutatorWorker_Coast coast = Find(map);
         var plan0 = map.GetComponent<Environment.MapComponent_Environment>();
@@ -305,14 +305,20 @@ public static class Coastline
             isStack = i => stacks != null && stacks[i];
         }
         int sea = CoastMath.ShapeSeaFloor(height, modelWater, fromLand, seaLevel, cells => p.SeaDepth(cells, hilliness), isStack, resistant, p.stackHeight);
-        // The floor is the lower of the drawn profile (anchored at the new shore) and the bed the model left: the profile is the boundary
-        // condition, the model's shoals in front of a delta are its result. Land the model built keeps its own height (not touched above).
+        // The drawn profile (anchored at the new shore) is the boundary condition: the floor before any river sediment. What the model's
+        // sea fill laid (seaLaid, metres, on the map's cells) raises it by that thickness, so the model's shoals in front of a delta show
+        // (conservation of sediment). The model's own bed still caps it: min(profile + laid, the model's bed). Before, the floor was
+        // min(profile, model bed), which always kept the deeper of the two, so no shoal the model built ever reached the map. Land the
+        // model built keeps its own height (not touched above).
         if (modelBed != null)
         {
             for (int i = 0; i < n; i++)
             {
                 if (modelWater[i] && !(isStack != null && isStack(i)))
-                    height[i] = Mathf.Min(height[i], seaLevel + modelBed[i] - CoastMath.FloorBelowShore);
+                {
+                    float laid = seaLaid != null && seaLaid[i] > 0f ? seaLaid[i] : 0f;
+                    height[i] = Mathf.Min(height[i] + laid, seaLevel + modelBed[i] - CoastMath.FloorBelowShore);
+                }
             }
         }
         var planned = map.GetComponent<Environment.MapComponent_Environment>();
