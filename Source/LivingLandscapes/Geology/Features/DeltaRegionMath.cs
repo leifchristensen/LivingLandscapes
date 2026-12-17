@@ -136,4 +136,51 @@ public static class DeltaRegionMath
         }
         return false;
     }
+
+    /// <summary>Directions round the apex the sea is looked for in (<see cref="SeaAlongRays"/>).</summary>
+    public const int RayCount = 720;
+
+    /// <summary>
+    /// How far from the apex the sea lies in each direction (<see cref="RayCount"/> directions, the first along +x, turning
+    /// toward +y), out to <paramref name="farthest"/>; infinity where it is not found by then. Shares of the map width.
+    /// </summary>
+    public static float[] SeaAlongRays(Vector2 apex, int sizeX, float farthest, System.Func<Vector2, bool> isSea)
+    {
+        var rays = new float[RayCount];
+        float step = 1f / Mathf.Max(1, sizeX);
+        for (int k = 0; k < RayCount; k++)
+        {
+            float angle = k * 2f * Mathf.PI / RayCount;
+            var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            rays[k] = float.PositiveInfinity;
+            for (float s = 0f; s <= farthest; s += step)
+            {
+                if (isSea(apex + dir * s))
+                {
+                    rays[k] = s;
+                    break;
+                }
+            }
+        }
+        return rays;
+    }
+
+    /// <summary>
+    /// Whether a lobe from the apex reaches the sea through <paramref name="at"/>, 0..1: a delta is built by lobes the river
+    /// lays from its apex, each running to the shore, and they are no longer than the longest the backwater law allows
+    /// (<see cref="NodeFractionMax"/> times the apex's own distance to the shore, <paramref name="apexToShore"/>). 1 where the
+    /// sea lies within that length straight on from the apex, fading over <paramref name="edge"/> beyond it.
+    /// </summary>
+    public static float LobeReach(float[] rays, Vector2 apex, Vector2 at, float apexToShore, float edge)
+    {
+        Vector2 d = at - apex;
+        if (d.sqrMagnitude < 1e-12f)
+            return 1f;
+        float angle = Mathf.Atan2(d.y, d.x);
+        if (angle < 0f)
+            angle += 2f * Mathf.PI;
+        int k = Mathf.RoundToInt(angle / (2f * Mathf.PI) * RayCount) % RayCount;
+        float longest = NodeFractionMax * apexToShore;
+        return 1f - Mathf.Clamp01((rays[k] - longest) / Mathf.Max(edge, 1e-6f));
+    }
 }

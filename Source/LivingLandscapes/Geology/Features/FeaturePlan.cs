@@ -215,7 +215,7 @@ public class FeaturePlan
 
     /// <summary>
     /// A delta (issue #274, owner decision 2026-12-17, option A): the low ground the world river opens onto, from its apex to the
-    /// coast. The apex is where the river leaves the high ground that holds it in (a river cannot divide between walls); with no
+    /// coast, as far as the lobes the river lays from its apex reach (<see cref="DeltaRegionMath.LobeReach"/>). The apex is where the river leaves the high ground that holds it in (a river cannot divide between walls); with no
     /// such ground it is where the river's way enters the map. The region is a front across the river there, facing the sea, kept
     /// where the ground is low (the regions' uplift, graded over the coastal plain as the model grades it, below half), where it
     /// is land, and <see cref="DeltaRegionMath.EdgeMarginCells"/> inside the map's edges. The backwater law's apex
@@ -281,16 +281,23 @@ public class FeaturePlan
         float lawApex = DeltaRegionMath.ApexDistance(backwater, nodeFraction, p.tileSpacingMetres);
 
         float margin = DeltaRegionMath.EdgeMarginCells / sizeX;
+        // The lobes the river lays from its apex each run to the sea, none longer than the law's longest: the delta is the
+        // land a lobe crosses, so it widens from the apex to the coast.
+        float apexToShore = Mathf.Max((shore - apex).magnitude, 1f / sizeX);
+        float edge = type.shape.edge;
+        float[] rays = DeltaRegionMath.SeaAlongRays(apex, sizeX, DeltaRegionMath.NodeFractionMax * apexToShore + edge,
+            f => Offshore(f) > 0f);
+        float Lobe(Vector2 at) => DeltaRegionMath.LobeReach(rays, apex, at, apexToShore, edge);
         var delta = new FeatureRegion
         {
             type = type, kind = ShapeKind.Band, side = BandSide.Inside, origin = apex, direction = seaward,
-            size = type.shape.size, edge = type.shape.edge, warp = type.shape.warp, contributions = type.contributions,
-            mask = (at, warp) => (1f - HighGround(at, warp)) * (Offshore(at) > 0f ? 0f : 1f)
+            size = type.shape.size, edge = edge, warp = type.shape.warp, contributions = type.contributions,
+            mask = (at, warp) => Lobe(at) * (1f - HighGround(at, warp)) * (Offshore(at) > 0f ? 0f : 1f)
                 * (Mathf.Abs(at.x) <= 0.5f - margin && Mathf.Abs(at.y) <= halfZ - margin ? 1f : 0f),
         };
         // Below the apex the river no longer runs in its valley between bluffs: it spreads over the delta's low ground (and the
         // sea in front of it). The regions laid along the world rivers give way there; the high ground beside them stays.
-        float Below(Vector2 at, Vector2 warp) => delta.WeightAt(at + warp * delta.warp - delta.origin) * (1f - HighGround(at, warp));
+        float Below(Vector2 at, Vector2 warp) => delta.WeightAt(at + warp * delta.warp - delta.origin) * Lobe(at) * (1f - HighGround(at, warp));
         foreach (FeatureRegion along in regions.Where(r => r.type.shape.placement == Placement.AlongWorldRivers))
             along.reach = (at, warp) => 1f - Below(at, warp);
         regions.Add(delta);
