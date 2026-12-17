@@ -344,11 +344,13 @@ public static class LandscapeGenerator
             p.erosionKeeps.seaSupply = all || keepsArg.Contains("sea");
             p.erosionKeeps.looseGround = all || keepsArg.Contains("loose");
         }
+        long erosionStart = System.Diagnostics.Stopwatch.GetTimestamp();
         float[] h = Erode(uplift, erodibility, baseLevels, inflow, sea, relief, gx, gz, p, strata, sites, reliefCells, out int[] receiver,
             out float[] area, out float modelTop, out float[] baseLevel, out float[] deposited, out ErosionKeepsOutput keeps, out ErosionLedger ledger,
             floor, observe, WaterBalance.LakeShare(map, out _), courseFlow, courseReceiver, courseBed,
             conditions.ChangeDuringRun ? conditions : null);
         LastLedger = ledger;
+        GenerationTimes.ErosionMs = GenerationTimes.Since(erosionStart);
         ErosionGridExport.Write("BaseLevel", baseLevel, gx, gz);
         Log.Message($"[LivingLandscapes] Erosion model base levels (#97), edge cells draining per side: {Outlets.EdgeSummary(baseLevel, h, gx, gz)}.");
         // The map's edge drains where the model's water there flows on out of the map (#97, ADR 0001).
@@ -500,6 +502,7 @@ public static class LandscapeGenerator
         int bodies = resistant.Count(v => v >= 0.5f);
         if (bodies > 0)
             Log.Message($"[LivingLandscapes] Resistant rock bodies (plugs, dikes) cover {(float)bodies / resistant.Length:P1} of {map}.");
+        GenerationTimes.GeologyMs = GenerationWatch?.ElapsedMilliseconds ?? 0;
         Log.Message($"[LivingLandscapes] Geology generation took {GenerationWatch?.ElapsedMilliseconds} ms before the coast step.");
         int seaCells = Coastline.Apply(map, result, seaLevel, p.coast, resistant);
         if (seaCells > 0)
@@ -1332,8 +1335,8 @@ public static class LandscapeGenerator
                 // Hillslope diffusion (soil creep, Culling 1960), the law of HillslopeDiffusion.Laplacian and Step, kept as
                 // float arithmetic on purpose: iterative + routing by height comparison, so double evaluation (commit
                 // 0d69529) changed maps at fixed seeds (ulp differences amplified). See issue #262.
-                float laplacian = h[i - 1] + h[i + 1] + h[i - gx] + h[i + gx] - 4f * h[i];
-                next[i] = h[i] + k * factor[i] * laplacian;
+                float laplacian = Principles.HillslopeDiffusion.LaplacianFloat(h[i], h[i - 1], h[i + 1], h[i - gx], h[i + gx]);
+                next[i] = Principles.HillslopeDiffusion.StepFloat(h[i], laplacian, k, factor[i]);
             }
         }
         Array.Copy(next, h, h.Length);

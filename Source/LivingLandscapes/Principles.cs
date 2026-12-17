@@ -709,6 +709,9 @@ internal static class ConfluenceHydraulics
     /// </summary>
     /// <param name="speedFraction">Speed in the zone as a share of the mean reach speed (about 0.2).</param>
     public static double SlowZoneCapacity(double speedFraction) => speedFraction * speedFraction;
+
+    /// <summary>Single-precision <see cref="SlowZoneCapacity"/> (issue #262).</summary>
+    public static float SlowZoneCapacityFloat(float speedFraction) => MathF.Pow(speedFraction, 2f);
 }
 
 /// <summary>
@@ -808,6 +811,10 @@ internal static class DrainageNetwork
     /// <param name="exponent">Routing exponent p (1.1 in the code; 1 spreads wide, large values approach single-direction D8).</param>
     public static double FlowWeight(double drop, double distance, double exponent) =>
         drop <= 0 ? 0 : Math.Pow(drop / distance, exponent);
+
+    /// <summary>Single-precision <see cref="FlowWeight"/> (issue #262: routing compares heights).</summary>
+    public static float FlowWeightFloat(float drop, float distance, float exponent) =>
+        drop <= 0f ? 0f : MathF.Pow(drop / distance, exponent);
 
     /// <summary>
     /// Montgomery and Dietrich's channel-initiation criterion: channels form where area x slope squared exceeds a threshold, so
@@ -936,6 +943,21 @@ internal static class StreamPowerErosion
     public static double ImplicitStep(double height, double receiverHeight, double stepFactor) =>
         (height + stepFactor * receiverHeight) / (1 + stepFactor);
 
+    /// <summary>Single-precision <see cref="ImplicitStep"/> (issue #262).</summary>
+    public static float ImplicitStepFloat(float height, float receiverHeight, float stepFactor) =>
+        (height + stepFactor * receiverHeight) / (1f + stepFactor);
+
+    /// <summary>
+    /// The step factor f = K A^m / distance of <see cref="ImplicitStep"/> per unit time step, single precision (issue #262: the
+    /// erosion loop routes water by comparing heights).
+    /// </summary>
+    /// <param name="erodibility">K: how easily the rock is cut.</param>
+    /// <param name="drainageArea">A: area draining past the cell.</param>
+    /// <param name="areaExponent">m.</param>
+    /// <param name="distanceToReceiver">Distance to the cell it drains to (cells).</param>
+    public static float ImplicitStepFactorFloat(float erodibility, float drainageArea, float areaExponent, float distanceToReceiver) =>
+        erodibility * MathF.Pow(drainageArea, areaExponent) / distanceToReceiver;
+
     /// <summary>
     /// Deposition from a transport-limited river (Davy and Lague 2009): the load Qs settles at a rate Qs / (L q), where L is a
     /// transport length and q the discharge per unit width. Detachment-limited stream power alone can only cut, never fill.
@@ -965,6 +987,10 @@ internal static class HillslopeDiffusion
     public static double Laplacian(double centre, double west, double east, double north, double south) =>
         west + east + north + south - 4 * centre;
 
+    /// <summary>Single-precision <see cref="Laplacian"/> (issue #262).</summary>
+    public static float LaplacianFloat(float centre, float west, float east, float north, float south) =>
+        west + east + north + south - 4f * centre;
+
     /// <summary>
     /// One explicit step of creep: h + k x factor x laplacian + uplift.
     /// </summary>
@@ -975,6 +1001,10 @@ internal static class HillslopeDiffusion
     /// <param name="uplift">Uplift added in the same step (0 when only creep is wanted).</param>
     public static double Step(double height, double laplacian, double diffusivity, double erodibilityFactor, double uplift = 0) =>
         height + diffusivity * erodibilityFactor * laplacian + uplift;
+
+    /// <summary>Single-precision <see cref="Step"/> without uplift (issue #262).</summary>
+    public static float StepFloat(float height, float laplacian, float diffusivity, float erodibilityFactor) =>
+        height + diffusivity * erodibilityFactor * laplacian;
 
     /// <summary>
     /// Largest per-step diffusivity the explicit scheme can take before it oscillates: 0.25 for a five-point stencil (the code uses 0.24).
@@ -1000,6 +1030,10 @@ internal static class RockMechanics
     public static double Erodibility(double strength, double meanStrength, double contrast, double strengthFloor = 0.05) =>
         Math.Pow(meanStrength / Math.Max(strengthFloor, strength), contrast);
 
+    /// <summary>Single-precision <see cref="Erodibility"/> (issue #262).</summary>
+    public static float ErodibilityFloat(float strength, float meanStrength, float contrast, float strengthFloor = 0.05f) =>
+        MathF.Pow(meanStrength / Math.Max(strengthFloor, strength), contrast);
+
     /// <summary>
     /// Strength of a bed weakened by joints: strength x (1 - jointWeakness x joint). Joints open the rock to frost and water.
     /// </summary>
@@ -1009,11 +1043,22 @@ internal static class RockMechanics
     public static double JointedStrength(double bedStrength, double jointWeakness, double jointIntensity) =>
         bedStrength * (1 - jointWeakness * jointIntensity);
 
+    /// <summary>Single-precision <see cref="JointedStrength"/> (issue #262).</summary>
+    public static float JointedStrengthFloat(float bedStrength, float jointWeakness, float jointIntensity) =>
+        bedStrength * (1f - jointWeakness * jointIntensity);
+
     /// <summary>Joint intensity from the distance to the nearest joint plane: a Gaussian exp(-(d / width)^2).</summary>
     /// <param name="distanceToJoint">Distance to the joint (m).</param>
     /// <param name="jointWidth">Width of the weakened zone around a joint (m).</param>
     public static double JointIntensity(double distanceToJoint, double jointWidth) =>
         Math.Exp(-PrincipleMath.Sq(distanceToJoint / Math.Max(jointWidth, 1e-9)));
+
+    /// <summary>Single-precision <see cref="JointIntensity"/> (issue #262).</summary>
+    public static float JointIntensityFloat(float distanceToJoint, float jointWidth)
+    {
+        float w = distanceToJoint / Math.Max(jointWidth, 1e-9f);
+        return MathF.Exp(-(w * w));
+    }
 
     /// <summary>
     /// Position of a point across a dipping bed: beds are planes tilted by the dip angle, bed coordinate = across x sin(dip) +
@@ -1090,6 +1135,10 @@ internal static class SlopeStability
     /// <param name="minStageHeight">Smallest drop a pawn notices at map scale (6 m).</param>
     public static double EqualStageHeight(double relief, int stageCount, double minStageHeight) =>
         Math.Max(minStageHeight, relief / Math.Max(1, stageCount));
+
+    /// <summary>Single-precision <see cref="EqualStageHeight"/> for a stage count that is itself a map setting (issue #262).</summary>
+    public static float EqualStageHeightFloat(float relief, float stageCount, float minStageHeight) =>
+        Math.Max(minStageHeight, relief / Math.Max(1f, stageCount));
 }
 
 /// <summary>
@@ -1126,6 +1175,10 @@ internal static class SoilProduction
     public static double Convergence(double drainageAreaCells, double decadesForFull) =>
         PrincipleMath.Clamp01(Math.Log10(Math.Max(drainageAreaCells, 1)) / decadesForFull);
 
+    /// <summary>Single-precision <see cref="Convergence"/> (issue #262).</summary>
+    public static float ConvergenceFloat(float drainageAreaCells, float decadesForFull) =>
+        PrincipleMath.Clamp01Float(MathF.Log10(Math.Max(drainageAreaCells, 1f)) / decadesForFull);
+
     /// <summary>
     /// The empirical stand-in the code uses: depth = base x landform x steepness x rock, where landform = 1 + hollowBonus c - crestLoss (1 - c).
     /// </summary>
@@ -1142,6 +1195,15 @@ internal static class SoilProduction
         double landform = 1 + hollowBonus * convergence - crestLoss * (1 - convergence);
         double steepness = PrincipleMath.Clamp01(1 - grade / Math.Max(bareRockGrade, 1e-9));
         return Math.Max(0, baseDepth * landform * steepness * rockFactor);
+    }
+
+    /// <summary>Single-precision <see cref="StandInDepth"/> (issue #262).</summary>
+    public static float StandInDepthFloat(float baseDepth, float convergence, float hollowBonus, float crestLoss, float grade,
+        float bareRockGrade, float rockFactor)
+    {
+        float landform = 1f + hollowBonus * convergence - crestLoss * (1f - convergence);
+        float steepness = PrincipleMath.Clamp01Float(1f - grade / Math.Max(bareRockGrade, 1e-9f));
+        return Math.Max(0f, baseDepth * landform * steepness * rockFactor);
     }
 }
 
@@ -1872,10 +1934,17 @@ internal static class WaterBalance
     public static double Evaporation(double meanTemperature, double floorMm = 150, double baseMm = 400, double perKelvinMm = 60) =>
         Math.Max(floorMm, baseMm + perKelvinMm * meanTemperature);
 
+    /// <summary>Single-precision <see cref="Evaporation"/>, for the water-balance arithmetic that runs in float (issue #262).</summary>
+    public static float EvaporationFloat(float meanTemperature, float floorMm = 150f, float baseMm = 400f, float perKelvinMm = 60f) =>
+        Math.Max(floorMm, baseMm + perKelvinMm * meanTemperature);
+
     /// <summary>Aridity index AI = P / PET: above 1 rain exceeds the evaporative demand (humid), below 1 it falls short (dry).</summary>
     /// <param name="rainfall">P: yearly rainfall (mm).</param>
     /// <param name="evaporation">PET: yearly potential evaporation (mm).</param>
     public static double AridityIndex(double rainfall, double evaporation) => rainfall / Math.Max(evaporation, 1e-9);
+
+    /// <summary>Single-precision <see cref="AridityIndex"/> (issue #262).</summary>
+    public static float AridityIndexFloat(float rainfall, float evaporation) => rainfall / Math.Max(evaporation, 1e-9f);
 
     /// <summary>
     /// Moisture rain alone keeps in freely drained ground: m0 = mMax AI / (AI + AIhalf), a saturating curve of the aridity index.
@@ -1884,6 +1953,10 @@ internal static class WaterBalance
     /// <param name="maxMoisture">mMax: moisture a very wet climate gives free-draining ground (0.5).</param>
     /// <param name="halfAridity">AI_half: aridity index at which moisture is half the maximum (0.5).</param>
     public static double ClimateMoisture(double aridityIndex, double maxMoisture, double halfAridity) =>
+        maxMoisture * aridityIndex / (aridityIndex + halfAridity);
+
+    /// <summary>Single-precision <see cref="ClimateMoisture"/> (issue #262).</summary>
+    public static float ClimateMoistureFloat(float aridityIndex, float maxMoisture, float halfAridity) =>
         maxMoisture * aridityIndex / (aridityIndex + halfAridity);
 
     /// <summary>
@@ -1913,6 +1986,24 @@ internal static class WaterBalance
     /// <param name="minDenominator">Floor for 1 - absorption (0.05).</param>
     public static double RunoffShare(double climate, double absorption, double minDenominator = 0.05) =>
         PrincipleMath.Clamp01((climate - absorption) / Math.Max(1 - absorption, minDenominator));
+
+    /// <summary>Single-precision <see cref="RunoffShare"/> (issue #262).</summary>
+    public static float RunoffShareFloat(float climate, float absorption, float minDenominator = 0.05f) =>
+        PrincipleMath.Clamp01Float((climate - absorption) / Math.Max(1f - absorption, minDenominator));
+
+    /// <summary>
+    /// Recharge: the rain that soaks into the ground and reaches the water table, the share that does not run off of what
+    /// evaporation leaves, (1 - runoff) x max(0, rain - evaporation). The groundwater a catchment holds comes from nothing else.
+    /// </summary>
+    /// <param name="runoffShare">Share of rain that runs off (from <see cref="RunoffShare"/>).</param>
+    /// <param name="rainfall">P: yearly rain (mm).</param>
+    /// <param name="evaporation">E: yearly evaporation (mm).</param>
+    public static double Recharge(double runoffShare, double rainfall, double evaporation) =>
+        (1 - runoffShare) * Math.Max(0, rainfall - evaporation);
+
+    /// <summary>Single-precision <see cref="Recharge"/> (issue #262).</summary>
+    public static float RechargeFloat(float runoffShare, float rainfall, float evaporation) =>
+        (1f - runoffShare) * Math.Max(0f, rainfall - evaporation);
 
     /// <summary>
     /// Capacity of the ground to soak up water: hard rock and steep slopes absorb less. (1 - rockLoss x strength) / (1 + slope / half).
@@ -1952,6 +2043,14 @@ internal static class WaterBalance
         return loss <= 0 ? double.PositiveInfinity : runoffShare * rainfall * catchmentArea / loss;
     }
 
+    /// <summary>Single-precision <see cref="ClosedBasinLakeArea"/> (issue #262).</summary>
+    public static float ClosedBasinLakeAreaFloat(float runoffShare, float rainfall, float catchmentArea, float evaporation,
+        float seepage)
+    {
+        float loss = evaporation - rainfall + seepage;
+        return loss <= 0f ? float.PositiveInfinity : runoffShare * rainfall * catchmentArea / loss;
+    }
+
     /// <summary>
     /// Lake overflow: Q_out = max(0, Q_in + A_lake x runoff yield - loss). Water in beyond what the lake loses spills out downstream.
     /// </summary>
@@ -1960,6 +2059,10 @@ internal static class WaterBalance
     /// <param name="lakeLoss">Evaporation and seepage losses of the lake in the same units.</param>
     public static double LakeOutflow(double inflow, double lakeAreaGain, double lakeLoss) =>
         Math.Max(0, inflow + lakeAreaGain - lakeLoss);
+
+    /// <summary>Single-precision <see cref="LakeOutflow"/> (issue #262).</summary>
+    public static float LakeOutflowFloat(float inflow, float lakeAreaGain, float lakeLoss) =>
+        Math.Max(0f, inflow + lakeAreaGain - lakeLoss);
 
     /// <summary>
     /// Floor seepage of a lake bed by grain class and depth: the rate (mm per year) of the bed material (clay 0, silt 20, jointed
@@ -1970,6 +2073,10 @@ internal static class WaterBalance
     /// <param name="fullDepth">Depth at which the full rate applies (3 m).</param>
     public static double FloorSeepage(double materialRateMm, double waterDepth, double fullDepth) =>
         materialRateMm * PrincipleMath.Clamp01(waterDepth / Math.Max(fullDepth, 1e-9));
+
+    /// <summary>Single-precision <see cref="FloorSeepage"/> (issue #262).</summary>
+    public static float FloorSeepageFloat(float materialRateMm, float waterDepth, float fullDepth) =>
+        materialRateMm * PrincipleMath.Clamp01Float(waterDepth / Math.Max(fullDepth, 1e-9f));
 }
 
 /// <summary>

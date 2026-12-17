@@ -85,6 +85,7 @@ public static class LayerImageExporter
         TerrainReport(map, summary);
         CliffReport.Append(map, summary);
         FeatureRegionReport.Append(map, summary);
+        RiverMetrics.Write(map, environment, Path.Combine(Folder, "metrics.txt"));
         File.WriteAllText(Path.Combine(Folder, "summary.txt"), summary.ToString());
         WriteLog();
         Log.Message($"[LivingLandscapes] Exported environment layers to {Folder}");

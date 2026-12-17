@@ -161,9 +161,9 @@ namespace LivingLandscapes.Geology
                 // Stream power (P2), the law of StreamPowerErosion.Incision and ImplicitStep, kept as float arithmetic on
                 // purpose: this loop runs hundreds of times and routes water by comparing heights, so a 1-ulp difference
                 // (double evaluation, commit 0d69529) flips routing and changes the map at fixed seeds. See issue #262.
-                float f = erodibility * rockK[c] * Mathf.Pow(area[c], areaExponent) / receiverDist[c];
+                float f = Principles.StreamPowerErosion.ImplicitStepFactorFloat(erodibility * rockK[c], area[c], areaExponent, receiverDist[c]);
                 float before = h[c];
-                h[c] = (h[c] + f * h[r]) / (1f + f);
+                h[c] = Principles.StreamPowerErosion.ImplicitStepFloat(h[c], h[r], f);
                 eroded[c] = Mathf.Max(0f, before - h[c]);
                 // Cutting into a cell removes its deposit first.
                 deposited[c] = Mathf.Max(0f, deposited[c] - eroded[c]);

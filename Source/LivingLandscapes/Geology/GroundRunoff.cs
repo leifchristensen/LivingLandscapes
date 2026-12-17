@@ -25,7 +25,7 @@ public static class GroundRunoff
     public static float CellRunoff(float climate, float absorption, float infiltration)
     {
         float a = absorption * infiltration;
-        return Mathf.Clamp01((climate - a) / Mathf.Max(1f - a, 0.05f));
+        return Principles.WaterBalance.RunoffShareFloat(climate, a);
     }
 
     /// <summary>

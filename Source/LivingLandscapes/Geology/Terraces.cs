@@ -140,7 +140,7 @@ public static class Terraces
     public static float StageHeight(float[] landform, TerraceExtension p)
     {
         Range(landform, out float min, out float max);
-        return Mathf.Max(p.minStageHeight, (max - min) / Mathf.Max(1f, p.stagesAcrossRelief));
+        return Principles.SlopeStability.EqualStageHeightFloat(max - min, p.stagesAcrossRelief, p.minStageHeight);
     }
 
     /// <summary>Stage index of every cell (0 = lowest).</summary>

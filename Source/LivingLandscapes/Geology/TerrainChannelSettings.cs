@@ -63,7 +63,7 @@ public class TerrainChannelSettings
     public float RunoffOf(float climate, string biome)
     {
         float absorbed = AbsorptionOf(biome);
-        return Mathf.Clamp01((climate - absorbed) / Mathf.Max(1f - absorbed, 0.05f));
+        return Principles.WaterBalance.RunoffShareFloat(climate, absorbed);
     }
 
     /// <summary>A channel starts where the discharge (drainage area times climate, plus inflow) reaches this.</summary>

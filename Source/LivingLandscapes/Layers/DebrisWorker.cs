@@ -48,7 +48,7 @@ public class DebrisWorker : EnvironmentLayerWorker
             if (soil[i] >= soilModel.rockWallDepth || slope[i] / cellSize < p.faceSlope)
                 continue;
             int c = i;
-            for (int step = 0; step < p.maxRun && slope[c] / cellSize >= p.restSlope; step++)
+            for (int step = 0; step < p.maxRun && !Principles.SlopeStability.DebrisComesToRest(slope[c] / cellSize, p.restSlope); step++)
             {
                 int next = -1;
                 float best = 0f;

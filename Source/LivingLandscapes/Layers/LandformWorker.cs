@@ -43,6 +43,7 @@ public class LandformWorker : EnvironmentLayerWorker
             float climate = Mathf.Clamp01((EnvironmentLayerDefOf.LL_Wetness.GetModExtension<WetnessExtension>() ?? new WetnessExtension()).ClimateOf(map)
                                           + (water?.climateOffset ?? 0f));
             var riverCentre = new Vector2(map.Size.x * (0.5f + world.RiverCentre.x), map.Size.z * 0.5f + world.RiverCentre.y * map.Size.x);
+            long channelsStart = System.Diagnostics.Stopwatch.GetTimestamp();
             RiverSystem rivers = TerrainChannels.Build(generated, map.Size.x, map.Size.z, channels, riverCentre, climate, map.Biome?.defName, rockStrength, water,
                 generation.terrainChannels, generation.network.worldRiverWidth, Coastline.SeaCells(map), world.RiverInflows,
                 world.HasRiver ? float.NaN : world.Flow,
@@ -51,6 +52,7 @@ public class LandformWorker : EnvironmentLayerWorker
                 sand: Coastline.BeachCells(map),
                 edgeOpen: LandscapeGenerator.MapEdgeOpen, worldCourses: LandscapeGenerator.WorldCourses,
                 mouth: world.Mouth, coast: generation.coast, hilliness: world.Hilliness);
+            GenerationTimes.ChannelsMs = GenerationTimes.Since(channelsStart);
             var environment = map.GetComponent<MapComponent_Environment>();
             if (environment != null)
             {

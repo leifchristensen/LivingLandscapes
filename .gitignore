@@ -72,4 +72,14 @@ LocalBuild.props
 
 # Claude Code local notes (CLAUDE.md itself is shared: rules for every agent)
 CLAUDE.local.md
-.claude/
+# Everything under .claude/ stays local except the architect watchdog: one agent, one skill, the warn-only hook scripts
+# and the committed settings that call them. (Ignore the folder's contents, not the folder, so the exceptions work.)
+.claude/*
+!.claude/agents/
+.claude/agents/*
+!.claude/agents/architect.md
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/architect-review/
+!.claude/hooks/
+!.claude/settings.json
