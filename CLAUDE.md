@@ -48,6 +48,10 @@ Every review has a principle audit besides correctness and physics. Any new thre
 scale or special case is **blocking** unless it is derived from a law or tracked or authorized under section 2. Never
 weaken, delete or loosen a test or check to make a change pass.
 
+Every session that changes code or data runs `/architect-review` (the `architect` agent in `.claude/agents/`) on its own
+diff before opening a pull request, and puts the verdict in the PR description under "Architect review". A warn-only hook
+(`.claude/hooks/ll-watchdog.ps1`) reminds the session of the same rules while it edits; it never blocks.
+
 ## 6. Working with the owner
 - The owner is an Azure architect, not a game developer. Everything written for the owner is plain English.
 - Never use an internal label alone ("invariant 7", "P23", "kappa", "#NNN"): say what it is in the same sentence.
