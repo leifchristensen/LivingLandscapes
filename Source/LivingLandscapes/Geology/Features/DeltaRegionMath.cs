@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace LivingLandscapes.Geology;
@@ -12,12 +13,6 @@ public static class DeltaRegionMath
     /// <summary>The avulsion node lies 0.5 to 1.5 backwater lengths from the shore (Jerolmack and Swenson 2007; Ganti et al. 2016).</summary>
     public const float NodeFractionMin = 0.5f;
     public const float NodeFractionMax = 1.5f;
-
-    /// <summary>
-    /// The delta's width at the coast in widths of the valley strip that feeds it (owner decision 2026-12-06, a map-scale choice in the
-    /// rules register until a law sets the delta's spread).
-    /// </summary>
-    public const float CoastWidthPerValleyWidth = 5f;
 
     /// <summary>The outermost mouths stay at least this many cells inside the map's edges (owner decision 2026-12-06).</summary>
     public const float EdgeMarginCells = 15f;
@@ -72,14 +67,71 @@ public static class DeltaRegionMath
     }
 
     /// <summary>
-    /// Half the delta's width at the coast: <see cref="CoastWidthPerValleyWidth"/> times the valley's, held so the delta stays
-    /// <see cref="EdgeMarginCells"/> inside both map edges. <paramref name="capped"/> says the map, not the valley, decided.
+    /// Half the widest a delta may be at the coast: the map's width less <see cref="EdgeMarginCells"/> on each side. The high
+    /// ground (<see cref="HighGround"/>) sets its real sides.
     /// </summary>
-    public static float CoastHalfWidth(float valleyHalfWidth, int sizeX, out bool capped)
+    public static float CoastHalfWidth(int sizeX) => 0.5f - EdgeMarginCells / Mathf.Max(1, sizeX);
+
+    /// <summary>
+    /// How much the regions raise the ground at a map fraction (with the domain warp there), 0..1: the sum of their uplift
+    /// contributions, each weighted as <see cref="ConditionFields"/> lays it (inside x weight + outside x (1 - weight)).
+    /// </summary>
+    public static float HighGround(IReadOnlyList<FeatureRegion> regions, Vector2 at, Vector2 warp)
     {
-        float wanted = CoastWidthPerValleyWidth * valleyHalfWidth;
-        float most = 0.5f - EdgeMarginCells / Mathf.Max(1, sizeX);
-        capped = wanted > most;
-        return capped ? most : wanted;
+        float raised = 0f;
+        foreach (FeatureRegion r in regions)
+        {
+            float w = -1f;
+            foreach (FeatureContribution c in r.contributions)
+            {
+                if (c.condition != Condition.Uplift)
+                    continue;
+                if (w < 0f)
+                    w = FeatureShapeMath.WarpedWeight(r, at, warp);
+                raised += c.inside * w + c.outside * (1f - w);
+            }
+        }
+        return Mathf.Clamp01(raised);
+    }
+
+    /// <summary>
+    /// How far up the river from the shore it leaves the high ground that holds it in: walking up the river a cell at a time
+    /// (<see cref="BackAlong"/>), the first point with high ground (<paramref name="isHigh"/>) on both sides of it, looking
+    /// straight across the river as far as the map goes. With none before the river's way leaves the map, the distance to the
+    /// map's edge and <paramref name="confined"/> false. Shares of the map width.
+    /// </summary>
+    public static float ConfinementExit(Vector2 centre, Vector2 upstream, Vector2 shore, int sizeX, System.Func<Vector2, bool> onMap,
+        System.Func<Vector2, bool> isHigh, out bool confined)
+    {
+        float step = 1f / Mathf.Max(1, sizeX);
+        float last = 0f;
+        for (float s = 0f; s <= 3f; s += step)
+        {
+            Vector2 at = BackAlong(centre, upstream, shore, s);
+            if (!onMap(at))
+                break;
+            last = s;
+            Vector2 along = BackAlong(centre, upstream, shore, s + step) - at;
+            if (along.sqrMagnitude < 1e-12f)
+                continue;
+            Vector2 across = new Vector2(-along.y, along.x).normalized * step;
+            if (HighOnSide(at, across, onMap, isHigh) && HighOnSide(at, -across, onMap, isHigh))
+            {
+                confined = true;
+                return s;
+            }
+        }
+        confined = false;
+        return last;
+    }
+
+    private static bool HighOnSide(Vector2 at, Vector2 step, System.Func<Vector2, bool> onMap, System.Func<Vector2, bool> isHigh)
+    {
+        for (Vector2 q = at + step; onMap(q); q += step)
+        {
+            if (isHigh(q))
+                return true;
+        }
+        return false;
     }
 }

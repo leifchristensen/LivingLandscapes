@@ -134,10 +134,10 @@
   </LivingLandscapes.Geology.FeatureTypeDef>
 
   <!--
-    A delta where the world river meets the sea (issue #274; Docs DELTA-REGION-DESIGN.md). A fan from its apex on the river to
-    the coast: the apex where the river's backwater ends and it can divide (0.5 to 1.5 backwater lengths up from the shore, the
-    length depth / slope shortened as the map stands for one world tile), the coast end five valley strips wide. Its size is the
-    river valley's (DeltaRegionMath). Position only for now: it adds no uplift, so it changes no map; its causes come next.
+    A delta where the world river meets the sea (issue #274; Docs DELTA-REGION-DESIGN.md): the low ground the river opens onto.
+    A fan from its apex, where the river leaves the high ground that holds it in (or enters the map), widening to the coast;
+    every region that raises the ground cuts it back, so its sides are the high ground's (DeltaRegionMath). The river's
+    sediment decides how much of it becomes delta. Position only for now: it adds no uplift, so it changes no map.
   -->
   <LivingLandscapes.Geology.FeatureTypeDef>
     <defName>LL_Delta</defName>

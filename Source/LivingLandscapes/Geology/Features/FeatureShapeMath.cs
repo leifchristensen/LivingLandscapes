@@ -61,6 +61,12 @@ public class RegionShape
     public float length;
     public float endSize;
 
+    /// <summary>
+    /// For a region that lies only on low ground (a delta): how high the other regions raise the ground at a map fraction and
+    /// its warp, 0..1; the region's weight there is cut by that share. Null for every other region.
+    /// </summary>
+    public System.Func<Vector2, Vector2, float> lowGroundOnly;
+
     /// <summary>A scatter's points, relative to the origin; null for other kinds.</summary>
     public List<Vector2> points;
 
@@ -84,8 +90,11 @@ public static class FeatureShapeMath
     /// A region's weight at the map fraction <paramref name="p"/>, with the domain warp there passed in: each region moves
     /// the position by its own share of that warp before it reads its shape.
     /// </summary>
-    public static float WarpedWeight(RegionShape region, Vector2 p, Vector2 warp) =>
-        region.WeightAt(p + warp * region.warp - region.origin);
+    public static float WarpedWeight(RegionShape region, Vector2 p, Vector2 warp)
+    {
+        float w = region.WeightAt(p + warp * region.warp - region.origin);
+        return region.lowGroundOnly != null && w > 0f ? w * (1f - Mathf.Clamp01(region.lowGroundOnly(p, warp))) : w;
+    }
 
     /// <summary>
     /// The most weight a shape can reach anywhere. A shape with a falloff on both sides of its core peaks at the falloff's
