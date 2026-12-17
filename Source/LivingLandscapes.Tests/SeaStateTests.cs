@@ -621,9 +621,10 @@ public class SeaStateTests
         var (r, rise) = Lay(0.5f, 7f, metresPerHeight: 3f, wave: 0.3);
         Assert.Equal(21.0, r.Metres, 5);
         Assert.Equal(7.0, r.Delivered, 9);
-        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom + r.PastMapEdge, 6);
         Assert.Equal(r.Retained * 3.0, rise, 3);
-        Assert.True(r.RemovedByWaves > 0.0);
+        // The waves' share is laid round the mouth (owner 2026-12-17), not removed.
+        Assert.True(r.WaveSpread > 0.0);
     }
 
     [Theory]
@@ -714,6 +715,40 @@ public class SeaStateTests
             if (sea.Bed[i] > before[i])
                 Assert.True(sea.Bed[i] <= platform + 1e-4f, $"bed {sea.Bed[i]} rose above the stalled bar's depth {platform}");
         }
+    }
+
+    [Fact]
+    public void RealLoadMetres_IsTheRiversCapacityOverItsMeanSlopeToTheSea()
+    {
+        // A straight river along row 15 from x = 0 to the sea at x = 12, falling 1 model unit per cell; 2 m per unit, 2 m per cell:
+        // mean slope 1 m/m. Its load in a pass is RiverMetresPerSlope x S (k q S, the map step's graded-river law).
+        int n = GX * GZ;
+        var receiver = new int[n];
+        var outlet = new bool[n];
+        var area = new float[n];
+        var height = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = -1;
+            outlet[i] = i % GX >= 12;
+        }
+        for (int x = 0; x < 12; x++)
+        {
+            receiver[15 * GX + x] = 15 * GX + x + 1;
+            height[15 * GX + x] = 12 - x;
+            area[15 * GX + x] = x + 1;
+        }
+        var s = Settings();
+        s.RiverMetresPerSlope = 3.0;
+        s.RiverFrom = 15 * GX;
+        Assert.Equal(3.0 * 12.0 * 2.0 / (12.0 * 2.0), SeaFillPass.RealLoadMetres(s, receiver, area, height, 2f, outlet, GX, GZ), 9);
+        // A river rising on the map: its reach starts at its source, found up the largest donors from the exit.
+        s.RiverFrom = -1;
+        s.KeepExit = 15 * GX + 12;
+        Assert.Equal(3.0, SeaFillPass.RealLoadMetres(s, receiver, area, height, 2f, outlet, GX, GZ), 9);
+        // Without a leaving river nothing reaches the sea in real units.
+        s.RiverMetresPerSlope = 0.0;
+        Assert.Equal(0.0, SeaFillPass.RealLoadMetres(s, receiver, area, height, 2f, outlet, GX, GZ));
     }
 
     [Fact]
@@ -808,14 +843,26 @@ public class SeaStateTests
     }
 
     [Fact]
-    public void Run_WavesStrongerThanTheRiverKeepNothingMuch()
+    public void Run_WavesStrongerThanTheRiverSpreadItsLoadRoundTheMouth()
     {
+        // Waves far stronger than the river take almost all of the jet's load (Q_r = Q_s (1 - exp(-Q_s / Q_w))), but they carry it
+        // along the shore and lay it round the mouth instead of removing it (owner 2026-12-17): nearly everything that settles is
+        // laid by the waves, on both sides of the mouth alike, under water, and no land is made.
         SeaState sea = NewSea(0.5f);
+        float[] before = (float[])sea.Bed.Clone();
         var (delivered, outlet, receiver, area) = River(sea, 0.01f);
         var landHeight = new float[GX * GZ];
         SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(50.0), landHeight);
-        Assert.True(r.Retained < 0.021 * 0.01, $"retained {r.Retained}");
+        Assert.True(r.WaveSpread > 0.95 * r.Retained, $"waves laid {r.WaveSpread} of {r.Retained}");
+        Assert.Equal(0.0, r.RemovedByWaves, 9);
         Assert.Equal(0, r.PromotedCells);
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom + r.PastMapEdge, 9);
+        // Mirror symmetry about the river's axis (row 15).
+        for (int z = 1; z < 15; z++)
+        {
+            for (int x = 12; x < GX; x++)
+                Assert.Equal(sea.Bed[(15 - z) * GX + x] - before[(15 - z) * GX + x], sea.Bed[(15 + z) * GX + x] - before[(15 + z) * GX + x], 5);
+        }
     }
 
     [Fact]

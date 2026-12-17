@@ -110,6 +110,13 @@ public sealed class SeaPassResult
     /// <see cref="Prograded"/>, the part laid by the front's advance.
     /// </summary>
     public double Delivered, Retained, RemovedByWaves, Washload, NoRoom, PastMapEdge, Prograded;
+    /// <summary>
+    /// The part of <see cref="Retained"/> the waves laid round the mouth (the share they take from the jet, no longer removed): in
+    /// model units. RemovedByWaves is now 0 unless the waves find no sea to lay it in.
+    /// </summary>
+    public double WaveSpread;
+    /// <summary>The world rivers' load reaching the sea in this pass in real units (metres of model-cell floor summed over cells); 0 without them.</summary>
+    public double RealMetres;
     /// <summary>How far from its mouth the biggest mouth's front was built in this pass (map cells; 0 when nothing prograded).</summary>
     public double MainFrontReach;
     /// <summary>What the pass delivered, in metres of sea floor summed over cells (delivered x metresPerHeight); 0 with no valid metresPerHeight.</summary>
@@ -160,6 +167,67 @@ public static class SeaFillPass
         public float WindowMinX, WindowMinZ, WindowMaxX, WindowMaxZ; // the map window on the model grid (model cells); a lobe keeps a margin of open sea inside it
         public float WindowMargin;             // model cells
         public float MaxReach;                 // the jet never reaches farther than this from the mouth (model cells; a rule tracked in #311); what would settle farther is washload
+        // Real units (owner 2026-12-17: the sea gets the same units as the map's river deposits). The world river leaving the map into
+        // the sea carries all the world water that crosses the map; its load is its capacity k q S on the reach it runs down (the map
+        // step's graded-river law). RiverMetresPerSlope: the metres of model-cell sea floor one pass of that load makes per unit of
+        // slope, kappa x k x q x entryGrade / passes / (map cells per model cell)^2, kappa the map step's one conversion
+        // (DepositLedger.KappaOf, Bagnold over the accumulation time), q the leaving river's discharge in the map step's units.
+        // RiverFrom: where its reach on the map starts (the widest world river's entry), or -1 when it rises on the map (its source is
+        // then found up the largest donors from the exit). RiverMetresPerSlope 0: the caller hands the load already in metres
+        // (delivered x metresPerHeight; tests and the game-free path).
+        public double RiverMetresPerSlope;
+        public int RiverFrom;
+    }
+
+    /// <summary>
+    /// The world river's load reaching the sea in one pass, in metres of model-cell sea floor summed over cells (real units): its
+    /// capacity k q S (the map step's graded-river law, <c>SedimentSettings.entryGrade</c>), S its mean slope over its reach on the map,
+    /// from <see cref="Settings.RiverFrom"/> (or its source up the largest donors from the exit) down the model's receivers to base level.
+    /// </summary>
+    public static double RealLoadMetres(Settings s, int[] receiver, float[] area, float[] height, float metresPerHeight, bool[] outlet, int gx, int gz)
+    {
+        if (!(s.RiverMetresPerSlope > 0.0))
+            return 0.0;
+        int start = s.RiverFrom;
+        if (start < 0 && s.KeepExit >= 0)
+        {
+            // The river rises on the map: follow the largest donor up from the exit to the source.
+            start = s.KeepExit;
+            for (int guard = 0; guard < height.Length; guard++)
+            {
+                int cx = start % gx, cz = start / gx, best = -1;
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int x = cx + dx, z = cz + dz;
+                        if ((dx == 0 && dz == 0) || x < 0 || z < 0 || x >= gx || z >= gz)
+                            continue;
+                        int nb = z * gx + x;
+                        if (receiver[nb] == start && (best < 0 || area[nb] > area[best]))
+                            best = nb;
+                    }
+                }
+                if (best < 0)
+                    break;
+                start = best;
+            }
+        }
+        if (start < 0 || start >= height.Length)
+            return 0.0;
+        int k = start, steps = 0;
+        double length = 0.0;
+        while (!outlet[k] && receiver[k] >= 0 && steps++ < height.Length)
+        {
+            int r = receiver[k];
+            int dx = r % gx - k % gx, dz = r / gx - k / gx;
+            length += Math.Sqrt(dx * dx + dz * dz);
+            k = r;
+        }
+        if (length <= 0.0)
+            return 0.0;
+        double slope = Math.Max(0.0, (height[start] - height[k]) * (double)metresPerHeight / (length * s.MetresPerModelCell));
+        return s.RiverMetresPerSlope * slope;
     }
 
     /// <summary>The Nth axis for a sea outlet cell: the way its biggest donor drains into it (null where nothing drains into it).</summary>
@@ -209,6 +277,68 @@ public static class SeaFillPass
             reach = Math.Min(reach, Math.Max(1f, toEdge - s.WindowMargin));
         }
         return reach;
+    }
+
+    /// <summary>
+    /// The open-sea cells a mouth's waves can reach (connected to it through sea inside the map window), nearest first by distance
+    /// from the mouth; ties in index order (deterministic).
+    /// </summary>
+    private static List<int> ShoreOrder(SeaState sea, int mouth, Settings s)
+    {
+        int gx = sea.Gx, gz = sea.Gz;
+        var seen = new bool[sea.Sea.Length];
+        var found = new List<int>();
+        var stack = new Stack<int>();
+        stack.Push(mouth);
+        seen[mouth] = true;
+        while (stack.Count > 0)
+        {
+            int i = stack.Pop();
+            if (i != mouth)
+                found.Add(i);
+            int x = i % gx, z = i / gx;
+            for (int d = 0; d < 4; d++)
+            {
+                int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                if (nx < 0 || nz < 0 || nx >= gx || nz >= gz)
+                    continue;
+                int nb = nz * gx + nx;
+                if (seen[nb] || !sea.Sea[nb] || !InWindow(s, nb, gx))
+                    continue;
+                seen[nb] = true;
+                stack.Push(nb);
+            }
+        }
+        int mx = mouth % gx, mz = mouth / gx;
+        found.Sort((a, b) =>
+        {
+            int da = (a % gx - mx) * (a % gx - mx) + (a / gx - mz) * (a / gx - mz);
+            int db = (b % gx - mx) * (b % gx - mx) + (b / gx - mz) * (b / gx - mz);
+            return da != db ? da.CompareTo(db) : a.CompareTo(b);
+        });
+        return found;
+    }
+
+    private static int RingOf(int cell, int mx, int mz, int gx)
+    {
+        int dx = cell % gx - mx, dz = cell / gx - mz;
+        return (int)Math.Sqrt(dx * dx + dz * dz);
+    }
+
+    private static bool InWindow(Settings s, int cell, int gx)
+    {
+        if (!(s.WindowMaxX > s.WindowMinX))
+            return true;
+        float x = cell % gx, z = cell / gx;
+        return x >= s.WindowMinX && z >= s.WindowMinZ && x <= s.WindowMaxX && z <= s.WindowMaxZ;
+    }
+
+    private static bool OnWindowEdge(Settings s, int cell, int gx, int gz)
+    {
+        float x = cell % gx, z = cell / gx;
+        if (!(s.WindowMaxX > s.WindowMinX))
+            return x == 0 || z == 0 || x == gx - 1 || z == gz - 1;
+        return x < s.WindowMinX + 1f || z < s.WindowMinZ + 1f || x > s.WindowMaxX - 1f || z > s.WindowMaxZ - 1f;
     }
 
     /// <summary>
@@ -266,6 +396,19 @@ public static class SeaFillPass
         // log's "sediment delivered to the sea" compute it). Nothing rescales it: the map's limits (room, the reach cap and margin of #311,
         // the ceiling behind the mouth) and the waves decide how much is laid.
         double scale = metresPerHeight > 0f && !float.IsInfinity(metresPerHeight) ? metresPerHeight : 0.0;
+        if (s.RiverMetresPerSlope > 0.0)
+        {
+            // Real units: the model decides which mouth gets what share (its own load at each), the world rivers' real load decides
+            // how much there is. scale is then metres of model-cell sea floor per unit of the model's delivered load in this pass.
+            double real = RealLoadMetres(s, receiver, area, height, metresPerHeight, outlet, sea.Gx, sea.Gz), sum = 0.0;
+            for (int c = 0; c < n; c++)
+            {
+                if (delivered[c] > 0f && sea.Sea[c])
+                    sum += delivered[c];
+            }
+            scale = sum > 0.0 ? real / sum : 0.0;
+            result.RealMetres = real;
+        }
         if (scale <= 0.0 || !(mainLoad > 0.0) || double.IsInfinity(mainLoad))
         {
             // No valid unit: nothing can be laid, so every load that reached the sea is booked as noRoom (the ledger still closes).
@@ -291,6 +434,8 @@ public static class SeaFillPass
         var bar = new List<(int cell, float weight, float d)>();
         var barTops = new List<float>();
         var frontShape = new List<(int cell, int bin, float gauss)>();
+        var waveOrder = new Dictionary<int, List<int>>();
+        int waveOrderVersion = sea.Version;
         float[] frontSpeed = null, frontHalfWidth = null, frontBinSum = null;
         // Wave capacity per model cell of front (Principles.MouthAndShore.WaveCapacity, Q_w = k x E x W). Its coefficient k has no derived
         // value, so the waves are scaled to this map's biggest mouth: there they carry WaveShare (wave energy / waveEnergyReference) times
@@ -518,6 +663,88 @@ public static class SeaFillPass
                     r.NoRoom = carried;
                 if (c == mainCell)
                     result.MainFrontReach = Math.Max(0, lastBand) * mapPerModel;
+            }
+            // Waves (owner 2026-12-17): what the waves take from the jet is not removed but carried along the shore and laid on the
+            // nearest sea floor that still has room, round the mouth, ring by ring outward, up to the delta top (the bar's stall depth):
+            // conservation of sediment with alongshore transport (Principles.MouthAndShore.AlongshoreSpread in its short-reach limit,
+            // the nearest room first). It rounds the river's strip into a lobe; strong waves (an open coast) round it most.
+            if (r.RemovedByWaves > SeaFill.NegligibleLoad)
+            {
+                if (sea.Version != waveOrderVersion)
+                {
+                    waveOrder.Clear();
+                    waveOrderVersion = sea.Version;
+                }
+                if (!waveOrder.TryGetValue(c, out List<int> order))
+                {
+                    order = ShoreOrder(sea, c, s);
+                    waveOrder[c] = order;
+                }
+                double settledAll = 0.0, settledIndex = 0.0;
+                for (int b = 0; b < steps; b++)
+                {
+                    settledAll += laidAll[b];
+                    settledIndex += laidIndex[b];
+                }
+                float waveGrain = settledAll > 0.0 ? (float)(settledIndex / settledAll) : grain;
+                double carried = r.RemovedByWaves, laidWaves = 0.0;
+                int cx = c % sea.Gx, cz = c / sea.Gx, j = 0;
+                bool reachedEdge = false;
+                while (j < order.Count && carried > SeaFill.NegligibleLoad)
+                {
+                    // One ring: the cells at the same whole distance from the mouth.
+                    int ringStart = j;
+                    int ring = RingOf(order[j], cx, cz, sea.Gx);
+                    while (j < order.Count && RingOf(order[j], cx, cz, sea.Gx) == ring)
+                        j++;
+                    double roomSum = 0.0;
+                    for (int q = ringStart; q < j; q++)
+                    {
+                        int cell = order[q];
+                        if (!sea.Sea[cell])
+                            continue;
+                        if (OnWindowEdge(s, cell, sea.Gx, sea.Gz))
+                            reachedEdge = true;
+                        roomSum += Math.Max(0.0, platform - sea.Bed[cell]);
+                    }
+                    if (roomSum <= SeaFill.FullRoom)
+                        continue;
+                    double share = Math.Min(1.0, carried / roomSum);
+                    double laidRing = 0.0;
+                    for (int q = ringStart; q < j; q++)
+                    {
+                        int cell = order[q];
+                        double room = sea.Sea[cell] ? platform - sea.Bed[cell] : 0.0;
+                        if (room <= SeaFill.FullRoom)
+                            continue;
+                        float before = sea.Bed[cell];
+                        float after = Math.Min(platform, (float)(before + room * share));
+                        float dz = after - before;
+                        if (dz <= 0f)
+                            continue;
+                        sea.Bed[cell] = after;
+                        ground[cell] = after;
+                        sea.Laid[cell] += dz;
+                        sea.LaidGrain[cell] += dz * waveGrain;
+                        laidRing += dz;
+                    }
+                    laidRing = Math.Min(laidRing, carried);
+                    carried -= laidRing;
+                    laidWaves += laidRing;
+                }
+                r.Retained += laidWaves;
+                result.WaveSpread += laidWaves / scale;
+                // What the waves still carry when every reachable cell is full: past the map's edge to the next tile when the shore
+                // they work reaches it; otherwise it stays removed (a closed bay full to the top).
+                if (reachedEdge)
+                {
+                    result.PastMapEdge += carried / scale;
+                    r.RemovedByWaves = 0.0;
+                }
+                else
+                {
+                    r.RemovedByWaves = carried;
+                }
             }
             if (c == mainCell)
             {

@@ -266,7 +266,7 @@ public static partial class TerrainChannels
     }
 
     /// <summary>The discharge that gives a world river of this vanilla width its width on the map.</summary>
-    private static float DischargeFor(float vanillaWidth, SimpleCurve worldRiverWidth, TerrainChannelSettings p) =>
+    internal static float DischargeFor(float vanillaWidth, SimpleCurve worldRiverWidth, TerrainChannelSettings p) =>
         Principles.HydraulicGeometry.DischargeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), p.widthPerSqrtDischarge);
 
     /// <summary>
