@@ -646,8 +646,9 @@ public class MapComponent_Ecology : MapComponent
         if (meanOffset == null && climate != null)
         {
             meanOffset = new float[area];
+            float[] slide = Gameplay.Ecotone.TemperatureSlide(map);   // a mixed-biome map's slide toward its neighbours' climate (#315)
             for (int i = 0; i < area; i++)
-                meanOffset[i] = climate.MeanOffsetAt(i);
+                meanOffset[i] = climate.MeanOffsetAt(i) + (slide == null ? 0f : slide[i]);
         }
         float[] table = ThermalGrowth.Table(def, ThermalGrowth.Twelfths(map));
         grid = new float[area];

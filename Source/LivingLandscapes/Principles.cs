@@ -2411,6 +2411,43 @@ internal static class DispersalKernel
 }
 
 /// <summary>
+/// The climate across a map from the tiles around it (#315). Temperature is a continuous field: where two tiles' climates
+/// differ, it changes between their centres, and over a map the change is well described by a plane through this tile's
+/// own value, the least-squares fit to its neighbours' differences (Taylor's first term). A map is one tile wide, so its
+/// neighbours' centres stand one map width away in the directions the world grid gives, and a cell p map widths from the
+/// centre differs from the tile's temperature by gradient . p.
+/// </summary>
+internal static class ClimateField
+{
+    /// <summary>
+    /// Gradient (value change per map width, along x and z) of the plane through the origin that best fits the
+    /// neighbours' differences from this tile (least squares: A g = b, A = sum u u^T, b = sum u dv).
+    /// </summary>
+    /// <param name="neighbours">Each neighbour's direction as a unit step (x, z) from this tile, and its value minus this tile's.</param>
+    public static (double x, double z) Gradient(System.Collections.Generic.IReadOnlyList<(double x, double z, double difference)> neighbours)
+    {
+        double axx = 0, axz = 0, azz = 0, bx = 0, bz = 0;
+        foreach ((double x, double z, double d) in neighbours)
+        {
+            axx += x * x;
+            axz += x * z;
+            azz += z * z;
+            bx += x * d;
+            bz += z * d;
+        }
+        // A tiny ridge keeps one or two neighbours (a line of tiles) solvable: the fit then runs along them.
+        const double ridge = 1e-6;
+        axx += ridge;
+        azz += ridge;
+        double det = axx * azz - axz * axz;
+        return ((azz * bx - axz * bz) / det, (axx * bz - axz * bx) / det);
+    }
+
+    /// <summary>Change from the tile's value at a position p (map widths from the centre): gradient . p.</summary>
+    public static double Change((double x, double z) gradient, double px, double pz) => gradient.x * px + gradient.z * pz;
+}
+
+/// <summary>
 /// Competition and self-thinning (P14, P18; Yoda et al. 1963, Nepf 1999). Plants in a stand compete; as individuals grow, the
 /// stand thins: the mean plant weight w of a crowded stand grows as density N^(-3/2) (the -3/2 power law). A newcomer's chance
 /// falls with the crowding of larger neighbours, and stems resist the passage of water and of pawns in proportion to the area they

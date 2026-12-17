@@ -6,6 +6,7 @@ using LivingLandscapes.Environment;
 using LivingLandscapes.Flora;
 using LivingLandscapes.Geology;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 using Verse.Noise;
@@ -48,9 +49,14 @@ public static class Ecotone
         var watch = Stopwatch.StartNew();
         int sizeX = map.Size.x, sizeZ = map.Size.z, n = line.Length;
 
-        // Local temperature: the lapse rate on the cell's height above the map's mean, as the plants will see it.
+        // Local temperature: the lapse rate on the cell's height above the map's mean, as the plants will see it, and the
+        // slide toward the neighbouring tiles' climate (TemperatureSlide; the ecology reads the same slide).
         float mean = landform.Average();
         float[] offset = MapComponent_LocalClimate.HeightPart(landform, mean, LocalClimateDef.Current);
+        float[] slide = TemperatureSlide(map);
+        if (slide != null)
+            for (int i = 0; i < n; i++)
+                offset[i] += slide[i];
         float[] twelfths = ThermalGrowth.Twelfths(map);
         float[] primaryFit = BestGrowth(map.Biome, twelfths, offset);
         float[] secondaryFit = BestGrowth(secondary, twelfths, offset);
@@ -98,6 +104,44 @@ public static class Ecotone
         Log.Message($"[LivingLandscapes] Biome border on {map} (#315): {map.Biome.defName} / {secondary.defName}, seed spread sigma {sigma:F1} cells from {sigmas.Count} clustering species, " +
                     $"{ties} cells with no fit for either (vanilla's line stands), {changed} of {n} cells differ from vanilla's line, {secondaryCells} cells to {secondary.defName}, " +
                     $"fit range {Range(primaryFit)} / {Range(secondaryFit)}; {watch.ElapsedMilliseconds} ms.");
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Map, float[]> slides = new();
+
+    /// <summary>
+    /// Degrees each cell of a mixed-biome map differs from the tile's temperature because of the tiles around it (K), or
+    /// null on a map that is not mixed. The plane of <see cref="Principles.ClimateField"/> fitted to the neighbouring
+    /// tiles' annual temperatures (ours, after the lapse rate), read at the cell's distance from the map centre in map
+    /// widths: a map is one tile wide, so its neighbours' centres are one map width away in the bearings the world grid
+    /// gives. Not saved; worked out again from the world. Plants read it too (<see cref="MapComponent_Ecology"/>), weather
+    /// and pawns keep the tile's own temperature.
+    /// </summary>
+    public static float[] TemperatureSlide(Map map)
+    {
+        if (map.GetComponent<MixedBiomeMapComponent>()?.biomeGrid == null || !map.Tile.Valid)
+            return null;
+        if (slides.TryGetValue(map, out float[] cached))
+            return cached;
+        PlanetTile tile = map.Tile;
+        float here = WorldAltitude.TemperatureAt(tile, Find.WorldGrid[tile]);
+        var around = new List<PlanetTile>();
+        Find.WorldGrid.GetTileNeighbors(tile, around);
+        var neighbours = new List<(double x, double z, double difference)>();
+        foreach (PlanetTile other in around)
+        {
+            // Heading in degrees clockwise from north; map x is east and z is north.
+            float heading = Find.WorldGrid.GetHeadingFromTo(tile, other) * Mathf.Deg2Rad;
+            neighbours.Add((Mathf.Sin(heading), Mathf.Cos(heading), WorldAltitude.TemperatureAt(other, Find.WorldGrid[other]) - here));
+        }
+        (double x, double z) gradient = Principles.ClimateField.Gradient(neighbours);
+        int sizeX = map.Size.x, sizeZ = map.Size.z;
+        var slide = new float[sizeX * sizeZ];
+        for (int i = 0; i < slide.Length; i++)
+            slide[i] = (float)Principles.ClimateField.Change(gradient, ((i % sizeX) + 0.5) / sizeX - 0.5, ((i / sizeX) + 0.5) / sizeX - 0.5);
+        slides.Add(map, slide);
+        Log.Message($"[LivingLandscapes] Temperature slide on {map} (#315): gradient {gradient.x:F1} east, {gradient.z:F1} north K per map width from {neighbours.Count} neighbouring tiles; " +
+                    $"cells differ from the tile's temperature by {slide.Min():F1} to {slide.Max():F1} K.");
+        return slide;
     }
 
     /// <summary>The best yearly growth among a biome's wild plants on each cell, at the cells' local temperature offsets.</summary>
