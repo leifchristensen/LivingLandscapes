@@ -751,6 +751,39 @@ internal static class ChannelPlanform
         wavelength / Math.PI * Math.Sqrt(Math.Max(0, sinuosity - 1));
 
     /// <summary>
+    /// Excess speed of the water along the outer bank of a bend, as a share of the mean speed: u'/U = A w k (Ikeda, Parker and
+    /// Sawai 1981). Water on the outside of a curve is pushed to the bank, so the bend's curvature k (1 / radius) times the channel
+    /// width w sets how much faster it runs there. Negative curvature (the other way round) gives a negative value, the slower
+    /// water on the inner side.
+    /// </summary>
+    /// <param name="curvature">Signed curvature k of the channel centre line (1 / m).</param>
+    /// <param name="width">Channel width w (m).</param>
+    /// <param name="excessCoefficient">A, the order-one coefficient of the flow model (about 2 to 4 for natural channels).</param>
+    public static double BendSpeedExcess(double curvature, double width, double excessCoefficient) =>
+        excessCoefficient * width * curvature;
+
+    /// <summary>
+    /// Speed at which a bank retreats, in m / s: the bank's erodibility E (a dimensionless share of the flow speed that becomes bank
+    /// retreat) times the near-bank excess speed, E U (u'/U) (Ikeda, Parker and Sawai 1981; Hasegawa 1989). The outer bank erodes
+    /// where it is positive; the point bar builds on the inner side at the same speed, so the channel moves with its width kept.
+    /// </summary>
+    /// <param name="erodibility">E, the bank's erodibility (strong rock near 0; loose soil near 1e-7 to 1e-6).</param>
+    /// <param name="meanSpeed">Mean flow speed U (m / s), from <see cref="FlowResistance"/>.</param>
+    /// <param name="relativeExcess">u'/U from <see cref="BendSpeedExcess"/>.</param>
+    public static double BankMigrationSpeed(double erodibility, double meanSpeed, double relativeExcess) =>
+        erodibility * meanSpeed * relativeExcess;
+
+    /// <summary>
+    /// Weight of the bend upstream on the speed excess here: the flow keeps its distorted velocity profile for a while after a
+    /// curve (the lag that makes bends migrate downstream and fixes their wavelength). w(s) = exp(-s / L) for a distance s
+    /// upstream, with L the adaptation length L = (d / (2 Cf)) of the flow (Johannesson and Parker 1989).
+    /// </summary>
+    /// <param name="distanceUpstream">Distance s upstream (m), not negative.</param>
+    /// <param name="adaptationLength">L (m): depth / (2 drag coefficient), see <see cref="FlowResistance.DragCoefficient"/>.</param>
+    public static double UpstreamMemory(double distanceUpstream, double adaptationLength) =>
+        adaptationLength <= 0 ? (distanceUpstream <= 0 ? 1 : 0) : Math.Exp(-Math.Max(0, distanceUpstream) / adaptationLength);
+
+    /// <summary>
     /// Leopold and Wolman's slope threshold between meandering and braiding: S = 0.012 Q^-0.44 (Q in cubic feet per second).
     /// A river steeper than this for its discharge braids; flatter, it meanders.
     /// </summary>

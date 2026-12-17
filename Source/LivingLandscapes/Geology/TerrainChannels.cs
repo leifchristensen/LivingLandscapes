@@ -195,10 +195,16 @@ public static partial class TerrainChannels
                 infilled = InfillRiverHollows(height, filled, cells, world, depth, sizeX, sizeZ, p);
             if (pass == 0 && p.meander.enabled)
             {
-                // Bends: draw the sinuosity the regimes ask for as a trench along a meandering line, then route again.
-                carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, sinuosity, valley, sizeX, sizeZ, p.meander, out oxbows);
+                // Bends: grow them by bank scour and point bars to the sinuosity the regimes ask for, carve the course as a trench, then route again.
+                var grownStems = new List<Meanders.GrownStem>();
+                carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p.meander,
+                    grownStems, out oxbows);
                 if (carvedMeanders > 0)
+                {
+                    // A world river is pinned at its entry and exit only: between them its course follows the bends that grew (#293).
+                    worldCourse.FollowGrown(grownStems);
                     receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
+                }
             }
         }
 
