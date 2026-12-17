@@ -21,8 +21,6 @@ public class MeanderSettings
     public float trenchDepth = 0.35f;
     public float trenchPerSlope = 8f;
 
-    /// <summary>How long the line is held at each end, in channel widths (half a meander wavelength), at least the flow's memory length.</summary>
-    public float heldEndWidths = 10f;
 
     /// <summary>Seed of the growth: the line starts this share of a channel width off the valley axis, in smooth noise (the small unevenness real banks have).</summary>
     public float seedWidths = 0.3f;
@@ -208,9 +206,9 @@ public static class Meanders
             // The seed: smooth noise across the valley axis, a fraction of the width.
             float seed = p.seedWidths * w * (float)seedNoise.GetValue(inWidths[i], 0.0, 0.0);
             float toEnd = Mathf.Min(arc[i], length - arc[i]);
-            // Held at the ends, free beyond one memory length or half a meander wavelength (about five widths), whichever is
-            // longer: a bend cannot turn tighter than the channel is wide. A quarter of the stem where that is shorter.
-            float ramp = Mathf.Max(Mathf.Min(Mathf.Max(memory, p.heldEndWidths * w), length * 0.25f), 4f);
+            // Held at the ends, free beyond one memory length of the flow (a quarter of the stem where that is shorter): the water
+            // cannot change direction faster than it forgets the way it was going.
+            float ramp = Mathf.Max(Mathf.Min(memory, length * 0.25f), 4f);
             float target = Mathf.Max(sinuosity[c], 1f);
             meanTarget += target;
             start.Add(new MeanderGrowth.Node
@@ -229,7 +227,7 @@ public static class Meanders
             if (j < 3 || j > count - 4)
                 continue;
             float wj = Mathf.Max(width[stem[j]], 1f);
-            float window = Mathf.Min(p.heldEndWidths * wj, 0.9f * Mathf.Min(arc[j], length - arc[j]));
+            float window = Mathf.Min(start[j].Memory, 0.9f * Mathf.Min(arc[j], length - arc[j]));
             if (window < 4f)
                 continue;
             int up = Mathf.Max(0, j - 6);
