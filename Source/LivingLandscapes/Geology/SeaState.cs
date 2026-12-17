@@ -167,67 +167,48 @@ public static class SeaFillPass
         public float WindowMinX, WindowMinZ, WindowMaxX, WindowMaxZ; // the map window on the model grid (model cells); a lobe keeps a margin of open sea inside it
         public float WindowMargin;             // model cells
         public float MaxReach;                 // the jet never reaches farther than this from the mouth (model cells; a rule tracked in #311); what would settle farther is washload
-        // Real units (owner 2026-12-17: the sea gets the same units as the map's river deposits). The world river leaving the map into
-        // the sea carries all the world water that crosses the map; its load is its capacity k q S on the reach it runs down (the map
-        // step's graded-river law). RiverMetresPerSlope: the metres of model-cell sea floor one pass of that load makes per unit of
-        // slope, kappa x k x q x entryGrade / passes / (map cells per model cell)^2, kappa the map step's one conversion
-        // (DepositLedger.KappaOf, Bagnold over the accumulation time), q the leaving river's discharge in the map step's units.
-        // RiverFrom: where its reach on the map starts (the widest world river's entry), or -1 when it rises on the map (its source is
-        // then found up the largest donors from the exit). RiverMetresPerSlope 0: the caller hands the load already in metres
-        // (delivered x metresPerHeight; tests and the game-free path).
-        public double RiverMetresPerSlope;
-        public int RiverFrom;
+        // Real units (owner 2026-12-17: the sea gets the same units as the map's river deposits). Where the world rivers' water comes onto
+        // the model grid, as the map step brings it in (TerrainChannels.Inflow): each entering river at its entry, or, when the river rises
+        // on the map, the river centre where its springs are. SourceDischarge: each one's discharge in the map step's units.
+        // MetresPerBudgetUnit: metres of model-cell sea floor one budget unit makes in one pass, kappa / passes / (map cells per model
+        // cell)^2, kappa the map step's one conversion (DepositLedger.KappaOf, Bagnold over the accumulation time). RiverSources null:
+        // the caller hands the load already in metres (delivered x metresPerHeight; tests and the game-free path).
+        public int[] RiverSources;
+        public double[] SourceDischarge;
+        public double MetresPerBudgetUnit;
+        public double CapacityPerPower, EntryGrade; // the map step's k and entry grade
     }
 
     /// <summary>
-    /// The world river's load reaching the sea in one pass, in metres of model-cell sea floor summed over cells (real units): its
-    /// capacity k q S (the map step's graded-river law, <c>SedimentSettings.entryGrade</c>), S its mean slope over its reach on the map,
-    /// from <see cref="Settings.RiverFrom"/> (or its source up the largest donors from the exit) down the model's receivers to base level.
+    /// The world rivers' load reaching the sea in one pass, in metres of model-cell sea floor summed over cells (real units). Each river
+    /// carries its graded load (Principles.SedimentTransport.GradedEntryLoad, the law the map step loads the same rivers with), S its mean
+    /// slope from where its water comes in down the model's receivers to base level. 0 without sources.
     /// </summary>
-    public static double RealLoadMetres(Settings s, int[] receiver, float[] area, float[] height, float metresPerHeight, bool[] outlet, int gx, int gz)
+    public static double RealLoadMetres(Settings s, int[] receiver, float[] height, float metresPerHeight, bool[] outlet, int gx)
     {
-        if (!(s.RiverMetresPerSlope > 0.0))
+        if (s.RiverSources == null)
             return 0.0;
-        int start = s.RiverFrom;
-        if (start < 0 && s.KeepExit >= 0)
+        double total = 0.0;
+        for (int e = 0; e < s.RiverSources.Length; e++)
         {
-            // The river rises on the map: follow the largest donor up from the exit to the source.
-            start = s.KeepExit;
-            for (int guard = 0; guard < height.Length; guard++)
+            int start = s.RiverSources[e];
+            if (start < 0 || start >= height.Length)
+                continue;
+            int k = start, steps = 0;
+            double length = 0.0;
+            while (!outlet[k] && receiver[k] >= 0 && steps++ < height.Length)
             {
-                int cx = start % gx, cz = start / gx, best = -1;
-                for (int dz = -1; dz <= 1; dz++)
-                {
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        int x = cx + dx, z = cz + dz;
-                        if ((dx == 0 && dz == 0) || x < 0 || z < 0 || x >= gx || z >= gz)
-                            continue;
-                        int nb = z * gx + x;
-                        if (receiver[nb] == start && (best < 0 || area[nb] > area[best]))
-                            best = nb;
-                    }
-                }
-                if (best < 0)
-                    break;
-                start = best;
+                int r = receiver[k];
+                int dx = r % gx - k % gx, dz = r / gx - k / gx;
+                length += Math.Sqrt(dx * dx + dz * dz);
+                k = r;
             }
+            if (length <= 0.0)
+                continue;
+            double slope = (height[start] - height[k]) * (double)metresPerHeight / (length * s.MetresPerModelCell);
+            total += s.MetresPerBudgetUnit * Principles.SedimentTransport.GradedEntryLoad(s.CapacityPerPower, s.SourceDischarge[e], slope, s.EntryGrade);
         }
-        if (start < 0 || start >= height.Length)
-            return 0.0;
-        int k = start, steps = 0;
-        double length = 0.0;
-        while (!outlet[k] && receiver[k] >= 0 && steps++ < height.Length)
-        {
-            int r = receiver[k];
-            int dx = r % gx - k % gx, dz = r / gx - k / gx;
-            length += Math.Sqrt(dx * dx + dz * dz);
-            k = r;
-        }
-        if (length <= 0.0)
-            return 0.0;
-        double slope = Math.Max(0.0, (height[start] - height[k]) * (double)metresPerHeight / (length * s.MetresPerModelCell));
-        return s.RiverMetresPerSlope * slope;
+        return total;
     }
 
     /// <summary>The Nth axis for a sea outlet cell: the way its biggest donor drains into it (null where nothing drains into it).</summary>
@@ -396,11 +377,11 @@ public static class SeaFillPass
         // log's "sediment delivered to the sea" compute it). Nothing rescales it: the map's limits (room, the reach cap and margin of #311,
         // the ceiling behind the mouth) and the waves decide how much is laid.
         double scale = metresPerHeight > 0f && !float.IsInfinity(metresPerHeight) ? metresPerHeight : 0.0;
-        if (s.RiverMetresPerSlope > 0.0)
+        if (s.RiverSources != null)
         {
             // Real units: the model decides which mouth gets what share (its own load at each), the world rivers' real load decides
             // how much there is. scale is then metres of model-cell sea floor per unit of the model's delivered load in this pass.
-            double real = RealLoadMetres(s, receiver, area, height, metresPerHeight, outlet, sea.Gx, sea.Gz), sum = 0.0;
+            double real = RealLoadMetres(s, receiver, height, metresPerHeight, outlet, sea.Gx), sum = 0.0;
             for (int c = 0; c < n; c++)
             {
                 if (delivered[c] > 0f && sea.Sea[c])
@@ -666,8 +647,9 @@ public static class SeaFillPass
             }
             // Waves (owner 2026-12-17): what the waves take from the jet is not removed but carried along the shore and laid on the
             // nearest sea floor that still has room, round the mouth, ring by ring outward, up to the delta top (the bar's stall depth):
-            // conservation of sediment with alongshore transport (Principles.MouthAndShore.AlongshoreSpread in its short-reach limit,
-            // the nearest room first). It rounds the river's strip into a lobe; strong waves (an open coast) round it most.
+            // sediment is conserved. A STAND-IN RULE, not the alongshore law: it fills evenly in every direction, offshore as well as along
+            // the shore, because Principles.MouthAndShore.AlongshoreSpread needs a longshore reach that has no value yet, and the top it
+            // fills to is the river bar's. Needs the owner's authorization or an issue (CLAUDE.md section 2).
             if (r.RemovedByWaves > SeaFill.NegligibleLoad)
             {
                 if (sea.Version != waveOrderVersion)

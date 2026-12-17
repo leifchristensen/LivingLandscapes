@@ -721,11 +721,10 @@ public class SeaStateTests
     public void RealLoadMetres_IsTheRiversCapacityOverItsMeanSlopeToTheSea()
     {
         // A straight river along row 15 from x = 0 to the sea at x = 12, falling 1 model unit per cell; 2 m per unit, 2 m per cell:
-        // mean slope 1 m/m. Its load in a pass is RiverMetresPerSlope x S (k q S, the map step's graded-river law).
+        // mean slope 1 m/m. Its load is the graded load k q S x grade the map step gives the same river.
         int n = GX * GZ;
         var receiver = new int[n];
         var outlet = new bool[n];
-        var area = new float[n];
         var height = new float[n];
         for (int i = 0; i < n; i++)
         {
@@ -736,19 +735,26 @@ public class SeaStateTests
         {
             receiver[15 * GX + x] = 15 * GX + x + 1;
             height[15 * GX + x] = 12 - x;
-            area[15 * GX + x] = x + 1;
         }
         var s = Settings();
-        s.RiverMetresPerSlope = 3.0;
-        s.RiverFrom = 15 * GX;
-        Assert.Equal(3.0 * 12.0 * 2.0 / (12.0 * 2.0), SeaFillPass.RealLoadMetres(s, receiver, area, height, 2f, outlet, GX, GZ), 9);
-        // A river rising on the map: its reach starts at its source, found up the largest donors from the exit.
-        s.RiverFrom = -1;
-        s.KeepExit = 15 * GX + 12;
-        Assert.Equal(3.0, SeaFillPass.RealLoadMetres(s, receiver, area, height, 2f, outlet, GX, GZ), 9);
-        // Without a leaving river nothing reaches the sea in real units.
-        s.RiverMetresPerSlope = 0.0;
-        Assert.Equal(0.0, SeaFillPass.RealLoadMetres(s, receiver, area, height, 2f, outlet, GX, GZ));
+        s.MetresPerBudgetUnit = 0.5;
+        s.CapacityPerPower = 1.0;
+        s.EntryGrade = 1.0;
+        s.RiverSources = new[] { 15 * GX };
+        s.SourceDischarge = new[] { 6.0 };
+        Assert.Equal(3.0, SeaFillPass.RealLoadMetres(s, receiver, height, 2f, outlet, GX), 9);
+        // Two rivers: each brings its own load.
+        s.RiverSources = new[] { 15 * GX, 15 * GX + 6 };
+        s.SourceDischarge = new[] { 6.0, 2.0 };
+        Assert.Equal(4.0, SeaFillPass.RealLoadMetres(s, receiver, height, 2f, outlet, GX), 9);
+        // A steep hill above where the water comes in adds nothing: the river carries its load from its springs down.
+        height[15 * GX] = 1000f;
+        s.RiverSources = new[] { 15 * GX + 6 };
+        s.SourceDischarge = new[] { 2.0 };
+        Assert.Equal(1.0, SeaFillPass.RealLoadMetres(s, receiver, height, 2f, outlet, GX), 9);
+        // No world river: nothing reaches the sea in real units.
+        s.RiverSources = new int[0];
+        Assert.Equal(0.0, SeaFillPass.RealLoadMetres(s, receiver, height, 2f, outlet, GX));
     }
 
     [Fact]

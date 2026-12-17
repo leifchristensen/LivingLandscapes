@@ -384,26 +384,27 @@ public static class LandscapeGenerator
         bool seaFillOn = !(GenCommandLine.TryGetCommandLineArg("ll-sea-fill", out string seaFillArg) && seaFillArg == "off");
         // Waves at the mouth (rule R27): sheltered with the RiverDelta tile feature, open without it.
         float waveEnergy = world.Mouth.DeltaFeature ? p.deltaWaveEnergy : p.openWaveEnergy;
-        // Real units for the sea (owner 2026-12-17): the world river leaving into the sea, in the map step's own conversion.
+        // Real units for the sea (owner 2026-12-17): the world rivers come in where, and as large as, the map step brings them in
+        // (TerrainChannels.Inflow): each at its entry, or at the springs round the river centre when the river rises on the map.
         var sedimentP = p.terrainChannels.sediment;
-        double kappa = DepositLedger.KappaOf(sedimentP);
-        float leavingWidth = world.Mouth.Present ? world.Mouth.Width : world.RiverExitWidth;
-        double leavingQ = leavingWidth > 0f ? TerrainChannels.DischargeFor(leavingWidth, p.network.worldRiverWidth, p.terrainChannels) : 0.0;
-        double riverMetresPerSlope = kappa * sedimentP.capacityPerPower * leavingQ * sedimentP.entryGrade
-                                     / Mathf.Max(1, p.erosionIterations) / (mapCellsPerModelCell * mapCellsPerModelCell);
-        int riverFrom = -1;
-        float widest = 0f;
+        var riverSources = new List<int>();
+        var sourceDischarge = new List<double>();
         foreach ((int cell, float width) in entries)
         {
-            if (width > widest)
-            {
-                widest = width;
-                riverFrom = cell;
-            }
+            riverSources.Add(cell);
+            sourceDischarge.Add(TerrainChannels.DischargeFor(width, p.network.worldRiverWidth, p.terrainChannels));
+        }
+        if (world.HasRiver && entries.Count == 0 && InflowsAtSea == 0)
+        {
+            int cx = Mathf.Clamp(Mathf.RoundToInt(riverCentre.x), 0, gx - 1), cz = Mathf.Clamp(Mathf.RoundToInt(riverCentre.y), 0, gz - 1);
+            riverSources.Add(cz * gx + cx);
+            sourceDischarge.Add(TerrainChannels.DischargeFor(world.RiverExitWidth, p.network.worldRiverWidth, p.terrainChannels));
         }
         var seaSettings = new SeaFillPass.Settings
         {
-            RiverMetresPerSlope = riverMetresPerSlope, RiverFrom = riverFrom,
+            RiverSources = riverSources.ToArray(), SourceDischarge = sourceDischarge.ToArray(),
+            MetresPerBudgetUnit = DepositLedger.KappaOf(sedimentP) / (double)Mathf.Max(1, p.erosionIterations) / (mapCellsPerModelCell * mapCellsPerModelCell),
+            CapacityPerPower = sedimentP.capacityPerPower, EntryGrade = sedimentP.entryGrade,
             WaveShare = waveEnergy / Mathf.Max(1e-6f, p.waveEnergyReference),
             SpreadRate = p.seaJetSpread,
             MapCellsPerModelCell = mapCellsPerModelCell, MetresPerModelCell = metresPerModelCell,
