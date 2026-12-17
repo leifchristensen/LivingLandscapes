@@ -13,7 +13,13 @@ updating a pull request. It takes one agent run and no build.
 ## Steps
 1. Make sure your work is committed (the review also reads uncommitted changes, but the PR text must match what is pushed).
 2. Run `git fetch origin main` (or the base given as the argument).
-3. Start the `architect` agent (Agent tool, `subagent_type: "architect"`). Brief: the branch name, the base, the issue or
+3. Start the `architect` agent (Agent tool, `subagent_type: "architect"`). If your session does not list an `architect`
+   agent (agents are read when a session starts, from the checkout the session was cut from, so a session cut from an old
+   `main` or started before the agent was merged lacks it): first run `git merge origin/main` (or `git fetch origin main`
+   and read the file from there), then start a general-purpose agent whose prompt is the full text of
+   `.claude/agents/architect.md` (read it from your checkout, or `git show origin/main:.claude/agents/architect.md`),
+   followed by the brief below. Say in the PR that the fallback was used. Never skip the review because the agent is not
+   registered. Brief: the branch name, the base, the issue or
    principle the change claims to implement, and any owner approval you were given (quote it with its date). Do **not**
    tell it what you expect it to find, and do not hand it your own conclusion.
 4. Read its report. Then:
