@@ -23,11 +23,15 @@ public readonly struct CanopySun
 
     public readonly double SinElevation, SinElevationNoon, CloudCover, GroundEast, GroundNorth;
 
+    /// <summary>Whether the real sun is above the floor height; below it the beam carries nothing and shadows are not restamped.</summary>
+    public readonly bool SunUp;
+
     /// <summary>Sun height in degrees (floored, for shadow lengths).</summary>
     public double ElevationDegrees => Math.Asin(SinElevation) * 180.0 / Math.PI;
 
     public CanopySun(double sinElevation, double sinElevationNoon, double cloudCover, double groundEast, double groundNorth)
     {
+        SunUp = sinElevation > SinElevationFloor;
         SinElevation = Math.Max(sinElevation, SinElevationFloor);
         SinElevationNoon = Math.Max(sinElevationNoon, SinElevationFloor);
         CloudCover = cloudCover;
@@ -88,8 +92,9 @@ public readonly struct CanopySun
                 dayPercent = (float)dayPercentField.GetValue(inputs);
                 return From(lat, decl, (dayPercent - 0.5) * 2.0 * Math.PI, ReadCloud(map));
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                Log.Warning("[LivingLandscapes] Celestial Lighting sun read failed, using vanilla sun: " + e.Message);
                 inputsForMap = null;
             }
         }

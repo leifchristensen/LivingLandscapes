@@ -478,7 +478,7 @@ public class MapComponent_Ecology : MapComponent
 
     /// <summary>The sun now (light scalars), and the sun the shadows were last stamped for (their positions).</summary>
     private CanopySun sun, stampSun;
-    private bool stamped;
+    private bool stamped, sunWasUp = true;
     private int nextSunUpdate;
     private const int SunUpdateTicks = 500;
 
@@ -496,6 +496,15 @@ public class MapComponent_Ecology : MapComponent
             return;
         nextSunUpdate = now + SunUpdateTicks;
         sun = CanopySun.Read(map, latitude);
+        // Night: the beam carries nothing, so shadows are not restamped; the light is refreshed once when the sun sets.
+        if (!sun.SunUp)
+        {
+            if (sunWasUp)
+                RefreshAllLight();
+            sunWasUp = false;
+            return;
+        }
+        sunWasUp = true;
         // How far a typical crown's shadow tip has moved since the stamps were made.
         (int x, int z) before = ShadowShiftCells(ShadeRadiusRules.CanopyDefault, stampSun), after = ShadowShiftCells(ShadeRadiusRules.CanopyDefault, sun);
         bool moved = !stamped || Mathf.Abs(after.x - before.x) + Mathf.Abs(after.z - before.z) > 0;
@@ -538,7 +547,7 @@ public class MapComponent_Ecology : MapComponent
                 biggest = Mathf.Abs(value - transmittance[i]);
             transmittance[i] = value;
         }
-        if (biggest > 0.01f && map.mapDrawer != null && SectionsOf(map.mapDrawer) != null)
+        if (biggest > 0.03f && map.mapDrawer != null && SectionsOf(map.mapDrawer) != null)
             map.mapDrawer.WholeMapChanged(MapMeshFlagDefOf.GroundGlow);
     }
 
