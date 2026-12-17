@@ -261,7 +261,7 @@ public static class LandscapeGenerator
         float originZ = (gz - 1) * 0.5f - sizeZ * 0.5f / mapCellsPerModelCell;
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
-        var plan = new FeaturePlan(map, world, water);
+        var plan = new FeaturePlan(map, world, water, p);
         Vector2 MapPosition(int x, int z) => new Vector2((x - originX) * mapCellsPerModelCell, (z - originZ) * mapCellsPerModelCell);
         ConditionFields conditions = UpliftField(world, p, gx, gz, metresPerModelCell, plan, (x, z) =>
         {

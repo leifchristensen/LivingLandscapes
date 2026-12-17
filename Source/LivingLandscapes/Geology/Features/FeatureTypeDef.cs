@@ -27,6 +27,12 @@ public enum AnchorKind
     /// those whose requirements hold. Types that do not fit are simply not candidates (not logged).
     /// </summary>
     PlainsChoice,
+
+    /// <summary>
+    /// Where the tile's world river meets the sea (<see cref="WorldContext.RiverMouth"/>): the type is laid once, where the river
+    /// reaches the shore (a delta, issue #274).
+    /// </summary>
+    RiverMouth,
 }
 
 /// <summary>Where a region lies on the map.</summary>
@@ -37,6 +43,12 @@ public enum Placement
 
     /// <summary>Once per world river link, from where the rivers meet toward that river's side, and once toward the exit (paths).</summary>
     AlongWorldRivers,
+
+    /// <summary>
+    /// Up the world river from where it reaches the shore, widening to the coast (<see cref="DeltaRegionMath"/>): a delta's apex
+    /// sits where the river's backwater ends.
+    /// </summary>
+    RiverMouth,
 
     /// <summary>At where the world rivers meet.</summary>
     RiverCentre,

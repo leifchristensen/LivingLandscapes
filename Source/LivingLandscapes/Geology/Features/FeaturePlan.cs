@@ -44,7 +44,8 @@ public class FeaturePlan
     public IReadOnlyList<FeatureRegion> Regions => regions;
 
     /// <param name="water">The water regime: its basin or knob at the river centre is a region (W5, <see cref="WaterFeatureMath"/>).</param>
-    public FeaturePlan(Map map, WorldContext world, WaterRegimeDef water = null)
+    /// <param name="settings">The generation settings: the river's depth and the world tile's size place a delta. Null lays no delta.</param>
+    public FeaturePlan(Map map, WorldContext world, WaterRegimeDef water = null, GeologyGenerationExtension settings = null)
     {
         warpX = new Perlin(4.0, 2.0, 0.5, 3, Rand.Int, QualityMode.Medium);
         warpZ = new Perlin(4.0, 2.0, 0.5, 3, Rand.Int, QualityMode.Medium);
@@ -68,6 +69,15 @@ public class FeaturePlan
             {
                 if (Formed(type, facts, "the world river"))
                     extraRelief += Lay(type, world, map);
+            }
+        }
+        // Where the world river meets the sea: the delta, up the river from the shore (issue #274).
+        if (world.HasRiver && world.Mouth.Present && settings != null)
+        {
+            foreach (FeatureTypeDef type in all.Where(d => d.anchor.kind == AnchorKind.RiverMouth))
+            {
+                if (Formed(type, facts, "the river mouth"))
+                    LayRiverMouth(type, world, map, settings);
             }
         }
         // The water regime's basin or knob at the river centre: its size and contributions come from the regime (P23, P2).
@@ -202,6 +212,52 @@ public class FeaturePlan
         });
     }
 
+    /// <summary>
+    /// A delta (issue #274): a fan from its apex on the world river to the shore, as wide at the coast as
+    /// <see cref="DeltaRegionMath.CoastWidthPerValleyWidth"/> valley strips. The apex is where the backwater ends and the river
+    /// can divide (<see cref="Principles.Backwater.AvulsionNodeDistance"/>): a share of the backwater length, drawn per map in
+    /// the law's range, in its own random state so no other draw moves.
+    /// </summary>
+    private void LayRiverMouth(FeatureTypeDef type, WorldContext world, Map map, GeologyGenerationExtension p)
+    {
+        int sizeX = map.Size.x, sizeZ = map.Size.z;
+        if (!Coastline.TryOffshore(map, out System.Func<float, float, float> offshore))
+        {
+            Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the tile has no coast to find the shore on.");
+            return;
+        }
+        Vector2 exit = world.RiverExit.normalized;
+        if (!DeltaRegionMath.TryShore(world.RiverCentre, exit, sizeX,
+                f => offshore(f.x * sizeX + sizeX * 0.5f, f.y * sizeX + sizeZ * 0.5f) > 0f, out Vector2 shore))
+        {
+            Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the river's way out does not reach the sea.");
+            return;
+        }
+        // The river's depth where it leaves, from its world width, as the channels compute it.
+        float discharge = Principles.HydraulicGeometry.DischargeForWidthFloat(p.network.worldRiverWidth.Evaluate(world.RiverExitWidth),
+            p.terrainChannels.widthPerSqrtDischarge);
+        float depth = p.terrainChannels.depthPerDischarge
+            * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(discharge, 0f), depthCoefficient: 1.0, p.terrainChannels.depthExponent);
+        Rand.PushState(Gen.HashCombineInt(Gen.HashCombineInt(Find.World.info.Seed, map.Tile.tileId), type.shortHash));
+        float nodeFraction = Rand.Range(DeltaRegionMath.NodeFractionMin, DeltaRegionMath.NodeFractionMax);
+        Rand.PopState();
+        float backwater = DeltaRegionMath.BackwaterLengthMetres(depth, world.RegionalGradient);
+        float apexDistance = DeltaRegionMath.ApexDistance(backwater, nodeFraction, p.tileSpacingMetres);
+        Vector2 upstream = world.RiverInflows.Count > 0 ? world.RiverInflows[0].From.normalized : -exit;
+        Vector2 apex = DeltaRegionMath.BackAlong(world.RiverCentre, upstream, shore, apexDistance);
+        FeatureRegion valley = regions.FirstOrDefault(r => r.type == FeatureTypeDefOf.LL_WorldRiverValley);
+        float valleyHalf = valley?.size ?? type.shape.size;
+        float coastHalf = DeltaRegionMath.CoastHalfWidth(valleyHalf, sizeX, out bool capped);
+        regions.Add(new FeatureRegion
+        {
+            type = type, kind = type.shape.kind, side = type.shape.side, origin = apex, direction = (shore - apex).normalized,
+            length = (shore - apex).magnitude, size = valleyHalf, endSize = coastHalf, edge = type.shape.edge, warp = type.shape.warp,
+            contributions = type.contributions,
+        });
+        Log.Message(System.FormattableString.Invariant(
+            $"[LivingLandscapes] Delta region: river depth {depth:F2} m, world slope {world.RegionalGradient:0.00000}, backwater length {backwater / 1000f:F1} km, apex at {nodeFraction:F2} of it = {apexDistance * sizeX:F0} cells up the river from the shore (a world tile = the map width); valley {2f * valleyHalf * sizeX:F0} cells wide, coast {2f * coastHalf * sizeX:F0} cells{(capped ? " (held inside the map)" : "")}."));
+    }
+
     /// <summary>One instance of a type's shape, its ranges drawn (offset first, then size scaled for the tile's hilliness).</summary>
     private static FeatureRegion Draw(FeatureTypeDef type, FeatureScale scale, WorldContext world, Map map)
     {
@@ -240,7 +296,7 @@ public class FeaturePlan
     {
         type = template.type, kind = template.kind, side = template.side, direction = direction, origin = origin,
         offset = template.offset, size = template.size, edge = template.edge, warp = template.warp, radius = template.radius,
-        points = template.points, contributions = template.contributions,
+        points = template.points, contributions = template.contributions, length = template.length, endSize = template.endSize,
     };
 
     private static Vector2 Direction(ShapeOrientation orientation, WorldContext world)
