@@ -24,7 +24,7 @@ public static partial class TerrainChannels
     private static int Aggrade(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float dischargeScale, float threshold,
         float[] height, float[] filled, float[] inflow, float[] rockStrength, bool[] moving, float[] width, float[] depth, bool[] sand, Standing standing,
         System.Func<int, bool> isOutlet, int sizeX, int sizeZ, TerrainChannelSettings p, DepositLedger ledger, AccommodationTally accom,
-        out float raisedVolume, AggradationTrace trace = null)
+        out float raisedVolume, AggradationTrace trace = null, int[] channelOf = null, float[] gougedUnits = null)
     {
         int n = height.Length;
         raisedVolume = 0f;
@@ -44,20 +44,27 @@ public static partial class TerrainChannels
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX);
         grains.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
-            out float[] deposit, out float[] depositGrain, out _, out _, out _, out _, sand: sand, zones: zones, secondary: secondary, secondaryShare: secondaryShare,
-            grains: grains);
+            out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare,
+            grains);
         // This pass stands for its share of the accumulation time, so it lays that share of the load: the metres one budget unit makes
         // (kappa) shrink with the time, and the room each deposit has is measured against what this pass lays.
         // The ground rises by every deposit laid, traces thinner than the alluvium layer's minThickness included (L14b review: a
         // trace is on the ground, not lost). A seep lays nothing: what its walk dropped travels on with its water (L16).
-        Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, new DepositLedger(p.sediment, p.feedback.PassShare), out _,
-            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving);
+        // The record of the pass (channelOf: who laid what, for invariant 9; measurement only).
+        var passLedger = new DepositLedger(p.sediment, p.feedback.PassShare);
+        var laid = new ChannelDeposit { ChannelOf = channelOf };
+        LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
+            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid);
         // Accommodation (D5, #186): a standing-water bed rises only through the room left below its water surface, so a lake
         // shallows over the passes instead of climbing out of the hole it fills. Everywhere else the rise is the whole deposit of
         // this pass.
         float[] roomCap = RoomBelowWater(stillNow, standing, height, depth);
-        float[] rises = ledger.Raise(alluvium, 1f, roomCap, out raisedVolume);
+        float[] rises = DepositLedger.Rises(alluvium, 1f, roomCap);
         Hydraulics.GradeRises(cells, receiver, secondary, filled, rises);
+        // The one record (owner 2026-12-17): what the ground rises by now is what the rivers laid, with its grain. The alluvium and
+        // grain layers are read from it; the load is not laid again on the finished ground.
+        raisedVolume = ledger.Keep(rises, laid, passLedger, totals);
+        ledger.KeepWalk(grains, p.feedback.PassShare, eroded, deposited, atBase);
         accom.Observe(rises, stillNow, standing);
         if (trace != null)
         {

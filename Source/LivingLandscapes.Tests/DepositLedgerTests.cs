@@ -864,4 +864,80 @@ public class DepositLedgerTests
         }
         Assert.Equal(0f, new FeedbackSettings { passes = 0 }.PassShare);
     }
+
+    /// <summary>One pass laid on three cells: 4, 2 and 1 budget units of grain 0.8, 0.4 and 0.15; the first cell's own channel laid half of it.</summary>
+    private static ChannelDeposit ThreeCells() => new ChannelDeposit
+    {
+        Raw = new[] { 4f, 2f, 1f }, GrainSum = new[] { 3.2f, 0.8f, 0.15f },
+        OwnRaw = new[] { 2f, 2f, 0f }, OwnGrainSum = new[] { 0.8f, 0.8f, 0f },
+    };
+
+    [Fact]
+    public void TheRecordKeepsWhatThePassesLaidWithItsGrain_AndTheLayersAreReadFromIt()
+    {
+        // One laying, one record (owner 2026-12-17): the ground rises by what a pass lays, and the alluvium and grain layers are that
+        // record. Two equal passes of half the time each lay the whole load between them.
+        var p = new SedimentSettings();
+        var ledger = new DepositLedger(p);
+        var pass = new DepositLedger(p, 0.5f);
+        for (int round = 0; round < 2; round++)
+        {
+            ChannelDeposit laid = ThreeCells();
+            var rises = new float[3];
+            for (int i = 0; i < 3; i++)
+                rises[i] = laid.Raw[i] * pass.Kappa;
+            ledger.Keep(rises, laid, pass, new LayTotals { Offered = 7f * pass.Kappa, Laid = 7f * pass.Kappa });
+        }
+        ledger.Layers(3, p, out float[] alluvium, out float[] grain, out float[] own, out float[] ownGrain);
+        Assert.Equal(4f * ledger.Kappa, alluvium[0], 3);
+        Assert.Equal(0.8f, grain[0], 4);
+        Assert.Equal(0.4f, grain[1], 4);
+        Assert.Equal(0.15f, grain[2], 4);
+        Assert.Equal(alluvium, ledger.Aggraded);
+        // The first cell's own channel laid half of it, of grain 0.4; the third cell's laid none.
+        Assert.Equal(alluvium[0] / 2f, own[0], 3);
+        Assert.Equal(0.4f, ownGrain[0], 4);
+        Assert.Equal(0f, own[2]);
+        Assert.Equal(7f * ledger.Kappa, ledger.Totals.Laid, 2);
+        Assert.Equal(0f, ledger.Totals.HeldBack, 3);
+        Assert.Equal(2, ledger.Passes);
+    }
+
+    [Fact]
+    public void WhatAPassesCapsHoldBackIsBookedNotLost_AndTheRiseKeepsTheDepositsGrain()
+    {
+        var p = new SedimentSettings();
+        var ledger = new DepositLedger(p);
+        ChannelDeposit laid = ThreeCells();
+        float k = ledger.Kappa;
+        // The first cell may rise by only a quarter of what was laid on it; the third by nothing.
+        var rises = new[] { 1f * k, 2f * k, 0f };
+        float risen = ledger.Keep(rises, laid, ledger, new LayTotals { Offered = 7f * k, Laid = 7f * k });
+        Assert.Equal(3f * k, risen, 3);
+        LayTotals t = ledger.Totals;
+        Assert.Equal(3f * k, t.Laid, 3);
+        Assert.Equal(4f * k, t.HeldBack, 3);
+        Assert.Equal(t.Offered, t.Laid + t.HeldBack, 3);
+        ledger.Layers(3, p, out float[] alluvium, out float[] grain, out float[] own, out _);
+        Assert.Equal(1f * k, alluvium[0], 3);
+        Assert.Equal(0.8f, grain[0], 4);     // a quarter of the deposit, the same mix
+        Assert.Equal(0.5f * k, own[0], 3);   // and the same own share
+        Assert.Equal(0f, alluvium[2]);
+        Assert.Equal(0f, grain[2]);
+    }
+
+    [Fact]
+    public void TheAlluviumLayerLeavesOutTracesButTheRecordKeepsThem()
+    {
+        var p = new SedimentSettings();
+        var ledger = new DepositLedger(p);
+        var laid = new ChannelDeposit { Raw = new[] { 1f, 1f }, GrainSum = new[] { 0.4f, 0.4f } };
+        ledger.Keep(new[] { p.minThickness * 0.5f, p.minThickness * 2f }, laid, ledger, default);
+        ledger.Layers(2, p, out float[] alluvium, out float[] grain, out float[] own, out _);
+        Assert.Equal(0f, alluvium[0]);
+        Assert.Equal(p.minThickness * 0.5f, ledger.Aggraded[0], 5);
+        Assert.Equal(p.minThickness * 2f, alluvium[1], 5);
+        Assert.Equal(0.4f, grain[1], 4);
+        Assert.Null(own); // no channels recorded
+    }
 }

@@ -889,6 +889,13 @@ public static partial class Sediment
             ledger.Lay(bed.OwnRaw, bed.OwnGrainSum, p, 0f, out float[] ownAlluvium, out float[] ownGrain, out _, out _);
             byChannel.Alluvium = ownAlluvium;
             byChannel.GrainSize = ownGrain;
+            byChannel.OwnRaw = bed.OwnRaw;
+            byChannel.OwnGrainSum = bed.OwnGrainSum;
+        }
+        if (byChannel != null)
+        {
+            byChannel.Raw = bed.Raw;
+            byChannel.GrainSum = bed.GrainSum;
         }
         float kappa = ledger.Kappa;
         totals.Washload = washload * kappa;
@@ -938,4 +945,13 @@ public sealed class ChannelDeposit
 
     /// <summary>Output: the mean grain index of that deposit (0 fines to 1 gravel; 0 where there is none).</summary>
     public float[] GrainSize;
+
+    /// <summary>
+    /// Output: everything the spread laid on each cell, in budget units, and the sum of units x grain index (no thinnest-layer rule): the
+    /// record the deposit ledger keeps of a pass (<see cref="DepositLedger.Keep"/>). Filled with or without <see cref="ChannelOf"/>.
+    /// </summary>
+    public float[] Raw, GrainSum;
+
+    /// <summary>Output: the part of <see cref="Raw"/> and <see cref="GrainSum"/> each cell took from its own channel; null without <see cref="ChannelOf"/>.</summary>
+    public float[] OwnRaw, OwnGrainSum;
 }
