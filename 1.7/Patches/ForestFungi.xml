@@ -35,7 +35,7 @@
             <comps Inherit="False">
               <li Class="CompProperties_Glower">
                 <glowRadius>10</glowRadius>
-                <glowColor>(230,150,255,0)</glowColor>
+                <glowColor>(115,75,150,0)</glowColor>
                 <overrideIsCavePlant>true</overrideIsCavePlant>
               </li>
             </comps>
