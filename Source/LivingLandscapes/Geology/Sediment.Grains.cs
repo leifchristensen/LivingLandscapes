@@ -36,6 +36,13 @@ public sealed class GrainLoads
     public float[] WashloadByClass;
 
     /// <summary>
+    /// Per class, the load the map's own rivers brought to their mouths in the open sea (still water reaching the map's edge), filled
+    /// by <see cref="Sediment.Spread"/>. The grain of land the sea fill builds is taken from it (owner decision 2026-12-17: one source
+    /// for grain on the map, the map's own river).
+    /// </summary>
+    public float[] OpenSeaMouth;
+
+    /// <summary>
     /// The Manning n the speeds were computed with (set by <see cref="Create"/>); the jet marches with it. Defaults to the
     /// clean natural channel value so an object built directly still has bed drag.
     /// </summary>

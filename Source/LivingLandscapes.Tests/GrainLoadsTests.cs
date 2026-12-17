@@ -859,12 +859,12 @@ public class GrainLoadsTests
             all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2317f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7820f },
             offered: 63.74f, laid: 63.55f, trace: 0.30f, sea: 0f, lake: 0f, exit: 0.18f, unplaced: 0f, washload: 0f);
         // Re-pinned 2026-12-17 (P29, owner approved): the jet now fills still water only to the depth at which a mouth bar stalls
-        // (0.4 of the mouth's depth below the surface), not a flood depth above it, and flood spreading skips standing water; the fixture's sea
+        // (0.4 of the mouth's depth below the surface), not a flood depth above it, and the share of a flood spread that falls on the open sea stays in the water; the fixture's sea
         // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
         PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2469f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.2469f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.5323f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.8262f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7545f },
-            offered: 66.94f, laid: 63.56f, trace: 0.34f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.3788f);
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.8656f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7565f },
+            offered: 66.94f, laid: 63.49f, trace: 0.33f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.4440f);
     }
 
 

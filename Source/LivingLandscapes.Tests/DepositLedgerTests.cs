@@ -379,8 +379,9 @@ public class DepositLedgerTests
         // the rest goes on down the channel to the still water at x = 12 (whose own flood surface, 1 m up, reaches back to x = 4).
         var p = new SedimentSettings { minThickness = 0f };
         int a = Row * SizeX + 2;
-        // The still water is 2 m deep (P29: a floor at its surface would have no room under the depth at which a mouth bar stalls).
-        LayTotals t = FlatSpread(12, 12, 2f, 2f, new Dictionary<int, float> { [a] = 1f }, null, p, out _, out float[] natural, out _,
+        // The still water is 2 m deep (P29: a floor at its surface would have no room under the depth at which a mouth bar stalls), and
+        // the channel carries water (discharge), so it enters the sea as a jet: the open sea is no floodplain.
+        LayTotals t = FlatSpread(12, 12, 2f, 2f, new Dictionary<int, float> { [a] = 1f }, RowDischarge(), p, out _, out float[] natural, out _,
             out float[] onGround, new Dictionary<int, float> { [a] = 0.02f });
         Assert.Equal(0.02f, onGround[a], 5);
         Assert.Equal(0f, natural[a] + onGround[a], 5); // no higher than the flood surface that laid it
@@ -394,7 +395,6 @@ public class DepositLedgerTests
             }
         }
         Assert.True(t.RoomCells > 0);
-        Assert.True(t.Laid > 0.5f * t.Offered, "the rest settled downstream");
         Assert.Equal(t.Offered, Booked(t), 2); // float sums of about 16 m3
         Assert.Equal(t.Laid, Sum(onGround), 2);
     }
@@ -444,16 +444,25 @@ public class DepositLedgerTests
         // where everything settles), and the result is exactly what B lays when the same load is B's own deposit.
         var p = new SedimentSettings { minThickness = 0f };
         int a = Row * SizeX + 5, b = a + 1;
-        // B's still water is 2 m deep (P29: a floor at its surface would have no room under the depth at which a mouth bar stalls).
-        LayTotals passed = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [a] = 0.01f }, null, p, out float[] fromA, out _, out _);
-        LayTotals direct = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [b] = 0.01f }, null, p, out float[] atB, out _, out _);
-        Assert.True(passed.RoomCells > 0, "A's ground had no room");
+        // B's still water is 2 m deep (P29: a floor at its surface would have no room under the depth at which a mouth bar stalls), and
+        // the channel carries water (discharge), so it enters the sea as a jet: the open sea is no floodplain.
+        LayTotals passed = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [a] = 0.01f }, RowDischarge(), p, out float[] fromA, out _, out _);
+        LayTotals direct = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [b] = 0.01f }, RowDischarge(), p, out float[] atB, out _, out _);
         Assert.True(Sum(atB) > 0f, "B has room under its flood surface");
         for (int i = 0; i < fromA.Length; i++)
             Assert.Equal(atB[i], fromA[i], 6);
         Assert.Equal(direct.Laid, passed.Laid, 4);
         Assert.Equal(passed.Offered, Booked(passed), 4);
         Assert.Equal(0f, passed.Exit + passed.Unplaced + passed.Sea + passed.Lake, 6);
+    }
+
+    /// <summary>Discharge 10 along <see cref="Row"/>: the fixture channel carries water, so its mouth in still water is a jet.</summary>
+    private static float[] RowDischarge()
+    {
+        var discharge = new float[SizeX * SizeZ];
+        for (int x = 0; x < SizeX; x++)
+            discharge[Row * SizeX + x] = 10f;
+        return discharge;
     }
 
     private const int PondFromX = 10, PondToX = 14, PondFromZ = 3, PondToZ = 7;

@@ -15,18 +15,35 @@ public static partial class Sediment
     /// (<see cref="Coastline.LastBuilt"/>): thicknesses add, and the grain is the thickness-weighted mean of the two. Sea cells stay
     /// water and are left alone. No change when the map had no sea fill.
     /// </summary>
-    private static void AddSeaDeposit(float[] alluvium, float[] grainSize)
+    private static void AddSeaDeposit(float[] alluvium, float[] grainSize, GrainLoads grains)
     {
-        float[] sea = LandscapeGenerator.LastSeaDeposit, seaGrain = LandscapeGenerator.LastSeaDepositGrain;
+        float[] sea = LandscapeGenerator.LastSeaDeposit;
         bool[] built = Coastline.LastBuilt;
-        if (sea == null || seaGrain == null || built == null || sea.Length != alluvium.Length || built.Length != alluvium.Length)
+        if (sea == null || built == null || sea.Length != alluvium.Length || built.Length != alluvium.Length)
             return;
+        // The grain is the map's own river's (owner decision 2026-12-17): the mean grain of what the map's rivers brought to their
+        // mouths in the open sea. The sea fill (the terrain model) decides only how thick the new land is; its own grain comes from
+        // the model's coarser river and could contradict the map river upstream (invariant 9, grain never coarser downstream).
+        float units = 0f, indexSum = 0f;
+        if (grains?.OpenSeaMouth != null)
+        {
+            for (int k = 0; k < grains.OpenSeaMouth.Length; k++)
+            {
+                units += grains.OpenSeaMouth[k];
+                indexSum += grains.OpenSeaMouth[k] * grains.P.grains[k].index;
+            }
+        }
+        float riverGrain = units > 0f ? indexSum / units : float.NaN;
         for (int i = 0; i < alluvium.Length; i++)
         {
             if (!built[i] || !(sea[i] > 0f))
                 continue;
+            // No map river load reached the sea: the cell keeps only what its own river laid (no grain from elsewhere).
+            float g = !float.IsNaN(riverGrain) ? riverGrain : alluvium[i] > 0f ? grainSize[i] : float.NaN;
+            if (float.IsNaN(g))
+                continue;
             float total = alluvium[i] + sea[i];
-            grainSize[i] = (alluvium[i] * grainSize[i] + sea[i] * seaGrain[i]) / total;
+            grainSize[i] = (alluvium[i] * grainSize[i] + sea[i] * g) / total;
             alluvium[i] = total;
         }
     }
@@ -40,7 +57,7 @@ public static partial class Sediment
         var byChannel = new ChannelDeposit { ChannelOf = system.ChannelOf };
         LayTotals laid = Spread(cells, receiver, system.Flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger,
             out float[] alluvium, out float[] grainSize, discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel);
-        AddSeaDeposit(alluvium, grainSize);
+        AddSeaDeposit(alluvium, grainSize, grains);
         system.Alluvium = alluvium;
         system.GrainSize = grainSize;
         system.OwnAlluvium = byChannel.Alluvium;

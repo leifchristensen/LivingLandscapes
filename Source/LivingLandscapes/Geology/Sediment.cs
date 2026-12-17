@@ -337,10 +337,6 @@ public static partial class Sediment
                 // lake, a hollow's spill surface or another channel's water), lie higher than this cell's water can rise.
                 if (d > reach || natural[i] > level || filled[i] > level)
                     continue;
-                // The open sea is no floodplain: flood water reaching it is sea water, and its load stays in the channel's water and
-                // goes on to the sea's own law (the jet, P27 and P29), never built up to a flood surface above the sea.
-                if (openSea != null && openSea(i))
-                    continue;
                 if (downstream.x * dx + downstream.y * dz < 0f)
                     continue; // upstream of the dropping cell: the water does not carry its load there
                 float lean = d > 0f ? Vector2.Dot(inner, new Vector2(dx, dz)) / d : 0f;
@@ -359,7 +355,14 @@ public static partial class Sediment
         foreach ((int i, float weight, _) in weights)
         {
             // The kernel is divided by its sum, so the deposit is offered in full to the ground that is there; a cell takes what
-            // fits under the flood surface and the rest stays in the water.
+            // fits under the flood surface and the rest stays in the water. The open sea is no floodplain: the share of the kernel
+            // that falls on it stays in the water and goes on with it to the sea's own law (the jet, P27 and P29). It is neither
+            // built up to a flood surface above the sea nor pushed onto the land beside it.
+            if (openSea != null && openSea(i))
+            {
+                refused += amount * weight / sum;
+                continue;
+            }
             refused += bed.Lay(i, amount * weight / sum, level, classGrain);
         }
         return refused;
@@ -726,6 +729,7 @@ public static partial class Sediment
                     seepEnds[SeepEndLowPoint] += units;
             }
         }
+        grains.OpenSeaMouth = new float[classes];
         var own = new float[classes];
         var carriedHere = new float[classes];
         var settlesHere = new float[classes];
@@ -831,6 +835,8 @@ public static partial class Sediment
                 GrainClass g = p.grains[k];
                 if (amount > 0f && jet)
                 {
+                    if (OpenSea(c))
+                        grains.OpenSeaMouth[k] += amount;
                     // The jet settles each class over its own length; what is left suspended or unlaid spreads over the still region.
                     float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
                     float unlaid;
