@@ -17,9 +17,13 @@ public static class Patch_WildPlantSpawner_CalculatePlantsWhichCanGrowAt
 
     public static void Postfix(WildPlantSpawner __instance, IntVec3 c, List<ThingDef> outPlants, bool cavePlants)
     {
-        if (cavePlants || outPlants.Count == 0)
+        if (outPlants.Count == 0)
             return;
         Map map = MapOf(__instance);
+        // Cave ground skips the filter. Biome mods (Biomes! Core) clear cavePlants for a biome whose wild plants are all
+        // cave plants, so the biome's own vanilla flag is read too (#175).
+        if (!ModPlantRules.FitnessFilterApplies(cavePlants, map.BiomeAt(c).wildPlantsAreCavePlants))
+            return;
         var ecology = map.GetComponent<MapComponent_Ecology>();
         if (ecology == null || !ecology.Ready)
             return;
