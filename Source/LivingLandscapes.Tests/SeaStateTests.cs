@@ -157,8 +157,8 @@ public class SeaStateTests
         var (delivered, outlet, receiver, area) = River(sea, 400f);
         var landHeight = new float[GX * GZ];
         SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, Settings(0.3), landHeight);
-        Assert.Equal(400.0, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
-        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
+        Assert.Equal(400.0, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom + r.PastMapEdge, 6);
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom + r.PastMapEdge, 6);
         // Room is never negative: a bed rises only to its own top (at most the mouth's depth), never past it by more than float rounding.
         float depth = Math.Max(SeaFillPass.MinMouthDepth, SeaFillPass.MouthDepthPerRootWidth * (float)Math.Sqrt(3f * 2f));
         for (int i = 0; i < sea.Bed.Length; i++)
@@ -589,10 +589,11 @@ public class SeaStateTests
         Assert.InRange(large.rise / small.rise, 999.0, 1001.0);
         Assert.InRange(large.r.Retained / small.r.Retained, 999.0, 1001.0);
         Assert.Equal(0.0, large.r.NoRoom, 6);
-        // A shallow sea: the large load runs out of room, the rest is noRoom, and the floor laid falls below the ratio.
+        // A shallow sea: the large load runs out of room on the map (the delta front reaches the map's edge and carries the rest on to
+        // the next tile), and the floor laid falls below the ratio.
         var smallShallow = Lay(0.5f, 2f);
         var largeShallow = Lay(0.5f, 2000f);
-        Assert.True(largeShallow.r.NoRoom > 0.0, "the large load fills its room");
+        Assert.True(largeShallow.r.PastMapEdge > 0.0, "the large load fills its room on the map");
         Assert.True(largeShallow.rise / smallShallow.rise < 1000.0, $"ratio {largeShallow.rise / smallShallow.rise}");
         Assert.True(largeShallow.r.PromotedCells > smallShallow.r.PromotedCells);
     }
@@ -659,7 +660,16 @@ public class SeaStateTests
         Assert.True(r.PromotedCells > 0);
         foreach (int c in r.Cells)
             Assert.True(c % GX <= 12 + 6, $"cell at x={c % GX} promoted beyond the reach");
-        Assert.True(r.NoRoom > 0.0, "load the jet cannot place within reach is noRoom, not carried on");
+        // What the jet cannot place within its reach is carried over the delta's top to its front (progradation, owner decision
+        // 2026-12-17): the front builds the sea floor out to the map's edge, never past it, and the rest leaves for the next tile.
+        for (int i = 0; i < sea.Bed.Length; i++)
+        {
+            if (sea.Laid[i] > 0f)
+                Assert.True(i % GX <= 12 + 14, $"sea floor laid at x={i % GX}, past the map's edge");
+        }
+        Assert.True(r.Prograded > 0.0, "the front did not advance");
+        Assert.True(r.PastMapEdge > 0.0, "a load this large reaches the map's edge");
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom + r.PastMapEdge, 6);
     }
 
     [Fact]
@@ -707,6 +717,52 @@ public class SeaStateTests
     }
 
     [Fact]
+    public void FrontAdvance_IsTheVolumeOverTheFrontsWidthAndTheWaterItFills()
+    {
+        // dx = V / (W (h_ahead - h_top)): 12 m^3 over a 3 m front filling from 3 m deep to 1 m deep advances 2 m.
+        Assert.Equal(2.0, Principles.MouthAndShore.FrontAdvance(12.0, 3.0, 3.0, 1.0), 12);
+        // Twice the depth ahead to fill: a slower front.
+        Assert.True(Principles.MouthAndShore.FrontAdvance(12.0, 3.0, 5.0, 1.0) < 2.0);
+        // Nothing to fill (water ahead no deeper than over the top) or nothing carried: no advance.
+        Assert.Equal(0.0, Principles.MouthAndShore.FrontAdvance(12.0, 3.0, 1.0, 1.0));
+        Assert.Equal(0.0, Principles.MouthAndShore.FrontAdvance(0.0, 3.0, 3.0, 1.0));
+    }
+
+    [Fact]
+    public void Run_OnceTheTopIsFullTheFrontBuildsOutBeyondTheJetsReach()
+    {
+        // The jet's reach is capped at 6 cells; a load that fills it to the stalled-bar depth goes on over the top and builds the front
+        // out into the deeper water beyond, to the stall depth and no higher, without making land there; and the band next to the
+        // mouth fills before the one beyond it.
+        float platform = -(float)Principles.MouthAndShore.BarStagnationDepth(TestMouthDepth());
+        SeaState sea = NewSea(2f);
+        float[] before = (float[])sea.Bed.Clone();
+        var (delivered, outlet, receiver, area) = River(sea, 2000f);
+        var s = Settings();
+        s.MaxReach = 6f;
+        var landHeight = new float[GX * GZ];
+        SeaPassResult r = SeaFillPass.Run(sea, delivered, outlet, receiver, area, Heights(5f), 1f, s, landHeight);
+        Assert.True(r.Prograded > 0.0, "the front did not advance");
+        int beyond = 0;
+        for (int i = 0; i < sea.Bed.Length; i++)
+        {
+            // Under water (the stalled bar's island inside the reach stands above it, by design).
+            if (sea.Sea[i] && sea.Bed[i] > before[i])
+                Assert.True(sea.Bed[i] <= platform + 1e-4f, $"bed {sea.Bed[i]} rose above the stalled bar's depth {platform}");
+            if (i % GX > 12 + 6 && sea.Laid[i] > 0f)
+            {
+                beyond++;
+                Assert.True(sea.Sea[i], "the front made land beyond the reach");
+            }
+        }
+        Assert.True(beyond > 0, "nothing laid beyond the jet's reach");
+        // Along the axis (row 15), beyond the reach, the floor is never higher farther out: the front advances a band at a time.
+        for (int x = 12 + 7; x < GX - 1; x++)
+            Assert.True(sea.Bed[15 * GX + x] >= sea.Bed[15 * GX + x + 1] - 1e-4f, $"the floor at x={x + 1} is above the floor at x={x}");
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom + r.PastMapEdge, 6);
+    }
+
+    [Fact]
     public void Run_OnceTheFanIsShallowTheStalledBarBecomesAnIsland()
     {
         // Enough load to bring the whole reach to the stalled-bar depth: the rest builds the bar up out of the water, and only the bar.
@@ -723,7 +779,7 @@ public class SeaStateTests
                 shallows++;
         }
         Assert.True(shallows > r.PromotedCells, $"the shallow fan ({shallows} cells) should be wider than the island ({r.PromotedCells} cells)");
-        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom, 6);
+        Assert.Equal(r.Delivered, r.Retained + r.RemovedByWaves + r.Washload + r.NoRoom + r.PastMapEdge, 6);
     }
 
     [Fact]

@@ -1725,6 +1725,25 @@ internal static class MouthAndShore
     public const double BarStagnationDepthRatio = 0.4;
 
     /// <summary>
+    /// How far a delta front advances (progradation): sediment that finds no room on the delta's top (already at the bar's stall depth)
+    /// is carried across it and laid down the front's slope (the clinoform) into the deeper water ahead. Conservation of sediment (the
+    /// Exner equation integrated over the front) gives the advance dx = V / (W (h_ahead - h_top)): the volume V spread over the front's
+    /// width W and the water it has to fill, from the depth ahead h_ahead up to the depth left over the top h_top. Deep water slows
+    /// the front, shallow water lets it run. Swenson, Voller, Paola, Parker and Marr (2000), Fluvio-deltaic sedimentation: a generalized
+    /// Stefan problem, Eur. J. Appl. Math. 11, 433-452 (the shoreline/front as a moving boundary fixed by mass balance).
+    /// </summary>
+    /// <param name="volume">V: sediment carried past the delta top (m^3, or metres of floor summed over cells with W in cells).</param>
+    /// <param name="frontWidth">W: width of the front (same length unit as the advance).</param>
+    /// <param name="depthAhead">h_ahead: water depth in front of the delta (m, positive).</param>
+    /// <param name="depthOverTop">h_top: water depth left over the delta top (m, positive; the bar's stall depth).</param>
+    /// <returns>The advance, in the unit of the front's width; 0 where the water ahead is no deeper than over the top (nothing to fill).</returns>
+    public static double FrontAdvance(double volume, double frontWidth, double depthAhead, double depthOverTop)
+    {
+        double fill = frontWidth * (depthAhead - depthOverTop);
+        return volume > 0.0 && fill > 0.0 ? volume / fill : 0.0;
+    }
+
+    /// <summary>
     /// Wave energy reaching a shore: exposure x exp(-shelfWidth / damping). A wide shelf takes the energy out of waves before they land.
     /// </summary>
     /// <param name="exposure">Share of directions that open to the sea out to the fetch (0..1).</param>

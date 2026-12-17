@@ -104,8 +104,14 @@ public sealed class SeaState
 /// <summary>What one pass of the sea fill did, in the erosion model's height units (the units of the load the model hands over).</summary>
 public sealed class SeaPassResult
 {
-    /// <summary>delivered = Retained + RemovedByWaves + Washload + NoRoom. Washload: what the settling law leaves suspended past the jet's reach.</summary>
-    public double Delivered, Retained, RemovedByWaves, Washload, NoRoom;
+    /// <summary>
+    /// delivered = Retained + RemovedByWaves + Washload + NoRoom + PastMapEdge. Washload: what the settling law leaves suspended past the jet's
+    /// reach. PastMapEdge: what the delta front carried past the map's edge (it builds the next world tile's delta). Retained includes
+    /// <see cref="Prograded"/>, the part laid by the front's advance.
+    /// </summary>
+    public double Delivered, Retained, RemovedByWaves, Washload, NoRoom, PastMapEdge, Prograded;
+    /// <summary>How far from its mouth the biggest mouth's front was built in this pass (map cells; 0 when nothing prograded).</summary>
+    public double MainFrontReach;
     /// <summary>What the pass delivered, in metres of sea floor summed over cells (delivered x metresPerHeight); 0 with no valid metresPerHeight.</summary>
     public double Metres;
 
@@ -206,6 +212,29 @@ public static class SeaFillPass
     }
 
     /// <summary>
+    /// How far along the axis the map's edge lies (model cells): the map window's edge when there is one, the model grid's edge always.
+    /// No margin and no cap: the delta front may grow up to the edge, and what it carries farther leaves the map.
+    /// </summary>
+    private static float ToMapEdge(Settings s, int cell, float ax, float az, int gx, int gz)
+    {
+        float x = cell % gx, z = cell / gx;
+        float minX = 0f, minZ = 0f, maxX = gx - 1, maxZ = gz - 1;
+        if (s.WindowMaxX > s.WindowMinX)
+        {
+            minX = Math.Max(minX, s.WindowMinX);
+            minZ = Math.Max(minZ, s.WindowMinZ);
+            maxX = Math.Min(maxX, s.WindowMaxX);
+            maxZ = Math.Min(maxZ, s.WindowMaxZ);
+        }
+        float toEdge = float.MaxValue;
+        if (ax > 1e-4f) toEdge = Math.Min(toEdge, (maxX - x) / ax);
+        else if (ax < -1e-4f) toEdge = Math.Min(toEdge, (minX - x) / ax);
+        if (az > 1e-4f) toEdge = Math.Min(toEdge, (maxZ - z) / az);
+        else if (az < -1e-4f) toEdge = Math.Min(toEdge, (minZ - z) / az);
+        return toEdge == float.MaxValue ? Math.Max(gx, gz) : Math.Max(1f, toEdge);
+    }
+
+    /// <summary>
     /// One pass: every sea outlet cell holding delivered load hands it, converted to metres of sea floor with the model's own
     /// <paramref name="metresPerHeight"/> (conservation of sediment: the real load, no hand-set amount and no width weight, issue #274 layer 24), to <see cref="SeaFill.Apply"/>
     /// along its own jet; the cells filled to the promotion height (the mouth's depth) become land with the height their bed reached.
@@ -261,6 +290,8 @@ public static class SeaFillPass
         float[] jetSpeed = null, jetHalfWidth = null, jetBinSum = null, laidClass = null, laidAll = null, laidIndex = null;
         var bar = new List<(int cell, float weight, float d)>();
         var barTops = new List<float>();
+        var frontShape = new List<(int cell, int bin, float gauss)>();
+        float[] frontSpeed = null, frontHalfWidth = null, frontBinSum = null;
         // Wave capacity per model cell of front (Principles.MouthAndShore.WaveCapacity, Q_w = k x E x W). Its coefficient k has no derived
         // value, so the waves are scaled to this map's biggest mouth: there they carry WaveShare (wave energy / waveEnergyReference) times
         // that mouth's own real load over its own width, so its river-to-wave ratio is R = 1/WaveShare (4.5 sheltered, 0.5 open). Every
@@ -399,6 +430,94 @@ public static class SeaFillPass
                 float g = laidAll[b] > 0f ? laidIndex[b] / laidAll[b] : grain;
                 sea.Laid[cell] += d;
                 sea.LaidGrain[cell] += d * g;
+            }
+            // Progradation (Principles.MouthAndShore.FrontAdvance): what still has no room once the delta's top within the jet's reach is at
+            // the bar's stall depth (and the stalled bar has grown into an island) is carried across the top and laid down the front into
+            // the deeper water ahead. Band by band along the jet's axis, across the jet's own width there, each band is filled to the stall
+            // depth before the front moves to the next (the advance is volume / (width x water to fill)); the last band is filled only by
+            // the share the volume left reaches, so the front shelves into the deep water. What the front would carry past the map's edge
+            // leaves the map: it builds the delta of the next world tile, as a world river carries its sediment from tile to tile.
+            if (r.NoRoom > SeaFill.NegligibleLoad)
+            {
+                double carried = r.NoRoom;
+                int far = Math.Max(1, (int)ToMapEdge(s, c, ax, az, sea.Gx, sea.Gz) + 1);
+                if (frontSpeed == null || frontSpeed.Length < far)
+                {
+                    frontSpeed = new float[far];
+                    frontHalfWidth = new float[far];
+                    frontBinSum = new float[far];
+                }
+                JetProfile.March(u0, depth, w, s.SpreadRate, s.ManningN, far, frontSpeed, frontHalfWidth, s.MetresPerModelCell);
+                JetKernel.ProfileShape(c, ax, az, depth, ground, sea.Gx, sea.Gz, frontHalfWidth, far, frontShape, frontBinSum);
+                // The grain of what is carried over the top: the mix that settles in the jet's reach (fines past it are washload already).
+                double settledAll = 0.0, settledIndex = 0.0;
+                for (int b = 0; b < steps; b++)
+                {
+                    settledAll += laidAll[b];
+                    settledIndex += laidIndex[b];
+                }
+                float frontGrain = settledAll > 0.0 ? (float)(settledIndex / settledAll) : grain;
+                var byBin = new List<int>[far];
+                for (int k = 0; k < frontShape.Count; k++)
+                {
+                    (int cell, int bin, float gauss) = frontShape[k];
+                    if (cell == c || !sea.Sea[cell] || gauss < (float)Principles.PrincipleMath.Gaussian(frontHalfWidth[bin], frontHalfWidth[bin]))
+                        continue;
+                    (byBin[bin] ??= new List<int>()).Add(cell);
+                }
+                double depthOverTop = -platform;
+                int lastBand = -1;
+                for (int b = 0; b < far && carried > SeaFill.NegligibleLoad; b++)
+                {
+                    if (byBin[b] == null)
+                        continue;
+                    double roomSum = 0.0;
+                    int cells = 0;
+                    foreach (int cell in byBin[b])
+                    {
+                        double room = platform - sea.Bed[cell];
+                        if (room > SeaFill.FullRoom)
+                        {
+                            roomSum += room;
+                            cells++;
+                        }
+                    }
+                    if (cells == 0)
+                        continue;
+                    // The band's width is its cell count (one model cell of front per cell); the depth ahead its mean depth.
+                    double advance = Principles.MouthAndShore.FrontAdvance(carried, cells, depthOverTop + roomSum / cells, depthOverTop);
+                    double share = Math.Min(1.0, advance);
+                    double laidBand = 0.0;
+                    foreach (int cell in byBin[b])
+                    {
+                        double room = platform - sea.Bed[cell];
+                        if (room <= SeaFill.FullRoom)
+                            continue;
+                        float before = sea.Bed[cell];
+                        float after = Math.Min(platform, (float)(before + room * share));
+                        float dz = after - before;
+                        if (dz <= 0f)
+                            continue;
+                        sea.Bed[cell] = after;
+                        ground[cell] = after;
+                        sea.Laid[cell] += dz;
+                        sea.LaidGrain[cell] += dz * frontGrain;
+                        laidBand += dz;
+                    }
+                    laidBand = Math.Min(laidBand, carried);
+                    carried -= laidBand;
+                    r.Retained += laidBand;
+                    result.Prograded += laidBand / scale;
+                    lastBand = b;
+                }
+                r.NoRoom = 0.0;
+                // Sea still reaches the map's edge along the axis: the rest goes on to the next tile. Land in the way: it has no room.
+                if (frontBinSum[far - 1] > 0f)
+                    result.PastMapEdge += carried / scale;
+                else
+                    r.NoRoom = carried;
+                if (c == mainCell)
+                    result.MainFrontReach = Math.Max(0, lastBand) * mapPerModel;
             }
             if (c == mainCell)
             {
@@ -634,15 +753,15 @@ public static class SeaExit
 
 /// <summary>
 /// The erosion model's sediment ledger over a whole run, in model height units with double accumulators (plan section 4):
-/// eroded + yield = kept + lake + retainedAtSea + removedByWaves + washloadAtSea + noRoom + landEdgeOutlet + lost + dropped. <see cref="Dropped"/> is the
+/// eroded + yield = kept + lake + retainedAtSea + removedByWaves + washloadAtSea + noRoom + pastMapEdge + landEdgeOutlet + lost + dropped. <see cref="Dropped"/> is the
 /// height the outlet clamp and the bed cap take off ground; it is a sink like the others. The world rivers' yield is thousands to millions of
 /// times the eroded ground, so <see cref="Closure"/> alone cannot see an error in the eroded terms; <see cref="ErodedClosure"/> is reported beside it.
 /// </summary>
 public sealed class ErosionLedger
 {
-    public double Eroded, Yield, Kept, Lake, RetainedAtSea, RemovedByWaves, WashloadAtSea, NoRoom, LandEdgeOutlet, Lost, Dropped;
+    public double Eroded, Yield, Kept, Lake, RetainedAtSea, RemovedByWaves, WashloadAtSea, NoRoom, PastMapEdge, LandEdgeOutlet, Lost, Dropped;
 
-    private double Sinks => Kept + Lake + RetainedAtSea + RemovedByWaves + WashloadAtSea + NoRoom + LandEdgeOutlet + Lost + Dropped;
+    private double Sinks => Kept + Lake + RetainedAtSea + RemovedByWaves + WashloadAtSea + NoRoom + PastMapEdge + LandEdgeOutlet + Lost + Dropped;
 
     /// <summary>(everything the load went to) / (everything eroded or brought in): 1 when nothing was forgotten.</summary>
     public double Closure

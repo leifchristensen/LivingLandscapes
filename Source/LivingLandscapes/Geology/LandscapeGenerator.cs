@@ -1225,7 +1225,7 @@ public static class LandscapeGenerator
         int windowStart = seaFillOn && sea != null ? 0 : int.MaxValue;
         int seaPasses = 0;
         int enclosedTotal = 0;
-        double seaDeliveredSum = 0.0, seaMetresSum = 0.0;
+        double seaDeliveredSum = 0.0, seaMetresSum = 0.0, seaProgradedSum = 0.0;
         SeaPassResult seaLastPass = null;
         float lastMetresPerHeight = 0f;
         float inflowSum = 0f;
@@ -1423,6 +1423,8 @@ public static class LandscapeGenerator
                     ledger.RemovedByWaves += seaPass.RemovedByWaves;
                     ledger.WashloadAtSea += seaPass.Washload;
                     ledger.NoRoom += seaPass.NoRoom;
+                    ledger.PastMapEdge += seaPass.PastMapEdge;
+                    seaProgradedSum += seaPass.Prograded;
                     seaDeliveredSum += seaPass.Delivered;
                     seaMetresSum += seaPass.Metres;
                     seaLastPass = seaPass;
@@ -1504,8 +1506,8 @@ public static class LandscapeGenerator
                         $"{sea.Initial} sea cells in the model, {sea.Promoted - enclosedTotal} filled to land and {enclosedTotal} cut off from the open sea and made land ({(float)sea.Promoted / Mathf.Max(1, sea.Initial):P1} of the sea), " +
                         $"sediment delivered to the sea {seaDeliveredSum * mph:F1} m of model cell thickness ({seaMetresSum:G4} m summed over cells, laid as delivered); " +
                         $"ledger in model height units: eroded {ledger.Eroded:G5} + yield {ledger.Yield:G5} = kept {ledger.Kept:G5} + lake {ledger.Lake:G5} + retained at sea {ledger.RetainedAtSea:G5} " +
-                        $"+ removed by waves {ledger.RemovedByWaves:G5} + washload past the jet {ledger.WashloadAtSea:G5} + no room {ledger.NoRoom:G5} + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
-                        $"main mouth, last pass: Q_s {seaLastPass?.MainQs:G4} m, Q_w {seaLastPass?.MainQw:G4} m, R {seaLastPass?.MainR:G4}, kept {seaLastPass?.MainRetainedMetres:G4} m, raised {seaLastPass?.MainRaisedCells:F0} cells by {seaLastPass?.MainThickness:G3} m on average; " +
+                        $"+ removed by waves {ledger.RemovedByWaves:G5} + washload past the jet {ledger.WashloadAtSea:G5} + no room {ledger.NoRoom:G5} + carried past the map edge to the next tile {ledger.PastMapEdge:G5} (of retained, laid by the front's advance {seaProgradedSum:G5}) + land-edge outlets {ledger.LandEdgeOutlet:G5} + lost at sinks {ledger.Lost:G5} " +
+                        $"main mouth, last pass: Q_s {seaLastPass?.MainQs:G4} m, Q_w {seaLastPass?.MainQw:G4} m, R {seaLastPass?.MainR:G4}, kept {seaLastPass?.MainRetainedMetres:G4} m, raised {seaLastPass?.MainRaisedCells:F0} cells by {seaLastPass?.MainThickness:G3} m on average, front built out to {seaLastPass?.MainFrontReach:F0} map cells; " +
                         $"its jet (settling law): speed {seaLastPass?.MainSpeed:G3} m/s, depth {seaLastPass?.MainDepth:G3} m, grain {seaLastPass?.MainGrain:F2}, settles within reach {seaLastPass?.MainSettlingShare:P1} at a mean {seaLastPass?.MainSettleDistance:F1} map cells from the mouth (reach {seaLastPass?.MainReach:F0}); " +
                         $"+ dropped by the outlet clamp and bed cap {ledger.Dropped:G5} (closure {ledger.Closure:F6}; against the eroded ground alone {ledger.ErodedClosure:F6}).");
         }
