@@ -1305,7 +1305,8 @@
       </value>
     </match>
   </Operation>
-  <!-- moss blankets the trunks and ground of cloud forest. -->
+  <!-- moss blankets the trunks and ground of cloud forest. Weight 0.5 is not tuned to an outcome: moss stops growing at 25 C (PlantTemperature.xml),
+       so it cannot leak into hot lowlands whatever its weight (measured: 0 plants on 29 C maps; 36-56 plants on a map with cold summits). -->
   <Operation Class="PatchOperationConditional">
     <xpath>/Defs/BiomeDef[defName="TropicalRainforest"]/wildPlants[not(Plant_Moss)]</xpath>
     <match Class="PatchOperationAdd">
