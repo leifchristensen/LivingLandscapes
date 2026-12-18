@@ -1123,9 +1123,6 @@ public static class LandscapeGenerator
     /// <summary>Iterations between updates of the rock erodibility as erosion exposes deeper beds.</summary>
     private const int StrataUpdateInterval = 10;
 
-    /// <summary>Most times an iteration re-routes after lifting sinks a world river ran into (each lift can send the river into the next).</summary>
-    private const int MaxFedPasses = 60;
-
     /// <summary>
     /// Uplift, stream-power incision and hillslope creep. Rock strength is read from the beds exposed at each cell's
     /// current height (scaled to the tile's relief), so cutting down through a hard bed into a soft one speeds up.
@@ -1374,7 +1371,7 @@ public static class LandscapeGenerator
             {
                 // A catchment larger than the region itself holds water from beyond the map (P3): a world river runs into this
                 // hollow, which is therefore no closed basin (P23, #83). Lift it, so the river fills it and spills on.
-                for (int pass = 0; pass < MaxFedPasses; pass++)
+                for (int pass = 0; pass < FedBasinRules.MaxPasses; pass++)
                 {
                     int lifted = FedBasinRules.LiftFedSinks(sink, baseLevel, area, n, gx, gz);
                     if (lifted == 0)

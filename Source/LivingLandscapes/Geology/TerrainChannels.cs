@@ -92,6 +92,7 @@ public static partial class TerrainChannels
         float[] power = null, deposition = null, sinuosity = null, valley = null;
         int carvedMeanders = 0, cutoffs = 0, infilled = 0, impactCuts = 0, impactCells = 0;
         var gouged = new float[n];
+        int fedBasinsLifted = 0;
         var gougedLaid = new float[n]; // of gouged, what a pass has already put into its load
         var impactTally = new ImpactTally();
         // On a tile the world gives no river, the map's own discharge is scaled to the tile's world flow (below a creek),
@@ -119,6 +120,21 @@ public static partial class TerrainChannels
         {
             discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
                 out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt);
+            // A closed basin keeps only what its own catchment collects (P23). Once a world river's water runs into one, it holds water
+            // from beyond the map (P3): it fills and spills over its rim, as in the erosion model (FedBasinRules, #83). The basins were
+            // judged before any pass, on the river's planned course; the passes move the river, so they are judged again on the
+            // water as it runs now.
+            for (int lift = 0; lift < FedBasinRules.MaxPasses; lift++)
+            {
+                bool[] worldNow = world;
+                int lifted = FedBasinRules.LiftSinks(system.Sink, outletLevel, c => worldNow[c], sizeX, sizeZ);
+                if (lifted == 0)
+                    break;
+                fedBasinsLifted += lifted;
+                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
+                discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
+                    out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt);
+            }
 
             // Where channels start; the water regime nudges it (a denser or sparser network).
             cells = new List<int>();
@@ -222,6 +238,8 @@ public static partial class TerrainChannels
             }
         }
 
+        if (fedBasinsLifted > 0)
+            Log.Message($"[LivingLandscapes] Closed basins a world river's water ran into (P23, #83): {fedBasinsLifted} reopened, so they fill and spill on.");
         // Invariant 14: follow each world river's water down the final routing (report only; changes nothing).
         TraceWorldDischarge(filled, receiver, secondary, secondaryShare, discharge, dischargeScale, inflow, worldSource, worldCourse, sea,
             sizeX, sizeZ, p, system);

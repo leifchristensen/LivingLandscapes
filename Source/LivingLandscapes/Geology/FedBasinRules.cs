@@ -16,7 +16,19 @@ public static class FedBasinRules
     /// <paramref name="regionCells"/>: its cells go back to NaN base level and out of <paramref name="sink"/>. A sink is a
     /// connected group of sink cells, lifted whole. Returns how many sinks were lifted.
     /// </summary>
-    public static int LiftFedSinks(bool[] sink, float[] baseLevel, float[] area, int regionCells, int sizeX, int sizeZ)
+    public static int LiftFedSinks(bool[] sink, float[] baseLevel, float[] area, int regionCells, int sizeX, int sizeZ) =>
+        LiftSinks(sink, baseLevel, c => area[c] > regionCells, sizeX, sizeZ);
+
+    /// <summary>Most times a routing is repeated after lifting sinks a world river ran into (each lift can send the river into the next).</summary>
+    public const int MaxPasses = 60;
+
+    /// <summary>
+    /// Lifts every sink that holds water from beyond its own catchment: one with a cell for which <paramref name="fedCell"/> is true
+    /// (a drainage area larger than the region, or a world river's water running into it). Its cells go back to NaN base level and
+    /// out of <paramref name="sink"/>, so the hollow fills and spills over its rim. A sink is a connected group of sink cells, lifted
+    /// whole. Returns how many sinks were lifted.
+    /// </summary>
+    public static int LiftSinks(bool[] sink, float[] baseLevel, System.Func<int, bool> fedCell, int sizeX, int sizeZ)
     {
         int n = sink.Length, lifted = 0;
         var seen = new bool[n];
@@ -32,7 +44,7 @@ public static class FedBasinRules
             for (int head = 0; head < group.Count; head++)
             {
                 int c = group[head];
-                fed |= area[c] > regionCells;
+                fed |= fedCell(c);
                 int cx = c % sizeX, cz = c / sizeX;
                 for (int dz = -1; dz <= 1; dz++)
                 {
