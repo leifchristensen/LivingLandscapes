@@ -12,6 +12,24 @@ public static partial class Outlets
     }
 
     /// <summary>
+    /// The edge cells of a <paramref name="sizeX"/> x <paramref name="sizeZ"/> grid that face a tile a world river comes from: the
+    /// upstream side, which water never leaves by (R51). <paramref name="comesFrom"/> says, for an edge cell's offset
+    /// (x, z) from the river's centre (<paramref name="centreX"/>, <paramref name="centreZ"/>), whether the tile in that direction
+    /// is one a river comes from. <paramref name="exempt"/> (the world river's exit cells, any) is never closed. Null if no cell is.
+    /// </summary>
+    public static bool[] UpstreamEdge(int sizeX, int sizeZ, float centreX, float centreZ, Func<float, float, bool> comesFrom,
+        params int[] exempt)
+    {
+        bool[] upstream = null;
+        for (int i = 0; i < sizeX * sizeZ; i++)
+        {
+            if (IsEdge(i, sizeX, sizeZ) && comesFrom(i % sizeX - centreX, i / sizeX - centreZ) && Array.IndexOf(exempt, i) < 0)
+                (upstream ??= new bool[sizeX * sizeZ])[i] = true;
+        }
+        return upstream;
+    }
+
+    /// <summary>
     /// Every connected area of <paramref name="land"/> cells keeps an outlet: one with no outlet inside it or beside it opens
     /// its lowest edge cell at its ground. <paramref name="regions"/> and <paramref name="regionCount"/> are
     /// <see cref="GridMath.LabelRegions"/> of the land. Cells for which <paramref name="mustStayClosed"/> is true are never opened; an

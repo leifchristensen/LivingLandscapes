@@ -550,13 +550,15 @@ public static class LandscapeGenerator
             ToMap);
         // The map's edge toward a tile a world river comes from never drains (owner-authorized rule, 2026-12-12; the
         // same rule as the model's border in ModelBaseLevels). The water the world brings in there must run on over the map.
+        MapEdgeUpstream = null;
         if (world.HasRiver)
         {
-            bool[] upstreamEdge = world.UpstreamEdge(sizeX, sizeZ, new Vector2((sizeX - 1) * 0.5f, (sizeZ - 1) * 0.5f));
+            // Seen from where the world rivers meet, as the model's border is (the same sectors).
+            MapEdgeUpstream = world.UpstreamEdge(sizeX, sizeZ, new Vector2(sizeX * (0.5f + world.RiverCentre.x), 0.5f * sizeZ + world.RiverCentre.y * sizeX));
             int closedUpstream = 0;
-            for (int i = 0; upstreamEdge != null && i < MapEdgeOpen.Length; i++)
+            for (int i = 0; MapEdgeUpstream != null && i < MapEdgeOpen.Length; i++)
             {
-                if (MapEdgeOpen[i] && upstreamEdge[i])
+                if (MapEdgeOpen[i] && MapEdgeUpstream[i])
                 {
                     MapEdgeOpen[i] = false;
                     closedUpstream++;
@@ -895,6 +897,9 @@ public static class LandscapeGenerator
     /// </summary>
     public static bool[] MapEdgeOpen { get; private set; }
 
+    /// <summary>Map edge cells toward a tile a world river comes from (R51); null if none. Their water never leaves the map.</summary>
+    public static bool[] MapEdgeUpstream { get; private set; }
+
     /// <summary>
     /// The world rivers' courses as the erosion model laid them (entry, meeting, exit; P-boundary-first, #186), in map coordinates,
     /// one per entry, each cut to the map with one point beyond each edge. The map's drainage binds these cells; empty without a course.
@@ -972,17 +977,18 @@ public static class LandscapeGenerator
     /// The erosion model's base levels (P1, <see cref="Outlets"/>), recomputed from the surface each iteration: the sea and the
     /// river's exit at 0 (the model's base), edges at max(Plane, Bed) with Plane rising from 0 at the most downhill edge along
     /// the surface's own regional trend, and Bed from the world rivers' antecedent courses as they are cut down. Edges whose
-    /// base level stands above the ground are closed, and every land area keeps an outlet.
+    /// base level stands above the ground are closed, and every land area keeps an outlet. The border cells toward
+    /// a tile a world river comes from (sea and the river's exit excepted) are never outlets, even as a land area's last resort (R51).
     /// </summary>
     private static System.Action<float[], float[]> ModelBaseLevels(WorldContext world, SeaState sea, float[] floor,
         List<(int cell, float width)> entries, int riverExit, int gx, int gz, System.Func<int, float> valleyHalfWidth, Vector2 riverCentre)
     {
         int n = gx * gz;
         // The border cells toward a tile a world river comes from are never outlets (owner-authorized rule, 2026-12-12).
-        bool[] upstream = world.HasRiver ? world.UpstreamEdge(gx, gz, riverCentre) : null;
-        if (upstream != null && riverExit >= 0)
-            upstream[riverExit] = false;
+        bool[] upstream = world.HasRiver ? world.UpstreamEdge(gx, gz, riverCentre, riverExit) : null;
         bool noOutletLogged = false;
+        if (upstream != null)
+            Log.Message($"[LivingLandscapes] Upstream edge: {upstream.Count(u => u)} border cell(s) of the erosion model's grid toward a tile a world river comes from are closed.");
         float[] offset = Outlets.EdgeOffsets(gx, gz, world.Downhill);
         var entryCells = entries.Select(e => e.cell).ToList();
         var course = new List<int>();

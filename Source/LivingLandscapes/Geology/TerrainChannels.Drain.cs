@@ -26,7 +26,7 @@ public static partial class TerrainChannels
         out float[] inflow, out bool[] worldSource, out float vanillaWidth, out float[] baseLevel, out float yield, out float[] lakeLoss, out WorldCourse worldCourse,
         List<WorldContext.RiverInflow> worldInflows = null, bool[] sea = null, float seaLevel = float.NaN,
         bool[] edgeOpen = null, float lakeShare = float.PositiveInfinity, bool[] sink = null,
-        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null)
+        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null, bool[] upstreamEdge = null)
     {
         int n = sizeX * sizeZ;
         float sourceRadius = (water?.centreRadiusShare ?? 0f) * Mathf.Max(sizeX, sizeZ) * p.sourceRadiusShare;
@@ -56,7 +56,7 @@ public static partial class TerrainChannels
             : new WorldCourse(trenched.OrderByDescending(c => c.WorldRiver).Select(c => (IReadOnlyList<int>)CourseCells(c, sizeX, sizeZ)).ToList(), n);
         // The ground is cut to fall along the course before the base levels read it (Refill repeats the cut after every change).
         PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, p.fillGradient);
-        baseLevel = MapBaseLevels(height, filled, sizeX, sizeZ, worldCourse.Legs, sea, seaLevel, edgeOpen, inflow);
+        baseLevel = MapBaseLevels(height, filled, sizeX, sizeZ, worldCourse.Legs, sea, seaLevel, edgeOpen, inflow, upstreamEdge);
         var ground = (float[])filled.Clone();
         receiver = Refill(filled, sizeX, sizeZ, baseLevel, p, worldCourse);
         // The tile's one water budget (#216): where the world gives the tile no river, only the share of the map's own runoff
@@ -251,7 +251,7 @@ public static partial class TerrainChannels
     /// every edge without it), except where water enters (<paramref name="inflow"/>), and at the world river's exit, closed elsewhere; every land area keeps an outlet.
     /// </summary>
     private static float[] MapBaseLevels(float[] height, float[] ground, int sizeX, int sizeZ,
-        List<IReadOnlyList<int>> worldLegs, bool[] sea, float seaLevel, bool[] edgeOpen, float[] inflow)
+        List<IReadOnlyList<int>> worldLegs, bool[] sea, float seaLevel, bool[] edgeOpen, float[] inflow, bool[] upstreamEdge = null)
     {
         int n = sizeX * sizeZ;
         var baseLevel = new float[n];
@@ -289,7 +289,12 @@ public static partial class TerrainChannels
             }
         }
         int regionCount = GridMath.LabelRegions(i => !SeaWater(i), sizeX, sizeZ, out int[] regions);
-        int opened = Outlets.KeepOneOutlet(baseLevel, ground, sizeX, sizeZ, regions, regionCount);
+        // An upstream edge cell (R51) is not opened as a land area's last resort either.
+        int stranded = 0;
+        int opened = Outlets.KeepOneOutlet(baseLevel, ground, sizeX, sizeZ, regions, regionCount,
+            upstreamEdge == null ? null : i => upstreamEdge[i] && !worldLegs.Any(l => l.Count > 0 && l[l.Count - 1] == i), r => stranded++);
+        if (stranded > 0)
+            Log.Message($"[LivingLandscapes] Upstream edge closed: {stranded} land area(s) of the map have no outlet left, because every edge cell they could drain through lies toward a tile a world river comes from.");
         if (edgeOpen != null)
             Log.Message($"[LivingLandscapes] Map base levels (#97): {exits} river exit(s) opened, {opened} land area(s) given their lowest edge cell; " +
                         $"edge cells draining per side: {Outlets.EdgeSummary(baseLevel, ground, sizeX, sizeZ)}.");
