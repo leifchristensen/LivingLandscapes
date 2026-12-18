@@ -11,13 +11,14 @@ namespace LivingLandscapes.DevTools;
 /// each layer's values as .f32 for measuring);
 /// "-ll-bench-plants" times the plant spawner (<see cref="PlantBenchmark"/>);
 /// "-ll-quit" then closes the game after a pause ("-ll-quit-delay=&lt;seconds&gt;", default 10) during which the
-/// camera shows the whole map, so a person watching can judge the terrain.
+/// camera shows the whole map, so a person watching can judge the terrain;
+/// "-ll-export-render" writes one picture of the whole map as the game draws it (<see cref="MapRenderExporter"/>).
 /// </summary>
 public static class TestRun
 {
     private const float DefaultQuitDelay = 10f;
 
-    private static float quitAt = -1f, roundTripAt = -1f, flowCameraAt = -1f;
+    private static float quitAt = -1f, roundTripAt = -1f, flowCameraAt = -1f, renderAt = -1f;
     private static IntVec3 flowCamera;
 
     /// <summary>"-ll-bench-plants" or "-ll-bench-plants=census".</summary>
@@ -28,7 +29,7 @@ public static class TestRun
         // The benchmark runs vanilla's plant step itself, which would start another test run.
         if (PlantBenchmark.Running)
             return;
-        if (!GenCommandLine.CommandLineArgPassed("ll-export") && !GenCommandLine.CommandLineArgPassed("ll-quit") && !BenchRequested)
+        if (!GenCommandLine.CommandLineArgPassed("ll-export") && !GenCommandLine.CommandLineArgPassed("ll-quit") && !BenchRequested && !MapRenderExporter.Requested)
             return;
         Log.Message("[LivingLandscapes] Test run: map generated, waiting for the long event to finish.");
         LongEventHandler.ExecuteWhenFinished(() =>
@@ -59,6 +60,9 @@ public static class TestRun
                     LayerImageExporter.WriteLog();
             }
             Log.Message("[LivingLandscapes] Test run: benchmark done.");
+            // The new map's drawer is not ready in this frame: capture a little into the running game. The game does not close before it is written.
+            if (MapRenderExporter.Requested)
+                renderAt = Time.realtimeSinceStartup + 2f;
             if (GenCommandLine.CommandLineArgPassed("ll-check-cliffs"))
                 CheckCliffCost(map);
             if (BenchRequested && GenCommandLine.CommandLineArgPassed("ll-export"))
@@ -144,6 +148,16 @@ public static class TestRun
         }
         if (crossing != null && CrossingStep())
             return;
+        if (renderAt >= 0f && Time.realtimeSinceStartup >= renderAt && Find.CurrentMap != null)
+        {
+            renderAt = -1f;
+            MapRenderExporter.Begin(Find.CurrentMap);
+        }
+        if (renderAt >= 0f || MapRenderExporter.Pending)
+        {
+            MapRenderExporter.Tick();
+            return;
+        }
         if (quitAt >= 0f && Time.realtimeSinceStartup >= quitAt)
         {
             quitAt = -1f;
