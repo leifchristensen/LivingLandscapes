@@ -17,7 +17,7 @@ namespace LivingLandscapes.Gameplay;
 public class EcotoneExtension : DefModExtension
 {
     /// <summary>
-    /// Stand-in (rule tracked in the issue for seed establishment): the wavelength of the patch field that decides, cell by
+    /// Stand-in (rule tracked in #356, to be replaced by seed establishment): the wavelength of the patch field that decides, cell by
     /// cell, which community establishes, in correlation lengths (the seed spread sigma). A drawn shape until
     /// establishment is modelled.
     /// </summary>
@@ -63,7 +63,7 @@ public static class Ecotone
 
         // A biome law that does not answer to the cell's climate (a world mod that scores from its own climate model by
         // tile, such as Realistic Planets 2) gives the same two scores on every cell: there is no border to find, and
-        // vanilla's line stands (tracked rule).
+        // vanilla's line stands (rule tracked in #357).
         if (primaryFit.Min() == primaryFit.Max() && secondaryFit.Min() == secondaryFit.Max())
         {
             Log.Message($"[LivingLandscapes] Biome border on {map} (#315): {map.Biome.defName} / {secondary.defName} score the same on every cell " +
@@ -77,7 +77,7 @@ public static class Ecotone
         float sigma = Mathf.Max(p.minSigma, sigmas.Count == 0 ? 0f : sigmas.Average());
 
         // The cell goes to the biome that scores higher at its climate. Equal scores leave nothing to compare: vanilla's
-        // line stands (tracked rule).
+        // line stands (rule tracked in #357).
         var share = new float[n];
         int ties = 0;
         for (int i = 0; i < n; i++)

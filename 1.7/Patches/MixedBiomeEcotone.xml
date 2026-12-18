@@ -3,7 +3,7 @@
 
   <!-- Biome border on mixed-biome tiles (#315, Docs/GAMEPLAY-PLAN.md G4). Needs Odyssey, which defines the mutator.
        The zone's width is not set here: it follows from the plants' fit and how far their seeds travel. Only the drawn
-       patch field's scale is a stand-in (tracked). -->
+       patch field's scale is a stand-in (tracked in #356). -->
   <Operation Class="PatchOperationConditional">
     <xpath>/Defs/TileMutatorDef[defName="MixedBiome"]</xpath>
     <match Class="PatchOperationAddModExtension">
