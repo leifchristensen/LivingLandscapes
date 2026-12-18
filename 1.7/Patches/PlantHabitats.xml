@@ -1268,4 +1268,53 @@
     </match>
   </Operation>
 
+  <!-- Tropical mountains (#128, owner 2026-12-18): the biome list has only lowland trees (optimum 21-36 C), so a summit about 9 K
+       colder has none that can grow. Add trees and moss that really grow in tropical mountains (Mexico, Central America, the
+       Philippines, Vietnam). Each keeps its own temperature limits. A species' chance on a cell is its weight times its fitness
+       there: on a cold summit the lowland trees' fitness collapses, so these take it; on hot ground oak and pine tie with teak
+       (their optimum bands reach 29 C), so a common weight would let them into the lowlands (measured: 3 percent each at weight
+       0.3 on a 29 C map, 0.6 percent at 0.05). The rare weight 0.05 follows the literature (temperate trees are rare in lowland
+       jungle) at the cost of a sparse summit forest; a heat penalty at the top of a species' range would let the weight rise. -->
+  <!-- oaks (Quercus) form the lower mountain forest of Central America and Southeast Asia. -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/BiomeDef[defName="TropicalRainforest"]/wildPlants[not(Plant_TreeOak)]</xpath>
+    <match Class="PatchOperationAdd">
+      <xpath>/Defs/BiomeDef[defName="TropicalRainforest"]/wildPlants</xpath>
+      <value>
+        <Plant_TreeOak>0.05</Plant_TreeOak>
+      </value>
+    </match>
+  </Operation>
+  <!-- pines grow in the tropical highlands of Central America and Southeast Asia. -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/BiomeDef[defName="TropicalRainforest"]/wildPlants[not(Plant_TreePine)]</xpath>
+    <match Class="PatchOperationAdd">
+      <xpath>/Defs/BiomeDef[defName="TropicalRainforest"]/wildPlants</xpath>
+      <value>
+        <Plant_TreePine>0.05</Plant_TreePine>
+      </value>
+    </match>
+  </Operation>
+  <!-- maples (Acer) grow in the montane forests of tropical Asia. -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/BiomeDef[defName="TropicalRainforest"]/wildPlants[not(Plant_TreeMaple)]</xpath>
+    <match Class="PatchOperationAdd">
+      <xpath>/Defs/BiomeDef[defName="TropicalRainforest"]/wildPlants</xpath>
+      <value>
+        <Plant_TreeMaple>0.05</Plant_TreeMaple>
+      </value>
+    </match>
+  </Operation>
+  <!-- moss blankets the trunks and ground of cloud forest. Weight 0.5 is not tuned to an outcome: moss stops growing at 25 C (PlantTemperature.xml),
+       so it cannot leak into hot lowlands whatever its weight (measured: 0 plants on 29 C maps; 36-56 plants on a map with cold summits). -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/BiomeDef[defName="TropicalRainforest"]/wildPlants[not(Plant_Moss)]</xpath>
+    <match Class="PatchOperationAdd">
+      <xpath>/Defs/BiomeDef[defName="TropicalRainforest"]/wildPlants</xpath>
+      <value>
+        <Plant_Moss>0.5</Plant_Moss>
+      </value>
+    </match>
+  </Operation>
+
 </Patch>
