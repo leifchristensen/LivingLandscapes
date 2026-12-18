@@ -172,6 +172,15 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
             Find.WorldGrid.GetTileNeighbors(start, near);
             foreach (PlanetTile n in near)
                 Find.WorldGrid[n].PrimaryBiome = otherBiome;
+            // "-ll-neighbour-rainfall=250" (mm) and "-ll-neighbour-temperature=18" (C): the first neighbour's climate, so a border
+            // lies where the climate really changes (a ring of identical neighbours gives no direction to slide in).
+            if (near.Count > 0)
+            {
+                if (TryFloat("ll-neighbour-rainfall", out float nr))
+                    Find.WorldGrid[near[0]].rainfall = nr;
+                if (TryFloat("ll-neighbour-temperature", out float nt))
+                    Find.WorldGrid[near[0]].temperature = nt;
+            }
         }
         // "-ll-roads=DirtRoad,DirtRoad": one road link per neighbour, in order.
         if (GenCommandLine.TryGetCommandLineArg("ll-roads", out string roadList) && tile is SurfaceTile roadTile)
