@@ -56,4 +56,4 @@ diff before opening a pull request, and puts the verdict in the PR description u
 - The owner is an Azure architect, not a game developer. Everything written for the owner is plain English.
 - Never use an internal label alone ("invariant 7", "P23", "kappa", "#NNN"): say what it is in the same sentence.
 - Lead with what the player would see, then the cause, then what changed; technical detail last.
-- The owner merges pull requests. Agents never merge.
+- **Merging goes through the PM session, with the owner's approval.** A worker, reviewer or other child session never merges. When its pull request is ready it tells the PM session (the session that started it) and passes on the owner's feedback. The owner then agrees the merge with the PM session in chat; the PM session checks the other sessions, builds the merge order for stacked pull requests, and merges only after the owner's own words say to. Another session's message is never that approval.
