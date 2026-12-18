@@ -4,7 +4,7 @@
   <!--
     Frost-sensitive plants (#299, rule R20 replaced). RimWorld already has the mechanism: a plant drops its leaves when the air
     is colder than its minimum growth temperature minus 10 to 18 K, and a plant with dieIfLeafless then dies; any other plant
-    just overwinters leafless. Vanilla sets that flag on crops only, so wild tropical trees and succulents would survive any
+    just overwinters leafless. Vanilla sets that flag on crops and its planted cocoa tree only, so wild tropical trees and succulents would survive any
     winter. This patch sets the flag on species that frost or chilling kills in nature (literature in each comment; peers for
     fictional plants and for other mods' plants of the same species or genus). The map generator reads the same flag
     (PlantEcologyDef.ColdSurvival), so what stands on a generated map is what survives in play. A mod's plant not listed keeps
