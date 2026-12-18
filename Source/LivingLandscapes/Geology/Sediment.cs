@@ -681,6 +681,11 @@ public static partial class Sediment
             regionEdge.Add(edge);
             return found;
         }
+        int RegionLabelOf(int c)
+        {
+            RegionOf(c);
+            return regionLabel[c];
+        }
         // The cell still water's water leaves it by (L14c, #302): follow the water's own way (the receivers) from c until it reaches
         // a cell that is not still water. That is the spill the lake model fills a hollow to, the same outlet Drainage gives a hollow
         // (the cell its water leaves by); no search, the water's path. -1 where the water ends in still water (a receiver of -1 on
@@ -724,6 +729,24 @@ public static partial class Sediment
                 unplaced += units; // the walk ran out of steps: a broken network, booked, not lost
                 return;
             }
+            // An outlet the network does not trace (the lake spills over ground with no channel on it): the load goes on with the
+            // water, down its own way, to the first channel cell, the map's edge or the low point it ends in.
+            for (int steps = 0; o >= 0 && !inNetwork[o] && steps < n; steps++)
+            {
+                int next = receiver[o];
+                if (next < 0)
+                {
+                    if (o % sizeX == 0 || o / sizeX == 0 || o % sizeX == sizeX - 1 || o / sizeX == sizeZ - 1)
+                        exit += units;
+                    else
+                    {
+                        lowPointSinks.Add(o);
+                        lakeAtLowPoint += units;
+                    }
+                    return;
+                }
+                o = next;
+            }
             if (o >= 0)
             {
                 if (inNetwork[o] && !walked[o])
@@ -733,7 +756,7 @@ public static partial class Sediment
                     outletRegions.Add(regionLabel[c]);
                 }
                 else
-                    unplaced += units; // as PassOn: an outlet outside the network or already walked is booked, not lost
+                    unplaced += units; // as PassOn: an outlet already walked is booked, not lost
                 return;
             }
             RegionOf(end);
@@ -784,6 +807,18 @@ public static partial class Sediment
             {
                 // A receiver outside the network or already walked (cells are sorted by filled height only, so on a flat filled
                 // surface a receiver can come before its donor): booked, not lost, and reported per map in the log line.
+                if (still != null && still[r] && !inNetwork[r])
+                {
+                    // The water runs on into still water the network does not trace (a lake or the sea beside the channel): the
+                    // water stops there, so it carries the load no further. Open water takes it (sea); water inside the map fills
+                    // by room up to its surface, and what it has no room for leaves by its outlet, as a jet's leftover does (P28
+                    // with accommodation, L14c). No jet is marched here: the cell has no channel width or momentum of its own.
+                    if (regionEdge[RegionLabelOf(r)])
+                        sea += units;
+                    else
+                        LeaveStillWater(r, k, bed.FillRegion(RegionOf(r), units, filled[r], p.grains[k].index, fillScratch));
+                    return;
+                }
                 unplaced += units;
                 if (fromSeep)
                     seepEnds[SeepEndUnplaced] += units;

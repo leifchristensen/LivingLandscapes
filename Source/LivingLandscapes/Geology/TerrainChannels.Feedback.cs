@@ -28,17 +28,20 @@ public static partial class TerrainChannels
     {
         int n = height.Length;
         raisedVolume = 0f;
-        // Base level as the water stands now: the sea and the network's outlets. Lakes and hollows are not base level here (the
-        // budget still drops its load where the river meets them); what they do with that load is the accommodation cap below.
-        var baseLevel = new bool[n];
-        for (int i = 0; i < n; i++)
-            baseLevel[i] = standing.IsSea(i) || (isOutlet(i) && !Outlets.IsEdge(i, sizeX, sizeZ));
-        // The junction zones and the flow direction, from the receivers as they stand (Impact may have changed them this pass).
-        int[] main = MainDonors(cells, receiver, discharge, threshold, n);
-        Vector2[] direction = Hydraulics.Directions(cells, receiver, main, sizeX, p.flowSmoothingSteps);
+        // Still water as it stands now, of any kind: the sea, the network's outlets inside the map, and every lake, pond or hollow
+        // on the way (owner 2026-12-18). Running water that meets it loses its momentum (the jet, Principles.SedimentTransport.JetSpeed),
+        // so each grain class travels a shorter distance while it falls (SettlingLength = speed x depth / fall speed) and the load
+        // settles there by the jet; what a lake has no room for leaves by its outlet (the accommodation cap below). One mask for the
+        // walk, the spread and the graded-bed limit, so the three cannot disagree about where the water stands.
         var stillNow = new bool[n];
         for (int i = 0; i < n; i++)
             stillNow[i] = standing.Is(i, height[i], depth[i]);
+        var baseLevel = new bool[n];
+        for (int i = 0; i < n; i++)
+            baseLevel[i] = stillNow[i] || standing.IsSea(i) || (isOutlet(i) && !Outlets.IsEdge(i, sizeX, sizeZ));
+        // The junction zones and the flow direction, from the receivers as they stand (Impact may have changed them this pass).
+        int[] main = MainDonors(cells, receiver, discharge, threshold, n);
+        Vector2[] direction = Hydraulics.Directions(cells, receiver, main, sizeX, p.flowSmoothingSteps);
         JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _);
         ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillNow, sizeX, p.confluences, push);
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX);
@@ -51,9 +54,7 @@ public static partial class TerrainChannels
         // The ground rises by every deposit laid, traces thinner than the alluvium layer's minThickness included (L14b review: a
         // trace is on the ground, not lost). A seep lays nothing: what its walk dropped travels on with its water (L16).
         // Beds under standing water (the sea, the outlets, lakes and hollows): their water surface does not rise with them.
-        var underWater = new bool[n];
-        for (int i = 0; i < n; i++)
-            underWater[i] = baseLevel[i] || stillNow[i];
+        bool[] underWater = baseLevel;
         // The record of the pass (channelOf: who laid what, for invariant 9; measurement only).
         var passLedger = new DepositLedger(p.sediment, p.feedback.PassShare);
         var laid = new ChannelDeposit { ChannelOf = channelOf };
