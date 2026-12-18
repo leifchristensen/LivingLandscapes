@@ -248,6 +248,49 @@ public static class LayerImageExporter
     /// floors as a lighter shade of their rock, water blue (deep darker), cliffs dark red, other ground by type.
     /// </summary>
     private static void ExportTerrainMap(Map map, string path)
+        => SavePixels(TerrainPixels(map), map, path);
+
+    /// <summary>
+    /// A picture of the map's plants (test runs, with the plant census): the terrain map dimmed, every plant a coloured
+    /// block (a colour per species, drawn at the plant's size in cells), so two builds can be compared by eye.
+    /// </summary>
+    public static void ExportPlantMap(Map map, string path)
+    {
+        Color[] pixels = TerrainPixels(map);
+        int width = map.Size.x * PixelsPerCell;
+        for (int k = 0; k < pixels.Length; k++)
+            pixels[k] *= 0.4f;
+        foreach (RimWorld.Plant plant in System.Linq.Enumerable.OfType<RimWorld.Plant>(map.listerThings.ThingsInGroup(ThingRequestGroup.NonStumpPlant)))
+        {
+            if (plant.def.IsDeadPlant)
+                continue;
+            int hash = plant.def.defName.GetHashCode() & 0x7fffffff;
+            Color color = Color.HSVToRGB((hash % 360) / 360f, 0.85f, 1f);
+            int span = Mathf.Max(1, Mathf.RoundToInt(Mathf.Max(plant.def.size.x, plant.def.size.z) * PixelsPerCell * 0.6f));
+            int cx = plant.Position.x * PixelsPerCell + PixelsPerCell / 2, cz = plant.Position.z * PixelsPerCell + PixelsPerCell / 2;
+            for (int dz = -span / 2; dz < span - span / 2; dz++)
+            {
+                for (int dx = -span / 2; dx < span - span / 2; dx++)
+                {
+                    int px = cx + dx, pz = cz + dz;
+                    if (px >= 0 && px < width && pz >= 0 && pz < map.Size.z * PixelsPerCell)
+                        pixels[pz * width + px] = color;
+                }
+            }
+        }
+        SavePixels(pixels, map, path);
+    }
+
+    private static void SavePixels(Color[] pixels, Map map, string path)
+    {
+        var texture = new Texture2D(map.Size.x * PixelsPerCell, map.Size.z * PixelsPerCell, TextureFormat.RGBA32, false);
+        texture.SetPixels(pixels);
+        texture.Apply();
+        texture.SaveAsPNG(path);
+        Object.Destroy(texture);
+    }
+
+    private static Color[] TerrainPixels(Map map)
     {
         int sizeX = map.Size.x, sizeZ = map.Size.z;
         var floorRock = new System.Collections.Generic.Dictionary<TerrainDef, Color>();
@@ -286,11 +329,7 @@ public static class LayerImageExporter
                 }
             }
         }
-        var texture = new Texture2D(sizeX * PixelsPerCell, sizeZ * PixelsPerCell, TextureFormat.RGBA32, false);
-        texture.SetPixels(pixels);
-        texture.Apply();
-        texture.SaveAsPNG(path);
-        Object.Destroy(texture);
+        return pixels;
     }
 
     /// <summary>

@@ -225,6 +225,11 @@ public static class PlantBenchmark
         bool ready = ecology != null && ecology.Ready;
         var plants = map.listerThings.ThingsInGroup(ThingRequestGroup.NonStumpPlant).OfType<Plant>().Where(p => !p.def.IsDeadPlant).ToList();
         int total = plants.Count;
+        if (GenCommandLine.CommandLineArgPassed("ll-export"))
+        {
+            System.IO.Directory.CreateDirectory(LayerImageExporter.Folder);
+            LayerImageExporter.ExportPlantMap(map, System.IO.Path.Combine(LayerImageExporter.Folder, "Plants.png"));
+        }
         Log.Message($"[LivingLandscapes] Plant census: {total} plants on {map.Size.x}x{map.Size.z} ({total * 100f / map.Area:F0}% of cells), biome {map.Biome.defName}, " +
                     $"ecology {(ready ? "on, strength " + Flora.MapComponent_Ecology.Strength.ToString("0.##") : "off")}.");
         foreach (IGrouping<ThingDef, Plant> group in plants.GroupBy(p => p.def).OrderByDescending(g => g.Count()).Take(18))
