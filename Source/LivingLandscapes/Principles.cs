@@ -2298,6 +2298,18 @@ internal static class TerrainWetness
         Math.Exp(-Math.Max(heightAboveDrainage, 0) / Math.Max(floodScale, 1e-9));
 
     /// <summary>
+    /// Depth of the water table under a seep (#315; Darcy 1856). A seep is water moving through saturated ground: at a given
+    /// slope and conductivity the flow is proportional to the saturated thickness, so the share of its capacity a seep
+    /// carries is the share of the soil that is saturated, from the bottom up. The water table lies
+    /// (1 - share) x soil depth below the surface: at the surface where the seep is full (it is about to run), at the base
+    /// of the soil where it carries nothing.
+    /// </summary>
+    /// <param name="capacityShare">Water the seep carries as a share of what it can hold, 0..1.</param>
+    /// <param name="soilDepth">Depth of the soil that conducts the water (m).</param>
+    public static double SeepTableDepth(double capacityShare, double soilDepth) =>
+        (1 - PrincipleMath.Clamp01(capacityShare)) * Math.Max(soilDepth, 0);
+
+    /// <summary>
     /// Flood scale growing with the size of the stream: scale x (1 + growth x decades of area above the channel threshold).
     /// </summary>
     /// <param name="baseScale">Scale beside a stream at the channel threshold (m).</param>
@@ -2485,6 +2497,26 @@ internal static class LocalClimate
     /// <param name="meanGrowthAtMap">g(map): the same at the map's mean temperatures.</param>
     public static double ThermalFitness(double meanGrowthAtCell, double meanGrowthAtMap) =>
         meanGrowthAtMap <= 1e-9 ? 0 : meanGrowthAtCell / meanGrowthAtMap;
+}
+
+/// <summary>
+/// Cold death of plants that cannot overwinter (P23; Woodward 1987: chilling and frost set where tender species range). The
+/// game's own rule is used: a plant drops its leaves when the air is colder than its minimum growth temperature plus an offset
+/// drawn per plant between <c>lowOffset</c> and <c>highOffset</c> (RimWorld: -18 to -10 K), and a plant that dies when leafless
+/// then dies. So the share of such plants that live through a winter is the share whose threshold lies below the coldest month.
+/// </summary>
+internal static class ColdDeath
+{
+    /// <summary>
+    /// Share 0..1 of plants of a species that survive the coldest month: 1 at or above minimum growth + highOffset, 0 at or below
+    /// minimum growth + lowOffset, linear between (thresholds are uniform in the offset range).
+    /// </summary>
+    /// <param name="coldestMonth">Mean temperature of the coldest month (C).</param>
+    /// <param name="minGrowthTemperature">The species' minimum growth temperature (C).</param>
+    /// <param name="lowOffset">Lowest leaf-drop offset from the minimum growth temperature (K, negative).</param>
+    /// <param name="highOffset">Highest leaf-drop offset (K, negative, above lowOffset).</param>
+    public static double Survival(double coldestMonth, double minGrowthTemperature, double lowOffset, double highOffset) =>
+        PrincipleMath.InverseLerp(minGrowthTemperature + lowOffset, minGrowthTemperature + highOffset, coldestMonth);
 }
 
 /// <summary>
@@ -2714,6 +2746,43 @@ internal static class DispersalKernel
 }
 
 /// <summary>
+/// The climate across a map from the tiles around it (#315). Temperature is a continuous field: where two tiles' climates
+/// differ, it changes between their centres, and over a map the change is well described by a plane through this tile's
+/// own value, the least-squares fit to its neighbours' differences (Taylor's first term). A map is one tile wide, so its
+/// neighbours' centres stand one map width away in the directions the world grid gives, and a cell p map widths from the
+/// centre differs from the tile's temperature by gradient . p.
+/// </summary>
+internal static class ClimateField
+{
+    /// <summary>
+    /// Gradient (value change per map width, along x and z) of the plane through the origin that best fits the
+    /// neighbours' differences from this tile (least squares: A g = b, A = sum u u^T, b = sum u dv).
+    /// </summary>
+    /// <param name="neighbours">Each neighbour's direction as a unit step (x, z) from this tile, and its value minus this tile's.</param>
+    public static (double x, double z) Gradient(System.Collections.Generic.IReadOnlyList<(double x, double z, double difference)> neighbours)
+    {
+        double axx = 0, axz = 0, azz = 0, bx = 0, bz = 0;
+        foreach ((double x, double z, double d) in neighbours)
+        {
+            axx += x * x;
+            axz += x * z;
+            azz += z * z;
+            bx += x * d;
+            bz += z * d;
+        }
+        // A tiny ridge keeps one or two neighbours (a line of tiles) solvable: the fit then runs along them.
+        const double ridge = 1e-6;
+        axx += ridge;
+        azz += ridge;
+        double det = axx * azz - axz * axz;
+        return ((azz * bx - axz * bz) / det, (axx * bz - axz * bx) / det);
+    }
+
+    /// <summary>Change from the tile's value at a position p (map widths from the centre): gradient . p.</summary>
+    public static double Change((double x, double z) gradient, double px, double pz) => gradient.x * px + gradient.z * pz;
+}
+
+/// <summary>
 /// Competition and self-thinning (P14, P18; Yoda et al. 1963, Nepf 1999). Plants in a stand compete; as individuals grow, the
 /// stand thins: the mean plant weight w of a crowded stand grows as density N^(-3/2) (the -3/2 power law). A newcomer's chance
 /// falls with the crowding of larger neighbours, and stems resist the passage of water and of pawns in proportion to the area they
@@ -2812,6 +2881,27 @@ internal static class ResourceLimitation
     /// <param name="exponent">k (2): how sharply capacity falls on poor ground.</param>
     public static double CarryingShare(double capacity, double referenceCapacity, double floorShare, double exponent) =>
         PrincipleMath.Lerp(floorShare, 1, Math.Min(1, Math.Pow(capacity / Math.Max(referenceCapacity, 1e-9), exponent)));
+
+    /// <summary>
+    /// What a place can carry, from the plants that take it (P15, #310): the mean carrying fitness of the candidate species,
+    /// each counted by its chance to win the place (its selection weight, see <see cref="NicheResponse.ChoiceWeight"/> and
+    /// how common it is). A species that cannot compete there does not lower what the place carries; where no species
+    /// has any weight the place carries nothing.
+    /// </summary>
+    /// <param name="candidates">Each species' selection weight at the place and the fitness it would carry there.</param>
+    public static double WinnersCapacity(System.Collections.Generic.IReadOnlyList<(double weight, double carrying)> candidates)
+    {
+        double weights = 0, sum = 0;
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            (double weight, double carrying) = candidates[i];
+            if (weight <= 0)
+                continue;
+            weights += weight;
+            sum += weight * carrying;
+        }
+        return weights > 0 ? sum / weights : 0;
+    }
 
     /// <summary>
     /// Occupancy of ground in equilibrium: births equal deaths, O = aL / (1 + aL), where a is the attempts per day to establish
@@ -2963,6 +3053,18 @@ internal static class FireSpread
     /// <param name="moistureOfExtinction">Moisture above which fire will not spread (about 0.3 for grass, higher for litter).</param>
     public static double SpreadRate(double fuelLoad, double continuity, double fuelMoisture, double moistureOfExtinction) =>
         fuelLoad * continuity * Math.Max(0, 1 - fuelMoisture / Math.Max(moistureOfExtinction, 1e-9));
+
+    /// <summary>
+    /// Stand-in (rule tracked in #363): moisture of the dead fuel on the ground (mass of water per dry mass) from how wet the
+    /// ground is, a straight line between two published end values: fuelMoisture = dry + (saturated - dry) x groundMoisture.
+    /// Dead fuel really follows the air's humidity and the dry season, and a canopy shelters it; until those are modelled
+    /// the yearly ground moisture stands for them.
+    /// </summary>
+    /// <param name="groundMoisture">Water in the ground, 0 (dry) to 1 (saturated).</param>
+    /// <param name="dryFuelMoisture">Fuel moisture on bone-dry ground (about 0.03, air-dry fine fuel).</param>
+    /// <param name="saturatedFuelMoisture">Fuel moisture on saturated ground (about 0.35, fibre saturation).</param>
+    public static double FuelMoisture(double groundMoisture, double dryFuelMoisture, double saturatedFuelMoisture) =>
+        dryFuelMoisture + (saturatedFuelMoisture - dryFuelMoisture) * PrincipleMath.Clamp01(groundMoisture);
 }
 
 // =====================================================================================================================

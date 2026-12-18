@@ -1,3 +1,4 @@
+using LivingLandscapes.Climate;
 using LivingLandscapes.Environment;
 using LivingLandscapes.Geology;
 using UnityEngine;
@@ -46,12 +47,13 @@ public class MoistureWorker : EnvironmentLayerWorker
         var p = def.GetModExtension<MoistureExtension>() ?? new MoistureExtension();
         float aridity = AridityIndex(context.Map);
         float climate = ClimateBaseline(aridity, p);
+        float[] climateByCell = ClimateSlide.Moisture(context.Map);   // a mixed-biome map's rain-only moisture, cell by cell (#315)
         var moisture = new float[distance.Length];
         for (int i = 0; i < moisture.Length; i++)
         {
             float proximity = (float)Principles.WaterBalance.WaterProximity(distance[i], p.waterReachCells);
             // The one water formula (#132): rain, terrain and open water, each wetting what the others leave dry.
-            moisture[i] = WaterFieldMath.Moisture(climate, wetness?[i] ?? 0f, proximity);
+            moisture[i] = WaterFieldMath.Moisture(climateByCell?[i] ?? climate, wetness?[i] ?? 0f, proximity);
         }
         Log.Message($"[LivingLandscapes] Moisture on {context.Map}: rainfall {context.Map.TileInfo?.rainfall ?? 0f:F0} mm, " +
                     $"aridity index {aridity:F2}, moisture from rain alone {climate:F2} (P25).");
@@ -71,9 +73,17 @@ public class MoistureWorker : EnvironmentLayerWorker
     /// Aridity index P / PET: the tile's yearly rainfall over the evaporation its mean temperature drives, the same
     /// evaporation the lake model balances (<see cref="SurfaceWaterExtension.Evaporation"/>).
     /// </summary>
-    public static float AridityIndex(Map map)
+    public static float AridityIndex(Map map) =>
+        AridityIndex(map.TileInfo?.rainfall ?? 0f, WorldAltitude.TemperatureAt(map.Tile, map.TileInfo));
+
+    /// <summary>The same index for any rainfall (mm) and mean temperature: the one chain, whether for the tile or for one cell of a mixed-biome map.</summary>
+    public static float AridityIndex(float rainfall, float temperature)
     {
         var surface = EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<SurfaceWaterExtension>() ?? new SurfaceWaterExtension();
-        return Principles.WaterBalance.AridityIndexFloat(map.TileInfo?.rainfall ?? 0f, surface.Evaporation(WorldAltitude.TemperatureAt(map.Tile, map.TileInfo)));
+        return Principles.WaterBalance.AridityIndexFloat(rainfall, surface.Evaporation(temperature));
     }
+
+    /// <summary>The moisture rain alone keeps in drained ground at a rainfall (mm) and mean temperature.</summary>
+    public static float ClimateMoisture(float rainfall, float temperature, MoistureExtension p) =>
+        ClimateBaseline(AridityIndex(rainfall, temperature), p);
 }

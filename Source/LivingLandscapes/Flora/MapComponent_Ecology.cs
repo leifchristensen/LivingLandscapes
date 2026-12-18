@@ -49,7 +49,6 @@ public class MapComponent_Ecology : MapComponent
     private readonly Dictionary<ThingDef, float[]> carrying = new Dictionary<ThingDef, float[]>();
     private readonly Dictionary<ThingDef, float[]> thermal = new Dictionary<ThingDef, float[]>();
     private readonly Dictionary<ThingDef, float[]> thermalShare = new Dictionary<ThingDef, float[]>();
-    private float[] survival;
     private readonly Dictionary<ThingDef, float[]> warmth = new Dictionary<ThingDef, float[]>();
     private float[] bestWarmth;
     private float[] meanOffset;
@@ -64,7 +63,8 @@ public class MapComponent_Ecology : MapComponent
     private readonly Dictionary<int, int> treeSteps = new Dictionary<int, int>();
     private bool built;
     private int sizeX, sizeZ;
-    private float latitude, capacityReference = -1f, meanShare = 1f;
+    private float latitude;
+
 
     public MapComponent_Ecology(Map map) : base(map)
     {
@@ -644,31 +644,13 @@ public class MapComponent_Ecology : MapComponent
     }
 
     /// <summary>
-    /// Survival on each cell (#125): the best viability among the wild plants of the biome there (<see cref="Viability"/>).
-    /// 1 where any species lives well, falling where even the hardiest struggles, 0 where none can live.
-    /// </summary>
-    private float[] Survival()
-    {
-        if (survival != null)
-            return survival;
-        var result = new float[sizeX * sizeZ];
-        for (int i = 0; i < result.Length; i++)
-        {
-            List<BiomePlantRecord> plants = map.BiomeAt(map.cellIndices.IndexToCell(i)).wildPlants;
-            float offset = meanOffset == null ? 0f : meanOffset[i];
-            result[i] = plants.Count == 0 ? 1f : plants.Max(r => Viability(r.plant, Warmth(r.plant)[i], offset));
-        }
-        return survival = result;
-    }
-
-    /// <summary>
     /// Whether a species can live on a cell at all (P23, #125), 0..1. Absolute, unlike the competition term: the same for
-    /// every biome. Two limits, each with a linear ramp:
-    /// - survival: the cell's coldest and hottest monthly means against the species' cold and hot limits
-    ///   (<see cref="PlantEcologyDef.ColdLimit"/>, <see cref="PlantEcologyDef.HotLimit"/>). Extremes, not the mean, set
-    ///   where a species ranges (Woodward 1987): a tropical tree dies in a cool month that only pauses an oak.
+    /// every biome.
+    /// - cold death: a plant that dies when leafless (the game's own flag) dies where the coldest month falls below its
+    ///   leaf-drop threshold (<see cref="PlantEcologyDef.ColdSurvival"/>); plants that only drop their leaves are unaffected.
     /// - a growing season: a plant persists only where a year's growth makes up for a year's losses, so 0 where it never
-    ///   grows, rising to 1 at a yearly growth g of <see cref="PlantEcologyDef.viableWarmth"/>.
+    ///   grows, rising to 1 at a yearly growth g of <see cref="PlantEcologyDef.viableWarmth"/>. Growth stops above the maximum
+    ///   growth temperature, so g also keeps a plant off ground that is hot all year.
     /// </summary>
     private float Viability(ThingDef def, float g, float offset)
     {
@@ -679,10 +661,7 @@ public class MapComponent_Ecology : MapComponent
                 .Select(t => map.Tile.Valid ? GenTemperature.AverageTemperatureAtTileForTwelfth(map.Tile, (Twelfth)t) : 15f).ToList();
             monthRange = new FloatRange(months.Min(), months.Max());
         }
-        float ramp = Mathf.Max(tuning.survivalRamp, 0.01f);
-        float cold = Mathf.Clamp01((monthRange.Value.min + offset - tuning.ColdLimit(def)) / ramp);
-        float hot = Mathf.Clamp01((tuning.HotLimit(def) - monthRange.Value.max - offset) / ramp);
-        return cold * hot * Mathf.Clamp01(g / Mathf.Max(tuning.viableWarmth, 0.001f));
+        return tuning.ColdSurvival(def, monthRange.Value.min + offset) * Mathf.Clamp01(g / Mathf.Max(tuning.viableWarmth, 0.001f));
     }
 
     /// <summary>The tile's coldest and hottest monthly mean temperatures (C).</summary>
@@ -735,47 +714,20 @@ public class MapComponent_Ecology : MapComponent
         if (meanOffset == null && climate != null)
         {
             meanOffset = new float[area];
+            float[] slide = Climate.ClimateSlide.Temperature(map);   // a mixed-biome map's slide toward its neighbours' climate (#315)
             for (int i = 0; i < area; i++)
-                meanOffset[i] = climate.MeanOffsetAt(i);
+                meanOffset[i] = climate.MeanOffsetAt(i) + (slide == null ? 0f : slide[i]);
         }
-        var twelfths = new float[12];
-        for (int t = 0; t < 12; t++)
-            twelfths[t] = map.Tile.Valid ? GenTemperature.AverageTemperatureAtTileForTwelfth(map.Tile, (Twelfth)t) : 15f;
-        float Growing(float offset)
-        {
-            float sum = 0f;
-            foreach (float temperature in twelfths)
-                sum += PlantUtility.GrowthRateFactorFor_Temperature(def, temperature + offset);
-            return sum / 12f;
-        }
-        // g by offset in steps of a quarter kelvin: a few hundred evaluations per species instead of one per cell.
-        var table = new float[(int)((ThermalSpan.max - ThermalSpan.min) * 4f) + 1];
-        for (int k = 0; k < table.Length; k++)
-            table[k] = Growing(ThermalSpan.min + k / 4f);
+        float[] table = ThermalGrowth.Table(def, ThermalGrowth.Twelfths(map));
         grid = new float[area];
         for (int i = 0; i < area; i++)
-        {
-            float offset = meanOffset == null ? 0f : meanOffset[i];
-            grid[i] = table[Mathf.Clamp(Mathf.RoundToInt((offset - ThermalSpan.min) * 4f), 0, table.Length - 1)];
-        }
+            grid[i] = ThermalGrowth.Lookup(table, meanOffset == null ? 0f : meanOffset[i]);
         warmth[def] = grid;
         return grid;
     }
 
     /// <summary>g of a species at one mean local offset (K): the yearly mean of its temperature growth factor.</summary>
-    private float WarmthAt(ThingDef def, float offset)
-    {
-        float sum = 0f;
-        for (int t = 0; t < 12; t++)
-        {
-            float temperature = map.Tile.Valid ? GenTemperature.AverageTemperatureAtTileForTwelfth(map.Tile, (Twelfth)t) : 15f;
-            sum += PlantUtility.GrowthRateFactorFor_Temperature(def, temperature + offset);
-        }
-        return sum / 12f;
-    }
-
-    /// <summary>Range of mean local offsets (K) the thermal table covers.</summary>
-    private static readonly FloatRange ThermalSpan = new FloatRange(-30f, 15f);
+    private float WarmthAt(ThingDef def, float offset) => ThermalGrowth.At(def, ThermalGrowth.Twelfths(map), offset);
 
     /// <summary>Most a warmer cell can raise a species' cover over the map's mean (its g rises, but sun and space still limit it).</summary>
     private const float ThermalGain = 1.5f;
@@ -799,7 +751,7 @@ public class MapComponent_Ecology : MapComponent
     /// (wetter ground never carries less). In drylands the desert species' realised niche peaks on dry ground, which made
     /// dry ground look best; what a site can carry rises with water, and the Gaussian niche still decides who wins it.
     /// </summary>
-    private float CarryingFitness(ThingDef def, int index)
+    private float CarryingFitness(ThingDef def, int index, float light)
     {
         PlantHabitat habitat = PlantHabitat.For(def);
         if (!carrying.TryGetValue(def, out float[] grid))
@@ -809,7 +761,7 @@ public class MapComponent_Ecology : MapComponent
                 grid[i] = sampler.Site(habitat, i, fundamental: true);
             carrying[def] = grid;
         }
-        return grid[index] * habitat.light.Response(LightAt(index)) * ThermalShareGrid(def)[index];
+        return grid[index] * habitat.light.Response(light) * ThermalShareGrid(def)[index];
     }
 
     /// <summary>Shade 0..1 on a cell from the plants standing now: the share of a clear noon's light they block.</summary>
@@ -859,10 +811,13 @@ public class MapComponent_Ecology : MapComponent
     private static MapComponent_Ecology cachedEcology;
 
     /// <summary>Fitness 0..1 of a species on a cell: the ground's fitness (water, root room) times its light curve at the light reaching the ground now, times its warmth there (<see cref="ThermalGrid"/>).</summary>
-    public float Fitness(ThingDef def, int index)
+    public float Fitness(ThingDef def, int index) => Fitness(def, index, LightAt(index));
+
+    /// <summary>The same at a light already read for the cell (one read serves every species there).</summary>
+    private float Fitness(ThingDef def, int index, float light)
     {
         PlantHabitat habitat = PlantHabitat.For(def);
-        return SiteGrid(def, habitat)[index] * habitat.light.Response(LightAt(index)) * ThermalGrid(def)[index];
+        return SiteGrid(def, habitat)[index] * habitat.light.Response(light) * ThermalGrid(def)[index];
     }
 
     /// <summary>Fitness 0..1 of a species on a cell with the light at its best: the ground and warmth alone (dev metrics: tells a cell no species suits from one only shade rules out).</summary>
@@ -972,10 +927,10 @@ public class MapComponent_Ecology : MapComponent
             return shareScale;
         shareScaleTotal = total;
         float stuckShare = 0f, stuckTarget = 0f;
-        foreach (BiomePlantRecord record in map.Biome.wildPlants)
+        foreach (ThingDef plant in WildSpecies())
         {
-            float target = spawner.GetCommonalityPctOfPlant(record.plant);
-            float share = map.listerThings.ThingsOfDef(record.plant).Count / (float)total;
+            float target = spawner.GetCommonalityPctOfPlant(plant);
+            float share = map.listerThings.ThingsOfDef(plant).Count / (float)total;
             if (share < 0.25f * target)
             {
                 stuckShare += share;
@@ -1020,27 +975,31 @@ public class MapComponent_Ecology : MapComponent
     }
 
     /// <summary>
-    /// Carrying capacity (P15): the share of cells around <paramref name="cell"/> that should hold a plant. The biome's
-    /// vanilla density (x fertility, x the biome's density scale) sets the level, and the habitat shapes it: capacity is
-    /// the commonality-weighted fitness of the biome's species here (each weighted by how strongly its own clumps draw
-    /// recruits). Against the map's best ground (the 80th percentile) it gives a share from
-    /// <see cref="PlantEcologyDef.capacityFloor"/> to 1, raised to <see cref="PlantEcologyDef.densityContrast"/>: good
-    /// ground closes up, poor and shaded ground opens into meadows and clearings, and deserts stay sparse because their
-    /// vanilla density is low. Times the survival on the cell (<see cref="Survival"/>, #125).
+    /// Carrying capacity (P15, #310): the share of cells around <paramref name="cell"/> that should hold a plant. The biome's
+    /// vanilla density (x fertility, x the biome's density scale) sets the level, and the ground decides how much of it
+    /// the cell carries: the carrying fitness of the plants that would take it (<see cref="Capacity"/>). Good ground closes
+    /// up, poor and shaded ground opens into meadows and clearings, a map of poor ground carries less than one of good
+    /// ground, and deserts stay sparse because their vanilla density is low. Nothing here is measured against the rest of
+    /// the map.
     /// </summary>
     public float TargetOccupancy(IntVec3 cell)
     {
         int index = map.cellIndices.CellToIndex(cell);
-        PlantEcologyDef tuning = PlantEcologyDef.Current;
-        if (capacityReference < 0f)
-            capacityReference = ReferenceCapacity();
         BiomeDef biome = map.BiomeAt(cell);
-        float fertility = PlantableFertility(cell);
-        float level = biome.plantDensity * map.wildPlantSpawner.CurrentPlantDensityFactor * fertility * tuning.DensityScaleFor(biome);
-        // Divided by the map's mean share, so the map keeps its vanilla total by default and only redistributes it;
-        // densityScales is the deliberate boost. The reference cancels stress shared by all species, so survival
-        // applies after it: a map whose species all struggle carries less, one where none can live nothing (#125).
-        return Mathf.Clamp01(level * Share(Capacity(index, biome)) / meanShare * Survival()[index]);
+        float level = biome.plantDensity * map.wildPlantSpawner.CurrentPlantDensityFactor * PlantableFertility(cell) * PlantEcologyDef.Current.DensityScaleFor(biome);
+        return Mathf.Clamp01(level * Capacity(index, biome));
+    }
+
+    /// <summary>The plants the map should hold: the target occupancy summed over its plantable cells (the seeder plants toward it).</summary>
+    public float DesiredPlants()
+    {
+        float sum = 0f;
+        foreach (IntVec3 cell in map.AllCells)
+        {
+            if (PlantableFertility(cell) > 0f)
+                sum += TargetOccupancy(cell);
+        }
+        return sum;
     }
 
     /// <summary>
@@ -1089,54 +1048,44 @@ public class MapComponent_Ecology : MapComponent
         return cells == 0 || plants >= TargetOccupancy(cell) * cells;
     }
 
+    /// <summary>
+    /// What the cell can carry (<see cref="Principles.ResourceLimitation.WinnersCapacity"/>): the carrying fitness of the
+    /// biome's species there, each counted by its chance to take the cell: how common it is, the pull of its own clumps,
+    /// and the weight the spawner chooses it with for the cell's fitness and the stand's stage (<see cref="FitnessWeight"/>).
+    /// The spawner's passing states (crowding by the plants standing, its balancing of shares) are not part of what the ground can carry. A species' own viability on the cell is in
+    /// both its weight and what it carries, so ground no species can live on carries nothing (#125).
+    /// </summary>
     private float Capacity(int index, BiomeDef biome)
     {
-        float weights = 0f, sum = 0f;
+        PlantEcologyDef tuning = PlantEcologyDef.Current;
+        float light = LightAt(index);
+        candidates.Clear();
         foreach (BiomePlantRecord record in biome.wildPlants)
         {
-            float weight = record.commonality * Mathf.Pow(ClusterPull(record.plant, index), PlantEcologyDef.Current.establishmentPull);
-            weights += weight;
-            sum += weight * CarryingFitness(record.plant, index);
+            double weight = record.commonality * FitnessWeight(Fitness(record.plant, index, light)) * Succession(record.plant, index);
+            if (tuning.establishmentPull != 0f)
+                weight *= Mathf.Pow(ClusterPull(record.plant, index), tuning.establishmentPull);
+            candidates.Add((weight, CarryingFitness(record.plant, index, light)));
         }
-        return weights > 0f ? sum / weights : 1f;
+        return (float)Principles.ResourceLimitation.WinnersCapacity(candidates);
     }
 
-    /// <summary>Share of the biome's level a cell of this capacity carries, from capacityFloor to 1 at the map's best ground.</summary>
-    private float Share(float capacity)
-    {
-        PlantEcologyDef tuning = PlantEcologyDef.Current;
-        return Mathf.Lerp(tuning.capacityFloor, 1f, Mathf.Pow(Mathf.Clamp01(capacity / capacityReference), tuning.densityContrast));
-    }
+    private readonly List<(double weight, double carrying)> candidates = new List<(double, double)>();
 
     /// <summary>
-    /// The 80th percentile of the capacity over sampled fertile cells (commonality-weighted, without cluster pull): the
-    /// map's best ground. Also sets <see cref="meanShare"/>, the mean share over the same cells.
+    /// The weight a species is chosen with from how well a cell suits it: fitness ^ k
+    /// (<see cref="Principles.NicheResponse.ChoiceWeight"/>). One place for the spawner's choice
+    /// (<see cref="Patches.Patch_WildPlantSpawner_PlantChoiceWeight"/>) and the carrying capacity; both multiply it by the
+    /// stand's succession stage (<see cref="Succession"/>).
     /// </summary>
-    private float ReferenceCapacity()
-    {
-        var rng = new System.Random(map.Tile);
-        List<BiomePlantRecord> plants = map.Biome.wildPlants;
-        var samples = new List<float>();
-        for (int k = 0; k < 4000 && samples.Count < 800; k++)
-        {
-            int index = rng.Next(sizeX * sizeZ);
-            if (PlantableFertility(map.cellIndices.IndexToCell(index)) <= 0f)
-                continue;
-            float weights = 0f, sum = 0f;
-            foreach (BiomePlantRecord record in plants)
-            {
-                weights += record.commonality;
-                sum += record.commonality * CarryingFitness(record.plant, index);
-            }
-            samples.Add(weights > 0f ? sum / weights : 1f);
-        }
-        if (samples.Count == 0)
-            return 1f;
-        samples.Sort();
-        capacityReference = Mathf.Max(samples[(int)(samples.Count * 0.8f)], 0.02f);
-        meanShare = Mathf.Max(samples.Average(Share), 0.05f);
-        return capacityReference;
-    }
+    public static float FitnessWeight(float fitness) =>
+        (float)Principles.NicheResponse.ChoiceWeight(fitness, PlantEcologyDef.Current.fitnessExponent);
+
+    private List<ThingDef> wildSpecies;
+
+    /// <summary>The wild plants of every biome on the map: the pool vanilla's spawner draws from (#158).</summary>
+    private List<ThingDef> WildSpecies() => wildSpecies ??= map.Biomes.Append(map.Biome).Distinct()
+        .SelectMany(b => b.wildPlants).Where(r => r.plant != null).Select(r => r.plant).Distinct().ToList();
 
     private float regrowth = 1f;
     private int regrowthTick = int.MinValue;
@@ -1158,19 +1107,15 @@ public class MapComponent_Ecology : MapComponent
         regrowthTick = now;
         PlantEcologyDef tuning = PlantEcologyDef.Current;
         WildPlantSpawner spawner = map.wildPlantSpawner;
-        float shares = 0f, deaths = 0f;
-        foreach (BiomePlantRecord record in map.Biome.wildPlants)
-        {
-            float share = spawner.GetCommonalityPctOfPlant(record.plant) * record.plant.plant.plantRespawningCommonalityFactor;
-            shares += share;
-            if (record.plant.plant.LimitedLifespan && record.plant.plant.LifespanDays > 0f)
-                deaths += share / record.plant.plant.LifespanDays;
-        }
+        // The species pool is the whole map's, as vanilla's spawner draws it (all the map's biomes, commonalities merged).
+        (float shares, float deaths) = CoverReference.Deaths(WildSpecies().Select(plant =>
+            (spawner.GetCommonalityPctOfPlant(plant) * plant.plant.plantRespawningCommonalityFactor,
+             plant.plant.LimitedLifespan ? plant.plant.LifespanDays : 0f)));
         float chance = spawner.CachedChanceFromDensity;
         if (tuning.regrowthMargin <= 0f || shares <= 0f || chance <= 0f)
             return regrowth = 1f;
         var rng = new System.Random(map.Tile ^ now);
-        float odds = 0f;
+        float odds = 0f; // sum of T / (1 - T) x the regrow days of the biome at the cell, as vanilla's spawner reads them
         int samples = 0;
         for (int k = 0; k < 2000 && samples < 400; k++)
         {
@@ -1178,12 +1123,12 @@ public class MapComponent_Ecology : MapComponent
             if (PlantableFertility(c) <= 0f)
                 continue;
             float target = Mathf.Min(TargetOccupancy(c), 0.9f);
-            odds += target / (1f - target);
+            odds += target / (1f - target) * map.BiomeAt(c).wildPlantRegrowDays;
             samples++;
         }
         if (samples == 0)
             return regrowth = 1f;
-        float rate = tuning.regrowthMargin * odds / samples * deaths / shares * map.Biome.wildPlantRegrowDays / chance;
+        float rate = tuning.regrowthMargin * odds / samples * deaths / shares / chance;
         return regrowth = Mathf.Lerp(1f, Mathf.Clamp(rate, 1f, tuning.regrowthMax), Strength);
     }
 
