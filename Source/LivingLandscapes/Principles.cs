@@ -2250,6 +2250,18 @@ internal static class TerrainWetness
         Math.Exp(-Math.Max(heightAboveDrainage, 0) / Math.Max(floodScale, 1e-9));
 
     /// <summary>
+    /// Depth of the water table under a seep (#315; Darcy 1856). A seep is water moving through saturated ground: at a given
+    /// slope and conductivity the flow is proportional to the saturated thickness, so the share of its capacity a seep
+    /// carries is the share of the soil that is saturated, from the bottom up. The water table lies
+    /// (1 - share) x soil depth below the surface: at the surface where the seep is full (it is about to run), at the base
+    /// of the soil where it carries nothing.
+    /// </summary>
+    /// <param name="capacityShare">Water the seep carries as a share of what it can hold, 0..1.</param>
+    /// <param name="soilDepth">Depth of the soil that conducts the water (m).</param>
+    public static double SeepTableDepth(double capacityShare, double soilDepth) =>
+        (1 - PrincipleMath.Clamp01(capacityShare)) * Math.Max(soilDepth, 0);
+
+    /// <summary>
     /// Flood scale growing with the size of the stream: scale x (1 + growth x decades of area above the channel threshold).
     /// </summary>
     /// <param name="baseScale">Scale beside a stream at the channel threshold (m).</param>

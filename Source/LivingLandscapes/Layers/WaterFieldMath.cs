@@ -50,4 +50,14 @@ public static class WaterFieldMath
     /// </summary>
     public static float TerrainValue(float wetness, float climate, bool terrainReadsMoisture) =>
         terrainReadsMoisture ? GroundTerm(wetness, climate) : wetness;
+
+    /// <summary>
+    /// Depth (m) of the water table under a seep's bed, or NaN where the seep holds none (#315). The law
+    /// (<see cref="Principles.TerrainWetness.SeepTableDepth"/>) is about water moving through saturated soil: on bare
+    /// rock there is no soil to saturate, so the line is a dry drainage line like any other (owner 2026-12-18).
+    /// </summary>
+    /// <param name="capacityShare">Water the seep carries as a share of what it can hold, 0..1.</param>
+    /// <param name="soilDepth">Soil depth at the seep (m).</param>
+    public static float SeepTable(float capacityShare, float soilDepth) =>
+        soilDepth > 0f ? (float)Principles.TerrainWetness.SeepTableDepth(capacityShare, soilDepth) : float.NaN;
 }

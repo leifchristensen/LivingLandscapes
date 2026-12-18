@@ -54,21 +54,6 @@ public class WetnessExtension : DefModExtension
     /// <summary>Rainfall share assumed when the tile reports none (pocket maps, mod-made tiles).</summary>
     public float unknownRainfall = 0.4f;
 
-    /// <summary>Wetness of the ground beside a seep, as a share of the seep's own.</summary>
-    public float seepFringe = 0.85f;
-
-    /// <summary>
-    /// Wetness of a seep by how close it comes to running water (0..1, its width as a share of moving water's): just
-    /// below a stream it is saturated (marsh, mud), where little water gathers a damp or dry bed (the wash rules).
-    /// </summary>
-    public SimpleCurve seepWetness = new SimpleCurve
-    {
-        new CurvePoint(0f, 0.5f),
-        new CurvePoint(0.4f, 0.8f),
-        new CurvePoint(0.7f, 0.9f),
-        new CurvePoint(1f, 1f),
-    };
-
     /// <summary>
     /// 0..1 climate wetness of a map's tile from its rainfall, shifted by the map's water regime (a wetland is wet
     /// whatever its rainfall).
@@ -90,7 +75,8 @@ public class WetnessExtension : DefModExtension
 /// 0..1 topographic wetness: where water collects and the water table lies close to the surface, before any surface
 /// water is placed. Combines the wetness index ln(upslope area / slope) with the height above the nearest drainage
 /// line (low ground beside washes and streams stays damp), then sharpens it on dry tiles. Drives soil fertility, wet
-/// ground (mud, marsh, ponds) and moisture.
+/// ground (mud, marsh, ponds) and moisture. A seep (a drainage line whose water moves through the ground) wets its bed
+/// and its banks from the water table under it.
 /// </summary>
 public class WetnessWorker : EnvironmentLayerWorker
 {
@@ -110,7 +96,10 @@ public class WetnessWorker : EnvironmentLayerWorker
 
         // The water table meets a river at its water surface, not its bed.
         RiverSystem rivers = context.Map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
-        float[] drainageHeight = Drainage.WithFloor(context).LineHeight(p.channelArea, rivers?.WaterLevel, rivers?.ChannelOf, out float[] lineArea, out bool[] lineWater);
+        Drainage flow = Drainage.WithFloor(context);
+        float[] drainageHeight = flow.LineHeight(p.channelArea, rivers?.WaterLevel, rivers?.ChannelOf, out float[] lineArea, out bool[] lineWater);
+        // Where the drainage line below is a seep, the water table lies under its bed (#315).
+        float[] seepTable = SeepTables(flow, rivers, context.Get(EnvironmentLayerDefOf.LL_SoilDepth), drainageHeight, lineArea, lineWater);
 
         float climate = p.ClimateOf(context.Map);
         float[] rainfall = ClimateSlide.Rainfall(context.Map);   // a mixed-biome map's rainfall cell by cell (#315)
@@ -121,7 +110,8 @@ public class WetnessWorker : EnvironmentLayerWorker
             float tanSlope = slope[i] / cellSize;
             float index = (float)Principles.TerrainWetness.WetnessIndex(area, tanSlope);
             float indexWet = Mathf.InverseLerp(p.wetnessIndexRange.min, p.wetnessIndexRange.max, index);
-            float aboveDrainage = Mathf.Max(0f, height[i] - drainageHeight[i]);
+            bool seepBelow = seepTable != null && !float.IsNaN(seepTable[i]);
+            float aboveDrainage = Mathf.Max(0f, height[i] - drainageHeight[i]) + (seepBelow ? seepTable[i] : 0f);
             // lineArea/channelArea are log10 cells here; the law takes cells. The water regime nudges the result, not the law.
             float floodScale = (float)Principles.TerrainWetness.FloodScale(p.heightAboveDrainageScale, p.floodGrowthPerDecade,
                                Mathf.Pow(10f, lineArea[i]), Mathf.Pow(10f, p.channelArea))
@@ -129,27 +119,57 @@ public class WetnessWorker : EnvironmentLayerWorker
             float groundwater = (float)Principles.TerrainWetness.GroundwaterCloseness(aboveDrainage, floodScale);
             // Both predict how near the water table comes (P23): water gathering on the slope, or a drainage line close
             // below, and are weighed together. Where water stands on that line (a lake or river) its surface is the water
-            // table, which saturates a gentle shore on its own; a steep bank drains.
+            // table, which saturates a gentle shore on its own; a steep bank drains. A seep's water table does the same
+            // from under its bed.
             float topographic = p.wetnessIndexWeight * indexWet + (1f - p.wetnessIndexWeight) * groundwater;
-            if (lineWater[i])
+            if (lineWater[i] || seepBelow)
                 topographic = Mathf.Max(topographic, groundwater * Mathf.InverseLerp(p.pondingSlope.max, p.pondingSlope.min, slope[i]));
             wetness[i] = (float)Principles.TerrainWetness.ClimateSharpened(topographic, rainfall == null ? climate : p.ClimateOf(context.Map, rainfall[i], true), p.aridSharpening);
         }
 
-        // Seeps: drainage lines the ground soaks up are wet by how close they come to running (saturated just below a
-        // stream, a damp or dry bed where little water gathers), and the ground beside them nearly as wet.
-        if (rivers?.Seep != null)
-        {
-            for (int i = 0; i < n; i++)
-            {
-                if (!rivers.Seep[i])
-                    continue;
-                float seep = p.seepWetness.Evaluate(rivers.SeepWater?[i] ?? 1f);
-                wetness[i] = Mathf.Max(wetness[i], seep);
-                float fringe = seep * p.seepFringe;
-                GridMath.ForEachNeighbour(i, context.SizeX, context.SizeZ, nb => wetness[nb] = Mathf.Max(wetness[nb], fringe));
-            }
-        }
         return wetness;
+    }
+
+    /// <summary>
+    /// For every cell whose drainage line is a seep, the depth (m) of the water table under that seep's bed
+    /// (<see cref="Principles.TerrainWetness.SeepTableDepth"/>: its water as a share of what it can hold, and its soil
+    /// depth); NaN where the line below is not a seep, or is a seep on bare rock (no soil, so no saturated ground). A cell takes its line from the cell it drains to, exactly as
+    /// <see cref="Drainage.LineHeight"/> hands down the line's height: where a cell's line values are its receiver's, so
+    /// is its seep. Read here only; the drainage and the lakes do not see it.
+    /// </summary>
+    private static float[] SeepTables(Drainage flow, RiverSystem rivers, float[] soilDepth, float[] line, float[] lineArea, bool[] lineWater)
+    {
+        if (rivers?.Seep == null)
+            return null;
+        if (soilDepth == null)
+        {
+            Log.Warning("[LivingLandscapes] Wetness: no soil depth layer, so seeps do not wet the ground from their water table.");
+            return null;
+        }
+        int n = line.Length;
+        int[] next = flow.Receiver;
+        // Receivers lie lower on the filled surface: low to high resolves each cell's receiver first.
+        var order = new int[n];
+        var keys = (float[])flow.Filled.Clone();
+        for (int i = 0; i < n; i++)
+            order[i] = i;
+        System.Array.Sort(keys, order);
+        var table = new float[n];
+        foreach (int c in order)
+        {
+            int r = next[c];
+            // Standing water is its own water table, whatever lies under it.
+            if (lineWater[c])
+                table[c] = float.NaN;
+            // The law is about water moving through saturated soil: on bare rock there is none to hold a water table, and
+            // the line is a dry drainage line like any other.
+            else if (rivers.Seep[c])
+                table[c] = WaterFieldMath.SeepTable(rivers.SeepWater?[c] ?? 1f, soilDepth[c]);
+            else if (r < 0 || line[c] != line[r] || lineArea[c] != lineArea[r])
+                table[c] = float.NaN;
+            else
+                table[c] = table[r];
+        }
+        return table;
     }
 }
