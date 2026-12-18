@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+
+namespace LivingLandscapes.Geology;
+
+/// <summary>
+/// Meander growth by bank scour and point-bar deposition (issue #293, replaces the drawn sine line of rule R10, issue #296). Pure, no
+/// game types, so unit tests link this file. The laws are in <c>Principles.ChannelPlanform</c> (the speed excess on the outer bank,
+/// the bank retreat speed, the upstream memory of the flow) and <c>Principles.FlowResistance</c> (Manning speed, drag).
+///
+/// The centre line is a chain of nodes one cell apart. Each step: the curvature of the line gives the water on the outer bank of each
+/// bend more speed; the speed excess is carried a little way downstream (the flow's memory); the outer bank retreats at a speed
+/// proportional to it and the point bar builds on the inner side, so the whole channel moves outward at that speed with its width kept.
+/// Steps go on until the line has the sinuosity the slope, discharge and bank strength ask for (<see cref="Node.Target"/>, from the
+/// channel regimes), or a bend closes on itself (a neck cutoff, which takes the loop off the course).
+/// </summary>
+public static class MeanderGrowth
+{
+    /// <summary>One point of the centre line, with what the flow and ground are there.</summary>
+    public struct Node
+    {
+        public float X, Z;
+        /// <summary>Channel width (m, cells).</summary>
+        public float Width;
+        /// <summary>Mean flow speed U (m / s) from Manning's equation.</summary>
+        public float Speed;
+        /// <summary>Bank erodibility E (dimensionless; 0 where the bank is rock or the valley wall).</summary>
+        public float Erodibility;
+        /// <summary>Flow adaptation length L (m): how far downstream a bend's effect on the flow lasts.</summary>
+        public float Memory;
+        /// <summary>1 where the line is free to move, 0 where it is held (the entry, the exit, a junction); eases between.</summary>
+        public float Free;
+        /// <summary>The valley floor's half width left either side of the valley axis (cells): the line stops at the valley wall.</summary>
+        public float Room;
+        /// <summary>Where the valley axis passes (cells): the line may stray from it by <see cref="Room"/> only.</summary>
+        public float AxisX, AxisZ;
+        /// <summary>Position along the original course (in nodes): carried with the node, so ground levels can be read for it.</summary>
+        public float Index;
+        /// <summary>The sinuosity this reach asks for (channel length over valley length).</summary>
+        public float Target;
+    }
+
+    public sealed class Result
+    {
+        public List<Node> Line = new List<Node>();
+        /// <summary>Loops cut off from the channel by neck cutoffs, each the nodes of the abandoned loop.</summary>
+        public List<List<Node>> Cutoffs = new List<List<Node>>();
+        public int Steps;
+        public float Sinuosity;
+        public bool ReachedTarget;
+    }
+
+    public sealed class Settings
+    {
+        /// <summary>A in u'/U = A w k (about 2 to 4).</summary>
+        public float ExcessCoefficient = 3f;
+        /// <summary>The line moves at most this far (cells) in one step; time is scaled to it (only the relative speeds matter).</summary>
+        public float StepCells = 0.15f;
+        /// <summary>Safety stop for the number of steps (it never decides the shape: the target sinuosity or a cutoff does).</summary>
+        public int MaxSteps = 4000;
+        /// <summary>A bend is cut off when two reaches of the channel come closer than this many channel widths.</summary>
+        public float CutoffWidths = 1f;
+        /// <summary>Nodes along a reach at least this many widths apart (in arc length) may cut off.</summary>
+        public float CutoffMinLoopWidths = 4f;
+        /// <summary>A channel cannot hold a bend tighter than its own width: curvature is read over this many widths.</summary>
+        public float CurvatureWidths = 1f;
+        /// <summary>The map's size in cells (the line stays inside it, a channel and a half from the edge, except at the held ends); 0: no limit.</summary>
+        public float MapSizeX, MapSizeZ;
+        /// <summary>How far from the map edge the line stays, in channel widths (never nearer than its distance from a held end).</summary>
+        public float EdgeWidths = 1.5f;
+    }
+
+    /// <summary>The line resampled to nodes one cell apart, with the nodes' properties interpolated.</summary>
+    public static List<Node> Resample(IList<Node> line, float spacing = 1f)
+    {
+        var result = new List<Node>();
+        if (line.Count == 0)
+            return result;
+        result.Add(line[0]);
+        float carry = 0f;
+        for (int i = 1; i < line.Count; i++)
+        {
+            Node a = line[i - 1], b = line[i];
+            float length = MathF.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
+            if (length <= 1e-6f)
+                continue;
+            float at = spacing - carry;
+            while (at <= length)
+            {
+                result.Add(Lerp(a, b, at / length));
+                at += spacing;
+            }
+            carry = length - (at - spacing);
+        }
+        Node last = line[line.Count - 1];
+        Node end = result[result.Count - 1];
+        if (MathF.Abs(end.X - last.X) + MathF.Abs(end.Z - last.Z) > 1e-4f)
+            result.Add(last);
+        return result;
+    }
+
+    private static Node Lerp(Node a, Node b, float t)
+    {
+        float L(float p, float q) => p + (q - p) * t;
+        return new Node
+        {
+            X = L(a.X, b.X), Z = L(a.Z, b.Z), Width = L(a.Width, b.Width), Speed = L(a.Speed, b.Speed),
+            Erodibility = L(a.Erodibility, b.Erodibility), Memory = L(a.Memory, b.Memory), Free = L(a.Free, b.Free),
+            Room = L(a.Room, b.Room), AxisX = L(a.AxisX, b.AxisX), AxisZ = L(a.AxisZ, b.AxisZ), Index = L(a.Index, b.Index),
+            Target = L(a.Target, b.Target),
+        };
+    }
+
+    /// <summary>
+    /// Sinuosity P: the channel's length over the length of its valley (<see cref="Principles.ChannelPlanform.Sinuosity"/>). The valley
+    /// is the path of the valley axis the nodes carry, so a river whose whole valley bends is not counted as winding for that.
+    /// </summary>
+    public static float SinuosityOf(IList<Node> line)
+    {
+        if (line.Count < 2)
+            return 1f;
+        float length = 0f, valley = 0f;
+        for (int i = 1; i < line.Count; i++)
+        {
+            length += Dist(line[i - 1], line[i]);
+            valley += MathF.Sqrt((line[i].AxisX - line[i - 1].AxisX) * (line[i].AxisX - line[i - 1].AxisX)
+                                 + (line[i].AxisZ - line[i - 1].AxisZ) * (line[i].AxisZ - line[i - 1].AxisZ));
+        }
+        return (float)Principles.ChannelPlanform.Sinuosity(length, valley);
+    }
+
+    private static float Dist(Node a, Node b) => MathF.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
+
+    /// <summary>Signed curvature of the line at each node (1 / cell): positive where it turns left. Read over about a channel width.</summary>
+    public static float[] Curvature(IList<Node> line, float curvatureWidths)
+    {
+        int n = line.Count;
+        var k = new float[n];
+        for (int i = 1; i + 1 < n; i++)
+        {
+            int reach = Math.Max(1, (int)MathF.Round(curvatureWidths * line[i].Width * 0.5f));
+            int a = Math.Max(0, i - reach), b = Math.Min(n - 1, i + reach);
+            float ax = line[i].X - line[a].X, az = line[i].Z - line[a].Z;
+            float bx = line[b].X - line[i].X, bz = line[b].Z - line[i].Z;
+            float la = MathF.Sqrt(ax * ax + az * az), lb = MathF.Sqrt(bx * bx + bz * bz);
+            if (la < 1e-6f || lb < 1e-6f)
+                continue;
+            float cross = ax * bz - az * bx, dot = ax * bx + az * bz;
+            float turn = MathF.Atan2(cross, dot);
+            k[i] = turn / (0.5f * (la + lb));
+        }
+        return k;
+    }
+
+    /// <summary>Grows the line until it has the sinuosity its nodes ask for, or a safety stop. Ends stay where they are (their Free is 0).</summary>
+    public static Result Grow(IList<Node> start, Settings p, bool linearOnlyForTests = false)
+    {
+        var line = Resample(start);
+        var result = new Result();
+        float target = 1f;
+        if (line.Count > 0)
+        {
+            float sum = 0f;
+            foreach (Node nd in line)
+                sum += nd.Target;
+            target = Math.Max(1f, sum / line.Count);
+        }
+        int step = 0;
+        for (; step < p.MaxSteps && line.Count >= 5; step++)
+        {
+            if (SinuosityOf(line) >= target)
+            {
+                result.ReachedTarget = true;
+                break;
+            }
+            int n = line.Count;
+            Node ends0 = line[0], ends1 = line[n - 1];
+            float[] kappa = Curvature(line, p.CurvatureWidths);
+            // The speed excess at each node, carried downstream with the flow's memory.
+            var memory = new float[n];
+            var rate = new float[n];
+            float carried = 0f, biggest = 1e-9f;
+            for (int i = 0; i < n; i++)
+            {
+                Node nd = line[i];
+                float local = (float)Principles.ChannelPlanform.BendSpeedExcess(kappa[i], nd.Width, p.ExcessCoefficient);
+                float keep = (float)Principles.ChannelPlanform.UpstreamMemory(1.0, nd.Memory);
+                carried = carried * keep + (1f - keep) * local;
+                memory[i] = carried;
+                rate[i] = (float)Principles.ChannelPlanform.BankMigrationSpeed(nd.Erodibility, nd.Speed, memory[i]) * nd.Free;
+                biggest = Math.Max(biggest, MathF.Abs(rate[i]));
+            }
+            // Time is scaled so the fastest bank moves StepCells; the shape of growth is what the speeds decide.
+            float dt = p.StepCells / biggest;
+            var move = new (float x, float z)[n];
+            for (int i = 0; i < n; i++)
+            {
+                int a = Math.Max(0, i - 1), b = Math.Min(n - 1, i + 1);
+                float tx = line[b].X - line[a].X, tz = line[b].Z - line[a].Z;
+                float tl = MathF.Sqrt(tx * tx + tz * tz);
+                if (tl < 1e-6f)
+                    continue;
+                // Left normal; the channel moves toward its outer bank, away from the centre of the bend.
+                float nx = -tz / tl, nz = tx / tl;
+                float d = -rate[i] * dt;
+                move[i] = (nx * d, nz * d);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                Node nd = line[i];
+                nd.X += move[i].x;
+                nd.Z += move[i].z;
+                // The valley wall: the line cannot leave the valley floor.
+                float ox = nd.X - nd.AxisX, oz = nd.Z - nd.AxisZ;
+                float off = MathF.Sqrt(ox * ox + oz * oz);
+                if (off > nd.Room && off > 1e-6f)
+                {
+                    nd.X = nd.AxisX + ox / off * nd.Room;
+                    nd.Z = nd.AxisZ + oz / off * nd.Room;
+                }
+                if (p.MapSizeX > 0f)
+                {
+                    // The edge of the map is where water leaves: the line stays a channel and a half inside it.
+                    // A channel and a half from the edge, but never nearer the edge than its own distance from a held end
+                    // (those sit on the edge): the line leaves an end at 45 degrees or steeper and cannot run along the edge.
+                    float dEnd = Math.Min(Dist(nd, ends0), Dist(nd, ends1));
+                    float margin = Math.Min(p.EdgeWidths * nd.Width, dEnd);
+                    nd.X = Math.Max(margin, Math.Min(p.MapSizeX - margin, nd.X));
+                    nd.Z = Math.Max(margin, Math.Min(p.MapSizeZ - margin, nd.Z));
+                }
+                line[i] = nd;
+            }
+            line = Resample(line);
+            if (step % 8 == 7)
+                line = CutOff(line, p, result.Cutoffs);
+        }
+        result.Steps = step;
+        result.Line = line;
+        result.Sinuosity = SinuosityOf(line);
+        if (result.Sinuosity >= target)
+            result.ReachedTarget = true;
+        return result;
+    }
+
+    /// <summary>
+    /// Neck cutoffs: where two reaches of the channel, a good way apart along it, have come within <see cref="Settings.CutoffWidths"/>
+    /// channel widths, the river takes the short way and the loop between is left behind.
+    /// </summary>
+    private static List<Node> CutOff(List<Node> line, Settings p, List<List<Node>> cutoffs)
+    {
+        int n = line.Count;
+        for (int i = 0; i < n; i++)
+        {
+            float gap = p.CutoffWidths * line[i].Width;
+            int minLoop = (int)MathF.Ceiling(p.CutoffMinLoopWidths * line[i].Width);
+            for (int j = i + minLoop; j < n; j++)
+            {
+                if (Dist(line[i], line[j]) < gap)
+                {
+                    cutoffs.Add(line.GetRange(i, j - i + 1));
+                    var joined = new List<Node>(line.GetRange(0, i + 1));
+                    joined.AddRange(line.GetRange(j, n - j));
+                    return Resample(joined);
+                }
+            }
+        }
+        return line;
+    }
+}

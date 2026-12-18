@@ -120,7 +120,7 @@ public static partial class TerrainChannels
         public readonly List<IReadOnlyList<int>> Legs;
 
         /// <summary>The cell each course cell drains to (-1: not on a course, or the last cell).</summary>
-        public readonly int[] Receivers;
+        public int[] Receivers { get; private set; }
 
         /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
         public bool[] Cells(int cellCount)
@@ -134,10 +134,77 @@ public static partial class TerrainChannels
             return on;
         }
 
+        private readonly int cellCount;
+
         public WorldCourse(List<IReadOnlyList<int>> legs, int cellCount)
         {
             Legs = legs;
+            this.cellCount = cellCount;
             Receivers = PrescribedCourse.PrescribedReceivers(cellCount, Legs);
+        }
+
+        /// <summary>
+        /// A grown bend that touches itself closes a loop the water cannot follow (a cell with two successors would send it round
+        /// the loop for ever): the loop is cut, as a neck cutoff takes it off the course.
+        /// </summary>
+        private static List<int> EraseLoops(List<int> cells)
+        {
+            var result = new List<int>(cells.Count);
+            var at = new Dictionary<int, int>();
+            foreach (int c in cells)
+            {
+                if (at.TryGetValue(c, out int k))
+                {
+                    for (int j = result.Count - 1; j > k; j--)
+                    {
+                        at.Remove(result[j]);
+                        result.RemoveAt(j);
+                    }
+                }
+                else
+                {
+                    at[c] = result.Count;
+                    result.Add(c);
+                }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// The river's bends: where a grown stem begins and ends on a leg, the leg runs along the grown course between them instead
+        /// (the course is pinned at its ends and free between, issue #293). The binding follows the new line.
+        /// </summary>
+        public int FollowGrown(List<Meanders.GrownStem> grown)
+        {
+            int changed = 0;
+            foreach (Meanders.GrownStem stem in grown)
+            {
+                for (int l = 0; l < Legs.Count; l++)
+                {
+                    IReadOnlyList<int> leg = Legs[l];
+                    int first = -1, last = -1;
+                    for (int k = 0; k < leg.Count; k++)
+                    {
+                        if (leg[k] == stem.First && first < 0)
+                            first = k;
+                        if (leg[k] == stem.Last)
+                            last = k;
+                    }
+                    if (first < 0 || last <= first)
+                        continue;
+                    var spliced = new List<int>(leg.Count + stem.Cells.Count);
+                    for (int k = 0; k < first; k++)
+                        spliced.Add(leg[k]);
+                    spliced.AddRange(stem.Cells);
+                    for (int k = last + 1; k < leg.Count; k++)
+                        spliced.Add(leg[k]);
+                    Legs[l] = EraseLoops(PrescribedCourse.Dedupe(spliced));
+                    changed++;
+                }
+            }
+            if (changed > 0)
+                Receivers = PrescribedCourse.PrescribedReceivers(cellCount, Legs);
+            return changed;
         }
     }
 
