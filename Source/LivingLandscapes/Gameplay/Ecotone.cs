@@ -59,6 +59,16 @@ public static class Ecotone
         float[] rainfall = ClimateSlide.Rainfall(map);
         Score(map, secondary, offset, rainfall, out float[] primaryFit, out float[] secondaryFit);
 
+        // A biome law that does not answer to the cell's climate (a world mod that scores from its own climate model by
+        // tile, such as Realistic Planets 2) gives the same two scores on every cell: there is no border to find, and
+        // vanilla's line stands (tracked rule).
+        if (primaryFit.Min() == primaryFit.Max() && secondaryFit.Min() == secondaryFit.Max())
+        {
+            Log.Message($"[LivingLandscapes] Biome border on {map} (#315): {map.Biome.defName} / {secondary.defName} score the same on every cell " +
+                        $"({primaryFit[0]:F1} / {secondaryFit[0]:F1}): the biome scores do not read the cell's climate, vanilla's line stands.");
+            return;
+        }
+
         // Seed spread of the two communities' plants.
         List<float> sigmas = map.Biome.wildPlants.Concat(secondary.wildPlants).Select(r => r.plant).Distinct()
             .Select(def => PlantHabitat.For(def).ClusterSigma(def)).Where(s => s > 0f).ToList();
