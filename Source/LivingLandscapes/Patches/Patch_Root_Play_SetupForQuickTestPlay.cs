@@ -72,6 +72,27 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
                 Log.Warning($"[LivingLandscapes] -ll-tile: {text} is not a settleable tile of this world ({(reason.Length > 0 ? reason.ToString() : "no such tile")}); " +
                             $"keeping the random start tile {Find.GameInitData.startingTile}. Check the world seed and settings match the world the tile came from.");
         }
+        // "-ll-natural-biome=Tundra": start on a tile the world itself gave that biome, so its climate, seasons and
+        // neighbours belong to it (a forced biome keeps the random tile's latitude and seasons). The same tile for a seed.
+        if (GenCommandLine.TryGetCommandLineArg("ll-natural-biome", out string natural) && DefDatabase<BiomeDef>.GetNamedSilentFail(natural) is { } wanted)
+        {
+            int count = Find.WorldGrid.Surface.TilesCount, offset = Rand.RangeSeeded(0, count, Find.World.info.Seed);
+            PlanetTile found = PlanetTile.Invalid;
+            for (int k = 0; k < count && !found.Valid; k++)
+            {
+                var candidate = new PlanetTile((offset + k) % count, Find.WorldGrid.Surface.LayerID);
+                if (Find.WorldGrid[candidate].PrimaryBiome == wanted && TileFinder.IsValidTileForNewSettlement(candidate))
+                    found = candidate;
+            }
+            if (found.Valid)
+            {
+                Find.GameInitData.startingTile = found;
+                Tile tile = Find.WorldGrid[found];
+                Log.Message($"[LivingLandscapes] Quicktest natural {natural} tile {found.tileId}: {tile.hilliness}, {tile.elevation:F0} m, rain {tile.rainfall:F0} mm, {tile.temperature:F0} C.");
+            }
+            else
+                Log.Warning($"[LivingLandscapes] -ll-natural-biome: this world has no settleable {natural} tile; keeping the random start tile.");
+        }
         if (GenCommandLine.TryGetCommandLineArg("ll-map-size", out string size) && int.TryParse(size, out int mapSize) && mapSize >= 50)
             Find.GameInitData.mapSize = mapSize;
     }
