@@ -2146,6 +2146,46 @@ internal static class SolarGeometry
     public static double SlopeInsolationRatio(double slopeAngle, double zenithAngle, double aspect, double sunAzimuth) =>
         Math.Max(0, CosIncidence(slopeAngle, zenithAngle, aspect, sunAzimuth)) / Math.Max(Math.Cos(zenithAngle), 1e-3);
 
+    /// <summary>
+    /// Latitude where the sun is overhead through the year: -tilt x cos(2 pi day / year length). Day 0 is the winter solstice of
+    /// the northern hemisphere (the sign vanilla's own sun offset uses).
+    /// </summary>
+    /// <param name="dayOfYear">Day of the year (0 to year length).</param>
+    /// <param name="daysPerYear">Length of the year in days (60 in RimWorld).</param>
+    /// <param name="axialTiltDegrees">Tilt of the planet's axis (23.44 for Earth), the largest declination.</param>
+    public static double DeclinationDegrees(double dayOfYear, double daysPerYear, double axialTiltDegrees) =>
+        -axialTiltDegrees * Math.Cos(2.0 * Math.PI * dayOfYear / daysPerYear);
+
+    /// <summary>
+    /// Sine of the sun's elevation: sin h = sin(lat) sin(decl) + cos(lat) cos(decl) cos(H). Zero at the horizon, 1 overhead,
+    /// negative at night.
+    /// </summary>
+    /// <param name="latitudeDegrees">Latitude of the place (degrees, north positive).</param>
+    /// <param name="declinationDegrees">Latitude where the sun is overhead (degrees).</param>
+    /// <param name="hourAngle">H: sun's angle from the meridian (radians, 0 at solar noon, negative in the morning).</param>
+    public static double SinElevation(double latitudeDegrees, double declinationDegrees, double hourAngle)
+    {
+        double lat = latitudeDegrees * Math.PI / 180.0, decl = declinationDegrees * Math.PI / 180.0;
+        return Math.Sin(lat) * Math.Sin(decl) + Math.Cos(lat) * Math.Cos(decl) * Math.Cos(hourAngle);
+    }
+
+    /// <summary>
+    /// Compass direction of the sun on the ground as (east, north), unit length (zero when the sun is overhead):
+    /// east is proportional to -cos(decl) sin(H), north to sin(decl) cos(lat) - cos(decl) sin(lat) cos(H). A shadow falls the
+    /// opposite way.
+    /// </summary>
+    /// <param name="latitudeDegrees">Latitude of the place (degrees).</param>
+    /// <param name="declinationDegrees">Declination of the sun (degrees).</param>
+    /// <param name="hourAngle">H (radians, negative in the morning).</param>
+    public static (double east, double north) SunGroundDirection(double latitudeDegrees, double declinationDegrees, double hourAngle)
+    {
+        double lat = latitudeDegrees * Math.PI / 180.0, decl = declinationDegrees * Math.PI / 180.0;
+        double east = -Math.Cos(decl) * Math.Sin(hourAngle);
+        double north = Math.Sin(decl) * Math.Cos(lat) - Math.Cos(decl) * Math.Sin(lat) * Math.Cos(hourAngle);
+        double length = Math.Sqrt(east * east + north * north);
+        return length < 1e-9 ? (0.0, 0.0) : (east / length, north / length);
+    }
+
     /// <summary>Length of the shadow of an object: height / tan(sun elevation).</summary>
     /// <param name="objectHeight">Height of the object (m).</param>
     /// <param name="sunElevationDegrees">Elevation of the sun above the horizon (degrees).</param>
@@ -2284,6 +2324,43 @@ internal static class LightTransmission
     /// <param name="skyLogAttenuation">Log attenuation of the diffuse sky light.</param>
     public static double GroundLight(double directShare, double directLogAttenuation, double skyLogAttenuation) =>
         directShare * Math.Exp(-directLogAttenuation) + (1 - directShare) * Math.Exp(-skyLogAttenuation);
+
+    /// <summary>
+    /// Direct share of the daylight reaching level ground under an open sky (clear-sky air-mass law, Meinel and Meinel 1976;
+    /// diffuse part from Liu and Jordan 1960). The beam is weakened by the air it crosses, tau_b = 0.7^(1 / sin h) (air mass 1 / sin h);
+    /// the diffuse sky light on level ground is tau_d = 0.271 - 0.294 tau_b of the same top-of-air light; cloud removes the beam in
+    /// proportion to its cover. Direct share = tau_b (1 - cloud) / (tau_b (1 - cloud) + tau_d).
+    /// </summary>
+    /// <param name="sinElevation">sin h of the sun, kept above a numerical floor by the caller.</param>
+    /// <param name="cloudCover">Share of the sky covered by cloud, 0..1.</param>
+    /// <param name="clearSkyTransmittance">Beam transmittance of a clear sky with the sun overhead (0.7).</param>
+    public static double OpenSkyDirectShare(double sinElevation, double cloudCover, double clearSkyTransmittance = 0.7)
+    {
+        double beam = Math.Pow(clearSkyTransmittance, 1.0 / Math.Max(sinElevation, 1e-3));
+        double diffuse = 0.271 - 0.294 * beam;
+        double direct = beam * (1.0 - Math.Min(Math.Max(cloudCover, 0.0), 1.0));
+        return direct / Math.Max(direct + diffuse, 1e-9);
+    }
+
+    /// <summary>
+    /// Direct share under canopy at a given sun height and cloud, calibrated so the noon of a clear day keeps its authored share:
+    /// noonShare x OpenSkyDirectShare(now) / OpenSkyDirectShare(sun overhead, clear). The share falls as the sun gets low or cloud
+    /// covers it, so light under trees turns soft and even.
+    /// </summary>
+    /// <param name="noonShare">d at a clear noon (0.75, PlantEcologyDef.directShare).</param>
+    /// <param name="sinElevation">sin h of the sun now.</param>
+    /// <param name="cloudCover">Share of the sky under cloud, 0..1.</param>
+    public static double DirectShareNow(double noonShare, double sinElevation, double cloudCover) =>
+        noonShare * OpenSkyDirectShare(sinElevation, cloudCover) / OpenSkyDirectShare(1.0, 0.0);
+
+    /// <summary>
+    /// How much longer the beam's path through a crown is than at solar noon: sin(h noon) / sin(h now) (a slanted path through a
+    /// layer of leaves is 1 / sin h times its thickness, Beer-Lambert). 1 at noon, above 1 in the morning and evening.
+    /// </summary>
+    /// <param name="sinElevationNoon">sin h at solar noon of this day.</param>
+    /// <param name="sinElevationNow">sin h now (above a numerical floor).</param>
+    public static double PathLengthRatio(double sinElevationNoon, double sinElevationNow) =>
+        Math.Max(sinElevationNoon, 1e-3) / Math.Max(sinElevationNow, 1e-3);
 
     /// <summary>
     /// Light at a cell: the sun's strength there (slope, aspect, latitude) times the canopy's transmittance.

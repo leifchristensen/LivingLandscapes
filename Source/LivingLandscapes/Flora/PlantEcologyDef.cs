@@ -226,8 +226,8 @@ public class PlantEcologyDef : Def
     /// <summary>The cluster footprint of a plant reaches this many sigma (beyond it the weight is under 2%).</summary>
     public float clusterReach = 3f;
 
-    /// <summary>Shade: a canopy plant's shadow is shifted toward the pole by this share of its radius.</summary>
-    public float shadowShift = 0.5f;
+    /// <summary>Shade: a canopy plant's crown is this high, as a share of its radius; its shadow is that height / tan(sun height) long, away from the sun (issue 103).</summary>
+    public float shadowShift = 3f;
 
     /// <summary>
     /// Multiplies every canopy plant's shadeCast (the share of light one crown blocks at its centre). Below 1 the canopy
@@ -236,7 +236,7 @@ public class PlantEcologyDef : Def
     public float shadeCastScale = 0.6f;
 
     /// <summary>
-    /// Drawing only: the share of the canopy's sky cover the lighting overlay shows (owner 2026-11-06: the dark under
+    /// Drawing only: the share of the canopy shade the shade layer draws (SectionLayer_CanopyShade) (owner 2026-11-06: the dark under
     /// crowns looked too heavy). Ground light, which plants and gameplay read, is unchanged.
     /// </summary>
     public float visualShadeScale = 0.7f;
