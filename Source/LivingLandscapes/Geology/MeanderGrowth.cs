@@ -295,7 +295,9 @@ public static class MeanderGrowth
         {
             float gap = p.CutoffWidths * line[i].Width;
             int minLoop = (int)MathF.Ceiling(p.CutoffMinLoopWidths * line[i].Width);
-            for (int j = i + minLoop; j < n; j++)
+            // Nodes are at most one cell apart along the line, so a node d cells away cannot come within the gap for another
+            // d - gap nodes: those are skipped (less one, for rounding) (the same cutoff is found, without comparing every pair).
+            for (int j = i + minLoop; j < n; j += Math.Max(1, (int)(Dist(line[i], line[j]) - gap) - 1))
             {
                 if (Dist(line[i], line[j]) < gap)
                 {

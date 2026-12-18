@@ -289,12 +289,12 @@ public static partial class TerrainChannels
             }
         }
         int regionCount = GridMath.LabelRegions(i => !SeaWater(i), sizeX, sizeZ, out int[] regions);
-        // -ll-corridor=on: an upstream edge cell (R51) is not opened as a land area's last resort either.
+        // An upstream edge cell (R51) is not opened as a land area's last resort either.
         int stranded = 0;
         int opened = Outlets.KeepOneOutlet(baseLevel, ground, sizeX, sizeZ, regions, regionCount,
             upstreamEdge == null ? null : i => upstreamEdge[i] && !worldLegs.Any(l => l.Count > 0 && l[l.Count - 1] == i), r => stranded++);
         if (stranded > 0)
-            Log.Message($"[LivingLandscapes] Upstream edge closed (-ll-corridor=on): {stranded} land area(s) of the map have no outlet left, because every edge cell they could drain through lies toward a tile a world river comes from.");
+            Log.Message($"[LivingLandscapes] Upstream edge closed: {stranded} land area(s) of the map have no outlet left, because every edge cell they could drain through lies toward a tile a world river comes from.");
         if (edgeOpen != null)
             Log.Message($"[LivingLandscapes] Map base levels (#97): {exits} river exit(s) opened, {opened} land area(s) given their lowest edge cell; " +
                         $"edge cells draining per side: {Outlets.EdgeSummary(baseLevel, ground, sizeX, sizeZ)}.");

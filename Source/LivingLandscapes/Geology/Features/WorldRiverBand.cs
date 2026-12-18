@@ -35,7 +35,7 @@ public readonly struct ModelGrid
 }
 
 /// <summary>
-/// The world river's band with "-ll-corridor=on" (design PHASE2-DESIGN.md 4.2 and 5.1; issue 293): each world river is drawn
+/// The world river's band (design PHASE2-DESIGN.md 4.2 and 5.1; issue 293): each world river is drawn
 /// from the world map, its centre line grown into bends by the river's own law (<see cref="WorldRiverCourse"/>), and every region placed along world rivers
 /// is laid on it as one bending band. The valley's width then varies along the river with the land it crosses
 /// (<see cref="ValleyWidth"/>): wide where the rock is soft and the land low, slim where it is hard or rising.

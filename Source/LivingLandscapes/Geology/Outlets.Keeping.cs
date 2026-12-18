@@ -13,7 +13,7 @@ public static partial class Outlets
 
     /// <summary>
     /// The edge cells of a <paramref name="sizeX"/> x <paramref name="sizeZ"/> grid that face a tile a world river comes from: the
-    /// upstream side, which water never leaves by (-ll-corridor=on, R51). <paramref name="comesFrom"/> says, for an edge cell's offset
+    /// upstream side, which water never leaves by (R51). <paramref name="comesFrom"/> says, for an edge cell's offset
     /// (x, z) from the river's centre (<paramref name="centreX"/>, <paramref name="centreZ"/>), whether the tile in that direction
     /// is one a river comes from. <paramref name="exempt"/> (the world river's exit cells, any) is never closed. Null if no cell is.
     /// </summary>
