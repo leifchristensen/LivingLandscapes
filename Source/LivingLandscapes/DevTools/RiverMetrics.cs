@@ -85,6 +85,8 @@ public static class RiverMetrics
                 MeasureRiver(r, rivers, smooth, final, sizeX, sizeZ, text, scalars);
             Summarise(rivers, scalars);
         }
+        if (smooth != null && water != null)
+            ValleySections(rivers, smooth, water, sizeX, sizeZ, text);
         if (valley != null && smooth != null && water != null)
             ValleyShares(rivers, valley, smooth, water, sizeX, sizeZ, text, scalars);
         Delta(text, scalars);
@@ -196,6 +198,48 @@ public static class RiverMetrics
         {
             river.BuiltEntry = line[0];
             river.BuiltExit = line[line.Count - 1];
+        }
+    }
+
+    /// <summary>
+    /// Sections across each world river's planned course, for reading whether its valley floor can hold a river (issue 346): at every
+    /// tenth of the course, the ground (LL_Landform, m) every 10 cells from 60 cells left to 60 right of the course, with the water
+    /// surface after a "~" where the cell holds water. The first line gives the lowest water surface on the map, which is the sea's
+    /// on a coastal map. Measurement only.
+    /// </summary>
+    private static void ValleySections(List<River> rivers, float[] ground, float[] water, int sizeX, int sizeZ, StringBuilder text)
+    {
+        float lowest = float.MaxValue;
+        for (int i = 0; i < ground.Length; i++)
+        {
+            if (water[i] > 0f)
+                lowest = Mathf.Min(lowest, ground[i] + water[i]);
+        }
+        text.AppendLine(FormattableString.Invariant($"valley sections: lowest water surface on the map {(lowest == float.MaxValue ? float.NaN : lowest):F2} m; ground~water surface, 60 cells left to 60 right of the planned course, 10 apart"));
+        foreach (River r in rivers)
+        {
+            float length = Length(r.Course);
+            for (int s = 1; s <= 9; s++)
+            {
+                Vector2 at = PointAlong(r.Course, 0.1f * s * length, out Vector2 tangent);
+                Vector2 across = new Vector2(-tangent.y, tangent.x);
+                var line = new StringBuilder(FormattableString.Invariant($"river {r.Number} section {0.1f * s:F1} at {Fmt(at)}:"));
+                for (int k = -6; k <= 6; k++)
+                {
+                    Vector2 q = at + across * (10f * k);
+                    int x = Mathf.FloorToInt(q.x), z = Mathf.FloorToInt(q.y);
+                    if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
+                    {
+                        line.Append(" off");
+                        continue;
+                    }
+                    int i = z * sizeX + x;
+                    line.Append(FormattableString.Invariant($" {ground[i]:F1}"));
+                    if (water[i] > 0f)
+                        line.Append(FormattableString.Invariant($"~{ground[i] + water[i]:F1}"));
+                }
+                text.AppendLine(line.ToString());
+            }
         }
     }
 

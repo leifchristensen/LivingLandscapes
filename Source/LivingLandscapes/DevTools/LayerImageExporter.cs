@@ -33,8 +33,8 @@ public static class LayerImageExporter
         var summary = new StringBuilder();
         summary.AppendLine(BuildStamp.Text);
         // The test switches this map was generated with, so a report never depends on what a default happens to be.
-        // corridor, binding and region are fixed until the curved-river orders add their switches (phase 2 design, section 0).
-        summary.AppendLine($"flags: corridor=off binding=on region=wide features={(FeatureSwitches.On ? "on" : "off")}");
+        // binding and region are fixed until the curved-river orders add their switches (phase 2 design, section 0).
+        summary.AppendLine($"flags: corridor=on binding=on region=wide features={(FeatureSwitches.On ? "on" : "off")}");
         summary.AppendLine($"map {map} | biome {map.Biome?.defName} | size {map.Size.x}x{map.Size.z} | tile {map.Tile} | hilliness {map.TileInfo?.hilliness} | rainfall {map.TileInfo?.rainfall:F0} mm");
         foreach (EnvironmentLayerDef layer in EnvironmentLayerOrder.Sorted)
         {

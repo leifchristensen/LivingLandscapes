@@ -22,14 +22,8 @@ namespace LivingLandscapes.Geology;
 /// </list>
 /// Static and array-level: the erosion model calls these every iteration (ADR 0001).
 /// </summary>
-public static class Outlets
+public static partial class Outlets
 {
-    public static bool IsEdge(int i, int sizeX, int sizeZ)
-    {
-        int x = i % sizeX, z = i / sizeX;
-        return x == 0 || z == 0 || x == sizeX - 1 || z == sizeZ - 1;
-    }
-
     /// <summary>
     /// For each edge cell, how far it lies up the regional slope from the most downhill edge point, in cells:
     /// <c>d_max - d</c> with d its offset from the centre along the unit <paramref name="downhill"/>. 0 everywhere on level ground,
@@ -87,12 +81,29 @@ public static class Outlets
     /// the course cells within that half-width (null elsewhere), and its distance to the nearest entry within it
     /// (NaN if none).
     /// </summary>
-    public static int[][] Valleys(int sizeX, int sizeZ, IList<int> course, IList<int> entries, float halfWidth, out float[] toEntry)
+    public static int[][] Valleys(int sizeX, int sizeZ, IList<int> course, IList<int> entries, float halfWidth, out float[] toEntry) =>
+        Valleys(sizeX, sizeZ, course, entries, c => halfWidth, out toEntry);
+
+    /// <summary>
+    /// <see cref="Valleys(int, int, IList{int}, IList{int}, float, out float[])"/> with the valley's half-width given per course
+    /// cell (the world river's band, whose width varies along the river): an edge cell is in the valley of the course cells
+    /// within their own half-width, and beside an entry within the entry's.
+    /// </summary>
+    public static int[][] Valleys(int sizeX, int sizeZ, IList<int> course, IList<int> entries, System.Func<int, float> halfWidthAt, out float[] toEntry)
     {
         int n = sizeX * sizeZ;
         var valley = new int[n][];
         toEntry = new float[n];
-        float reach = halfWidth * halfWidth;
+        var reachOf = new Dictionary<int, float>();
+        float Reach(int c)
+        {
+            if (!reachOf.TryGetValue(c, out float r))
+            {
+                float h = halfWidthAt(c);
+                reachOf[c] = r = h * h;
+            }
+            return r;
+        }
         float Distance2(int a, int b)
         {
             float dx = a % sizeX - b % sizeX, dz = a / sizeX - b / sizeX;
@@ -106,14 +117,14 @@ public static class Outlets
             List<int> near = null;
             foreach (int c in course)
             {
-                if (Distance2(i, c) <= reach)
+                if (Distance2(i, c) <= Reach(c))
                     (near ??= new List<int>()).Add(c);
             }
             valley[i] = near?.ToArray();
             foreach (int e in entries)
             {
                 float d2 = Distance2(i, e);
-                if (d2 <= reach && !(Mathf.Sqrt(d2) >= toEntry[i]))
+                if (d2 <= Reach(e) && !(Mathf.Sqrt(d2) >= toEntry[i]))
                     toEntry[i] = Mathf.Sqrt(d2);
             }
         }
@@ -158,43 +169,6 @@ public static class Outlets
             if (i != keepOpen && !float.IsNaN(baseLevel[i]) && baseLevel[i] > ground[i] && IsEdge(i, sizeX, sizeZ))
                 baseLevel[i] = float.NaN;
         }
-    }
-
-    /// <summary>
-    /// Every connected area of <paramref name="land"/> cells keeps an outlet: one with no outlet inside it or beside it opens
-    /// its lowest edge cell at its ground. <paramref name="regions"/> and <paramref name="regionCount"/> are
-    /// <see cref="GridMath.LabelRegions"/> of the land. Returns the number of cells opened.
-    /// </summary>
-    public static int KeepOneOutlet(float[] baseLevel, float[] ground, int sizeX, int sizeZ, int[] regions, int regionCount)
-    {
-        var drained = new bool[regionCount];
-        var lowest = new int[regionCount];
-        for (int r = 0; r < regionCount; r++)
-            lowest[r] = -1;
-        for (int i = 0; i < baseLevel.Length; i++)
-        {
-            int r = regions[i];
-            if (r < 0)
-                continue;
-            if (!float.IsNaN(baseLevel[i]))
-                drained[r] = true;
-            int x = i % sizeX, z = i / sizeX;
-            // Beside an outlet off the land (the sea).
-            if ((x > 0 && regions[i - 1] < 0 && !float.IsNaN(baseLevel[i - 1])) || (x < sizeX - 1 && regions[i + 1] < 0 && !float.IsNaN(baseLevel[i + 1]))
-                || (z > 0 && regions[i - sizeX] < 0 && !float.IsNaN(baseLevel[i - sizeX])) || (z < sizeZ - 1 && regions[i + sizeX] < 0 && !float.IsNaN(baseLevel[i + sizeX])))
-                drained[r] = true;
-            if (IsEdge(i, sizeX, sizeZ) && (lowest[r] < 0 || ground[i] < ground[lowest[r]]))
-                lowest[r] = i;
-        }
-        int opened = 0;
-        for (int r = 0; r < regionCount; r++)
-        {
-            if (drained[r] || lowest[r] < 0)
-                continue;
-            baseLevel[lowest[r]] = ground[lowest[r]];
-            opened++;
-        }
-        return opened;
     }
 
     /// <summary>

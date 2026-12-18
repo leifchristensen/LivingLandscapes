@@ -26,7 +26,7 @@ public static partial class TerrainChannels
         out float[] inflow, out bool[] worldSource, out float vanillaWidth, out float[] baseLevel, out float yield, out float[] lakeLoss, out WorldCourse worldCourse,
         List<WorldContext.RiverInflow> worldInflows = null, bool[] sea = null, float seaLevel = float.NaN,
         bool[] edgeOpen = null, float lakeShare = float.PositiveInfinity, bool[] sink = null,
-        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null)
+        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null, bool[] upstreamEdge = null)
     {
         int n = sizeX * sizeZ;
         float sourceRadius = (water?.centreRadiusShare ?? 0f) * Mathf.Max(sizeX, sizeZ) * p.sourceRadiusShare;
@@ -54,9 +54,17 @@ public static partial class TerrainChannels
         worldCourse = worldCourses != null && worldCourses.Count > 0
             ? new WorldCourse(worldCourses.ConvertAll(points => (IReadOnlyList<int>)CourseCells(points, !OnMap(points[0], sizeX, sizeZ), sizeX, sizeZ)), n)
             : new WorldCourse(trenched.OrderByDescending(c => c.WorldRiver).Select(c => (IReadOnlyList<int>)CourseCells(c, sizeX, sizeZ)).ToList(), n);
+        // A world river's course falls at the slope its own flow needs (#352): Manning's flow law read from flow to slope, for a
+        // river of its width (a map cell is one metre). The landform already climbs along the course at the slope of each reach
+        // (LandscapeGenerator, the river's grade), so this cut only keeps the course from stepping uphill over the ground's small
+        // roughness; it uses one slope, that of the tile's largest world river, which is the gentlest any reach has. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
+        if (vanillaWidth > 0f)
+            worldCourse.Fall = Principles.FlowResistance.GradedSlopeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
+        else
+            worldCourse.Fall = p.fillGradient;
         // The ground is cut to fall along the course before the base levels read it (Refill repeats the cut after every change).
-        PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, p.fillGradient);
-        baseLevel = MapBaseLevels(height, filled, sizeX, sizeZ, worldCourse.Legs, sea, seaLevel, edgeOpen, inflow);
+        PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
+        baseLevel = MapBaseLevels(height, filled, sizeX, sizeZ, worldCourse.Legs, sea, seaLevel, edgeOpen, inflow, upstreamEdge);
         var ground = (float[])filled.Clone();
         receiver = Refill(filled, sizeX, sizeZ, baseLevel, p, worldCourse);
         // The tile's one water budget (#216): where the world gives the tile no river, only the share of the map's own runoff
@@ -119,8 +127,11 @@ public static partial class TerrainChannels
         /// <summary>The course cells in flow order, one list per course, the world river first.</summary>
         public readonly List<IReadOnlyList<int>> Legs;
 
+        /// <summary>Height each course cell lies above the cell it drains to, at least (m per cell): the river's own slope.</summary>
+        public float Fall;
+
         /// <summary>The cell each course cell drains to (-1: not on a course, or the last cell).</summary>
-        public readonly int[] Receivers;
+        public int[] Receivers { get; private set; }
 
         /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
         public bool[] Cells(int cellCount)
@@ -134,10 +145,80 @@ public static partial class TerrainChannels
             return on;
         }
 
+        private readonly int cellCount;
+
         public WorldCourse(List<IReadOnlyList<int>> legs, int cellCount)
         {
             Legs = legs;
+            this.cellCount = cellCount;
             Receivers = PrescribedCourse.PrescribedReceivers(cellCount, Legs);
+        }
+
+        /// <summary>
+        /// Takes the bends a course already has off the sinuosity its cells ask for. Sinuosity is the river's length over the straight
+        /// distance down its valley; the length is measured over points a few cells apart, so the steps between cells do not count.
+        /// </summary>
+        public void CountBends(float[] sinuosity, int sizeX)
+        {
+            const int Stride = 6;
+            var counted = new HashSet<int>();
+            foreach (IReadOnlyList<int> leg in Legs)
+            {
+                if (leg.Count < 2 * Stride)
+                    continue;
+                Vector2 At(int k) => new Vector2(leg[k] % sizeX, leg[k] / sizeX);
+                float length = 0f;
+                int last = 0;
+                for (int k = Stride; k < leg.Count; k += Stride)
+                {
+                    length += (At(k) - At(last)).magnitude;
+                    last = k;
+                }
+                length += (At(leg.Count - 1) - At(last)).magnitude;
+                float has = (float)Principles.ChannelPlanform.Sinuosity(length, (At(leg.Count - 1) - At(0)).magnitude);
+                foreach (int c in leg)
+                {
+                    if (counted.Add(c))
+                        sinuosity[c] = Mathf.Max(1f, sinuosity[c] / Mathf.Max(1f, has));
+                }
+            }
+        }
+
+        /// <summary>
+        /// The river's bends: where a grown stem begins and ends on a leg, the leg runs along the grown course between them instead
+        /// (the course is pinned at its ends and free between, issue #293). The binding follows the new line.
+        /// </summary>
+        public int FollowGrown(List<Meanders.GrownStem> grown)
+        {
+            int changed = 0;
+            foreach (Meanders.GrownStem stem in grown)
+            {
+                for (int l = 0; l < Legs.Count; l++)
+                {
+                    IReadOnlyList<int> leg = Legs[l];
+                    int first = -1, last = -1;
+                    for (int k = 0; k < leg.Count; k++)
+                    {
+                        if (leg[k] == stem.First && first < 0)
+                            first = k;
+                        if (leg[k] == stem.Last)
+                            last = k;
+                    }
+                    if (first < 0 || last <= first)
+                        continue;
+                    var spliced = new List<int>(leg.Count + stem.Cells.Count);
+                    for (int k = 0; k < first; k++)
+                        spliced.Add(leg[k]);
+                    spliced.AddRange(stem.Cells);
+                    for (int k = last + 1; k < leg.Count; k++)
+                        spliced.Add(leg[k]);
+                    Legs[l] = PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(spliced));
+                    changed++;
+                }
+            }
+            if (changed > 0)
+                Receivers = PrescribedCourse.PrescribedReceivers(cellCount, Legs);
+            return changed;
         }
     }
 
@@ -181,7 +262,7 @@ public static partial class TerrainChannels
     /// every edge without it), except where water enters (<paramref name="inflow"/>), and at the world river's exit, closed elsewhere; every land area keeps an outlet.
     /// </summary>
     private static float[] MapBaseLevels(float[] height, float[] ground, int sizeX, int sizeZ,
-        List<IReadOnlyList<int>> worldLegs, bool[] sea, float seaLevel, bool[] edgeOpen, float[] inflow)
+        List<IReadOnlyList<int>> worldLegs, bool[] sea, float seaLevel, bool[] edgeOpen, float[] inflow, bool[] upstreamEdge = null)
     {
         int n = sizeX * sizeZ;
         var baseLevel = new float[n];
@@ -219,7 +300,12 @@ public static partial class TerrainChannels
             }
         }
         int regionCount = GridMath.LabelRegions(i => !SeaWater(i), sizeX, sizeZ, out int[] regions);
-        int opened = Outlets.KeepOneOutlet(baseLevel, ground, sizeX, sizeZ, regions, regionCount);
+        // An upstream edge cell (R51) is not opened as a land area's last resort either.
+        int stranded = 0;
+        int opened = Outlets.KeepOneOutlet(baseLevel, ground, sizeX, sizeZ, regions, regionCount,
+            upstreamEdge == null ? null : i => upstreamEdge[i] && !worldLegs.Any(l => l.Count > 0 && l[l.Count - 1] == i), r => stranded++);
+        if (stranded > 0)
+            Log.Message($"[LivingLandscapes] Upstream edge closed: {stranded} land area(s) of the map have no outlet left, because every edge cell they could drain through lies toward a tile a world river comes from.");
         if (edgeOpen != null)
             Log.Message($"[LivingLandscapes] Map base levels (#97): {exits} river exit(s) opened, {opened} land area(s) given their lowest edge cell; " +
                         $"edge cells draining per side: {Outlets.EdgeSummary(baseLevel, ground, sizeX, sizeZ)}.");
@@ -466,11 +552,11 @@ public static partial class TerrainChannels
     {
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
         if (worldCourse != null)
-            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, p.fillGradient);
+            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
         if (worldCourse != null)
-            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, p.fillGradient);
+            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {
