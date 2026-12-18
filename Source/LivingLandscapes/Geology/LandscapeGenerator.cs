@@ -573,7 +573,12 @@ public static class LandscapeGenerator
             c => new Vector2((c % gx - originX) * mapCellsPerModelCell, (c / gx - originZ) * mapCellsPerModelCell),
             mapCellsPerModelCell, sizeX, sizeZ, entries, exitAsBuilt, world.RiverExitWidth,
             water?.sourceShare.RandomInRange ?? p.network.sourceShare, p.network);
-        WorldCourses = WorldCoursesOnMap(courseStarts, courseReceiver, ToMap, sizeX, sizeZ);
+        // Each course's river width on the map (cells): its entry's world width; a river that rises on the map has no entry and takes
+        // the width the world gives it where it leaves.
+        List<float> courseStartWidths = entries.Count > 0
+            ? entries.Select(e => p.network.worldRiverWidth.Evaluate(e.width)).ToList()
+            : Enumerable.Repeat(p.network.worldRiverWidth.Evaluate(world.RiverExitWidth), courseStarts.Count).ToList();
+        WorldCourses = WorldCoursesOnMap(courseStarts, courseReceiver, ToMap, sizeX, sizeZ, courseStartWidths, out List<float> courseWidths);
         if (entries.Count > 0)
             Log.Message($"[LivingLandscapes] World rivers enter the erosion model at {entries.Count} edge cell(s); " +
                         $"{channels.Count} channels extracted, {channels.Count(c => c.VanillaWidth > 0f)} carrying world rivers.");
@@ -668,6 +673,27 @@ public static class LandscapeGenerator
         if (seaWater != null && seaWater.Any(w => w))
             fromSea = GridMath.DistanceTo(i => seaWater[i], sizeX, sizeZ);
         float seaLevel = CoastMath.ModelToMetres(0f, min, max, world.Elevation, level, relief);
+        // The river's grade (#352): a world river's region is laid before the ground, so the ground is made with the fall the river
+        // needs. The model's own bed falls next to nothing in metres (its heights are relative), so where they become metres the
+        // land climbs along each world river from its outlet at the river's own slope (Manning read from flow to slope, for a
+        // river of its width in metres, cells times the cell size), beside the world's regional tilt. Smoothed like the window, at the model
+        // cell size. Dev: -ll-grade=<scale> scales it (0 turns it off).
+        float gradeScale = GenCommandLine.TryGetCommandLineArg("ll-grade", out string gradeArg)
+            ? float.Parse(gradeArg, System.Globalization.CultureInfo.InvariantCulture) : 1f;
+        float[] riverRise = null;
+        if (WorldCourses.Count > 0 && gradeScale != 0f)
+        {
+            var coursePoints = WorldCourses.ConvertAll(c => (IReadOnlyList<(float x, float z)>)c.ConvertAll(v => (v.x, v.y)));
+            bool Sea(float px, float pz)
+            {
+                int cx = Mathf.RoundToInt(px), cz = Mathf.RoundToInt(pz);
+                return seaWater != null && cx >= 0 && cz >= 0 && cx < sizeX && cz < sizeZ && seaWater[cz * sizeX + cx];
+            }
+            List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths,
+                w => Principles.FlowResistance.GradedSlopeForWidthFloat(w * p.cellSize, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
+            riverRise = GridMath.Blur(GradedPlain.RiseField(coursePoints, rises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
+            Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {Principles.FlowResistance.GradedSlopeForWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
+        }
         for (int z = 0; z < sizeZ; z++)
         {
             for (int x = 0; x < sizeX; x++)
@@ -698,7 +724,7 @@ public static class LandscapeGenerator
                         p.coast.PlainWidthFor(world.Hilliness), p.coast.plainGradient)
                     : -Vector2.Dot(new Vector2(x, z) - centre, world.Downhill) * p.cellSize * world.RegionalGradient * tiltScale;
                 float rough = (float)micro.GetValue(x, 0.0, z) * p.microRelief;
-                smooth[z * sizeX + x] = world.Elevation + (rel - level) * relief + tilt;
+                smooth[z * sizeX + x] = world.Elevation + (rel - level) * relief + tilt + (riverRise != null ? riverRise[z * sizeX + x] * gradeScale : 0f);
                 result[z * sizeX + x] = smooth[z * sizeX + x] + rough;
             }
         }
@@ -910,9 +936,10 @@ public static class LandscapeGenerator
     private static System.Diagnostics.Stopwatch GenerationWatch;
 
     private static List<List<Vector2>> WorldCoursesOnMap(List<int> starts, int[] courseReceiver, System.Func<int, Vector2> toMap,
-        int sizeX, int sizeZ)
+        int sizeX, int sizeZ, List<float> startWidths, out List<float> widths)
     {
         var result = new List<List<Vector2>>();
+        widths = new List<float>();
         if (courseReceiver == null)
             return result;
         bool Inside(Vector2 v) => v.x >= 0f && v.y >= 0f && v.x < sizeX && v.y < sizeZ;
@@ -926,6 +953,7 @@ public static class LandscapeGenerator
                 continue;
             int a = Mathf.Max(0, first - 1), b = Mathf.Min(chain.Count - 1, last + 1);
             result.Add(chain.GetRange(a, b - a + 1));
+            widths.Add(startWidths[starts.IndexOf(cell)]);
             Log.Message($"[LivingLandscapes] World course on the map: {b - a + 1} points from ({chain[a].x:F0}, {chain[a].y:F0}) to ({chain[b].x:F0}, {chain[b].y:F0}).");
         }
         return result;
