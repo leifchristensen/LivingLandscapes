@@ -929,21 +929,6 @@ public static class Invariants
         return false;
     }
 
-    private static bool NearOcean(Map map, Vector2 v, int reach)
-    {
-        int cx = Mathf.RoundToInt(v.x), cz = Mathf.RoundToInt(v.y);
-        for (int dz = -reach; dz <= reach; dz++)
-        {
-            for (int dx = -reach; dx <= reach; dx++)
-            {
-                var c = new IntVec3(cx + dx, 0, cz + dz);
-                if (c.InBounds(map) && map.terrainGrid.TerrainAt(c).IsOcean)
-                    return true;
-            }
-        }
-        return false;
-    }
-
     /// <summary>True when a sea cell lies within <paramref name="reach"/> cells of the point (a river's last point is the cell before the sea).</summary>
     private static bool NearSea(Map map, bool[] sea, Vector2 v, int reach)
     {
