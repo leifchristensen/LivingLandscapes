@@ -22,31 +22,11 @@
     <defName>LL_WorldAltitude</defName>
     <continentalUplift>10</continentalUplift>
     <riverFall>1</riverFall>
-    <!-- Temperature follows altitude: vanilla cools a tile by 0 to 40 C between 250 and 5000 m of ITS elevation (about 8.4 K
-         per km, steeper than the real 6.5) and bakes that into Tile.temperature. With our altitude in place of its
-         elevation, the tile gets back vanilla's cooling and loses that of ours (WorldAltitude.TemperatureOffset), so high
-         tiles are cold and sparse and low plains warm, in vanilla's own curve and biome balance. -->
+    <!-- Temperature follows altitude: vanilla cools a tile by 0 to 40 C between 250 and 5000 m of ITS elevation and bakes that
+         into Tile.temperature. With our altitude in place of its elevation, the tile gets vanilla's cooling back (the sea-level
+         temperature) and loses the real lapse rate at our altitude: 6.5 K per km (Principles.PhysicalConstants.LapseRate). The
+         tile keeps its vanilla biome label; nothing pulls its temperature toward that biome. -->
     <temperatureFollowsAltitude>true</temperatureFollowsAltitude>
-    <!-- Annual mean temperature each vanilla biome keeps (C), from the spread vanilla itself gives it across worlds. A tile
-         that our altitude would cool or warm past its biome's range is held at the range's edge (tropical rainforests
-         exist from sea level to ~1000 m, the Congo basin at 400 m; above that the real biome would be a montane one). -->
-    <maxBiomeAdjustment>10</maxBiomeAdjustment>
-    <biomeTemperatures>
-      <li><biome>TropicalRainforest</biome><min>16</min><max>30</max></li>
-      <li><biome>TropicalSwamp</biome><min>16</min><max>27</max></li>
-      <li><biome>Glowforest</biome><min>15</min><max>26</max></li>
-      <li><biome>TemperateForest</biome><min>1</min><max>24</max></li>
-      <li><biome>TemperateSwamp</biome><min>1</min><max>24</max></li>
-      <li><biome>BorealForest</biome><min>-8</min><max>10</max></li>
-      <li><biome>ColdBog</biome><min>-8</min><max>2</max></li>
-      <li><biome>Tundra</biome><min>-20</min><max>2</max></li>
-      <li><biome>GlacialPlain</biome><min>-12</min><max>12</max></li>
-      <li><biome>IceSheet</biome><min>-40</min><max>-17</max></li>
-      <li><biome>AridShrubland</biome><min>14</min><max>31</max></li>
-      <li><biome>Grasslands</biome><min>10</min><max>31</max></li>
-      <li><biome>Desert</biome><min>-5</min><max>34</max></li>
-      <li><biome>ExtremeDesert</biome><min>14</min><max>34</max></li>
-    </biomeTemperatures>
     <hilliness>
       <li><hilliness>Flat</hilliness><height>0</height><stiffness>0.03</stiffness></li>
       <li><hilliness>SmallHills</hilliness><height>300</height><stiffness>0.12</stiffness></li>
