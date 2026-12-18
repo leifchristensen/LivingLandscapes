@@ -50,7 +50,7 @@ public class LandformWorker : EnvironmentLayerWorker
                 seaLevel: map.GetComponent<MapComponent_Environment>()?.PlannedSeaLevel ?? float.NaN,
                 lakeShare: Geology.WaterBalance.LakeShare(map, out _),
                 sand: Coastline.BeachCells(map),
-                edgeOpen: LandscapeGenerator.MapEdgeOpen, worldCourses: LandscapeGenerator.WorldCourses,
+                edgeOpen: LandscapeGenerator.MapEdgeOpen, upstreamEdge: LandscapeGenerator.MapEdgeUpstream, worldCourses: LandscapeGenerator.WorldCourses,
                 mouth: world.Mouth, coast: generation.coast, hilliness: world.Hilliness);
             GenerationTimes.ChannelsMs = GenerationTimes.Since(channelsStart);
             var environment = map.GetComponent<MapComponent_Environment>();
