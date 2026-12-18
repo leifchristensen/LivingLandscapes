@@ -105,4 +105,22 @@ public class GradedRisesTests
         float[] gap = { 5f, 4f, float.NaN, 4f, 2f };
         Assert.Equal(0, Hydraulics.WaterLevelClimbs(Line(5), new[] { 0, 0, 0, 0, 0 }, 0, gap, 5, 1, 0.05f));
     }
+
+    [Fact]
+    public void GradeRises_leaves_a_bed_under_still_water_alone_and_its_surface_does_not_rise()
+    {
+        // Three cells in a row on a level water surface: a channel cell, a cell under still water and a channel cell below it.
+        var cells = new List<int> { 0, 1, 2 };
+        int[] receiver = { 1, 2, -1 };
+        float[] surface = { 5f, 5f, 5f };
+        float[] rises = { 0.1f, 2f, 1f };
+        bool[] underWater = { false, true, false };
+        Hydraulics.GradeRises(cells, receiver, null, surface, rises, underWater);
+        Assert.Equal(2f, rises[1]);  // the bed under the still water keeps its rise: it cannot dam the reach above
+        Assert.Equal(0f, rises[2]);  // the still water's surface stayed at 5, so the cell below may not rise above it
+        // Without the mask it is capped as before.
+        rises = new[] { 0.1f, 2f, 1f };
+        Hydraulics.GradeRises(cells, receiver, null, surface, rises);
+        Assert.Equal(0.1f, rises[1], 5);
+    }
 }

@@ -28,20 +28,25 @@ public static class Hydraulics
     /// world river above its upper reaches, drowning the river). Caps <paramref name="rises"/> in place: each way's receiver
     /// (<paramref name="receiver"/> and <paramref name="secondary"/>, which may be null) rises at most to its donor's raised
     /// surface. <paramref name="cells"/> must be ordered highest first, so every donor is final before its receiver is reached.
+    /// The law is about the water's surface. A bed under still water (<paramref name="underWater"/>, optional) lies below a surface
+    /// that does not rise with it, so its deposit cannot dam the reach above: its surface stays where it is for the cells below
+    /// it, and its own rise is not capped here (the room under the still water limits it).
     /// </summary>
-    public static void GradeRises(List<int> cells, int[] receiver, int[] secondary, float[] surface, float[] rises)
+    public static void GradeRises(List<int> cells, int[] receiver, int[] secondary, float[] surface, float[] rises, bool[] underWater = null)
     {
         foreach (int c in cells)
         {
-            float top = surface[c] + rises[c];
-            CapRise(receiver[c], top, surface, rises);
+            float top = underWater != null && underWater[c] ? surface[c] : surface[c] + rises[c];
+            CapRise(receiver[c], top, surface, rises, underWater);
             if (secondary != null)
-                CapRise(secondary[c], top, surface, rises);
+                CapRise(secondary[c], top, surface, rises, underWater);
         }
     }
 
-    private static void CapRise(int r, float top, float[] surface, float[] rises)
+    private static void CapRise(int r, float top, float[] surface, float[] rises, bool[] underWater)
     {
+        if (r >= 0 && underWater != null && underWater[r])
+            return;
         if (r >= 0 && surface[r] + rises[r] > top)
             rises[r] = Mathf.Max(0f, top - surface[r]);
     }

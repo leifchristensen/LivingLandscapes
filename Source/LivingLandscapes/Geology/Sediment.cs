@@ -355,8 +355,8 @@ public static partial class Sediment
         foreach ((int i, float weight, _) in weights)
         {
             // The kernel is divided by its sum, so the deposit is offered in full to the ground that is there; a cell takes what
-            // fits under the flood surface and the rest stays in the water. The open sea is no floodplain: the share of the kernel
-            // that falls on it stays in the water and goes on with it to the sea's own law (the jet, P27 and P29). It is neither
+            // fits under the flood surface and the rest stays in the water. Still water is no floodplain: the share of the kernel
+            // that falls on it stays in the water and goes on with it to still water's own law (the jet, P27 and P29). It is neither
             // built up to a flood surface above the sea nor pushed onto the land beside it.
             if (openSea != null && openSea(i))
             {
@@ -396,19 +396,41 @@ public static partial class Sediment
         /// <summary>The units cell <paramref name="i"/> still has room for under the water surface <paramref name="level"/> (infinite without accommodation).</summary>
         public float RoomOf(int i, float level)
         {
-            if (!Room)
-                return float.PositiveInfinity;
+            float room = float.PositiveInfinity;
             // Accommodation: a deposit cannot build above the water that brings it (room in metres, over kappa in units).
-            float room = Principles.SedimentBudget.RoomFloat(level, Natural[i] + Raw[i] * Kappa, 0f, 0f) / Kappa;
+            if (Room)
+                room = Principles.SedimentBudget.RoomFloat(level, Natural[i] + Raw[i] * Kappa, 0f, 0f) / Kappa;
+            // A graded bed never rises downstream (Hydraulics.GradeRises): a channel cell takes a deposit only while its raised water
+            // surface stays no higher than that of every cell whose water runs into it. What does not fit stays in the water and
+            // travels on (owner decision 2026-12-17: it used to be cut off after the laying and lost). A bed under still water is no
+            // part of this: its surface does not rise with it.
+            if (DonorStart != null && DonorStart[i + 1] > DonorStart[i] && !(UnderWater != null && UnderWater[i]))
+            {
+                float top = float.PositiveInfinity;
+                for (int j = DonorStart[i]; j < DonorStart[i + 1]; j++)
+                {
+                    int d = Donors[j];
+                    top = Mathf.Min(top, UnderWater != null && UnderWater[d] ? Surface[d] : Surface[d] + Raw[d] * Kappa);
+                }
+                room = Mathf.Min(room, Mathf.Max(0f, top - Surface[i]) / Kappa - Raw[i]);
+            }
             // Guard, not a rule: a NaN room (a NaN level or ground, or kappa 0 over a room of 0) is no room, so the load travels on
             // instead of being laid with no limit. Never seen on a valid map; kappa is 15.85 m per unit by default.
             return float.IsNaN(room) ? 0f : room;
         }
 
+        /// <summary>
+        /// The graded-bed limit (null: none): the water surface (<see cref="Surface"/>), the cells whose water runs into each cell
+        /// (<see cref="Donors"/> from <see cref="DonorStart"/>[i] to <see cref="DonorStart"/>[i + 1]) and the cells under still water.
+        /// </summary>
+        public float[] Surface;
+        public int[] DonorStart, Donors;
+        public bool[] UnderWater;
+
         public float Lay(int i, float units, float level, float index)
         {
             float take = units;
-            if (Room)
+            if (Room || DonorStart != null)
             {
                 float room = RoomOf(i, level);
                 if (room < take)
@@ -512,7 +534,7 @@ public static partial class Sediment
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, out float[] onGround, float[] discharge = null, bool[] still = null,
         ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
-        ChannelDeposit byChannel = null)
+        ChannelDeposit byChannel = null, bool[] gradeBedsNotUnder = null)
     {
         int n = filled.Length;
         // Budget units laid on the ground; the ledger converts them to metres (one kappa for the map).
@@ -557,20 +579,42 @@ public static partial class Sediment
         var inNetwork = new bool[n];
         foreach (int c in cells)
             inNetwork[c] = true;
+        // gradeBedsNotUnder: the graded-bed limit is on, for every channel cell but those under standing water (true there).
+        if (gradeBedsNotUnder != null)
+        {
+            // Who runs into whom, along both ways the walk divides its load by.
+            int[] second = grains.WalkSecondary ?? secondary;
+            var start = new int[n + 1];
+            foreach (int c in cells)
+            {
+                if (receiver[c] >= 0 && inNetwork[receiver[c]])
+                    start[receiver[c] + 1]++;
+                if (second != null && second[c] >= 0 && inNetwork[second[c]])
+                    start[second[c] + 1]++;
+            }
+            for (int i = 0; i < n; i++)
+                start[i + 1] += start[i];
+            var donors = new int[start[n]];
+            var at = (int[])start.Clone();
+            foreach (int c in cells)
+            {
+                if (receiver[c] >= 0 && inNetwork[receiver[c]])
+                    donors[at[receiver[c]]++] = c;
+                if (second != null && second[c] >= 0 && inNetwork[second[c]])
+                    donors[at[second[c]]++] = c;
+            }
+            bed.Surface = filled;
+            bed.DonorStart = start;
+            bed.Donors = donors;
+            bed.UnderWater = gradeBedsNotUnder;
+        }
         var walked = new bool[n];
         // Still-water regions, cached per region so each is found once (the jet's leftover spreads over its own region).
         int[] regionLabel = new int[n];
         System.Array.Fill(regionLabel, -1);
         var regionCells = new List<List<int>>();
         var regionEdge = new List<bool>();
-        // Still water open to the map's edge: the sea (its region reaches the edge).
-        bool OpenSea(int i)
-        {
-            if (still == null || !still[i])
-                return false;
-            RegionOf(i);
-            return regionEdge[regionLabel[i]];
-        }
+        bool StillWater(int i) => still != null && still[i];
         List<int> RegionOf(int c)
         {
             if (regionLabel[c] >= 0)
@@ -747,7 +791,7 @@ public static partial class Sediment
                 offered += mud;
                 float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
                 PassOn(c, fines, Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights,
-                    p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p), OpenSea));
+                    p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p), StillWater));
             }
             // The cell's own deposit, by class: divided as the classes dropped it.
             System.Array.Clear(own, 0, classes);
@@ -804,12 +848,12 @@ public static partial class Sediment
                 jetAxis = momentum[c].normalized;
                 // Where the jet can lay depends on the mouth, not the class: find the cells and their Gaussians once.
                 jetBinSum = new float[jetSteps];
-                // Under the still water the jet builds the floor up only until the water over it is 0.4 of the mouth's depth: there a
-                // mouth bar stalls and the flow goes round it (Principles.MouthAndShore.BarStagnationDepth, Edmonds and Slingerland 2007,
-                // P29). filled is the sea's surface. It used to be one flood depth ABOVE the water, which built a sand flat across the
-                // river's mouth. Only the open sea (still water reaching the map's edge) for now: water enclosed inside the map (a lake)
-                // keeps its flood surface, as the owner approved the limit for the sea (2026-12-17).
-                jetLevel = OpenSea(c) ? filled[c] - (float)Principles.MouthAndShore.BarStagnationDepth(jetDepth) : filled[c] + FloodStage(jetDepth, p);
+                // Under still water the jet builds the floor up only until the water over it is 0.4 of the mouth's depth: there a mouth
+                // bar stalls and the flow goes round it (Principles.MouthAndShore.BarStagnationDepth, Edmonds and Slingerland 2007,
+                // P29). filled is the still water's surface. It used to be one flood depth ABOVE the water, which built a sand flat
+                // across the river's mouth. The same in the sea and in a lake (owner 2026-12-17: the law holds wherever a river meets
+                // still water).
+                jetLevel = filled[c] - Principles.MouthAndShore.BarStagnationDepthFloat(jetDepth);
                 JetKernel.ProfileShape(c, jetAxis.x, jetAxis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum);
             }
             float dx = r >= 0 ? Hydraulics.StepLength(c, r, sizeX) : 1f;
@@ -870,7 +914,7 @@ public static partial class Sediment
                 {
                     float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
                     onward += Floodplain(c, amount, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights, g.index, lateral,
-                        FloodStage(grains.Depth[c], p), OpenSea);
+                        FloodStage(grains.Depth[c], p), StillWater);
                 }
                 PassOn(c, k, onward);
                 carry[k][c] = 0f;

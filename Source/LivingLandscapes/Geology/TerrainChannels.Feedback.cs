@@ -50,17 +50,21 @@ public static partial class TerrainChannels
         // (kappa) shrink with the time, and the room each deposit has is measured against what this pass lays.
         // The ground rises by every deposit laid, traces thinner than the alluvium layer's minThickness included (L14b review: a
         // trace is on the ground, not lost). A seep lays nothing: what its walk dropped travels on with its water (L16).
+        // Beds under standing water (the sea, the outlets, lakes and hollows): their water surface does not rise with them.
+        var underWater = new bool[n];
+        for (int i = 0; i < n; i++)
+            underWater[i] = baseLevel[i] || stillNow[i];
         // The record of the pass (channelOf: who laid what, for invariant 9; measurement only).
         var passLedger = new DepositLedger(p.sediment, p.feedback.PassShare);
         var laid = new ChannelDeposit { ChannelOf = channelOf };
         LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
-            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid);
+            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater);
         // Accommodation (D5, #186): a standing-water bed rises only through the room left below its water surface, so a lake
         // shallows over the passes instead of climbing out of the hole it fills. Everywhere else the rise is the whole deposit of
         // this pass.
         float[] roomCap = RoomBelowWater(stillNow, standing, height, depth);
         float[] rises = DepositLedger.Rises(alluvium, 1f, roomCap);
-        Hydraulics.GradeRises(cells, receiver, secondary, filled, rises);
+        Hydraulics.GradeRises(cells, receiver, secondary, filled, rises, underWater);
         // The one record (owner 2026-12-17): what the ground rises by now is what the rivers laid, with its grain. The alluvium and
         // grain layers are read from it; the load is not laid again on the finished ground.
         raisedVolume = ledger.Keep(rises, laid, passLedger, totals);

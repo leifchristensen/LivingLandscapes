@@ -1783,6 +1783,9 @@ internal static class MouthAndShore
     /// <param name="inletDepth">h0: depth of the channel at its mouth (m).</param>
     public static double BarStagnationDepth(double inletDepth) => BarStagnationDepthRatio * inletDepth;
 
+    /// <summary><see cref="BarStagnationDepth"/> in single precision, for levels that heights are compared with (issue #262).</summary>
+    public static float BarStagnationDepthFloat(float inletDepth) => (float)BarStagnationDepthRatio * inletDepth;
+
     /// <summary>h/h0 at which a river-mouth bar stagnates (Edmonds and Slingerland 2007, see <see cref="BarStagnationDepth"/>).</summary>
     public const double BarStagnationDepthRatio = 0.4;
 
