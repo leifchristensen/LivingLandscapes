@@ -91,6 +91,7 @@ public static class Ecotone
         var field = new Perlin(1.0 / (p.patchWavelengthPerSigma * sigma), 2.0, 0.5, 3, Rand.Int, QualityMode.Medium);
         var result = new bool[n];
         int changed = 0, secondaryCells = 0;
+        double sumX = 0, sumZ = 0;
         for (int i = 0; i < n; i++)
         {
             float threshold = 0.5f + 0.5f * Mathf.Clamp((float)field.GetValue(i % sizeX, 0.0, i / sizeX), -1f, 1f);
@@ -98,13 +99,17 @@ public static class Ecotone
             if (result[i] != line[i])
                 changed++;
             if (result[i])
+            {
                 secondaryCells++;
+                sumX += (i % sizeX + 0.5) / sizeX - 0.5;
+                sumZ += (i / sizeX + 0.5) / sizeX - 0.5;
+            }
         }
         mixed.biomeGrid = result;
         watch.Stop();
         Log.Message($"[LivingLandscapes] Biome border on {map} (#315): {map.Biome.defName} / {secondary.defName}, seed spread sigma {sigma:F1} cells from {sigmas.Count} clustering species, " +
                     $"{ties} cells with no fit for either (vanilla's line stands), {changed} of {n} cells differ from vanilla's line, {secondaryCells} cells to {secondary.defName}, " +
-                    $"fit range {Range(primaryFit)} / {Range(secondaryFit)}; {watch.ElapsedMilliseconds} ms.");
+                    $"fit range {Range(primaryFit)} / {Range(secondaryFit)}; the secondary cells' centre lies {(secondaryCells > 0 ? sumX / secondaryCells : 0):F2} east, {(secondaryCells > 0 ? sumZ / secondaryCells : 0):F2} north of the map centre (map widths); {watch.ElapsedMilliseconds} ms.");
     }
 
     /// <summary>
