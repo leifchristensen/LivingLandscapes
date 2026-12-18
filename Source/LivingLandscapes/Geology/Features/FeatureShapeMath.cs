@@ -23,6 +23,14 @@ public enum ShapeKind
 
     /// <summary>Many points within the shape's radius (cenotes, springs, icebergs); the region's weight is the strongest point's.</summary>
     Scatter,
+
+    /// <summary>
+    /// A bending band along a line of vertices (a world river's valley, design PHASE2-DESIGN.md 4.2): distance to the nearest
+    /// segment, with size and edge given per vertex and interpolated along each segment, so the band is slim where the land is
+    /// hard and wide where it is soft. Where segments overlap the weight is the strongest, never the sum. The bend is in the
+    /// vertices; the shape has no warp.
+    /// </summary>
+    Polyline,
 }
 
 /// <summary>Which side of its line a band covers.</summary>
@@ -51,10 +59,21 @@ public class RegionShape
     public float warp;
     public float radius;
 
-    /// <summary>A scatter's points, relative to the origin; null for other kinds.</summary>
+    /// <summary>A scatter's points, or a polyline's vertices, relative to the origin; null for other kinds.</summary>
     public List<Vector2> points;
 
-    public float WeightAt(Vector2 q) => FeatureShapeMath.Weight(kind, side, direction, q, offset, size, edge, radius, points);
+    /// <summary>A polyline's size and edge at each vertex (map-width fractions); null for other kinds.</summary>
+    public List<float> sizes, edges;
+
+    /// <summary>
+    /// A polyline's pieces: each entry is the index of a piece's first vertex, so separate courses (each world river) share
+    /// one region without a segment joining the end of one to the start of the next. Null: one piece.
+    /// </summary>
+    public List<int> pieceStarts;
+
+    public float WeightAt(Vector2 q) => kind == ShapeKind.Polyline
+        ? FeatureShapeMath.PolylineWeight(q, points, sizes, edges, pieceStarts)
+        : FeatureShapeMath.Weight(kind, side, direction, q, offset, size, edge, radius, points);
 }
 
 /// <summary>
@@ -81,8 +100,17 @@ public static class FeatureShapeMath
     /// The most weight a shape can reach anywhere. A shape with a falloff on both sides of its core peaks at the falloff's
     /// value at distance 0, which is below 1 when the edge is wider than the size; the other kinds reach 1.
     /// </summary>
-    public static float PeakWeight(ShapeKind kind, BandSide side, float size, float edge)
+    public static float PeakWeight(ShapeKind kind, BandSide side, float size, float edge, IList<float> sizes = null, IList<float> edges = null)
     {
+        if (kind == ShapeKind.Polyline)
+        {
+            if (sizes == null || sizes.Count == 0)
+                return Falloff(0f, size, Mathf.Max(edge, 1e-4f));
+            float peak = 0f;
+            for (int i = 0; i < sizes.Count; i++)
+                peak = Mathf.Max(peak, Falloff(0f, sizes[i], Mathf.Max(edges[i], 1e-4f)));
+            return peak;
+        }
         bool falloff = kind == ShapeKind.Path || kind == ShapeKind.Area || kind == ShapeKind.Ring ||
             (kind == ShapeKind.Band && side == BandSide.Both);
         return falloff ? Falloff(0f, size, Mathf.Max(edge, 1e-4f)) : 1f;
@@ -169,5 +197,44 @@ public static class FeatureShapeMath
             default:
                 return Falloff((q - direction * offset).magnitude, size, edge);
         }
+    }
+
+    /// <summary>
+    /// A bending band's weight at <paramref name="q"/>: for every segment, the falloff at the distance to it, with the size and
+    /// edge interpolated between its two vertices at the nearest point; the strongest segment wins. 0 with fewer than two vertices.
+    /// </summary>
+    public static float PolylineWeight(Vector2 q, IList<Vector2> vertices, IList<float> sizes, IList<float> edges, IList<int> pieceStarts = null)
+    {
+        if (vertices == null || vertices.Count < 2)
+            return 0f;
+        float strongest = 0f;
+        int piece = 0;
+        for (int i = 0; i + 1 < vertices.Count; i++)
+        {
+            // No segment from the last vertex of one piece to the first of the next.
+            if (pieceStarts != null)
+            {
+                while (piece + 1 < pieceStarts.Count && pieceStarts[piece + 1] <= i)
+                    piece++;
+                if (piece + 1 < pieceStarts.Count && pieceStarts[piece + 1] == i + 1)
+                    continue;
+            }
+            Vector2 a = vertices[i], b = vertices[i + 1];
+            float reach = Mathf.Max(sizes[i] + edges[i], sizes[i + 1] + edges[i + 1]);
+            // Cheap test first: outside the segment's box grown by its reach, it cannot add weight.
+            if (q.x < Mathf.Min(a.x, b.x) - reach || q.x > Mathf.Max(a.x, b.x) + reach ||
+                q.y < Mathf.Min(a.y, b.y) - reach || q.y > Mathf.Max(a.y, b.y) + reach)
+                continue;
+            Vector2 ab = b - a;
+            float len2 = Vector2.Dot(ab, ab);
+            float t = len2 > 1e-12f ? Mathf.Clamp01(Vector2.Dot(q - a, ab) / len2) : 0f;
+            float distance = (q - (a + ab * t)).magnitude;
+            float s = sizes[i] + (sizes[i + 1] - sizes[i]) * t;
+            float e = Mathf.Max(edges[i] + (edges[i + 1] - edges[i]) * t, 1e-4f);
+            strongest = Mathf.Max(strongest, Falloff(distance, s, e));
+            if (strongest >= 1f)
+                break;
+        }
+        return strongest;
     }
 }

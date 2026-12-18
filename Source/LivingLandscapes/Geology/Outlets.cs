@@ -87,12 +87,29 @@ public static class Outlets
     /// the course cells within that half-width (null elsewhere), and its distance to the nearest entry within it
     /// (NaN if none).
     /// </summary>
-    public static int[][] Valleys(int sizeX, int sizeZ, IList<int> course, IList<int> entries, float halfWidth, out float[] toEntry)
+    public static int[][] Valleys(int sizeX, int sizeZ, IList<int> course, IList<int> entries, float halfWidth, out float[] toEntry) =>
+        Valleys(sizeX, sizeZ, course, entries, c => halfWidth, out toEntry);
+
+    /// <summary>
+    /// <see cref="Valleys(int, int, IList{int}, IList{int}, float, out float[])"/> with the valley's half-width given per course
+    /// cell (the world river's band, whose width varies along the river): an edge cell is in the valley of the course cells
+    /// within their own half-width, and beside an entry within the entry's.
+    /// </summary>
+    public static int[][] Valleys(int sizeX, int sizeZ, IList<int> course, IList<int> entries, System.Func<int, float> halfWidthAt, out float[] toEntry)
     {
         int n = sizeX * sizeZ;
         var valley = new int[n][];
         toEntry = new float[n];
-        float reach = halfWidth * halfWidth;
+        var reachOf = new Dictionary<int, float>();
+        float Reach(int c)
+        {
+            if (!reachOf.TryGetValue(c, out float r))
+            {
+                float h = halfWidthAt(c);
+                reachOf[c] = r = h * h;
+            }
+            return r;
+        }
         float Distance2(int a, int b)
         {
             float dx = a % sizeX - b % sizeX, dz = a / sizeX - b / sizeX;
@@ -106,14 +123,14 @@ public static class Outlets
             List<int> near = null;
             foreach (int c in course)
             {
-                if (Distance2(i, c) <= reach)
+                if (Distance2(i, c) <= Reach(c))
                     (near ??= new List<int>()).Add(c);
             }
             valley[i] = near?.ToArray();
             foreach (int e in entries)
             {
                 float d2 = Distance2(i, e);
-                if (d2 <= reach && !(Mathf.Sqrt(d2) >= toEntry[i]))
+                if (d2 <= Reach(e) && !(Mathf.Sqrt(d2) >= toEntry[i]))
                     toEntry[i] = Mathf.Sqrt(d2);
             }
         }

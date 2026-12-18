@@ -769,16 +769,37 @@ internal static class ChannelPlanform
         wavelength / Math.PI * Math.Sqrt(Math.Max(0, sinuosity - 1));
 
     /// <summary>
-    /// Excess speed of the water along the outer bank of a bend, as a share of the mean speed: u'/U = A w k (Ikeda, Parker and
-    /// Sawai 1981). Water on the outside of a curve is pushed to the bank, so the bend's curvature k (1 / radius) times the channel
-    /// width w sets how much faster it runs there. Negative curvature (the other way round) gives a negative value, the slower
-    /// water on the inner side.
+    /// How the excess speed along the outer bank, e = u'/U, changes along a river (1 / m), from the momentum balance of shallow water
+    /// in a bend (Ikeda, Parker and Sawai 1981, linear bend theory):
+    /// de/ds = -e / L + (w / 2) (-dk/ds + k (F^2 + A) / (2 L)).
+    /// The terms in order: friction makes the flow forget the bend over the length L; where the curvature k rises, at the entrance of a
+    /// bend, the water's momentum carries it straight on and the fast water runs along the INNER bank; in the bend the tilted water
+    /// surface (F^2) and the bed scoured deeper at the outer bank (A) move the fast water to the outer bank. The second term damps short
+    /// bends, so bends grow at a length of their own (<see cref="AdaptationLength"/>).
     /// </summary>
-    /// <param name="curvature">Signed curvature k of the channel centre line (1 / m).</param>
+    /// <param name="excess">e here, positive where the fast water is on the outer side of positive curvature.</param>
+    /// <param name="curvature">Signed curvature k of the centre line (1 / m).</param>
+    /// <param name="curvatureGradient">dk/ds, its change downstream (1 / m^2).</param>
     /// <param name="width">Channel width w (m).</param>
-    /// <param name="excessCoefficient">A, the order-one coefficient of the flow model (about 2 to 4 for natural channels).</param>
-    public static double BendSpeedExcess(double curvature, double width, double excessCoefficient) =>
-        excessCoefficient * width * curvature;
+    /// <param name="adaptationLength">L (m), how far the flow remembers a bend.</param>
+    /// <param name="froudeSquared">F^2 = U^2 / (g d).</param>
+    /// <param name="scourFactor">A, how much deeper the bed is scoured along the outer bank (2.89 in natural bends, Suga 1963).</param>
+    public static double BendExcessGradient(double excess, double curvature, double curvatureGradient, double width, double adaptationLength,
+        double froudeSquared, double scourFactor) =>
+        -excess / adaptationLength
+        + 0.5 * width * (-curvatureGradient + curvature * (froudeSquared + scourFactor) / (2.0 * adaptationLength));
+
+    /// <summary>
+    /// The flow's adaptation length L (m) at which bends of a given wavelength grow fastest. In <see cref="BendExcessGradient"/> a bend of
+    /// wave number K grows as K^2 (a / L^2 - K^2) / (K^2 + 1 / L^2) with a = (F^2 + A) / 2, which is largest at (K L)^2 = sqrt(1 + a) - 1.
+    /// So L = wavelength / (2 pi) sqrt(sqrt(1 + a) - 1). Used with <see cref="MeanderWavelength"/>: at map scale, where widths and
+    /// depths are compressed differently, the observed bend length fixes the memory that depth and friction would give in the field.
+    /// </summary>
+    /// <param name="wavelength">Meander wavelength (m).</param>
+    /// <param name="froudeSquared">F^2.</param>
+    /// <param name="scourFactor">A.</param>
+    public static double AdaptationLength(double wavelength, double froudeSquared, double scourFactor) =>
+        wavelength / (2.0 * Math.PI) * Math.Sqrt(Math.Sqrt(1.0 + 0.5 * (froudeSquared + scourFactor)) - 1.0);
 
     /// <summary>
     /// Speed at which a bank retreats, in m / s: the bank's erodibility E (a dimensionless share of the flow speed that becomes bank
@@ -787,17 +808,18 @@ internal static class ChannelPlanform
     /// </summary>
     /// <param name="erodibility">E, the bank's erodibility (strong rock near 0; loose soil near 1e-7 to 1e-6).</param>
     /// <param name="meanSpeed">Mean flow speed U (m / s), from <see cref="FlowResistance"/>.</param>
-    /// <param name="relativeExcess">u'/U from <see cref="BendSpeedExcess"/>.</param>
+    /// <param name="relativeExcess">u'/U from <see cref="BendExcessGradient"/>.</param>
     public static double BankMigrationSpeed(double erodibility, double meanSpeed, double relativeExcess) =>
         erodibility * meanSpeed * relativeExcess;
 
     /// <summary>
     /// Weight of the bend upstream on the speed excess here: the flow keeps its distorted velocity profile for a while after a
     /// curve (the lag that makes bends migrate downstream and fixes their wavelength). w(s) = exp(-s / L) for a distance s
-    /// upstream, with L the adaptation length L = (d / (2 Cf)) of the flow (Johannesson and Parker 1989).
+    /// upstream, with L the adaptation length of the flow: d / (2 Cf) at true scale
+    /// (Johannesson and Parker 1989), <see cref="AdaptationLength"/> at map scale.
     /// </summary>
     /// <param name="distanceUpstream">Distance s upstream (m), not negative.</param>
-    /// <param name="adaptationLength">L (m): depth / (2 drag coefficient), see <see cref="FlowResistance.DragCoefficient"/>.</param>
+    /// <param name="adaptationLength">L (m).</param>
     public static double UpstreamMemory(double distanceUpstream, double adaptationLength) =>
         adaptationLength <= 0 ? (distanceUpstream <= 0 ? 1 : 0) : Math.Exp(-Math.Max(0, distanceUpstream) / adaptationLength);
 
@@ -830,11 +852,25 @@ internal static class ChannelPlanform
     /// <param name="minCount">Smallest valley width in channel widths (3).</param>
     /// <param name="maxCount">Largest valley width in channel widths (24).</param>
     public static double ValleyWidthInChannelWidths(double relief, double hillWavelength, double referenceCount,
-        double referenceGradient, double exponent, double minCount, double maxCount)
+        double referenceGradient, double exponent, double minCount, double maxCount) =>
+        ValleyWidthInChannelWidthsAtGradient(HillslopeGradient(relief, hillWavelength), referenceCount, referenceGradient, exponent,
+            minCount, maxCount);
+
+    /// <summary>
+    /// <see cref="ValleyWidthInChannelWidths"/> for a hillslope gradient G already known (where the land differs from the
+    /// tile's, G comes from the steady-state law, not from relief and wavelength): n = clamp(nRef (Gref / G)^beta, min, max).
+    /// </summary>
+    public static double ValleyWidthInChannelWidthsAtGradient(double gradient, double referenceCount, double referenceGradient,
+        double exponent, double minCount, double maxCount)
     {
-        double g = Math.Max(relief / Math.Max(hillWavelength / 2, 1e-6), 1e-6);
+        double g = Math.Max(gradient, 1e-6);
         return Math.Max(minCount, Math.Min(maxCount, referenceCount * Math.Pow(referenceGradient / g, exponent)));
     }
+
+    /// <summary>A hillslope's gradient: its relief over half the hill wavelength, G = relief / (lambda / 2) (metres per metre).</summary>
+    /// <param name="relief">Relief of the land (m).</param>
+    /// <param name="hillWavelength">Wavelength of the hills (m).</param>
+    public static double HillslopeGradient(double relief, double hillWavelength) => relief / Math.Max(hillWavelength / 2, 1e-6);
 }
 
 /// <summary>
@@ -970,6 +1006,24 @@ internal static class StreamPowerErosion
         double slopeExponent) =>
         Math.Pow(Math.Max(uplift, 0) / Math.Max(erodibility * Math.Pow(Math.Max(drainageArea, 1e-9), areaExponent), 1e-12),
             1.0 / slopeExponent);
+
+    /// <summary>
+    /// How much steeper the land stands at steady state in one place than in another at the same drainage area:
+    /// S1 / S2 = ((U1 / K1) / (U2 / K2))^(1/n), from <see cref="SteadyStateSlope"/>. Hard or rising land stands steeper.
+    /// 1 when either place has no uplift or no erodibility.
+    /// </summary>
+    /// <param name="uplift">U1, the place's uplift.</param>
+    /// <param name="erodibility">K1, the place's erodibility.</param>
+    /// <param name="referenceUplift">U2, the reference's uplift.</param>
+    /// <param name="referenceErodibility">K2, the reference's erodibility.</param>
+    /// <param name="slopeExponent">n.</param>
+    public static double SteadyStateSlopeRatio(double uplift, double erodibility, double referenceUplift, double referenceErodibility,
+        double slopeExponent)
+    {
+        if (uplift <= 0 || erodibility <= 0 || referenceUplift <= 0 || referenceErodibility <= 0)
+            return 1;
+        return SteadyStateSlope(uplift, erodibility, 1, 0, slopeExponent) / SteadyStateSlope(referenceUplift, referenceErodibility, 1, 0, slopeExponent);
+    }
 
     /// <summary>
     /// Largest uplift a river can keep cutting through (the antecedent river): U_max = K A^m S_max^n. Where uplift exceeds

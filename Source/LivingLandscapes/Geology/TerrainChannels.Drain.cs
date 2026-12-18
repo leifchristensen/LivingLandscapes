@@ -144,30 +144,33 @@ public static partial class TerrainChannels
         }
 
         /// <summary>
-        /// A grown bend that touches itself closes a loop the water cannot follow (a cell with two successors would send it round
-        /// the loop for ever): the loop is cut, as a neck cutoff takes it off the course.
+        /// Takes the bends a course already has off the sinuosity its cells ask for. Sinuosity is the river's length over the straight
+        /// distance down its valley; the length is measured over points a few cells apart, so the steps between cells do not count.
         /// </summary>
-        private static List<int> EraseLoops(List<int> cells)
+        public void CountBends(float[] sinuosity, int sizeX)
         {
-            var result = new List<int>(cells.Count);
-            var at = new Dictionary<int, int>();
-            foreach (int c in cells)
+            const int Stride = 6;
+            var counted = new HashSet<int>();
+            foreach (IReadOnlyList<int> leg in Legs)
             {
-                if (at.TryGetValue(c, out int k))
+                if (leg.Count < 2 * Stride)
+                    continue;
+                Vector2 At(int k) => new Vector2(leg[k] % sizeX, leg[k] / sizeX);
+                float length = 0f;
+                int last = 0;
+                for (int k = Stride; k < leg.Count; k += Stride)
                 {
-                    for (int j = result.Count - 1; j > k; j--)
-                    {
-                        at.Remove(result[j]);
-                        result.RemoveAt(j);
-                    }
+                    length += (At(k) - At(last)).magnitude;
+                    last = k;
                 }
-                else
+                length += (At(leg.Count - 1) - At(last)).magnitude;
+                float has = (float)Principles.ChannelPlanform.Sinuosity(length, (At(leg.Count - 1) - At(0)).magnitude);
+                foreach (int c in leg)
                 {
-                    at[c] = result.Count;
-                    result.Add(c);
+                    if (counted.Add(c))
+                        sinuosity[c] = Mathf.Max(1f, sinuosity[c] / Mathf.Max(1f, has));
                 }
             }
-            return result;
         }
 
         /// <summary>
@@ -198,7 +201,7 @@ public static partial class TerrainChannels
                     spliced.AddRange(stem.Cells);
                     for (int k = last + 1; k < leg.Count; k++)
                         spliced.Add(leg[k]);
-                    Legs[l] = EraseLoops(PrescribedCourse.Dedupe(spliced));
+                    Legs[l] = PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(spliced));
                     changed++;
                 }
             }

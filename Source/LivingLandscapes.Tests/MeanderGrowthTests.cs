@@ -8,17 +8,19 @@ namespace LivingLandscapes.Tests;
 
 public class MeanderGrowthTests
 {
-    /// <summary>A straight line along x, 120 cells long, 5 cells wide, with a small sideways seed in the middle.</summary>
+    /// <summary>A straight line along x, 120 cells long, 5 cells wide, with a small sideways seed of the bend length rivers that wide have (11 widths).</summary>
     private static List<MeanderGrowth.Node> Line(float seed, float target, float erodibility = 1f, float room = 30f)
     {
+        double wavelength = Principles.ChannelPlanform.MeanderWavelength(5.0);
+        float memory = (float)Principles.ChannelPlanform.AdaptationLength(wavelength, 0.0, 2.89);
         var line = new List<MeanderGrowth.Node>();
         for (int i = 0; i <= 120; i++)
         {
             float toEnd = Math.Min(i, 120 - i);
             line.Add(new MeanderGrowth.Node
             {
-                X = i, Z = 50f + seed * (float)Math.Sin(i * 0.25) * Math.Min(1f, toEnd / 20f), Width = 5f, Speed = 1f, Erodibility = erodibility,
-                Memory = 15f, Free = Math.Min(1f, toEnd / 20f), Room = room, AxisX = i, AxisZ = 50f, Index = i, Target = target,
+                X = i, Z = 50f + seed * (float)Math.Sin(i * 2.0 * Math.PI / wavelength) * Math.Min(1f, toEnd / 20f), Width = 5f, Speed = 1f, Erodibility = erodibility,
+                Memory = memory, Free = Math.Min(1f, toEnd / 20f), Room = room, AxisX = i, AxisZ = 50f, Index = i, Target = target,
             });
         }
         return line;
@@ -68,18 +70,51 @@ public class MeanderGrowthTests
     [Fact]
     public void BendsMoveTowardTheirOuterBank()
     {
-        // A bump to the left (+z) turns the line left then right; the apex curves toward +z, so the outer bank is on -z and the apex moves -z.
-        var line = Line(0f, 1.5f);
-        for (int i = 50; i <= 70; i++)
-        {
-            MeanderGrowth.Node n = line[i];
-            n.Z += 3f * (float)Math.Sin((i - 50) / 20.0 * Math.PI);
-            line[i] = n;
-        }
+        // A train of natural-length bends: at each apex the line curves back toward the axis, so the outer bank is the far one and
+        // the bend grows. The apex also moves downstream (the flow's memory), so the largest offset is looked for over a whole bend.
+        var line = Line(3f, 1.5f);
+        float before = line.Where(n => n.X > 40 && n.X < 95).Max(n => Math.Abs(n.Z - 50f));
         var result = MeanderGrowth.Grow(line, new MeanderGrowth.Settings { MaxSteps = 40 });
-        // Compare the apex's height before and after: a bend at its apex is curving the other way from the bump, so it grows in amplitude.
-        float apexBefore = 3f;
-        float apexAfter = result.Line.Where(n => n.X > 55 && n.X < 65).Max(n => n.Z) - 50f;
-        Assert.True(apexAfter > apexBefore, $"apex {apexAfter} did not grow from {apexBefore}");
+        float after = result.Line.Where(n => n.X > 40 && n.X < 95).Max(n => Math.Abs(n.Z - 50f));
+        Assert.True(after > before, $"the bends went from {before} to {after}");
+    }
+
+    [Theory]
+    [InlineData(4f)]
+    [InlineData(7.5f)]
+    public void BendsGrowAtTheirOwnLength_ShortWigglesDieOut(float width)
+    {
+        double wavelength = Principles.ChannelPlanform.MeanderWavelength(width);
+        float memory = (float)Principles.ChannelPlanform.AdaptationLength(wavelength, 0.05, 2.89);
+        float Growth(double waveLength)
+        {
+            var line = new List<MeanderGrowth.Node>();
+            for (int i = 0; i <= 600; i++)
+            {
+                line.Add(new MeanderGrowth.Node
+                {
+                    X = i, Z = 300f + 0.5f * (float)Math.Sin(2.0 * Math.PI * i / waveLength), Width = width, Speed = 1f, Erodibility = 1f, Memory = memory,
+                    FroudeSquared = 0.05f, Free = Math.Min(1f, Math.Min(i, 600 - i) / 40f), Room = 100f, AxisX = i, AxisZ = 300f, Target = 3f,
+                });
+            }
+            var grown = MeanderGrowth.Grow(line, new MeanderGrowth.Settings { MaxSteps = 12, StepCells = 0.02f });
+            return grown.Line.Where(n => n.X > 250 && n.X < 400).Max(n => Math.Abs(n.Z - 300f)) - 0.5f;
+        }
+        Assert.True(Growth(wavelength) > 0f, "a bend of the natural length does not grow");
+        Assert.True(Growth(wavelength / 3.0) < 0f, "a wiggle a third as long does not die out");
+    }
+
+    [Fact]
+    public void AdaptationLength_MakesTheAskedWavelengthGrowFastest()
+    {
+        const double f2 = 0.2, a = 2.89, wavelength = 80.0;
+        double l = Principles.ChannelPlanform.AdaptationLength(wavelength, f2, a);
+        // Growth of a small sine of wave number K, from the steady response of BendExcessGradient.
+        double Rate(double lambda)
+        {
+            double k = 2.0 * Math.PI / lambda, s = (f2 + a) / (2.0 * l);
+            return k * k * (s / l - k * k) / (k * k + 1.0 / (l * l));
+        }
+        Assert.True(Rate(wavelength) > Rate(wavelength * 0.95) && Rate(wavelength) > Rate(wavelength * 1.05));
     }
 }

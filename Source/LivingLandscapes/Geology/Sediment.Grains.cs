@@ -54,6 +54,9 @@ public sealed class GrainLoads
     /// </summary>
     public float[] Slope, PickedUp, CarriedIn;
 
+    /// <summary>How much deeper (m) the water stands than the channel dug there: over 0 inside a hollow the routing filled (diagnosis only).</summary>
+    public float[] HollowDepth;
+
     /// <summary>Measurement only (#186): per cell, how many walked cells hand their load to it (main or second way); more than
     /// one is a junction of the routing network. Any walked network cell counts, so a one-cell side rill counts as a donor. The
     /// main-way receiver is counted even when it was already walked (routing changed after a split): that load is added to a cell
@@ -467,8 +470,18 @@ public sealed class GrainLoads
     /// a flagged climb sits at the channel's mouth or mid-channel (#186 diagnosis).
     /// </summary>
     public static float WorstDownstreamCoarsening(List<int> cellsDownstream, float[] grain, float[] deposit, bool[] inflow, out int worstAt,
-        float minShare = 0f, int gapCells = 0)
+        float minShare = 0f, int gapCells = 0) =>
+        WorstDownstreamCoarsening(cellsDownstream, grain, deposit, inflow, out worstAt, out _, out _, minShare, gapCells);
+
+    /// <summary>
+    /// The same rule, also reporting for the diagnosis where the reach with the worst climb starts (<paramref name="reachStart"/>, an
+    /// index in the walk, -1 if nothing climbs) and the thickness (m) below which a deposit is ignored (<paramref name="cutOff"/>).
+    /// </summary>
+    public static float WorstDownstreamCoarsening(List<int> cellsDownstream, float[] grain, float[] deposit, bool[] inflow, out int worstAt,
+        out int reachStart, out float cutOff, float minShare, int gapCells)
     {
+        int firstOfReach = -1;
+        reachStart = -1;
         float sum = 0f, lowest = float.MaxValue, worst = 0f, thickest = 0f;
         int skipped = 0;
         // A deposit of a few centimetres beside one of several metres is the thin edge where the flow picks up or drops its load, not
@@ -478,6 +491,7 @@ public sealed class GrainLoads
         if (minShare > 0f)
             foreach (int cell in cellsDownstream)
                 thickest = Mathf.Max(thickest, deposit[cell]);
+        cutOff = minShare * thickest;
         int seen = 0, reach = 0, at = -1, i = -1;
         bool pendingReset = false;
         foreach (int c in cellsDownstream)
@@ -510,6 +524,8 @@ public sealed class GrainLoads
                 lowest = float.MaxValue;
                 pendingReset = false;
             }
+            if (reach == 0)
+                firstOfReach = i;
             sum += grain[c];
             seen++;
             reach++;
@@ -519,6 +535,7 @@ public sealed class GrainLoads
             {
                 worst = mean - lowest;
                 at = i;
+                reachStart = firstOfReach;
             }
         }
         worstAt = at;

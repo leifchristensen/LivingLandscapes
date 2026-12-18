@@ -197,6 +197,9 @@ public static partial class TerrainChannels
             {
                 // Bends: grow them by bank scour and point bars to the sinuosity the regimes ask for, carve the course as a trench, then route again.
                 var grownStems = new List<Meanders.GrownStem>();
+                // With the band the world river's line already grew its bends (before the land): they count toward what it asks for.
+                if (FeatureSwitches.Corridor)
+                    worldCourse.CountBends(sinuosity, sizeX);
                 carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p.meander,
                     grownStems, out cutoffs);
                 if (carvedMeanders > 0)
@@ -293,6 +296,12 @@ public static partial class TerrainChannels
         }
         // Measurement only (#186 grain order 4): the final walk's grain loads, for the invariant 9 diagnosis table.
         system.FinalGrains = grains;
+        if (grains != null)
+        {
+            grains.HollowDepth = new float[filled.Length];
+            for (int i = 0; i < filled.Length; i++)
+                grains.HollowDepth[i] = filled[i] - height[i] - depth[i];
+        }
         // Water-energy report lines (#275, TerrainChannels.Report.cs): read-only, for the export summary.
         system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
             inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system);

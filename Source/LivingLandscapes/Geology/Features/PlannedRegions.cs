@@ -65,7 +65,7 @@ public class PlannedRegions
             table.Add(new PlannedRegion
             {
                 number = table.Count + 1, region = region,
-                peak = FeatureShapeMath.PeakWeight(region.kind, region.side, region.size, region.edge),
+                peak = FeatureShapeMath.PeakWeight(region.kind, region.side, region.size, region.edge, region.sizes, region.edges),
             });
             planIndex.Add(r);
         }
