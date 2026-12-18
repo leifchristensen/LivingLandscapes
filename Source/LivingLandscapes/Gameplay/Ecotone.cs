@@ -28,13 +28,12 @@ public class EcotoneExtension : DefModExtension
 }
 
 /// <summary>
-/// Biome transitions (#315, G4). Vanilla's mixed-biome tile splits the map along a displaced line: one biome on one side,
-/// the other on the other. Here the line is only where the two biomes fit equally; on every cell the biome whose wild
-/// plants grow better there (<see cref="ThermalGrowth"/>, at the cell's local temperature from the ground height) takes the
-/// larger share of it (<see cref="Principles.NicheResponse.CompetitiveShare"/>), the share is spread by how far seeds
-/// travel (a Gaussian of the plants' own dispersal sigma), and a patch field of that scale decides cell by cell, so the
-/// biomes interleave where neither is clearly better and one takes over where it is. The width of the zone is not set
-/// anywhere: it follows from how fast the fit changes and how far seeds travel.
+/// Biome transitions (#315, G4). Vanilla's mixed-biome tile splits the map along a displaced line through its centre. Here
+/// each cell goes to the biome the game's own biome law scores higher at the cell's climate (<see cref="Score"/>): the
+/// climate changes across the map toward the neighbouring tiles' (<see cref="ClimateSlide"/>) and with the ground height,
+/// so the border lies where the climate crosses from one biome's to the other's. The result is spread by how far seeds
+/// travel (a Gaussian of the plants' own dispersal sigma) and a patch field of that scale decides cell by cell, so the
+/// biomes interleave near the crossing and one holds the ground away from it. No width is set anywhere.
 /// Runs after the ground height exists and before the terrain is laid (the first reader of the biome of a cell).
 /// </summary>
 public static class Ecotone
@@ -57,30 +56,27 @@ public static class Ecotone
         if (slide != null)
             for (int i = 0; i < n; i++)
                 offset[i] += slide[i];
-        float[] twelfths = ThermalGrowth.Twelfths(map);
-        float[] moisture = ClimateSlide.Moisture(map);   // the water rain alone keeps in the cell's ground, from its slid rainfall
-        float[] primaryFit = BestFit(map.Biome, twelfths, offset, moisture);
-        float[] secondaryFit = BestFit(secondary, twelfths, offset, moisture);
+        float[] rainfall = ClimateSlide.Rainfall(map);
+        Score(map, secondary, offset, rainfall, out float[] primaryFit, out float[] secondaryFit);
 
         // Seed spread of the two communities' plants.
         List<float> sigmas = map.Biome.wildPlants.Concat(secondary.wildPlants).Select(r => r.plant).Distinct()
             .Select(def => PlantHabitat.For(def).ClusterSigma(def)).Where(s => s > 0f).ToList();
         float sigma = Mathf.Max(p.minSigma, sigmas.Count == 0 ? 0f : sigmas.Average());
 
-        // The share of each cell that goes to the secondary community. Where neither community grows there is nothing to
-        // compare: vanilla's line stands (tracked rule).
-        double exponent = PlantEcologyDef.Current.fitnessExponent;
+        // The cell goes to the biome that scores higher at its climate. Equal scores leave nothing to compare: vanilla's
+        // line stands (tracked rule).
         var share = new float[n];
         int ties = 0;
         for (int i = 0; i < n; i++)
         {
-            double s = Principles.NicheResponse.CompetitiveShare(primaryFit[i], secondaryFit[i], exponent);
-            if (double.IsNaN(s))
+            if (primaryFit[i] == secondaryFit[i])
             {
-                s = line[i] ? 1.0 : 0.0;
+                share[i] = line[i] ? 1f : 0f;
                 ties++;
             }
-            share[i] = (float)s;
+            else
+                share[i] = secondaryFit[i] > primaryFit[i] ? 1f : 0f;
         }
 
         // Seeds travel: a cell sees the share of the ground around it.
@@ -108,34 +104,41 @@ public static class Ecotone
         mixed.biomeGrid = result;
         watch.Stop();
         Log.Message($"[LivingLandscapes] Biome border on {map} (#315): {map.Biome.defName} / {secondary.defName}, seed spread sigma {sigma:F1} cells from {sigmas.Count} clustering species, " +
-                    $"{ties} cells with no fit for either (vanilla's line stands), {changed} of {n} cells differ from vanilla's line, {secondaryCells} cells to {secondary.defName}, " +
-                    $"fit range {Range(primaryFit)} / {Range(secondaryFit)}; the secondary cells' centre lies {(secondaryCells > 0 ? sumX / secondaryCells : 0):F2} east, {(secondaryCells > 0 ? sumZ / secondaryCells : 0):F2} north of the map centre (map widths); {watch.ElapsedMilliseconds} ms.");
+                    $"{ties} cells with equal scores (vanilla's line stands), {changed} of {n} cells differ from vanilla's line, {secondaryCells} cells to {secondary.defName}, " +
+                    $"score range {Range(primaryFit)} / {Range(secondaryFit)}; the secondary cells' centre lies {(secondaryCells > 0 ? sumX / secondaryCells : 0):F2} east, {(secondaryCells > 0 ? sumZ / secondaryCells : 0):F2} north of the map centre (map widths); {watch.ElapsedMilliseconds} ms.");
     }
 
     /// <summary>
-    /// The best fit among a biome's wild plants on each cell: yearly growth at the cell's temperature times the plant's
-    /// response to the water the cell's rain keeps in drained ground (the fundamental response, which rises to the plant's
-    /// optimum and stays: wetter never fits worse; P15), the same product the ecology takes of its axes. Topographic
-    /// wetness and nearness to open water are left out: they vary inside a community, not between two.
+    /// The two biomes' scores on every cell: the game's own law for which biome a climate holds
+    /// (<see cref="BiomeWorker.GetScore"/>, which world generation maximises to give each tile its biome; a modded biome
+    /// brings its own), read at the cell's climate: the tile's temperature plus the cell's offset (ground height and the
+    /// slide toward the neighbouring tiles) and the cell's rainfall. The worker reads a tile, so the map's tile holds the
+    /// cell's climate for the call and gets its own back straight after.
     /// </summary>
-    private static float[] BestFit(BiomeDef biome, float[] twelfths, float[] offset, float[] moisture)
+    private static void Score(Map map, BiomeDef secondary, float[] offset, float[] rainfall, out float[] primary, out float[] other)
     {
-        var best = new float[offset.Length];
-        foreach (ThingDef plant in biome.wildPlants.Select(r => r.plant).Distinct())
+        Tile tile = map.TileInfo;
+        PlanetTile planetTile = map.Tile;
+        float temperature = tile.temperature, rain = tile.rainfall;
+        primary = new float[offset.Length];
+        other = new float[offset.Length];
+        try
         {
-            float[] table = ThermalGrowth.Table(plant, twelfths);
-            HabitatCurve water = PlantHabitat.For(plant).water;
-            for (int i = 0; i < best.Length; i++)
+            for (int i = 0; i < offset.Length; i++)
             {
-                float fit = ThermalGrowth.Lookup(table, offset[i]);
-                if (water != null && moisture != null)
-                    fit *= water.ResponseUpTo(moisture[i]);
-                best[i] = Mathf.Max(best[i], fit);
+                tile.temperature = temperature + offset[i];
+                tile.rainfall = rainfall?[i] ?? rain;
+                primary[i] = map.Biome.Worker.GetScore(map.Biome, tile, planetTile);
+                other[i] = secondary.Worker.GetScore(secondary, tile, planetTile);
             }
         }
-        return best;
+        finally
+        {
+            tile.temperature = temperature;
+            tile.rainfall = rain;
+        }
     }
 
     private static string Range(float[] values)
-        => $"{values.Min():F2}-{values.Max():F2}";
+        => $"{values.Min():F1} to {values.Max():F1}";
 }

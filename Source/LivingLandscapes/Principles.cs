@@ -2344,20 +2344,6 @@ internal static class NicheResponse
     public static double ChoiceWeight(double fitness, double exponent) => Math.Pow(Math.Max(fitness, 0), exponent);
 
     /// <summary>
-    /// Share of a cell that goes to community B when two communities compete for it: the selection weights of
-    /// <see cref="ChoiceWeight"/> in proportion, wB / (wA + wB). 0.5 where they fit equally; NaN where neither fits (the
-    /// caller decides, there is nothing to compare).
-    /// </summary>
-    /// <param name="fitnessA">Fitness of community A (0..1).</param>
-    /// <param name="fitnessB">Fitness of community B (0..1).</param>
-    /// <param name="exponent">k as in <see cref="ChoiceWeight"/> (1.5).</param>
-    public static double CompetitiveShare(double fitnessA, double fitnessB, double exponent)
-    {
-        double a = ChoiceWeight(fitnessA, exponent), b = ChoiceWeight(fitnessB, exponent);
-        return a + b <= 0 ? double.NaN : b / (a + b);
-    }
-
-    /// <summary>
     /// Growth vigour from fitness: lerp(min, max, fitness), so marginal sites give small, slow plants.
     /// </summary>
     /// <param name="fitness">Fitness 0..1.</param>
