@@ -21,8 +21,8 @@ public static class ShadeRadiusRules
     /// </summary>
     public const float CanopyMinGrowDays = 10f;
 
-    /// <summary>Whether a plant no habitat describes is canopy: a tree that takes long enough to grow to a real crown.</summary>
-    public static bool IsCanopy(bool isTree, float growDays) => isTree && growDays >= CanopyMinGrowDays;
+    /// <summary>Whether a plant no habitat describes is canopy: a tree that takes long enough to grow to a real crown (the one rule, <see cref="DerivedHabitatRules.IsCanopy"/>, without the extra woody signals).</summary>
+    public static bool IsCanopy(bool isTree, float growDays) => DerivedHabitatRules.IsCanopy(isTree, growDays, false, false);
 
     /// <summary>The habitat's radius when it states one, else the stratum's typical crown.</summary>
     public static float Radius(float habitatRadius, bool canopy)

@@ -2475,6 +2475,22 @@ internal static class LightTransmission
     public static double AtCell(double sun, double transmittance) => sun * transmittance;
 }
 
+/// <summary>
+/// A plant's light response read from vanilla's own limits (P12). Vanilla grows a plant by (glow - min) / (optimal - min):
+/// none at <c>growMinGlow</c>, full at <c>growOptimalGlow</c>. Our niche is a saturating Gaussian (full above its optimum, and
+/// down to 14% at two standard deviations below it), so a plant that sets those limits gets the optimum at vanilla's optimal glow
+/// and a tolerance that puts its minimum glow two standard deviations below it.
+/// </summary>
+internal static class PlantLightResponse
+{
+    /// <summary>One standard deviation of the light niche: (optimal - min) / 2. The 2 is the convention that vanilla's zero lies two sigma out (exp(-2) = 0.14).</summary>
+    /// <param name="growMinGlow">Glow below which vanilla stops growth (0.51 by default).</param>
+    /// <param name="growOptimalGlow">Glow at which vanilla's light factor reaches 1 (1 by default).</param>
+    /// <param name="sigmasToMinimum">How many standard deviations below the optimum vanilla's minimum lies (2).</param>
+    public static double Tolerance(double growMinGlow, double growOptimalGlow, double sigmasToMinimum = 2) =>
+        Math.Max(growOptimalGlow - growMinGlow, 0.0) / sigmasToMinimum;
+}
+
 // =====================================================================================================================
 //  D. ECOLOGY
 // =====================================================================================================================
