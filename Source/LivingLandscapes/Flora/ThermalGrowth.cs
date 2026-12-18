@@ -8,8 +8,7 @@ namespace LivingLandscapes.Flora;
 /// A species' yearly growth in the temperatures a place has (P23, #125): g, the mean over the year's twelve months of
 /// vanilla's temperature growth factor of the plant. 1 means it grows at its best all year, 0 that it never grows. The
 /// map's temperature is the tile's monthly means plus a local offset (K), looked up in a table of quarter-kelvin steps (a
-/// few hundred evaluations per species instead of one per cell). Used by the ecology (<see cref="MapComponent_Ecology"/>)
-/// and by the biome border (<see cref="Gameplay.Ecotone"/>), so both read the same growth.
+/// few hundred evaluations per species instead of one per cell). Used by the ecology (<see cref="MapComponent_Ecology"/>).
 /// </summary>
 public static class ThermalGrowth
 {

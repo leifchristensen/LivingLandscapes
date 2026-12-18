@@ -58,6 +58,8 @@ public static class Ecotone
                 offset[i] += slide[i];
         float[] rainfall = ClimateSlide.Rainfall(map);
         Score(map, secondary, offset, rainfall, out float[] primaryFit, out float[] secondaryFit);
+        if (primaryFit == null)
+            return;
 
         // A biome law that does not answer to the cell's climate (a world mod that scores from its own climate model by
         // tile, such as Realistic Planets 2) gives the same two scores on every cell: there is no border to find, and
@@ -108,7 +110,7 @@ public static class Ecotone
             {
                 secondaryCells++;
                 sumX += (i % sizeX + 0.5) / sizeX - 0.5;
-                sumZ += (i / sizeX + 0.5) / sizeX - 0.5;
+                sumZ += (i / sizeX + 0.5 - 0.5 * sizeZ) / sizeX;
             }
         }
         mixed.biomeGrid = result;
@@ -129,6 +131,9 @@ public static class Ecotone
     {
         Tile tile = map.TileInfo;
         PlanetTile planetTile = map.Tile;
+        primary = other = null;
+        if (tile == null)
+            return;
         float temperature = tile.temperature, rain = tile.rainfall;
         primary = new float[offset.Length];
         other = new float[offset.Length];

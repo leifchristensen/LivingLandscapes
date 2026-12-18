@@ -93,7 +93,8 @@ public static class ClimateSlide
         int sizeX = map.Size.x, sizeZ = map.Size.z;
         var change = new float[sizeX * sizeZ];
         for (int i = 0; i < change.Length; i++)
-            change[i] = (float)Principles.ClimateField.Change(gradient, ((i % sizeX) + 0.5) / sizeX - 0.5, ((i / sizeX) + 0.5) / sizeX - 0.5);
+            change[i] = (float)Principles.ClimateField.Change(gradient, ((i % sizeX) + 0.5) / sizeX - 0.5,   // both in map widths (x): a cell is as long north as east
+                                                                ((i / sizeX) + 0.5 - 0.5 * sizeZ) / sizeX);
         return change;
     }
 }
