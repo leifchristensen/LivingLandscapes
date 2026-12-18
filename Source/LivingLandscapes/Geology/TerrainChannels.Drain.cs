@@ -54,6 +54,22 @@ public static partial class TerrainChannels
         worldCourse = worldCourses != null && worldCourses.Count > 0
             ? new WorldCourse(worldCourses.ConvertAll(points => (IReadOnlyList<int>)CourseCells(points, !OnMap(points[0], sizeX, sizeZ), sizeX, sizeZ)), n)
             : new WorldCourse(trenched.OrderByDescending(c => c.WorldRiver).Select(c => (IReadOnlyList<int>)CourseCells(c, sizeX, sizeZ)).ToList(), n);
+        // A world river's valley floor is graded to the river's own slope (#352): Manning's flow law read from flow to slope gives the
+        // slope its water needs, and the plain it crosses has been built up to climb at that slope from where the river leaves, not
+        // left level at the outlet's height (which the routing's fall would lift the water above).
+        if (vanillaWidth > 0f && worldCourse.Legs.Count > 0 && worldCourse.Legs[0].Count > 0)
+        {
+            float width = worldRiverWidth.Evaluate(vanillaWidth);
+            float modelQ = Principles.HydraulicGeometry.DischargeForWidthFloat(width, p.widthPerSqrtDischarge);
+            double depth = System.Math.Max(Principles.HydraulicGeometry.Depth(modelQ, p.depthPerDischarge, p.depthExponent), p.minDepth);
+            double slope = Principles.FlowResistance.SlopeForDischarge(Principles.HydraulicGeometry.RealDischargeForWidth(width), width, depth,
+                Principles.FlowResistance.DefaultManningN);
+            int exit = worldCourse.Legs[0][worldCourse.Legs[0].Count - 1];
+            float outlet = sea != null && sea[exit] && !float.IsNaN(seaLevel) ? seaLevel : filled[exit];
+            float[] along = GradedPlain.DistanceToOutlet(worldCourse.Receivers, worldCourse.Legs, sizeX);
+            int raised = GradedPlain.Lift(filled, along, outlet, (float)slope, sizeX, sizeZ, i => sea != null && sea[i] && (float.IsNaN(seaLevel) || height[i] < seaLevel));
+            Log.Message($"[LivingLandscapes] World river valley floor graded (#352): slope {slope:E2} m per cell (Manning, width {width:F0} cells, depth {depth:F1} m), {raised} cells raised.");
+        }
         // The ground is cut to fall along the course before the base levels read it (Refill repeats the cut after every change).
         PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, p.fillGradient);
         baseLevel = MapBaseLevels(height, filled, sizeX, sizeZ, worldCourse.Legs, sea, seaLevel, edgeOpen, inflow, upstreamEdge);

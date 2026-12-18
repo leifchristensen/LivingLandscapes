@@ -179,6 +179,16 @@ internal static class HydraulicGeometry
     }
 
     /// <summary>
+    /// Leopold and Maddock's bankfull width coefficient in SI units (width = 2.7 x Q^0.5, Q in m^3 / s): what turns a river's
+    /// width into the real discharge Manning's law needs, since the model's own discharge is relative.
+    /// </summary>
+    public const double RealWidthPerSqrtDischarge = 2.7;
+
+    /// <summary>The real discharge (m^3 / s) of a river of this bankfull width (m): the inverse of the Leopold and Maddock width law.</summary>
+    public static double RealDischargeForWidth(double width) =>
+        width <= 0 ? 0 : Math.Pow(width / RealWidthPerSqrtDischarge, 1.0 / WidthExponent);
+
+    /// <summary>
     /// Mean speed from continuity, u = Q / (w d). The model's Q is relative, so this is only meaningful when Q is in real units.
     /// </summary>
     /// <param name="realDischarge">Q in m^3 / s.</param>
@@ -227,6 +237,32 @@ internal static class FlowResistance
     /// <param name="manningN">Roughness n.</param>
     public static double Speed(double depth, double slope, double manningN) =>
         Math.Min(ManningSpeed(depth, slope, manningN), CriticalSpeed(depth));
+
+    /// <summary>
+    /// The surface slope a wide channel needs to carry a discharge: Manning's equation read from flow to slope,
+    /// S = (n Q / (w d^(5/3)))^2, the inverse of <see cref="ManningSpeed"/> with u = Q / (w d). A lake (no discharge) needs none.
+    /// </summary>
+    /// <param name="realDischarge">Q in m^3 / s.</param>
+    /// <param name="width">Channel width w (m).</param>
+    /// <param name="depth">Flow depth d (m).</param>
+    /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
+    /// <returns>Slope S (m / m); 0 where there is no flow, width or depth.</returns>
+    public static double SlopeForDischarge(double realDischarge, double width, double depth, double manningN)
+    {
+        if (realDischarge <= 0 || width <= 0 || depth <= 0) return 0;
+        double r = manningN * realDischarge / (width * Math.Pow(depth, 5.0 / 3.0));
+        return r * r;
+    }
+
+    /// <summary>
+    /// The height of a graded alluvial plain at a distance along its river from the river's outlet (Mackin's graded stream): the
+    /// river deposits until its valley floor climbs at the river's own slope, outlet level + S x distance.
+    /// </summary>
+    /// <param name="outletLevel">Height of the water where the river leaves (m).</param>
+    /// <param name="slope">The river's slope S (m / m), from <see cref="SlopeForDischarge"/>.</param>
+    /// <param name="distanceAlong">Distance along the river from its outlet (m).</param>
+    public static double GradedPlainHeight(double outletLevel, double slope, double distanceAlong) =>
+        outletLevel + Math.Max(slope, 0) * Math.Max(distanceAlong, 0);
 
     /// <summary>Froude number u / sqrt(g d): below 1 the flow is tranquil, above 1 it is rapid.</summary>
     /// <param name="speed">Mean speed u (m / s).</param>
