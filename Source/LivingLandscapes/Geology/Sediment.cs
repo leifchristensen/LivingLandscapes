@@ -351,21 +351,33 @@ public static partial class Sediment
         }
         if (sum <= 0f)
             return amount;
-        // With the graded-bed limit a cell's room depends on what the cells running into it hold, so they are laid first: by the
-        // water surface, highest first, and on a level surface by how far down the flow they lie (then by index, so the order is
-        // fixed). Without the limit the order does not matter and is left as it was.
+        // With the graded-bed limit a river cell's room depends on what the cells running into it hold, so the river's cells are
+        // laid first and in order: by the water surface, highest first, and on a level surface by how far down the flow they lie
+        // (then by index, so the order is fixed). Ground beside the river has no such limit and no cell runs into a river cell
+        // from it, so its order does not matter and it is laid after, unsorted (sorting every cell cost half a second a map).
         if (bed.DonorStart != null)
         {
-            weights.Sort((a, b) =>
+            int rivers = 0;
+            for (int j = 0; j < weights.Count; j++)
             {
-                int byLevel = filled[b.cell].CompareTo(filled[a.cell]);
-                if (byLevel != 0)
-                    return byLevel;
-                float alongA = downstream.x * (a.cell % sizeX - cx) + downstream.y * (a.cell / sizeX - cz);
-                float alongB = downstream.x * (b.cell % sizeX - cx) + downstream.y * (b.cell / sizeX - cz);
-                int byFlow = alongA.CompareTo(alongB);
-                return byFlow != 0 ? byFlow : a.cell.CompareTo(b.cell);
-            });
+                if (!bed.InNetwork[weights[j].cell])
+                    continue;
+                (weights[rivers], weights[j]) = (weights[j], weights[rivers]);
+                rivers++;
+            }
+            if (rivers > 1)
+            {
+                weights.Sort(0, rivers, Comparer<(int cell, float weight, float d)>.Create((a, b) =>
+                {
+                    int byLevel = filled[b.cell].CompareTo(filled[a.cell]);
+                    if (byLevel != 0)
+                        return byLevel;
+                    float alongA = downstream.x * (a.cell % sizeX - cx) + downstream.y * (a.cell / sizeX - cz);
+                    float alongB = downstream.x * (b.cell % sizeX - cx) + downstream.y * (b.cell / sizeX - cz);
+                    int byFlow = alongA.CompareTo(alongB);
+                    return byFlow != 0 ? byFlow : a.cell.CompareTo(b.cell);
+                }));
+            }
         }
         float refused = 0f;
         foreach ((int i, float weight, _) in weights)
@@ -446,6 +458,9 @@ public static partial class Sediment
         public float[] Surface;
         public int[] DonorStart, Donors;
         public bool[] UnderWater;
+
+        /// <summary>The river's cells (with <see cref="DonorStart"/>): the only cells another cell's water runs into or out of.</summary>
+        public bool[] InNetwork;
 
         /// <summary>The most each cell may rise in this laying, in metres (null or +infinity: no cap): the room under standing water.</summary>
         public float[] Cap;
@@ -629,6 +644,7 @@ public static partial class Sediment
             }
             bed.Surface = filled;
             bed.DonorStart = start;
+            bed.InNetwork = inNetwork;
             bed.Donors = donors;
             bed.UnderWater = gradeBedsNotUnder;
         }
