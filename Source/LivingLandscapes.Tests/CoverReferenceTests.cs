@@ -5,61 +5,68 @@ using Xunit;
 
 namespace LivingLandscapes.Tests;
 
-/// <summary>The cover reference and the refill death rate (#85, #158).</summary>
+/// <summary>What a cell can carry (#310, with the guards of #85 and #158) and the refill death rate.</summary>
 public class CoverReferenceTests
 {
-    private static float Share(float capacity, float reference) => System.Math.Clamp(capacity / reference, 0f, 1f);
+    private static double Capacity(params (double weight, double carrying)[] species) => Principles.ResourceLimitation.WinnersCapacity(species);
 
     [Fact]
-    public void ReferenceIsEightiethPercentileOfSamples()
+    public void CapacityDoesNotDependOnSpeciesOrder()
     {
-        var capacities = Enumerable.Range(1, 100).Select(i => i / 100f).ToList();
-        var (capacity, _) = CoverReference.Of(capacities, Share, 0.02f, 0.05f);
-        Assert.Equal(0.81f, capacity, 3);
+        var a = new (double, double)[] { (0.9, 0.8), (0.1, 0.2), (0.5, 0.6), (0.7, 0.4), (0.3, 1.0) };
+        var b = a.Reverse().ToArray();
+        Assert.Equal(Capacity(a), Capacity(b), 12);
     }
 
     [Fact]
-    public void ReferenceDoesNotDependOnSampleOrder()
+    public void CapacityIsIdenticalForIdenticalGround()
     {
-        var a = new List<float> { 0.9f, 0.1f, 0.5f, 0.7f, 0.3f };
-        var b = new List<float>(a);
-        b.Reverse();
-        Assert.Equal(CoverReference.Of(a, Share, 0.02f, 0.05f), CoverReference.Of(b, Share, 0.02f, 0.05f));
+        // The same species on the same ground give the same capacity: there is no stored reference to drift between
+        // generation and a reload (#85).
+        var ground = new (double, double)[] { (0.2, 0.3), (0.4, 0.5), (0.6, 0.7), (0.8, 0.9), (1.0, 1.0) };
+        Assert.Equal(Capacity(ground), Capacity(((double, double)[])ground.Clone()));
     }
 
     [Fact]
-    public void ReferenceIsIdenticalForIdenticalGround()
+    public void EachSpeciesListIsScoredOnItsOwn()
     {
-        // The same species on the same ground give the same reference: nothing standing on it changes the answer (#85).
-        var ground = new List<float> { 0.2f, 0.4f, 0.6f, 0.8f, 1f };
-        Assert.Equal(CoverReference.Of(ground, Share, 0.02f, 0.05f), CoverReference.Of(new List<float>(ground), Share, 0.02f, 0.05f));
+        // Forest species carry far more on this ground than grass; neither list is measured against the other (#158).
+        var forest = new (double, double)[] { (1, 0.6), (1, 0.7), (1, 0.8), (1, 0.9), (1, 1.0) };
+        var grass = new (double, double)[] { (1, 0.1), (1, 0.15), (1, 0.2), (1, 0.25), (1, 0.3) };
+        Assert.Equal(0.8, Capacity(forest), 9);
+        Assert.Equal(0.2, Capacity(grass), 9);
     }
 
     [Fact]
-    public void EachSpeciesListGetsItsOwnReference()
+    public void ASpeciesThatCannotCompeteDoesNotLowerWhatTheCellCarries()
     {
-        // Forest species carry far more on this ground than grass: each is scored against its own best ground (#158).
-        var forest = new List<float> { 0.6f, 0.7f, 0.8f, 0.9f, 1f };
-        var grass = new List<float> { 0.1f, 0.15f, 0.2f, 0.25f, 0.3f };
-        var f = CoverReference.Of(forest, Share, 0.02f, 0.05f);
-        var g = CoverReference.Of(grass, Share, 0.02f, 0.05f);
-        Assert.True(f.capacity > 2f * g.capacity);
-        // Measured against the forest's reference the grass would average a share near 0.3 and be thinned twice.
-        Assert.True(g.meanShare > 0.6f);
-        Assert.True(CoverReference.Of(grass, Share, 0.02f, 0.05f).meanShare > CoverReference.Of(grass, (c, r) => Share(c, f.capacity), 0.02f, 0.05f).meanShare * 1.5f);
+        // A sun grass with no chance under trees (weight 0) leaves the shade plants' capacity as it is (#310).
+        Assert.Equal(Capacity((1, 0.6), (2, 0.7)), Capacity((1, 0.6), (2, 0.7), (0, 0.05)), 12);
+        // Counted by commonality alone it would have pulled the cell down.
+        Assert.True(Capacity((1, 0.6), (2, 0.7), (0, 0.05)) > (0.6 + 2 * 0.7 + 3 * 0.05) / 6);
     }
 
     [Fact]
-    public void ReferenceIsFlooredAndEmptyIsNeutral()
+    public void CapacityLiesBetweenThePoorestAndTheBestCandidate()
     {
-        Assert.Equal(0.02f, CoverReference.Of(new List<float> { 0f, 0f, 0f }, Share, 0.02f, 0.05f).capacity);
-        Assert.Equal((1f, 1f), CoverReference.Of(new List<float>(), Share, 0.02f, 0.05f));
+        double capacity = Capacity((0.2, 0.3), (1.5, 0.9), (0.7, 0.5));
+        Assert.InRange(capacity, 0.3, 0.9);
+        // Better-placed species count more: nearer the strong species' 0.9 than the plain mean.
+        Assert.True(capacity > (0.3 + 0.9 + 0.5) / 3);
     }
 
     [Fact]
-    public void MeanShareIsFloored()
+    public void GroundNoSpeciesCanTakeCarriesNothing()
     {
-        Assert.Equal(0.05f, CoverReference.Of(new List<float> { 0f, 0f }, (c, r) => 0f, 0.02f, 0.05f).meanShare);
+        Assert.Equal(0.0, Capacity((0, 0.8), (0, 0.4)));
+        Assert.Equal(0.0, Capacity());
+    }
+
+    [Fact]
+    public void PoorGroundCarriesLessThanGoodGroundWithoutAnyMapReference()
+    {
+        // The same two species on poor and on good ground: the result follows each cell's own values (#310).
+        Assert.True(Capacity((0.1, 0.2), (0.2, 0.3)) < 0.5 * Capacity((0.8, 0.8), (0.9, 0.9)));
     }
 
     [Fact]

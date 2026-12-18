@@ -49,7 +49,6 @@ public class MapComponent_Ecology : MapComponent
     private readonly Dictionary<ThingDef, float[]> carrying = new Dictionary<ThingDef, float[]>();
     private readonly Dictionary<ThingDef, float[]> thermal = new Dictionary<ThingDef, float[]>();
     private readonly Dictionary<ThingDef, float[]> thermalShare = new Dictionary<ThingDef, float[]>();
-    private float[] survival;
     private readonly Dictionary<ThingDef, float[]> warmth = new Dictionary<ThingDef, float[]>();
     private float[] bestWarmth;
     private float[] meanOffset;
@@ -66,11 +65,6 @@ public class MapComponent_Ecology : MapComponent
     private int sizeX, sizeZ;
     private float latitude;
 
-    /// <summary>Per biome: the map's best ground for that biome's species and the mean share over it (see <see cref="ReferenceFor"/>).</summary>
-    private readonly Dictionary<BiomeDef, (float capacity, float meanShare)> references = new Dictionary<BiomeDef, (float, float)>();
-
-    /// <summary>Cells sampled for the references, chosen once per map by tile so every biome is scored on the same ground.</summary>
-    private int[] referenceCells;
 
     public MapComponent_Ecology(Map map) : base(map)
     {
@@ -650,24 +644,6 @@ public class MapComponent_Ecology : MapComponent
     }
 
     /// <summary>
-    /// Survival on each cell (#125): the best viability among the wild plants of the biome there (<see cref="Viability"/>).
-    /// 1 where any species lives well, falling where even the hardiest struggles, 0 where none can live.
-    /// </summary>
-    private float[] Survival()
-    {
-        if (survival != null)
-            return survival;
-        var result = new float[sizeX * sizeZ];
-        for (int i = 0; i < result.Length; i++)
-        {
-            List<BiomePlantRecord> plants = map.BiomeAt(map.cellIndices.IndexToCell(i)).wildPlants;
-            float offset = meanOffset == null ? 0f : meanOffset[i];
-            result[i] = plants.Count == 0 ? 1f : plants.Max(r => Viability(r.plant, Warmth(r.plant)[i], offset));
-        }
-        return survival = result;
-    }
-
-    /// <summary>
     /// Whether a species can live on a cell at all (P23, #125), 0..1. Absolute, unlike the competition term: the same for
     /// every biome. Two limits, each with a linear ramp:
     /// - survival: the cell's coldest and hottest monthly means against the species' cold and hot limits
@@ -1026,26 +1002,31 @@ public class MapComponent_Ecology : MapComponent
     }
 
     /// <summary>
-    /// Carrying capacity (P15): the share of cells around <paramref name="cell"/> that should hold a plant. The biome's
-    /// vanilla density (x fertility, x the biome's density scale) sets the level, and the habitat shapes it: capacity is
-    /// the commonality-weighted fitness of the biome's species here (each weighted by how strongly its own clumps draw
-    /// recruits). Against the map's best ground (the 80th percentile) it gives a share from
-    /// <see cref="PlantEcologyDef.capacityFloor"/> to 1, raised to <see cref="PlantEcologyDef.densityContrast"/>: good
-    /// ground closes up, poor and shaded ground opens into meadows and clearings, and deserts stay sparse because their
-    /// vanilla density is low. Times the survival on the cell (<see cref="Survival"/>, #125).
+    /// Carrying capacity (P15, #310): the share of cells around <paramref name="cell"/> that should hold a plant. The biome's
+    /// vanilla density (x fertility, x the biome's density scale) sets the level, and the ground decides how much of it
+    /// the cell carries: the carrying fitness of the plants that would take it (<see cref="Capacity"/>). Good ground closes
+    /// up, poor and shaded ground opens into meadows and clearings, a map of poor ground carries less than one of good
+    /// ground, and deserts stay sparse because their vanilla density is low. Nothing here is measured against the rest of
+    /// the map.
     /// </summary>
     public float TargetOccupancy(IntVec3 cell)
     {
         int index = map.cellIndices.CellToIndex(cell);
-        PlantEcologyDef tuning = PlantEcologyDef.Current;
         BiomeDef biome = map.BiomeAt(cell);
-        var reference = ReferenceFor(biome);
-        float fertility = PlantableFertility(cell);
-        float level = biome.plantDensity * map.wildPlantSpawner.CurrentPlantDensityFactor * fertility * tuning.DensityScaleFor(biome);
-        // Divided by the map's mean share, so the map keeps its vanilla total by default and only redistributes it;
-        // densityScales is the deliberate boost. The reference cancels stress shared by all species, so survival
-        // applies after it: a map whose species all struggle carries less, one where none can live nothing (#125).
-        return Mathf.Clamp01(level * Share(Capacity(index, biome), reference.capacity) / reference.meanShare * Survival()[index]);
+        float level = biome.plantDensity * map.wildPlantSpawner.CurrentPlantDensityFactor * PlantableFertility(cell) * PlantEcologyDef.Current.DensityScaleFor(biome);
+        return Mathf.Clamp01(level * Capacity(index, biome));
+    }
+
+    /// <summary>The plants the map should hold: the target occupancy summed over its plantable cells (the seeder plants toward it).</summary>
+    public float DesiredPlants()
+    {
+        float sum = 0f;
+        foreach (IntVec3 cell in map.AllCells)
+        {
+            if (PlantableFertility(cell) > 0f)
+                sum += TargetOccupancy(cell);
+        }
+        return sum;
     }
 
     /// <summary>
@@ -1094,63 +1075,32 @@ public class MapComponent_Ecology : MapComponent
         return cells == 0 || plants >= TargetOccupancy(cell) * cells;
     }
 
+    /// <summary>
+    /// What the cell can carry (<see cref="Principles.ResourceLimitation.WinnersCapacity"/>): the carrying fitness of the
+    /// biome's species there, each counted by its chance to take the cell: how common it is, the pull of its own clumps,
+    /// and the weight the spawner chooses it with (<see cref="ChoiceWeight"/>). A species' own viability on the cell is in
+    /// both its weight and what it carries, so ground no species can live on carries nothing (#125).
+    /// </summary>
     private float Capacity(int index, BiomeDef biome)
     {
-        float weights = 0f, sum = 0f;
+        candidates.Clear();
         foreach (BiomePlantRecord record in biome.wildPlants)
         {
-            float weight = record.commonality * Mathf.Pow(ClusterPull(record.plant, index), PlantEcologyDef.Current.establishmentPull);
-            weights += weight;
-            sum += weight * CarryingFitness(record.plant, index);
+            double weight = record.commonality * Mathf.Pow(ClusterPull(record.plant, index), PlantEcologyDef.Current.establishmentPull) * ChoiceWeight(record.plant, index);
+            candidates.Add((weight, CarryingFitness(record.plant, index)));
         }
-        return weights > 0f ? sum / weights : 1f;
+        return (float)Principles.ResourceLimitation.WinnersCapacity(candidates);
     }
 
-    /// <summary>Share of the biome's level a cell of this capacity carries, from capacityFloor to 1 at the map's best ground.</summary>
-    private float Share(float capacity, float reference)
-    {
-        PlantEcologyDef tuning = PlantEcologyDef.Current;
-        return Mathf.Lerp(tuning.capacityFloor, 1f, Mathf.Pow(Mathf.Clamp01(capacity / reference), tuning.densityContrast));
-    }
+    private readonly List<(double weight, double carrying)> candidates = new List<(double, double)>();
 
     /// <summary>
-    /// The map's best ground for one biome's species (the 80th percentile of their commonality-weighted capacity over
-    /// sampled fertile cells, without cluster pull), and <c>meanShare</c>, the mean share over the same cells. Each biome is
-    /// scored with its own species (#158), so a grassland patch is measured against what grassland plants can do and each
-    /// biome keeps its own vanilla total. The plants standing never enter: the reference is a property of the ground and
-    /// the species list, so it is the same at generation and after a load (#85).
+    /// The weight a species is chosen with on a cell from how well the cell suits it and the stand's stage: fitness ^ k
+    /// (<see cref="Principles.NicheResponse.ChoiceWeight"/>) times its succession weight. One place for the spawner's choice
+    /// (<see cref="Patches.Patch_WildPlantSpawner_PlantChoiceWeight"/>) and the carrying capacity.
     /// </summary>
-    private (float capacity, float meanShare) ReferenceFor(BiomeDef biome)
-    {
-        if (references.TryGetValue(biome, out var cached))
-            return cached;
-        if (referenceCells == null)
-        {
-            var rng = new System.Random(map.Tile);
-            var cells = new List<int>();
-            for (int k = 0; k < 4000 && cells.Count < 800; k++)
-            {
-                int index = rng.Next(sizeX * sizeZ);
-                if (PlantableFertility(map.cellIndices.IndexToCell(index)) > 0f)
-                    cells.Add(index);
-            }
-            referenceCells = cells.ToArray();
-        }
-        var capacities = new List<float>(referenceCells.Length);
-        foreach (int index in referenceCells)
-        {
-            float weights = 0f, sum = 0f;
-            foreach (BiomePlantRecord record in biome.wildPlants)
-            {
-                weights += record.commonality;
-                sum += record.commonality * CarryingFitness(record.plant, index, openSky: true);
-            }
-            capacities.Add(weights > 0f ? sum / weights : 1f);
-        }
-        var result = references[biome] = CoverReference.Of(capacities, Share, 0.02f, 0.05f);
-        Log.Message($"[LivingLandscapes] Cover reference on {map} for {biome.defName} ({biome.wildPlants.Count} species, #85, #158): best ground {result.capacity:F3}, mean share {result.meanShare:F3}.");
-        return result;
-    }
+    public float ChoiceWeight(ThingDef def, int index) =>
+        (float)Principles.NicheResponse.ChoiceWeight(Fitness(def, index), PlantEcologyDef.Current.fitnessExponent) * Succession(def, index);
 
     private List<ThingDef> wildSpecies;
 

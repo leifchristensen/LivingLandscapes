@@ -25,7 +25,8 @@ public static class PlantSeeder
         if (strength <= 0f || tuning.seedShare <= 0f)
             return 0;
         WildPlantSpawner spawner = map.wildPlantSpawner;
-        float desired = spawner.CurrentWholeMapNumDesiredPlants;
+        // The plants the ground should hold (#310), not vanilla's even count: a poor map is seeded with fewer.
+        float desired = ecology.DesiredPlants();
         var species = map.Biome.wildPlants.Select(r => r.plant)
             .Where(def => !def.plant.cavePlant && !def.IsDeadPlant && PlantHabitat.For(def).ClusterSigma(def) > 0f && !IsWaterPlant(def))
             .OrderByDescending(def => (int)PlantHabitat.For(def).stratum == (int)PlantStratum.Canopy ? 2 : PlantHabitat.For(def).stratum == PlantStratum.Shrub ? 1 : 0)

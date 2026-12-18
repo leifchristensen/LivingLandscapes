@@ -277,16 +277,6 @@ public class PlantEcologyDef : Def
     /// <summary>Succession years per game year in play (owner 2026-10-26: about 10, so a burn is a thicket within a year or two).</summary>
     public float successionSpeed = 10f;
 
-    /// <summary>
-    /// Carrying capacity (P15): the share of cells that hold a plant around a cell is biome plant density x fertility x
-    /// density scale x Lerp(capacityFloor, 1, (capacity / the map's 80th percentile) ^ this) / the map's mean of that
-    /// share, capacity being the commonality-weighted fitness of the biome's species there. It replaces vanilla's cap (the biome's density within
-    /// 20 cells), which spreads plants evenly: above 1, poor and shaded ground opens into meadows and clearings faster.
-    /// </summary>
-    public float densityContrast = 2f;
-
-    /// <summary>Share of the biome's level that the poorest ground still carries (see <see cref="densityContrast"/>).</summary>
-    public float capacityFloor = 0.2f;
 
     /// <summary>Runtime equivalence (G5): how much of the target occupancy also gates spawn attempts in play (1 = as at map generation).</summary>
     public float runtimeAcceptance = 0f;
