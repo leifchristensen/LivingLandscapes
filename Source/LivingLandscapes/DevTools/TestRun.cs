@@ -12,13 +12,19 @@ namespace LivingLandscapes.DevTools;
 /// "-ll-bench-plants" times the plant spawner (<see cref="PlantBenchmark"/>);
 /// "-ll-quit" then closes the game after a pause ("-ll-quit-delay=&lt;seconds&gt;", default 10) during which the
 /// camera shows the whole map, so a person watching can judge the terrain;
-/// "-ll-export-render" writes one picture of the whole map as the game draws it (<see cref="MapRenderExporter"/>).
+/// "-ll-export-render" writes one picture of the whole map, drawn by the game's own renderer (<see cref="MapRenderExporter"/>,
+/// which lists its limits). It is the last thing a run does: the picture changes the clock, the weather and the fog.
 /// </summary>
 public static class TestRun
 {
     private const float DefaultQuitDelay = 10f;
 
     private static float quitAt = -1f, roundTripAt = -1f, flowCameraAt = -1f, renderAt = -1f;
+
+    /// <summary>Seconds into the running game before a picture is taken when the run does not close by itself: the new map's drawer is not ready in its first frame.</summary>
+    private const float RenderDelay = 2f;
+
+    private static bool renderDone, flowChecked;
     private static IntVec3 flowCamera;
 
     /// <summary>"-ll-bench-plants" or "-ll-bench-plants=census".</summary>
@@ -60,9 +66,10 @@ public static class TestRun
                     LayerImageExporter.WriteLog();
             }
             Log.Message("[LivingLandscapes] Test run: benchmark done.");
-            // The new map's drawer is not ready in this frame: capture a little into the running game. The game does not close before it is written.
-            if (MapRenderExporter.Requested)
-                renderAt = Time.realtimeSinceStartup + 2f;
+            // A run that closes by itself ("-ll-quit", or after "-ll-roundtrip" has reloaded) takes the picture as its last act
+            // (Tick); one that stays open takes it a little into the running game.
+            if (MapRenderExporter.Requested && !GenCommandLine.CommandLineArgPassed("ll-quit") && !GenCommandLine.CommandLineArgPassed("ll-roundtrip"))
+                renderAt = Time.realtimeSinceStartup + RenderDelay;
             if (GenCommandLine.CommandLineArgPassed("ll-check-cliffs"))
                 CheckCliffCost(map);
             if (BenchRequested && GenCommandLine.CommandLineArgPassed("ll-export"))
@@ -151,18 +158,29 @@ public static class TestRun
         if (renderAt >= 0f && Time.realtimeSinceStartup >= renderAt && Find.CurrentMap != null)
         {
             renderAt = -1f;
+            renderDone = true;
             MapRenderExporter.Begin(Find.CurrentMap);
         }
-        if (renderAt >= 0f || MapRenderExporter.Pending)
+        if (MapRenderExporter.Pending)
         {
             MapRenderExporter.Tick();
             return;
         }
         if (quitAt >= 0f && Time.realtimeSinceStartup >= quitAt)
         {
-            quitAt = -1f;
-            if (GenCommandLine.CommandLineArgPassed("ll-check-flow") && Find.CurrentMap != null)
+            if (!flowChecked && GenCommandLine.CommandLineArgPassed("ll-check-flow") && Find.CurrentMap != null)
+            {
+                flowChecked = true;
                 CheckFlowTexture(Find.CurrentMap);
+            }
+            // The picture comes after every other check of the run, then the game closes.
+            if (MapRenderExporter.Requested && !renderDone && Find.CurrentMap != null)
+            {
+                renderDone = true;
+                MapRenderExporter.Begin(Find.CurrentMap);
+                return;
+            }
+            quitAt = -1f;
             Root.Shutdown();
         }
     }
