@@ -194,6 +194,20 @@ public static class Invariants
         var inflow = new bool[rivers.ChannelOf.Length];
         int measured = 0, coarsening = 0, worstChannel = -1, nearMouth = 0, flaggedReceiving = 0, worstPeakAt = -1, worstLen = 0;
         float worst = 0f;
+        // The trial beside this check (owner 2026-12-18): see TrialCoarsening. Its own counts; it changes nothing above.
+        GrainLoads final = rivers.FinalGrains;
+        float[] pull = null;
+        bool[] trialInflow = null;
+        if (final?.Speed != null && final.Walked != null && final.Donors != null)
+        {
+            pull = new float[rivers.ChannelOf.Length];
+            for (int c = 0; c < pull.Length; c++)
+                pull[c] = final.Walked[c] ? final.Speed[c] : float.NaN;
+            trialInflow = new bool[pull.Length];
+        }
+        int trialMeasured = 0, trialFlagged = 0, trialWorstChannel = -1, trialAlsoFlagged = 0, trialWorstAt = -1;
+        float trialWorst = 0f;
+        var trialNames = new StringBuilder();
         List<int> worstCells = null;
         var detail = new StringBuilder();
         for (int k = 0; k < rivers.Channels.Count; k++)
@@ -240,6 +254,32 @@ public static class Invariants
             }
             int worstAt;
             float rise = GrainLoads.WorstDownstreamCoarsening(cells, rivers.OwnGrainSize, rivers.OwnAlluvium, inflow, out worstAt, new SedimentSettings().minDepositShare, new SedimentSettings().depositGapCells);
+            if (pull != null)
+            {
+                // The plan's junctions and the cells the walk itself hands a second load to.
+                foreach (int c in cells)
+                    trialInflow[c] = inflow[c] || final.Donors[c] > 1;
+                float trial = GrainLoads.WorstCoarseningUnderWeakerWater(cells, rivers.OwnGrainSize, rivers.OwnAlluvium, trialInflow, pull, out int trialAt,
+                    new SedimentSettings().minDepositShare, new SedimentSettings().depositGapCells);
+                if (!float.IsNaN(trial))
+                {
+                    trialMeasured++;
+                    if (trial > tolerance)
+                    {
+                        trialFlagged++;
+                        if (!float.IsNaN(rise) && rise > tolerance)
+                            trialAlsoFlagged++;
+                        if (trialFlagged <= 6)
+                            trialNames.Append($" ch{k}({trial:F2} at ({cells[trialAt] % map.Size.x},{cells[trialAt] / map.Size.x}), speed {pull[cells[trialAt]]:F2})");
+                    }
+                    if (trial > trialWorst)
+                    {
+                        trialWorst = trial;
+                        trialWorstChannel = k;
+                        trialWorstAt = cells[trialAt];
+                    }
+                }
+            }
             if (float.IsNaN(rise))
                 continue;
             measured++;
@@ -282,6 +322,15 @@ public static class Invariants
                             (detail.Length > 0 ? $"; flagged:{detail}" : "") +
                             $"; profile of ch{worstChannel} (source to mouth, < marks the peak of the climb, * a junction cell): " +
                             GrainProfile(rivers, worstCells, worstPeakAt, inflow))}");
+        // The trial's own line. The words "ok" and "FAIL" are kept out of it on purpose: it is not a gate, and the battery's
+        // pass/fail report reads those words.
+        if (pull != null)
+            summary.AppendLine($"trial 9b (grain coarsens only where the water is stronger; reported beside invariant 9, not a gate): " +
+                               $"{(trialFlagged == 0 ? "clear" : "flagged")} | {trialMeasured} channels measured, {trialFlagged} flagged over the same {tolerance:F2}" +
+                               $" ({trialAlsoFlagged} of them also flagged by invariant 9, which flags {coarsening}), worst {trialWorst:F2}" +
+                               (trialWorstChannel >= 0 ? $" (channel {trialWorstChannel} at ({trialWorstAt % map.Size.x},{trialWorstAt / map.Size.x}))" : "") +
+                               (trialNames.Length > 0 ? $"; flagged:{trialNames}" : "") +
+                               "; strength is the finished network's water speed, while the deposits were laid over the passes");
         // Its own line, so the line above stays as it was (grain order 4, #186: measurement only). Printed for the worst channel
         // whether or not it fails, so a map that passes by a small margin can be compared with one that fails.
         if (worstCells != null && worstPeakAt >= 0 && rivers.FinalGrains?.Slope != null)

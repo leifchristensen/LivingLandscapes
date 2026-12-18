@@ -541,6 +541,76 @@ public sealed class GrainLoads
         worstAt = at;
         return seen < 2 ? float.NaN : worst;
     }
+
+    /// <summary>
+    /// Trial beside invariant 9 (owner 2026-12-18; reported, not a pass/fail gate): the same walk, the same running mean, the
+    /// same reaches and the same thin-deposit and gap rules as <see cref="WorstDownstreamCoarsening(List{int},float[],float[],bool[],out int,out int,out float,float,int)"/>,
+    /// but a climb only counts against water that was at least as strong. What a river lays at a cell follows the water's pull
+    /// on the bed there, not the distance from the source: where the water speeds up it carries the fines through and leaves
+    /// coarser material, which is correct sorting. So the running mean at a cell is compared with the lowest running mean among
+    /// the earlier cells of its reach whose water was no weaker (<paramref name="strength"/>, the speed the sediment walk's
+    /// competence law reads, <see cref="GrainLoads.Speed"/>): coarser under weaker or equal water is the fault. Cells without a
+    /// strength (NaN: not walked by the sediment budget) are left out. <paramref name="inflow"/> should also mark the cells
+    /// the walk itself hands a second load to (<see cref="GrainLoads.Donors"/> above 1), a new source the plan's tributaries miss.
+    /// Returns the worst such climb, or NaN when fewer than two cells are measured.
+    /// </summary>
+    public static float WorstCoarseningUnderWeakerWater(List<int> cellsDownstream, float[] grain, float[] deposit, bool[] inflow, float[] strength,
+        out int worstAt, float minShare, int gapCells)
+    {
+        float sum = 0f, worst = 0f, thickest = 0f;
+        int skipped = 0, seen = 0, reach = 0, at = -1, i = -1;
+        bool pendingReset = false;
+        // The reach so far: each measured cell's running mean and the strength of its water.
+        var means = new List<float>();
+        var pulls = new List<float>();
+        if (minShare > 0f)
+            foreach (int cell in cellsDownstream)
+                thickest = Mathf.Max(thickest, deposit[cell]);
+        foreach (int c in cellsDownstream)
+        {
+            i++;
+            if (inflow != null && inflow[c])
+            {
+                if (reach > 0)
+                    pendingReset = true;
+                continue;
+            }
+            if (deposit[c] <= 0f || deposit[c] < minShare * thickest)
+            {
+                skipped++;
+                continue;
+            }
+            if (float.IsNaN(strength[c]))
+                continue;
+            if (gapCells > 0 && skipped >= gapCells && reach > 0)
+                pendingReset = true;
+            skipped = 0;
+            if (pendingReset)
+            {
+                sum = 0f;
+                reach = 0;
+                means.Clear();
+                pulls.Clear();
+                pendingReset = false;
+            }
+            sum += grain[c];
+            seen++;
+            reach++;
+            float mean = sum / reach;
+            for (int j = 0; j < means.Count; j++)
+            {
+                if (pulls[j] >= strength[c] && mean - means[j] > worst)
+                {
+                    worst = mean - means[j];
+                    at = i;
+                }
+            }
+            means.Add(mean);
+            pulls.Add(strength[c]);
+        }
+        worstAt = at;
+        return seen < 2 ? float.NaN : worst;
+    }
 }
 
 public static partial class Sediment
