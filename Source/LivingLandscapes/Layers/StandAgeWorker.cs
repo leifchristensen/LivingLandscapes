@@ -96,7 +96,9 @@ public class StandAgeWorker : EnvironmentLayerWorker
 
         // Fuel: the plants that would grow on each cell (the stand itself is placed after this, by its age), and the rate
         // fire spreads through them. Ground that can carry a stand: not water, and some plant of the biome can grow there.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         float[] rate = SpreadRates(map, moisture, soil, sun, p, out float[] cover);
+        long fuelMs = watch.ElapsedMilliseconds;
         var stand = new bool[n];
         int standCells = 0, burnable = 0;
         for (int i = 0; i < n; i++)
@@ -155,7 +157,7 @@ public class StandAgeWorker : EnvironmentLayerWorker
         }
         Log.Message($"[LivingLandscapes] Stand age on {map}: rotation {rotation:F0} years ({map.Biome.defName}, rainfall {map.TileInfo?.rainfall ?? 0f:F0} mm), " +
                     $"{events} disturbances over {horizon:F0} years ({failed} found no ground), fire share {regime.fireShare:0.##}, {painted} cells painted; " +
-                    $"{standCells} cells carry a stand, fire can spread on {burnable} of them (#315).");
+                    $"{standCells} cells carry a stand, fire can spread on {burnable} of them (#315); fuel {fuelMs} ms, whole layer {watch.ElapsedMilliseconds} ms.");
         return age;
     }
 
