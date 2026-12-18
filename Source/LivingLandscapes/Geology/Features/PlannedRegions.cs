@@ -74,6 +74,8 @@ public class PlannedRegions
         var areas = new int[table.Count];
         for (int t = 0; t < table.Count; t++)
             weights[t] = new float[sizeX * sizeZ];
+        foreach (PlannedRegion row in table)
+            row.region.Index();
         for (int z = 0; z < sizeZ; z++)
         {
             for (int x = 0; x < sizeX; x++)
@@ -89,6 +91,8 @@ public class PlannedRegions
                 }
             }
         }
+        foreach (PlannedRegion row in table)
+            row.region.Unindex();
 
         Drawn = new int[sizeX * sizeZ];
         DrawnWeight = new float[sizeX * sizeZ];

@@ -71,8 +71,19 @@ public class RegionShape
     /// </summary>
     public List<int> pieceStarts;
 
+    /// <summary>
+    /// Set while a whole grid of weights is laid (<see cref="Index"/>), cleared after: the same weights, found without testing
+    /// every segment at every cell. Never kept, because the vertices and widths change while the band is grown and sized.
+    /// </summary>
+    private PolylineIndex index;
+
+    /// <summary>Prepares the polyline for many <see cref="WeightAt"/> calls; <see cref="Unindex"/> when they are done.</summary>
+    public void Index() => index = kind == ShapeKind.Polyline ? PolylineIndex.Of(points, sizes, edges, pieceStarts) : null;
+
+    public void Unindex() => index = null;
+
     public float WeightAt(Vector2 q) => kind == ShapeKind.Polyline
-        ? FeatureShapeMath.PolylineWeight(q, points, sizes, edges, pieceStarts)
+        ? (index != null ? index.Weight(q) : FeatureShapeMath.PolylineWeight(q, points, sizes, edges, pieceStarts))
         : FeatureShapeMath.Weight(kind, side, direction, q, offset, size, edge, radius, points);
 }
 
@@ -219,19 +230,125 @@ public static class FeatureShapeMath
                 if (piece + 1 < pieceStarts.Count && pieceStarts[piece + 1] == i + 1)
                     continue;
             }
-            Vector2 a = vertices[i], b = vertices[i + 1];
+            strongest = Mathf.Max(strongest, SegmentWeight(q, vertices[i], vertices[i + 1], sizes[i], sizes[i + 1], edges[i], edges[i + 1]));
+            if (strongest >= 1f)
+                break;
+        }
+        return strongest;
+    }
+
+    /// <summary>One segment's weight at <paramref name="q"/> (see <see cref="PolylineWeight"/>); 0 outside its reach.</summary>
+    public static float SegmentWeight(Vector2 q, Vector2 a, Vector2 b, float sizeA, float sizeB, float edgeA, float edgeB)
+    {
+        float reach = Mathf.Max(sizeA + edgeA, sizeB + edgeB);
+        // Cheap test first: outside the segment's box grown by its reach, it cannot add weight.
+        if (q.x < Mathf.Min(a.x, b.x) - reach || q.x > Mathf.Max(a.x, b.x) + reach ||
+            q.y < Mathf.Min(a.y, b.y) - reach || q.y > Mathf.Max(a.y, b.y) + reach)
+            return 0f;
+        Vector2 ab = b - a;
+        float len2 = Vector2.Dot(ab, ab);
+        float t = len2 > 1e-12f ? Mathf.Clamp01(Vector2.Dot(q - a, ab) / len2) : 0f;
+        float distance = (q - (a + ab * t)).magnitude;
+        float s = sizeA + (sizeB - sizeA) * t;
+        float e = Mathf.Max(edgeA + (edgeB - edgeA) * t, 1e-4f);
+        return Falloff(distance, s, e);
+    }
+}
+
+/// <summary>
+/// A bending band's segments sorted into a coarse grid, so the weight at a position tests only the segments that can reach
+/// it. It gives exactly <see cref="FeatureShapeMath.PolylineWeight"/>: a segment is listed in every grid square its box, grown
+/// by its reach, touches, and outside that box its weight is 0.
+/// </summary>
+public sealed class PolylineIndex
+{
+    private const int Squares = 32;
+    private Vector2[] a, b;
+    private float[] sizeA, sizeB, edgeA, edgeB;
+    private float minX, minY, stepX, stepY;
+    private int[][] inSquare;
+
+    public static PolylineIndex Of(IList<Vector2> vertices, IList<float> sizes, IList<float> edges, IList<int> pieceStarts)
+    {
+        if (vertices == null || vertices.Count < 2)
+            return null;
+        var segments = new List<int>();
+        int piece = 0;
+        for (int i = 0; i + 1 < vertices.Count; i++)
+        {
+            if (pieceStarts != null)
+            {
+                while (piece + 1 < pieceStarts.Count && pieceStarts[piece + 1] <= i)
+                    piece++;
+                if (piece + 1 < pieceStarts.Count && pieceStarts[piece + 1] == i + 1)
+                    continue;
+            }
+            segments.Add(i);
+        }
+        int n = segments.Count;
+        var index = new PolylineIndex
+        {
+            a = new Vector2[n], b = new Vector2[n], sizeA = new float[n], sizeB = new float[n], edgeA = new float[n], edgeB = new float[n],
+        };
+        var low = new Vector2[n];
+        var high = new Vector2[n];
+        float maxX = float.MinValue, maxY = float.MinValue;
+        index.minX = float.MaxValue;
+        index.minY = float.MaxValue;
+        for (int k = 0; k < n; k++)
+        {
+            int i = segments[k];
+            index.a[k] = vertices[i];
+            index.b[k] = vertices[i + 1];
+            index.sizeA[k] = sizes[i];
+            index.sizeB[k] = sizes[i + 1];
+            index.edgeA[k] = edges[i];
+            index.edgeB[k] = edges[i + 1];
             float reach = Mathf.Max(sizes[i] + edges[i], sizes[i + 1] + edges[i + 1]);
-            // Cheap test first: outside the segment's box grown by its reach, it cannot add weight.
-            if (q.x < Mathf.Min(a.x, b.x) - reach || q.x > Mathf.Max(a.x, b.x) + reach ||
-                q.y < Mathf.Min(a.y, b.y) - reach || q.y > Mathf.Max(a.y, b.y) + reach)
-                continue;
-            Vector2 ab = b - a;
-            float len2 = Vector2.Dot(ab, ab);
-            float t = len2 > 1e-12f ? Mathf.Clamp01(Vector2.Dot(q - a, ab) / len2) : 0f;
-            float distance = (q - (a + ab * t)).magnitude;
-            float s = sizes[i] + (sizes[i + 1] - sizes[i]) * t;
-            float e = Mathf.Max(edges[i] + (edges[i + 1] - edges[i]) * t, 1e-4f);
-            strongest = Mathf.Max(strongest, Falloff(distance, s, e));
+            low[k] = new Vector2(Mathf.Min(index.a[k].x, index.b[k].x) - reach, Mathf.Min(index.a[k].y, index.b[k].y) - reach);
+            high[k] = new Vector2(Mathf.Max(index.a[k].x, index.b[k].x) + reach, Mathf.Max(index.a[k].y, index.b[k].y) + reach);
+            index.minX = Mathf.Min(index.minX, low[k].x);
+            index.minY = Mathf.Min(index.minY, low[k].y);
+            maxX = Mathf.Max(maxX, high[k].x);
+            maxY = Mathf.Max(maxY, high[k].y);
+        }
+        index.stepX = Mathf.Max((maxX - index.minX) / Squares, 1e-9f);
+        index.stepY = Mathf.Max((maxY - index.minY) / Squares, 1e-9f);
+        var lists = new List<int>[Squares * Squares];
+        for (int k = 0; k < n; k++)
+        {
+            // One square more on every side than the box needs, so rounding at a square's border cannot leave a segment out.
+            int x0 = Mathf.Max(index.Column(low[k].x) - 1, 0), x1 = Mathf.Min(index.Column(high[k].x) + 1, Squares - 1);
+            int y0 = Mathf.Max(index.Row(low[k].y) - 1, 0), y1 = Mathf.Min(index.Row(high[k].y) + 1, Squares - 1);
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                    (lists[y * Squares + x] ??= new List<int>()).Add(k);
+            }
+        }
+        index.inSquare = new int[Squares * Squares][];
+        for (int s = 0; s < lists.Length; s++)
+            index.inSquare[s] = lists[s]?.ToArray();
+        return index;
+    }
+
+    private int Column(float x) => (int)Mathf.Clamp((x - minX) / stepX, -1f, Squares);
+
+    private int Row(float y) => (int)Mathf.Clamp((y - minY) / stepY, -1f, Squares);
+
+    public float Weight(Vector2 q)
+    {
+        int x = Column(q.x), y = Row(q.y);
+        // Outside every segment's box (the far border itself belongs to the last square).
+        if (q.x < minX || q.y < minY || x > Squares || y > Squares)
+            return 0f;
+        int[] segments = inSquare[Mathf.Min(y, Squares - 1) * Squares + Mathf.Min(x, Squares - 1)];
+        if (segments == null)
+            return 0f;
+        float strongest = 0f;
+        foreach (int k in segments)
+        {
+            strongest = Mathf.Max(strongest, FeatureShapeMath.SegmentWeight(q, a[k], b[k], sizeA[k], sizeB[k], edgeA[k], edgeB[k]));
             if (strongest >= 1f)
                 break;
         }

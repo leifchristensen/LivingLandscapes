@@ -128,6 +128,41 @@ public class RiverBandTests
     }
 
     [Fact]
+    public void PolylineIndex_GivesExactlyThePolylineWeight()
+    {
+        var random = new Random(7);
+        var points = new List<Vector2>();
+        var sizes = new List<float>();
+        var edges = new List<float>();
+        var pieces = new List<int> { 0, 40, 41, 90 };
+        Vector2 at = new Vector2(-0.6f, -0.4f);
+        for (int i = 0; i < 140; i++)
+        {
+            if (pieces.Contains(i))
+                at = new Vector2((float)random.NextDouble() - 0.5f, (float)random.NextDouble() - 0.5f);
+            at = new Vector2(at.x + 0.016f * (float)Math.Cos(i * 0.21), at.y + 0.016f * (float)Math.Sin(i * 0.13));
+            points.Add(at);
+            sizes.Add(0.02f + 0.1f * (float)random.NextDouble());
+            edges.Add(0.01f + 0.08f * (float)random.NextDouble());
+        }
+        PolylineIndex index = PolylineIndex.Of(points, sizes, edges, pieces);
+        int inside = 0;
+        for (int k = 0; k < 40000; k++)
+        {
+            var q = new Vector2((float)random.NextDouble() * 2.4f - 1.2f, (float)random.NextDouble() * 2.4f - 1.2f);
+            float expected = FeatureShapeMath.PolylineWeight(q, points, sizes, edges, pieces);
+            Assert.Equal(expected, index.Weight(q));
+            if (expected > 0f)
+                inside++;
+        }
+        Assert.True(inside > 2000, $"only {inside} points inside the band");
+        // On the vertices and far outside.
+        foreach (Vector2 v in points)
+            Assert.Equal(FeatureShapeMath.PolylineWeight(v, points, sizes, edges, pieces), index.Weight(v));
+        Assert.Equal(0f, index.Weight(new Vector2(50f, -50f)));
+    }
+
+    [Fact]
     public void Polyline_TakesTheStrongestSegment_AndNeverJoinsTwoPieces()
     {
         var points = new List<Vector2> { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };

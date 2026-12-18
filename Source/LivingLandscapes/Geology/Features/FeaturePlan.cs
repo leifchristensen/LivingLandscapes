@@ -341,6 +341,8 @@ public class FeaturePlan
         // A region that contributes nothing (a bay: the type only says the geology models it) needs no weights.
         for (int r = 0; r < regions.Count; r++)
             weights[r] = regions[r].contributions.Count > 0 ? new float[gx * gz] : null;
+        foreach (FeatureRegion region in regions)
+            region.Index();
         for (int z = 0; z < gz; z++)
         {
             for (int x = 0; x < gx; x++)
@@ -354,6 +356,8 @@ public class FeaturePlan
                 }
             }
         }
+        foreach (FeatureRegion region in regions)
+            region.Unindex();
         fields.regionWeights = weights;
         // -ll-features=off: the regions are planned and weighed, and change nothing.
         for (int r = 0; FeatureSwitches.On && r < regions.Count; r++)
