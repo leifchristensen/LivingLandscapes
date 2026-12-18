@@ -304,8 +304,8 @@ public static class LandscapeGenerator
                 <= (new Vector2(exitOnWindow % gx, exitOnWindow / gx) - riverCentre).sqrMagnitude)
                 exitOnWindow = riverExit; // the sea comes first, inside the window
         }
-        // -ll-corridor=on: the world river's band is drawn from the world map before the regions (design PHASE2-DESIGN.md 4.2).
-        bool corridor = FeatureSwitches.Corridor && world.HasRiver;
+        // The world river's band is drawn from the world map before the regions (design PHASE2-DESIGN.md 4.2).
+        bool corridor = world.HasRiver;
         var modelGrid = new ModelGrid(gx, gz, sizeX, sizeZ, originX, originZ, mapCellsPerModelCell);
         WorldRiverBand band = null;
         FeatureRegion bandValley = null;
@@ -409,7 +409,7 @@ public static class LandscapeGenerator
             if (valley != null)
                 plan.ResizeRegimeCentre(map, water, WorldRiverBand.OuterExtentNear(valley, modelGrid, riverCentre) * mapCellsPerModelCell
                 * (float)(ValleyWidth.HalfStrengthShare / sizeX));
-            Log.Message($"[LivingLandscapes] World river band (-ll-corridor=on): {band.ModelPieces.Count} courses, {widths}.");
+            Log.Message($"[LivingLandscapes] World river band: {band.ModelPieces.Count} courses, {widths}.");
             // The regions laid again with the band's widths; the background is kept (it drew the random numbers).
             ConditionFields banded = plan.Fields(gx, gz, Fraction);
             banded.background = conditions.background;
@@ -457,7 +457,7 @@ public static class LandscapeGenerator
         float[] floor = p.antecedentRivers && riverExit >= 0 && courseStarts.Count > 0
             ? AntecedentCourses(courseStarts, riverCentre, exitOnWindow, riverExit, uplift, fixedOutlet, gx, gz, p.antecedentDepth, inflow,
                 0f, out courseFlow, out courseReceiver, out courseBed, band?.BentEntryLegs, band?.BentExitLeg) : null;
-        // The valley's half-width along the course (model cells): the band's own width there with -ll-corridor=on, else one width.
+        // The valley's half-width along the course (model cells): the band's own width there; one width where the plan formed no valley region.
         float fixedHalfWidth = (FeatureTypeDefOf.LL_WorldRiverValley.shape.size + FeatureTypeDefOf.LL_WorldRiverValley.shape.edge) * sizeX / mapCellsPerModelCell;
         FeatureRegion widthValley = bandValley;
         System.Func<int, float> valleyHalfWidth = widthValley != null
@@ -548,9 +548,9 @@ public static class LandscapeGenerator
             (x, z) => Mathf.Clamp(Mathf.RoundToInt(originZ + z / mapCellsPerModelCell), 0, gz - 1) * gx
                       + Mathf.Clamp(Mathf.RoundToInt(originX + x / mapCellsPerModelCell), 0, gx - 1),
             ToMap);
-        // -ll-corridor=on: the map's edge toward a tile a world river comes from never drains (owner-authorized rule, 2026-12-12; the
+        // The map's edge toward a tile a world river comes from never drains (owner-authorized rule, 2026-12-12; the
         // same rule as the model's border in ModelBaseLevels). The water the world brings in there must run on over the map.
-        if (FeatureSwitches.Corridor)
+        if (world.HasRiver)
         {
             bool[] upstreamEdge = world.UpstreamEdge(sizeX, sizeZ, new Vector2((sizeX - 1) * 0.5f, (sizeZ - 1) * 0.5f));
             int closedUpstream = 0;
@@ -562,7 +562,7 @@ public static class LandscapeGenerator
                     closedUpstream++;
                 }
             }
-            Log.Message($"[LivingLandscapes] Map edge toward the tiles world rivers come from closed at {closedUpstream} cell(s) (-ll-corridor=on).");
+            Log.Message($"[LivingLandscapes] Map edge toward the tiles world rivers come from closed at {closedUpstream} cell(s).");
         }
         Log.Message($"[LivingLandscapes] Map edge from the model (#97): open per side {OpenPerSide(MapEdgeOpen, sizeX, sizeZ)}; " +
                     $"model cells on the window's border sending water out {ModelOutPerSide(receiver, gx, gz, ToMap, sizeX, sizeZ)}.");
@@ -978,8 +978,8 @@ public static class LandscapeGenerator
         List<(int cell, float width)> entries, int riverExit, int gx, int gz, System.Func<int, float> valleyHalfWidth, Vector2 riverCentre)
     {
         int n = gx * gz;
-        // -ll-corridor=on: the border cells toward a tile a world river comes from are never outlets (owner-authorized rule, 2026-12-12).
-        bool[] upstream = FeatureSwitches.Corridor ? world.UpstreamEdge(gx, gz, riverCentre) : null;
+        // The border cells toward a tile a world river comes from are never outlets (owner-authorized rule, 2026-12-12).
+        bool[] upstream = world.HasRiver ? world.UpstreamEdge(gx, gz, riverCentre) : null;
         if (upstream != null && riverExit >= 0)
             upstream[riverExit] = false;
         bool noOutletLogged = false;
@@ -1050,7 +1050,7 @@ public static class LandscapeGenerator
                 if (noOutletLogged)
                     return;
                 noOutletLogged = true;
-                Log.Message($"[LivingLandscapes] Upstream edge closed (-ll-corridor=on): land area {r} of the erosion model has no outlet left, because every border cell it could drain through lies toward a tile a world river comes from.");
+                Log.Message($"[LivingLandscapes] Upstream edge closed: land area {r} of the erosion model has no outlet left, because every border cell it could drain through lies toward a tile a world river comes from.");
             });
         };
     }
@@ -1097,8 +1097,8 @@ public static class LandscapeGenerator
         // then (start height plus one step), below its lowest bank along the course: the river is entrenched from the first routing
         // on, however unevenly the land rises across it. The floor is returned as a start height (less the first step's uplift).
         // The exit leg (meeting -> window exit -> region exit) is one path shared by every entry; each entry has its own leg to the meeting cell.
-        // -ll-corridor=on: the legs follow the band's bent centre line (design 4.2), cell by cell along its points; a leg that
-        // touches itself has the loop cut, so no cell has two successors.
+        // The legs follow the band's grown centre line (design 4.2), cell by cell along its points; a leg that touches itself has
+        // the loop cut, so no cell has two successors. A leg the band does not hold (a river that rises on the map) runs straight.
         List<int> Through(List<Vector2> points)
         {
             var cells = new List<int>();

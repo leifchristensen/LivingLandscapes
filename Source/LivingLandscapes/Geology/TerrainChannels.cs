@@ -197,9 +197,8 @@ public static partial class TerrainChannels
             {
                 // Bends: grow them by bank scour and point bars to the sinuosity the regimes ask for, carve the course as a trench, then route again.
                 var grownStems = new List<Meanders.GrownStem>();
-                // With the band the world river's line already grew its bends (before the land): they count toward what it asks for.
-                if (FeatureSwitches.Corridor)
-                    worldCourse.CountBends(sinuosity, sizeX);
+                // The world river's line already grew its bends (before the land): they count toward what it asks for.
+                worldCourse.CountBends(sinuosity, sizeX);
                 carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p.meander,
                     grownStems, out cutoffs);
                 if (carvedMeanders > 0)

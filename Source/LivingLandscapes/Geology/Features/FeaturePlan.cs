@@ -44,14 +44,13 @@ public class FeaturePlan
     public IReadOnlyList<FeatureRegion> Regions => regions;
 
     /// <summary>
-    /// With "-ll-corridor=on": the world rivers' bent centre lines (map-width fractions from the map centre, one piece per
-    /// course), on which every region placed along world rivers is laid as one bending band (design PHASE2-DESIGN.md 4.2).
-    /// Null: the straight rays of today.
+    /// The world rivers' grown centre lines (map-width fractions from the map centre, one piece per course), on which every
+    /// region placed along world rivers is laid as one bending band (design PHASE2-DESIGN.md 4.2). Null on a tile with no river.
     /// </summary>
     private readonly List<List<Vector2>> worldCourse;
 
     /// <param name="water">The water regime: its basin or knob at the river centre is a region (W5, <see cref="WaterFeatureMath"/>).</param>
-    /// <param name="worldCourse">The world rivers' bent centre lines (see <see cref="worldCourse"/>), or null for straight rays.</param>
+    /// <param name="worldCourse">The world rivers' bent centre lines (see <see cref="worldCourse"/>), or null on a tile with no river.</param>
     public FeaturePlan(Map map, WorldContext world, WaterRegimeDef water = null, List<List<Vector2>> worldCourse = null)
     {
         this.worldCourse = worldCourse;
@@ -164,17 +163,12 @@ public class FeaturePlan
         {
             case Placement.AlongWorldRivers:
             {
-                // One shape for every link: from where the rivers meet toward each river's side, and toward the exit.
+                // One bending band over every course, so where courses meet or run close the weight is the strongest, not the sum.
                 FeatureRegion template = Draw(type, scale, world, map);
                 if (worldCourse != null && worldCourse.Count > 0)
-                {
-                    // One bending band over every course, so where courses meet or run close the weight is the strongest, not the sum.
                     regions.Add(Banded(template, worldCourse));
-                    break;
-                }
-                foreach (WorldContext.RiverInflow inflow in world.RiverInflows)
-                    regions.Add(Placed(template, inflow.From, world.RiverCentre));
-                regions.Add(Placed(template, world.RiverExit, world.RiverCentre));
+                else
+                    Log.Warning($"[LivingLandscapes] {type.defName} is placed along world rivers, but this map has no world river course; not laid.");
                 break;
             }
             case Placement.RiverCentre:
