@@ -20,6 +20,7 @@
     <Compile Include="..\LivingLandscapes\Geology\Throughflow.cs" Link="Linked\Throughflow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\DeltaMath.cs" Link="Linked\DeltaMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\GridMath.cs" Link="Linked\GridMath.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\Outlets.Keeping.cs" Link="Linked\Outlets.Keeping.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WaterFeatureMath.cs" Link="Linked\WaterFeatureMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\GroundCover.cs" Link="Linked\GroundCover.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ScatterPlacement.cs" Link="Linked\ScatterPlacement.cs" />
