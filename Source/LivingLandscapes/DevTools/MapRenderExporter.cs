@@ -11,8 +11,11 @@ namespace LivingLandscapes.DevTools;
 /// for comparing two builds by eye. A second camera, copied from the game's, looks at the whole map and renders into a
 /// texture, the way vanilla captures the ground under a gravship (<see cref="GravshipCapturer"/>); the game's own
 /// camera cannot zoom out that far. The map is shown at a clear noon with the fog lifted, so two runs of one map match.
-/// Limits: water is drawn flat and grey (the game draws it through a second camera pass this capture does not get), and
-/// the picture can come out darker than the game's screen (the screen's colour adjustment belongs to the game's camera).
+/// Limits seen in the first pictures: river channels come out dark grey-brown while the sea and lakes are blue-green (the
+/// game draws water with the help of a second camera pass this capture does not get; which part that explains is not
+/// established), hazy grey patches appeared on one map (not explained; possibly a weather overlay left from before the
+/// sky was cleared), and the picture can come out darker than the game's screen (the screen's colour adjustment belongs
+/// to the game's camera).
 /// The capture pauses the game and changes its clock, weather and fog and does not put them back, so a test run takes
 /// it as its last act (<see cref="TestRun"/>). Inactive without its launch argument.
 /// </summary>
