@@ -1,10 +1,11 @@
+using System.Collections.Generic;
 using LivingLandscapes.Geology;
 using LivingLandscapes.Principles;
 using Xunit;
 
 namespace LivingLandscapes.Tests;
 
-/// <summary>A river's slope from its flow (Manning read from flow to slope) and the alluvial plain graded to it (issue 352).</summary>
+/// <summary>A river's slope from its flow (Manning read from flow to slope) and the valley grade made from it (issue 352).</summary>
 public class GradedPlainTests
 {
     [Fact]
@@ -23,11 +24,26 @@ public class GradedPlainTests
     }
 
     [Fact]
-    public void RealDischargeForWidth_InvertsTheLeopoldMaddockWidthLaw()
+    public void RealRiverGeometry_InvertsTheWidthLaw_DepthGrowsWithDischarge()
     {
-        double q = HydraulicGeometry.RealDischargeForWidth(27);
+        double q = HydraulicGeometry.RealDischargeForWidth(72);
         Assert.Equal(100.0, q, 9);
-        Assert.Equal(27.0, HydraulicGeometry.RealWidthPerSqrtDischarge * System.Math.Sqrt(q), 9);
+        Assert.Equal(72.0, HydraulicGeometry.RealWidthCoefficient * System.Math.Sqrt(q), 9);
+        Assert.Equal(0.27 * System.Math.Pow(100, 0.39), HydraulicGeometry.RealDepthForDischarge(100), 12);
+        Assert.Equal(0.0, HydraulicGeometry.RealDepthForDischarge(0));
+    }
+
+    [Fact]
+    public void GradedSlopeForWidth_AWiderRiverNeedsAGentlerSlope_NoRiverNone()
+    {
+        double creek = FlowResistance.GradedSlopeForWidth(5, 0.035), river = FlowResistance.GradedSlopeForWidth(28, 0.035),
+            huge = FlowResistance.GradedSlopeForWidth(60, 0.035);
+        Assert.True(creek > river && river > huge && huge > 0);
+        Assert.Equal(0.0, FlowResistance.GradedSlopeForWidth(0, 0.035));
+        // The composed law is Manning forward: the speed Q / (w d) at that slope.
+        double q = HydraulicGeometry.RealDischargeForWidth(28), d = HydraulicGeometry.RealDepthForDischarge(q);
+        Assert.Equal(q / (28 * d), FlowResistance.ManningSpeed(d, river, 0.035), 9);
+        Assert.Equal((float)river, FlowResistance.GradedSlopeForWidthFloat(28f, 0.035));
     }
 
     [Fact]
@@ -38,36 +54,40 @@ public class GradedPlainTests
         Assert.Equal(4.655f, FlowResistance.GradedPlainHeightFloat(4.37f, 1e-3f, 285f), 4);
     }
 
+    private static IReadOnlyList<(float x, float z)> Line(params (float, float)[] p) => p;
+
     [Fact]
-    public void DistanceToOutlet_CountsStepsDownTheCourse_TributaryJoinsItsRiver()
+    public void CourseRise_GrowsUpstreamFromTheSea_NothingBeyondTheOutlet()
     {
-        // One row of 6 cells: main course 0-1-2-3 (outlet 3), tributary 4 joins it at 2; cell 5 is off the course.
-        int[] receivers = { 1, 2, 3, -1, 2, -1 };
-        var legs = new System.Collections.Generic.List<System.Collections.Generic.IReadOnlyList<int>> { new[] { 0, 1, 2, 3 }, new[] { 4, 2 } };
-        float[] d = GradedPlain.DistanceToOutlet(receivers, legs, 6);
-        Assert.Equal(3f, d[0]);
-        Assert.Equal(0f, d[3]);
-        Assert.Equal(1f, d[2]);
-        Assert.Equal(2f, d[4]);
-        Assert.True(float.IsNaN(d[5]));
+        // One river along z = 0 from x = 6 (entry) to x = 0; the sea is x <= 2.
+        var course = Line((6, 0), (5, 0), (4, 0), (3, 0), (2, 0), (1, 0), (0, 0));
+        List<float[]> rise = GradedPlain.CourseRise(new[] { course }, new[] { 10f }, w => 0.5f, (x, z) => x <= 2f);
+        Assert.Equal(new[] { 2f, 1.5f, 1f, 0.5f, 0f, 0f, 0f }, rise[0]);
     }
 
     [Fact]
-    public void Lift_RaisesOnlyLevelGroundTheCourseReaches()
+    public void CourseRise_BelowAMeetingTheJoinedRiverIsWiderAndItsSlopeGentler()
     {
-        // 5 x 3 map, course along the middle row from x=4 (entry) to x=0 (outlet at level 0); slope 0.1 per cell.
-        int sx = 5, sz = 3;
-        var ground = new float[sx * sz];
-        for (int i = 0; i < ground.Length; i++) ground[i] = 0f;
-        for (int x = 0; x < sx; x++) ground[0 * sx + x] = 2f;      // a wall along row 0, above the graded plain
-        ground[2 * sx + 0] = -5f;                                    // a pit, the sea: never raised
-        var dist = new float[ground.Length];
-        for (int i = 0; i < dist.Length; i++) dist[i] = float.NaN;
-        for (int x = 0; x < sx; x++) dist[sx + x] = x;
-        int raised = GradedPlain.Lift(ground, dist, 0f, 0.1f, sx, sz, i => i == 2 * sx);
-        Assert.True(raised > 0);
-        Assert.InRange(ground[2 * sx + 4], 0.3f - 1e-5f, 0.4f + 1e-5f);   // beside the entry the plain stands 0.3 to 0.4 high (its nearest course cells)
-        Assert.Equal(2f, ground[4]);                  // the wall is untouched
-        Assert.Equal(-5f, ground[2 * sx]);            // kept cell untouched
+        // Two rivers of width 3 and 4 share the points (1,0) and (0,0); slope = 1 / width.
+        var a = Line((2, 1), (1, 0), (0, 0));
+        var b = Line((2, -1), (1, 0), (0, 0));
+        List<float[]> rise = GradedPlain.CourseRise(new[] { a, b }, new[] { 3f, 4f }, w => 1f / w, (x, z) => false);
+        Assert.Equal(0f, rise[0][2]);
+        Assert.Equal(0.2f, rise[0][1], 5);                          // joined width 5 over one cell
+        Assert.Equal(0.2f + 1.41421f / 3f, rise[0][0], 4);          // its own width above the meeting
+        Assert.Equal(0.2f + 1.41421f / 4f, rise[1][0], 4);
+        Assert.Equal(rise[0][1], rise[1][1]);
+    }
+
+    [Fact]
+    public void RiseField_EachCellTakesItsNearestCoursePoint()
+    {
+        var course = Line((0, 1), (4, 1));
+        float[] field = GradedPlain.RiseField(new[] { course }, new[] { new[] { 0f, 2f } }, 5, 3);
+        Assert.Equal(0f, field[0]);
+        Assert.Equal(2f, field[2 * 5 + 4]);
+        Assert.Equal(0f, field[1 * 5 + 1]);
+        Assert.Equal(2f, field[1 * 5 + 3]);
+        Assert.Null(GradedPlain.RiseField(new IReadOnlyList<(float, float)>[0], new float[0][], 5, 3));
     }
 }

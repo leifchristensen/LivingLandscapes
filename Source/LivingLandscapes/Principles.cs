@@ -179,14 +179,25 @@ internal static class HydraulicGeometry
     }
 
     /// <summary>
-    /// Leopold and Maddock's bankfull width coefficient in SI units (width = 2.7 x Q^0.5, Q in m^3 / s): what turns a river's
-    /// width into the real discharge Manning's law needs, since the model's own discharge is relative.
+    /// A real river's width for its discharge, in SI units: w = 7.2 x Q^0.5 (m, Q in m^3 / s), the general downstream relation of
+    /// Moody and Troutman (2002) over five orders of magnitude of discharge. With <see cref="RealDepthCoefficient"/> it turns a
+    /// river's width into the real discharge and depth Manning's law needs, since the model's own discharge is relative.
     /// </summary>
-    public const double RealWidthPerSqrtDischarge = 2.7;
+    public const double RealWidthCoefficient = 7.2;
 
-    /// <summary>The real discharge (m^3 / s) of a river of this bankfull width (m): the inverse of the Leopold and Maddock width law.</summary>
+    /// <summary>A real river's mean depth for its discharge, in SI units: d = 0.27 x Q^0.39 (Moody and Troutman 2002).</summary>
+    public const double RealDepthCoefficient = 0.27;
+
+    /// <summary>Exponent of <see cref="RealDepthCoefficient"/>'s relation (Leopold and Maddock's 0.4).</summary>
+    public const double RealDepthExponent = 0.39;
+
+    /// <summary>The real discharge (m^3 / s) of a river of this width (m): the inverse of w = <see cref="RealWidthCoefficient"/> x Q^0.5.</summary>
     public static double RealDischargeForWidth(double width) =>
-        width <= 0 ? 0 : Math.Pow(width / RealWidthPerSqrtDischarge, 1.0 / WidthExponent);
+        width <= 0 ? 0 : Math.Pow(width / RealWidthCoefficient, 1.0 / WidthExponent);
+
+    /// <summary>The mean depth (m) of a real river carrying this discharge (m^3 / s): d = <see cref="RealDepthCoefficient"/> x Q^<see cref="RealDepthExponent"/>.</summary>
+    public static double RealDepthForDischarge(double realDischarge) =>
+        realDischarge <= 0 ? 0 : RealDepthCoefficient * Math.Pow(realDischarge, RealDepthExponent);
 
     /// <summary>
     /// Mean speed from continuity, u = Q / (w d). The model's Q is relative, so this is only meaningful when Q is in real units.
@@ -253,6 +264,23 @@ internal static class FlowResistance
         double r = manningN * realDischarge / (width * Math.Pow(depth, 5.0 / 3.0));
         return r * r;
     }
+
+    /// <summary>
+    /// The slope a graded river of this width runs at: its real discharge and depth from its width
+    /// (<see cref="HydraulicGeometry.RealDischargeForWidth"/>, <see cref="HydraulicGeometry.RealDepthForDischarge"/>) put through
+    /// <see cref="SlopeForDischarge"/>. A wide river needs a gentler slope than a narrow one (S falls about as Q^-0.3).
+    /// </summary>
+    /// <param name="width">The river's width (m).</param>
+    /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
+    /// <returns>Slope S (m / m); 0 for no river.</returns>
+    public static double GradedSlopeForWidth(double width, double manningN)
+    {
+        double q = HydraulicGeometry.RealDischargeForWidth(width);
+        return SlopeForDischarge(q, width, HydraulicGeometry.RealDepthForDischarge(q), manningN);
+    }
+
+    /// <summary>Float result of <see cref="GradedSlopeForWidth"/> for the terrain core (the slope is rounded once, then used in single precision).</summary>
+    public static float GradedSlopeForWidthFloat(float width, double manningN) => (float)GradedSlopeForWidth(width, manningN);
 
     /// <summary>
     /// The height of a graded alluvial plain at a distance along its river from the river's outlet (Mackin's graded stream): the

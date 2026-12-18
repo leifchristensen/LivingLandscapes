@@ -1,88 +1,96 @@
+using System;
 using System.Collections.Generic;
 
 namespace LivingLandscapes.Geology;
 
 /// <summary>
-/// A river's alluvial plain graded to the river's own slope (<see cref="Principles.FlowResistance.GradedPlainHeight"/>): where the
-/// ground along a world river lies lower than the height the river's water needs there, the river has laid deposit up to it, so the
-/// valley floor climbs from the river's outlet at the river's slope instead of standing level at the outlet's height. Game-free.
+/// The grade of a world river's valley (issue 352). A river region is laid before the ground exists, so the ground has to be made
+/// with the fall the river needs: a graded river's valley climbs from where the river leaves at the river's own slope
+/// (<see cref="Principles.FlowResistance.GradedSlopeForWidth"/>, Manning's flow law read from flow to slope). The erosion model's
+/// heights are relative (spread over the tile's relief afterwards), so the grade is added where they become metres, beside the
+/// world's regional tilt. Game-free.
 /// </summary>
 public static class GradedPlain
 {
-    /// <summary>The distance (cells, steps along the receivers) from each course cell to where its river leaves; NaN off the course.</summary>
-    public static float[] DistanceToOutlet(int[] receivers, IReadOnlyList<IReadOnlyList<int>> legs, int sizeX)
+    /// <summary>
+    /// Metres each course point lies above its river's outlet. <paramref name="courses"/> run from each river's entry to the exit
+    /// and share their points below a meeting; <paramref name="widths"/> is each course's river width (cells). The outlet is the
+    /// first point in the sea (<paramref name="isSea"/>), or the course's last point; from there the rise grows upstream by the
+    /// slope of the river at each point times the step's length. Where courses share a point the rivers have joined: their widths
+    /// add in quadrature (<see cref="Principles.HydraulicGeometry.JoinedWidth"/>), so the joined river is wider and its slope gentler.
+    /// </summary>
+    public static List<float[]> CourseRise(IReadOnlyList<IReadOnlyList<(float x, float z)>> courses, IReadOnlyList<float> widths,
+        Func<float, float> slopeForWidth, Func<float, float, bool> isSea)
     {
-        var distance = new float[receivers.Length];
-        for (int i = 0; i < distance.Length; i++)
-            distance[i] = float.NaN;
-        foreach (IReadOnlyList<int> leg in legs)
+        var widthsAt = new Dictionary<(int, int), List<double>>();
+        (int, int) Key((float x, float z) p) => ((int)Math.Round(p.x * 100f), (int)Math.Round(p.z * 100f));
+        for (int c = 0; c < courses.Count; c++)
         {
-            foreach (int start in leg)
+            var seen = new HashSet<(int, int)>();
+            foreach (var p in courses[c])
             {
-                if (!float.IsNaN(distance[start]))
+                if (!seen.Add(Key(p)))
                     continue;
-                // Walk down to a cell with a known distance (or the outlet), then fill the way back.
-                var path = new List<int>();
-                int c = start;
-                while (c >= 0 && float.IsNaN(distance[c]) && path.Count <= receivers.Length)
-                {
-                    path.Add(c);
-                    c = receivers[c];
-                }
-                float d = c >= 0 && !float.IsNaN(distance[c]) ? distance[c] : 0f;
-                for (int k = path.Count - 1; k >= 0; k--)
-                {
-                    int next = receivers[path[k]];
-                    d += next >= 0 ? Geology.Hydraulics.StepLength(path[k], next, sizeX) : 0f;
-                    distance[path[k]] = d;
-                }
+                if (!widthsAt.TryGetValue(Key(p), out List<double> list))
+                    widthsAt[Key(p)] = list = new List<double>();
+                list.Add(widths[c]);
             }
         }
-        return distance;
+        var result = new List<float[]>();
+        foreach (IReadOnlyList<(float x, float z)> course in courses)
+        {
+            var rise = new float[course.Count];
+            int outlet = course.Count - 1;
+            for (int k = 0; k < course.Count; k++)
+            {
+                if (isSea(course[k].x, course[k].z))
+                {
+                    outlet = k;
+                    break;
+                }
+            }
+            for (int k = outlet - 1; k >= 0; k--)
+            {
+                float dx = course[k].x - course[k + 1].x, dz = course[k].z - course[k + 1].z;
+                float width = (float)Principles.HydraulicGeometry.JoinedWidth(widthsAt[Key(course[k])].ToArray());
+                rise[k] = Principles.FlowResistance.GradedPlainHeightFloat(rise[k + 1], slopeForWidth(width), (float)Math.Sqrt(dx * dx + dz * dz));
+            }
+            result.Add(rise);
+        }
+        return result;
     }
 
     /// <summary>
-    /// Raises ground lying below a river's graded height (outlet level + slope x distance from the outlet, of the course cell the
-    /// river's valley reaches it from) up to that height. The valley is found by spreading from the course over cells the graded
-    /// height covers, so a hollow elsewhere is not filled and nothing above the graded height is touched. Cells in
-    /// <paramref name="keep"/> (the sea) are never raised. Returns how many cells were raised.
+    /// The rise of every map cell: that of the course point nearest to it (the valley climbs with its river, across its whole
+    /// width, so the grade tilts the land along the river and leaves the shape across the valley as it is). Null without a course.
     /// </summary>
-    public static int Lift(float[] ground, float[] distanceToOutlet, float outletLevel, float slope, int sizeX, int sizeZ, System.Func<int, bool> keep)
+    public static float[] RiseField(IReadOnlyList<IReadOnlyList<(float x, float z)>> courses, IReadOnlyList<float[]> rises, int sizeX, int sizeZ)
     {
-        var level = new float[ground.Length];
-        var queue = new Queue<int>();
-        var seen = new bool[ground.Length];
-        for (int c = 0; c < ground.Length; c++)
+        if (courses.Count == 0)
+            return null;
+        var field = new float[sizeX * sizeZ];
+        for (int z = 0; z < sizeZ; z++)
         {
-            if (float.IsNaN(distanceToOutlet[c]))
-                continue;
-            level[c] = Principles.FlowResistance.GradedPlainHeightFloat(outletLevel, slope, distanceToOutlet[c]);
-            seen[c] = true;
-            queue.Enqueue(c);
-        }
-        int raised = 0;
-        while (queue.Count > 0)
-        {
-            int c = queue.Dequeue();
-            int cx = c % sizeX, cz = c / sizeX;
-            for (int dz = -1; dz <= 1; dz++)
+            for (int x = 0; x < sizeX; x++)
             {
-                for (int dx = -1; dx <= 1; dx++)
+                float best = float.MaxValue, rise = 0f;
+                for (int c = 0; c < courses.Count; c++)
                 {
-                    int x = cx + dx, z = cz + dz;
-                    if ((dx == 0 && dz == 0) || x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
-                        continue;
-                    int n = z * sizeX + x;
-                    if (seen[n] || keep(n) || ground[n] >= level[c])
-                        continue;
-                    seen[n] = true;
-                    level[n] = level[c];
-                    ground[n] = level[n];
-                    raised++;
-                    queue.Enqueue(n);
+                    IReadOnlyList<(float x, float z)> course = courses[c];
+                    for (int k = 0; k < course.Count; k++)
+                    {
+                        float dx = course[k].x - x, dz = course[k].z - z;
+                        float d = dx * dx + dz * dz;
+                        if (d < best)
+                        {
+                            best = d;
+                            rise = rises[c][k];
+                        }
+                    }
                 }
+                field[z * sizeX + x] = rise;
             }
         }
-        return raised;
+        return field;
     }
 }

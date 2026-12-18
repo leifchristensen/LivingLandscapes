@@ -54,24 +54,16 @@ public static partial class TerrainChannels
         worldCourse = worldCourses != null && worldCourses.Count > 0
             ? new WorldCourse(worldCourses.ConvertAll(points => (IReadOnlyList<int>)CourseCells(points, !OnMap(points[0], sizeX, sizeZ), sizeX, sizeZ)), n)
             : new WorldCourse(trenched.OrderByDescending(c => c.WorldRiver).Select(c => (IReadOnlyList<int>)CourseCells(c, sizeX, sizeZ)).ToList(), n);
-        // A world river's valley floor is graded to the river's own slope (#352; a map cell is one metre, as everywhere in the terrain core): Manning's flow law read from flow to slope gives the
-        // slope its water needs, and the plain it crosses has been built up to climb at that slope from where the river leaves, not
-        // left level at the outlet's height (which the routing's fall would lift the water above).
-        if (vanillaWidth > 0f && worldCourse.Legs.Count > 0 && worldCourse.Legs[0].Count > 0)
-        {
-            float width = worldRiverWidth.Evaluate(vanillaWidth);
-            float modelQ = Principles.HydraulicGeometry.DischargeForWidthFloat(width, p.widthPerSqrtDischarge);
-            double depth = System.Math.Max(Principles.HydraulicGeometry.Depth(modelQ, p.depthPerDischarge, p.depthExponent), p.minDepth);
-            double slope = Principles.FlowResistance.SlopeForDischarge(Principles.HydraulicGeometry.RealDischargeForWidth(width), width, depth,
-                Principles.FlowResistance.DefaultManningN);
-            int exit = worldCourse.Legs[0][worldCourse.Legs[0].Count - 1];
-            float outlet = sea != null && sea[exit] && !float.IsNaN(seaLevel) ? seaLevel : filled[exit];
-            float[] along = GradedPlain.DistanceToOutlet(worldCourse.Receivers, worldCourse.Legs, sizeX);
-            int raised = GradedPlain.Lift(filled, along, outlet, (float)slope, sizeX, sizeZ, i => sea != null && sea[i] && (float.IsNaN(seaLevel) || height[i] < seaLevel));
-            Log.Message($"[LivingLandscapes] World river valley floor graded (#352): slope {slope:E2} m per cell (Manning, width {width:F0} cells, depth {depth:F1} m), {raised} cells raised.");
-        }
+        // A world river's course falls at the slope its own flow needs (#352): Manning's flow law read from flow to slope, for a
+        // river of its width (a map cell is one metre). The landform already climbs at that slope along the course
+        // (LandscapeGenerator, the river's grade), so this cut only keeps the course from stepping uphill over the ground's small
+        // roughness. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
+        if (vanillaWidth > 0f)
+            worldCourse.Fall = Principles.FlowResistance.GradedSlopeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
+        else
+            worldCourse.Fall = p.fillGradient;
         // The ground is cut to fall along the course before the base levels read it (Refill repeats the cut after every change).
-        PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, p.fillGradient);
+        PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
         baseLevel = MapBaseLevels(height, filled, sizeX, sizeZ, worldCourse.Legs, sea, seaLevel, edgeOpen, inflow, upstreamEdge);
         var ground = (float[])filled.Clone();
         receiver = Refill(filled, sizeX, sizeZ, baseLevel, p, worldCourse);
@@ -134,6 +126,9 @@ public static partial class TerrainChannels
     {
         /// <summary>The course cells in flow order, one list per course, the world river first.</summary>
         public readonly List<IReadOnlyList<int>> Legs;
+
+        /// <summary>Height each course cell lies above the cell it drains to, at least (m per cell): the river's own slope.</summary>
+        public float Fall;
 
         /// <summary>The cell each course cell drains to (-1: not on a course, or the last cell).</summary>
         public int[] Receivers { get; private set; }
@@ -557,11 +552,11 @@ public static partial class TerrainChannels
     {
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
         if (worldCourse != null)
-            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, p.fillGradient);
+            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
         if (worldCourse != null)
-            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, p.fillGradient);
+            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {
