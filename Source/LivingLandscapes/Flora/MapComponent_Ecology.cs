@@ -669,12 +669,12 @@ public class MapComponent_Ecology : MapComponent
 
     /// <summary>
     /// Whether a species can live on a cell at all (P23, #125), 0..1. Absolute, unlike the competition term: the same for
-    /// every biome. Two limits, each with a linear ramp:
-    /// - survival: the cell's coldest and hottest monthly means against the species' cold and hot limits
-    ///   (<see cref="PlantEcologyDef.ColdLimit"/>, <see cref="PlantEcologyDef.HotLimit"/>). Extremes, not the mean, set
-    ///   where a species ranges (Woodward 1987): a tropical tree dies in a cool month that only pauses an oak.
+    /// every biome.
+    /// - cold death: a plant that dies when leafless (the game's own flag) dies where the coldest month falls below its
+    ///   leaf-drop threshold (<see cref="PlantEcologyDef.ColdSurvival"/>); plants that only drop their leaves are unaffected.
     /// - a growing season: a plant persists only where a year's growth makes up for a year's losses, so 0 where it never
-    ///   grows, rising to 1 at a yearly growth g of <see cref="PlantEcologyDef.viableWarmth"/>.
+    ///   grows, rising to 1 at a yearly growth g of <see cref="PlantEcologyDef.viableWarmth"/>. Growth stops above the maximum
+    ///   growth temperature, so g also keeps a plant off ground that is hot all year.
     /// </summary>
     private float Viability(ThingDef def, float g, float offset)
     {
@@ -685,10 +685,7 @@ public class MapComponent_Ecology : MapComponent
                 .Select(t => map.Tile.Valid ? GenTemperature.AverageTemperatureAtTileForTwelfth(map.Tile, (Twelfth)t) : 15f).ToList();
             monthRange = new FloatRange(months.Min(), months.Max());
         }
-        float ramp = Mathf.Max(tuning.survivalRamp, 0.01f);
-        float cold = Mathf.Clamp01((monthRange.Value.min + offset - tuning.ColdLimit(def)) / ramp);
-        float hot = Mathf.Clamp01((tuning.HotLimit(def) - monthRange.Value.max - offset) / ramp);
-        return cold * hot * Mathf.Clamp01(g / Mathf.Max(tuning.viableWarmth, 0.001f));
+        return tuning.ColdSurvival(def, monthRange.Value.min + offset) * Mathf.Clamp01(g / Mathf.Max(tuning.viableWarmth, 0.001f));
     }
 
     /// <summary>The tile's coldest and hottest monthly mean temperatures (C).</summary>

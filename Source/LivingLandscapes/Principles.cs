@@ -2440,6 +2440,26 @@ internal static class LocalClimate
 }
 
 /// <summary>
+/// Cold death of plants that cannot overwinter (P23; Woodward 1987: chilling and frost set where tender species range). The
+/// game's own rule is used: a plant drops its leaves when the air is colder than its minimum growth temperature plus an offset
+/// drawn per plant between <c>lowOffset</c> and <c>highOffset</c> (RimWorld: -18 to -10 K), and a plant that dies when leafless
+/// then dies. So the share of such plants that live through a winter is the share whose threshold lies below the coldest month.
+/// </summary>
+internal static class ColdDeath
+{
+    /// <summary>
+    /// Share 0..1 of plants of a species that survive the coldest month: 1 at or above minimum growth + highOffset, 0 at or below
+    /// minimum growth + lowOffset, linear between (thresholds are uniform in the offset range).
+    /// </summary>
+    /// <param name="coldestMonth">Mean temperature of the coldest month (C).</param>
+    /// <param name="minGrowthTemperature">The species' minimum growth temperature (C).</param>
+    /// <param name="lowOffset">Lowest leaf-drop offset from the minimum growth temperature (K, negative).</param>
+    /// <param name="highOffset">Highest leaf-drop offset (K, negative, above lowOffset).</param>
+    public static double Survival(double coldestMonth, double minGrowthTemperature, double lowOffset, double highOffset) =>
+        PrincipleMath.InverseLerp(minGrowthTemperature + lowOffset, minGrowthTemperature + highOffset, coldestMonth);
+}
+
+/// <summary>
 /// Growing season and site productivity (P21; thermal time with Liebig's minimum). Plants grow only in months warm enough, so the
 /// length of the growing season limits how much they produce. Production is the product of three limits: season G, water W and
 /// nutrients N, so the scarcest sets the yield.

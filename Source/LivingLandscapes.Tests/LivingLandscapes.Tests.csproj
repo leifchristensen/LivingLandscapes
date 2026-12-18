@@ -75,6 +75,8 @@
 
   <ItemGroup>
     <None Include="..\..\1.7\Patches\PlantHabitats.xml" Link="PlantHabitats.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\1.7\Patches\PlantTemperature.xml" Link="PlantTemperature.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\1.7\Patches\PlantFrostSensitivity.xml" Link="PlantFrostSensitivity.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

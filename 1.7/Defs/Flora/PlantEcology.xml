@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Defs>
 
   <!--
@@ -34,14 +34,9 @@
     <!-- P23 (#125): yearly growth g (mean temperature growth factor) at which a species fully holds a cell; less below, none at 0.
          Outside its growth temperatures all year a species neither stands nor covers, whatever the competition. -->
     <viableWarmth>0.1</viableWarmth>
-    <!-- Survival (P23, #125; stand-in R20): coldest monthly mean >= minimum growth temperature for tropical species (minimum
-         >= 15 C), >= minimum - 10 K for subtropical ones (>= 12 C), no cold limit for hardier ones; hottest monthly mean
-         <= maximum growth temperature + 5 K for all; a 3 K ramp inside each limit. -->
-    <tropicalMinGrowth>15</tropicalMinGrowth>
-    <subtropicalMinGrowth>12</subtropicalMinGrowth>
-    <frostMargin>10</frostMargin>
-    <heatMargin>5</heatMargin>
-    <survivalRamp>3</survivalRamp>
+    <!-- Cold death (the temperature law for plant ranges; Woodward 1987, issue 299): plants the game kills when leafless (dieIfLeafless, set per species in
+         Patches/PlantFrostSensitivity.xml) die below minimum growth temperature + the game's leaf-drop offset (-18 to -10 K,
+         leafDropOffsetLow/High in the def, RimWorld's own range). Other plants only drop their leaves. -->
     <!-- Species with fitness under this (times strength) are not candidates on a cell. -->
     <minFitness>0.08</minFitness>
     <!-- Choice weight ~ fitness^this. -->
