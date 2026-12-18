@@ -133,7 +133,7 @@ public class WetnessWorker : EnvironmentLayerWorker
     /// <summary>
     /// For every cell whose drainage line is a seep, the depth (m) of the water table under that seep's bed
     /// (<see cref="Principles.TerrainWetness.SeepTableDepth"/>: its water as a share of what it can hold, and its soil
-    /// depth); NaN where the line below is not a seep. A cell takes its line from the cell it drains to, exactly as
+    /// depth); NaN where the line below is not a seep, or is a seep on bare rock (no soil, so no saturated ground). A cell takes its line from the cell it drains to, exactly as
     /// <see cref="Drainage.LineHeight"/> hands down the line's height: where a cell's line values are its receiver's, so
     /// is its seep. Read here only; the drainage and the lakes do not see it.
     /// </summary>
@@ -161,8 +161,10 @@ public class WetnessWorker : EnvironmentLayerWorker
             // Standing water is its own water table, whatever lies under it.
             if (lineWater[c])
                 table[c] = float.NaN;
+            // The law is about water moving through saturated soil: on bare rock there is none to hold a water table, and
+            // the line is a dry drainage line like any other.
             else if (rivers.Seep[c])
-                table[c] = (float)Principles.TerrainWetness.SeepTableDepth(rivers.SeepWater?[c] ?? 1f, soilDepth[c]);
+                table[c] = soilDepth[c] > 0f ? (float)Principles.TerrainWetness.SeepTableDepth(rivers.SeepWater?[c] ?? 1f, soilDepth[c]) : float.NaN;
             else if (r < 0 || line[c] != line[r] || lineArea[c] != lineArea[r])
                 table[c] = float.NaN;
             else
