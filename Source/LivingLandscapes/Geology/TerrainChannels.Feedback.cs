@@ -57,12 +57,14 @@ public static partial class TerrainChannels
         // The record of the pass (channelOf: who laid what, for invariant 9; measurement only).
         var passLedger = new DepositLedger(p.sediment, p.feedback.PassShare);
         var laid = new ChannelDeposit { ChannelOf = channelOf };
-        LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
-            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater);
         // Accommodation (D5, #186): a standing-water bed rises only through the room left below its water surface, so a lake
-        // shallows over the passes instead of climbing out of the hole it fills. Everywhere else the rise is the whole deposit of
-        // this pass.
+        // shallows over the passes instead of climbing out of the hole it fills. The spread keeps both limits while it lays (the
+        // room, and no bed above the bed upstream), so what does not fit travels on with the water and nothing is cut afterwards.
         float[] roomCap = RoomBelowWater(stillNow, standing, height, depth);
+        LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
+            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater, roomCap);
+        // The same two laws once more over the finished laying: they should find nothing to trim, and anything they do trim is
+        // booked as held back (the log shows it), never silently dropped.
         float[] rises = DepositLedger.Rises(alluvium, 1f, roomCap);
         Hydraulics.GradeRises(cells, receiver, secondary, filled, rises, underWater);
         // The one record (owner 2026-12-17): what the ground rises by now is what the rivers laid, with its grain. The alluvium and

@@ -293,7 +293,7 @@ public static partial class Sediment
     /// </summary>
     private static float Floodplain(int c, float amount, float width, Vector2[] flow, int[] receiver, ConfluenceZones zones, float[] filled,
         float[] natural, int sizeX, int sizeZ, SedimentSettings p, SpreadBed bed, List<(int cell, float weight, float d)> weights,
-        float classGrain, float lateral, float stage, System.Func<int, bool> openSea = null)
+        float classGrain, float lateral, float stage, System.Func<int, bool> stillWater = null)
     {
         float reach = Mathf.Min((float)Principles.SedimentTransport.FloodReach(width, p.floodplainWidths, lateral), p.maxReach);
         float level = filled[c] + stage;
@@ -374,7 +374,7 @@ public static partial class Sediment
             // fits under the flood surface and the rest stays in the water. Still water is no floodplain: the share of the kernel
             // that falls on it stays in the water and goes on with it to still water's own law (the jet, P27 and P29). It is neither
             // built up to a flood surface above the sea nor pushed onto the land beside it.
-            if (openSea != null && openSea(i))
+            if (stillWater != null && stillWater(i))
             {
                 refused += amount * weight / sum;
                 continue;
@@ -416,7 +416,11 @@ public static partial class Sediment
             // Accommodation: a deposit cannot build above the water that brings it (room in metres, over kappa in units).
             if (Room)
                 room = Principles.SedimentBudget.RoomFloat(level, Natural[i] + Raw[i] * Kappa, 0f, 0f) / Kappa;
-            // A graded bed never rises downstream (Hydraulics.GradeRises): a channel cell takes a deposit only while its raised water
+            // A standing-water bed rises only through the room left under its water (Cap, metres; D5). What does not fit travels on
+            // with the water that brought it, like every other deposit with no room (owner 2026-12-18: it was cut off and lost).
+            if (Cap != null && !float.IsPositiveInfinity(Cap[i]))
+                room = Mathf.Min(room, Cap[i] / Kappa - Raw[i]);
+            // A graded bed never rises downstream (Principles.SedimentBudget.GradedRiseFloat): a channel cell takes a deposit only while its raised water
             // surface stays no higher than that of every cell whose water runs into it. What does not fit stays in the water and
             // travels on (owner decision 2026-12-17: it used to be cut off after the laying and lost). A bed under still water is no
             // part of this: its surface does not rise with it.
@@ -428,7 +432,7 @@ public static partial class Sediment
                     int d = Donors[j];
                     top = Mathf.Min(top, UnderWater != null && UnderWater[d] ? Surface[d] : Surface[d] + Raw[d] * Kappa);
                 }
-                room = Mathf.Min(room, Mathf.Max(0f, top - Surface[i]) / Kappa - Raw[i]);
+                room = Mathf.Min(room, Principles.SedimentBudget.GradedRiseFloat(top, Surface[i]) / Kappa - Raw[i]);
             }
             // Guard, not a rule: a NaN room (a NaN level or ground, or kappa 0 over a room of 0) is no room, so the load travels on
             // instead of being laid with no limit. Never seen on a valid map; kappa is 15.85 m per unit by default.
@@ -443,10 +447,13 @@ public static partial class Sediment
         public int[] DonorStart, Donors;
         public bool[] UnderWater;
 
+        /// <summary>The most each cell may rise in this laying, in metres (null or +infinity: no cap): the room under standing water.</summary>
+        public float[] Cap;
+
         public float Lay(int i, float units, float level, float index)
         {
             float take = units;
-            if (Room || DonorStart != null)
+            if (Room || DonorStart != null || Cap != null)
             {
                 float room = RoomOf(i, level);
                 if (room < take)
@@ -550,7 +557,7 @@ public static partial class Sediment
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, out float[] onGround, float[] discharge = null, bool[] still = null,
         ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
-        ChannelDeposit byChannel = null, bool[] gradeBedsNotUnder = null)
+        ChannelDeposit byChannel = null, bool[] gradeBedsNotUnder = null, float[] riseCap = null)
     {
         int n = filled.Length;
         // Budget units laid on the ground; the ledger converts them to metres (one kappa for the map).
@@ -558,6 +565,7 @@ public static partial class Sediment
         {
             Raw = new float[n], GrainSum = new float[n], Natural = natural, Kappa = ledger.Kappa, Room = p.accommodation, Refused = new bool[n],
         };
+        bed.Cap = riseCap;
         if (byChannel?.ChannelOf != null)
         {
             bed.ChannelOf = byChannel.ChannelOf;

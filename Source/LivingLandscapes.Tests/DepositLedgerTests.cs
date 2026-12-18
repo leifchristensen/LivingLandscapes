@@ -999,4 +999,55 @@ public class DepositLedgerTests
         Assert.Equal(free.Offered, graded.Offered, 3);
         Assert.Equal(graded.Laid, Sum(onGround), 2);
     }
+
+    [Fact]
+    public void WhatALakeBedHasNoRoomForTravelsOnWithTheWater()
+    {
+        // The channel along the row drops sand at x = 2; the cells at x = 3 and 4 may rise by only 1 cm (a lake bed's room). With the
+        // cap given to the spread they take exactly that, and the rest is in the ledger's other terms: nothing is cut off afterwards.
+        var p = new SedimentSettings { minThickness = 0f, accommodation = false };
+        int n = SizeX * SizeZ, classes = p.grains.Count;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        var filled = new float[n];
+        var width = new float[n];
+        var speed = new float[n];
+        var depth = new float[n];
+        var deposit = new float[n];
+        var cap = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = -1;
+            width[i] = 1f;
+            speed[i] = 1f;
+            depth[i] = 1f;
+            filled[i] = i / SizeX == Row ? 0f : 100f;
+            cap[i] = float.PositiveInfinity;
+        }
+        for (int x = 0; x < SizeX; x++)
+        {
+            cells.Add(Row * SizeX + x);
+            receiver[Row * SizeX + x] = x < SizeX - 1 ? Row * SizeX + x + 1 : -1;
+        }
+        cap[Row * SizeX + 3] = cap[Row * SizeX + 4] = 0.01f;
+        var grains = new GrainLoads(p, speed, depth) { Deposit = new float[classes][] };
+        for (int k = 0; k < classes; k++)
+            grains.Deposit[k] = new float[n];
+        int a = Row * SizeX + 2;
+        grains.Deposit[1][a] = 1f;
+        deposit[a] = 1f;
+        var ledger = new DepositLedger(p);
+        Sediment.Spread(cells, receiver, null, deposit, new float[n], width, filled, (float[])filled.Clone(), SizeX, SizeZ, p, ledger,
+            out _, out _, out float[] free, grains: grains);
+        LayTotals t = Sediment.Spread(cells, receiver, null, deposit, new float[n], width, filled, (float[])filled.Clone(), SizeX, SizeZ, p, ledger,
+            out _, out _, out float[] onGround, grains: grains, riseCap: cap);
+        Assert.True(free[Row * SizeX + 3] > 0.01f, "without the cap the cell takes more than its room, or the fixture proves nothing");
+        Assert.Equal(0.01f, onGround[Row * SizeX + 3], 4);
+        Assert.True(onGround[Row * SizeX + 4] <= 0.01f + 1e-5f);
+        Assert.Equal(t.Offered, Booked(t), 2);
+        Assert.Equal(t.Laid, Sum(onGround), 2);
+        // The rises a pass would now compute from this laying trim nothing.
+        float[] rises = DepositLedger.Rises(onGround, 1f, cap);
+        Assert.Equal(Sum(onGround), Sum(rises), 3);
+    }
 }

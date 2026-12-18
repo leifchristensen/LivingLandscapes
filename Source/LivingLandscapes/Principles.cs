@@ -1646,6 +1646,19 @@ internal static class SedimentBudget
         return 0f > d ? 0f : d;
     }
 
+    /// <summary>
+    /// A graded bed never rises downstream (Mackin 1948, the graded river): the most a channel cell's water surface may rise is up to
+    /// the lowest raised surface among the cells whose water runs into it, so a deposit cannot stand higher than the bed upstream of
+    /// it and dam it into a lake (#217). max(0, lowestDonorTop - surface), in single precision (heights are compared, #262).
+    /// </summary>
+    /// <param name="lowestDonorTop">The lowest water surface, after its own rise, of the cells running into this one (m).</param>
+    /// <param name="surface">This cell's water surface before it rises (m).</param>
+    public static float GradedRiseFloat(float lowestDonorTop, float surface)
+    {
+        float d = lowestDonorTop - surface;
+        return 0f > d ? 0f : d;
+    }
+
     /// <summary>Rise of the bed in a step: the smaller of the share of the alluvium that settles and the room available.</summary>
     /// <param name="alluvium">Thickness of deposit supplied (m).</param>
     /// <param name="aggradationShare">Share of the supplied deposit that raises the bed in one pass.</param>

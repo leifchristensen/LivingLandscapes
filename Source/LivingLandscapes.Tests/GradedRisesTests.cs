@@ -123,4 +123,12 @@ public class GradedRisesTests
         Hydraulics.GradeRises(cells, receiver, null, surface, rises);
         Assert.Equal(0.1f, rises[1], 5);
     }
+
+    [Fact]
+    public void GradedRise_is_the_gap_to_the_lowest_bed_running_in_and_never_negative()
+    {
+        Assert.Equal(0.25f, Principles.SedimentBudget.GradedRiseFloat(5.25f, 5f), 6);
+        Assert.Equal(0f, Principles.SedimentBudget.GradedRiseFloat(5f, 5f));
+        Assert.Equal(0f, Principles.SedimentBudget.GradedRiseFloat(4f, 5f));
+    }
 }

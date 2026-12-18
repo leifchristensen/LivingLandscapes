@@ -48,7 +48,7 @@ public static class Hydraulics
         if (r >= 0 && underWater != null && underWater[r])
             return;
         if (r >= 0 && surface[r] + rises[r] > top)
-            rises[r] = Mathf.Max(0f, top - surface[r]);
+            rises[r] = Principles.SedimentBudget.GradedRiseFloat(top, surface[r]);
     }
 
     /// <summary>Length of the step from <paramref name="from"/> to its neighbour <paramref name="to"/>, in cells (diagonals 1.414).</summary>
