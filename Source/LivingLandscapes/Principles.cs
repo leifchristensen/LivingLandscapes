@@ -2786,6 +2786,27 @@ internal static class ResourceLimitation
         PrincipleMath.Lerp(floorShare, 1, Math.Min(1, Math.Pow(capacity / Math.Max(referenceCapacity, 1e-9), exponent)));
 
     /// <summary>
+    /// What a place can carry, from the plants that take it (P15, #310): the mean carrying fitness of the candidate species,
+    /// each counted by its chance to win the place (its selection weight, see <see cref="NicheResponse.ChoiceWeight"/> and
+    /// how common it is). A species that cannot compete there does not lower what the place carries; where no species
+    /// has any weight the place carries nothing.
+    /// </summary>
+    /// <param name="candidates">Each species' selection weight at the place and the fitness it would carry there.</param>
+    public static double WinnersCapacity(System.Collections.Generic.IReadOnlyList<(double weight, double carrying)> candidates)
+    {
+        double weights = 0, sum = 0;
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            (double weight, double carrying) = candidates[i];
+            if (weight <= 0)
+                continue;
+            weights += weight;
+            sum += weight * carrying;
+        }
+        return weights > 0 ? sum / weights : 0;
+    }
+
+    /// <summary>
     /// Occupancy of ground in equilibrium: births equal deaths, O = aL / (1 + aL), where a is the attempts per day to establish
     /// and L the lifespan in days.
     /// </summary>
