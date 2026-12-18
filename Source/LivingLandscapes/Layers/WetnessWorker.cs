@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LivingLandscapes.Climate;
 using LivingLandscapes.Environment;
 using LivingLandscapes.Geology;
 using UnityEngine;
@@ -72,10 +73,15 @@ public class WetnessExtension : DefModExtension
     /// 0..1 climate wetness of a map's tile from its rainfall, shifted by the map's water regime (a wetland is wet
     /// whatever its rainfall).
     /// </summary>
-    public float ClimateOf(Map map)
+    public float ClimateOf(Map map) => ClimateOf(map, map.TileInfo?.rainfall ?? 0f, false);
+
+    /// <summary>
+    /// The same for a rainfall (mm): one cell of a mixed-biome map follows its slid rainfall (#315), where
+    /// <paramref name="known"/> is true and 0 mm means no rain. A tile's 0 means the tile reports none.
+    /// </summary>
+    public float ClimateOf(Map map, float rainfall, bool known)
     {
-        float rainfall = map.TileInfo?.rainfall ?? 0f;
-        float climate = rainfall > 0f ? rainfall / wetRainfallMm : unknownRainfall;
+        float climate = known || rainfall > 0f ? rainfall / wetRainfallMm : unknownRainfall;
         return Mathf.Clamp01(climate + (map.GetComponent<MapComponent_Environment>()?.PlannedRivers?.Regime?.climateOffset ?? 0f));
     }
 }
@@ -107,6 +113,7 @@ public class WetnessWorker : EnvironmentLayerWorker
         float[] drainageHeight = Drainage.WithFloor(context).LineHeight(p.channelArea, rivers?.WaterLevel, rivers?.ChannelOf, out float[] lineArea, out bool[] lineWater);
 
         float climate = p.ClimateOf(context.Map);
+        float[] rainfall = ClimateSlide.Rainfall(context.Map);   // a mixed-biome map's rainfall cell by cell (#315)
         var wetness = new float[n];
         for (int i = 0; i < n; i++)
         {
@@ -126,7 +133,7 @@ public class WetnessWorker : EnvironmentLayerWorker
             float topographic = p.wetnessIndexWeight * indexWet + (1f - p.wetnessIndexWeight) * groundwater;
             if (lineWater[i])
                 topographic = Mathf.Max(topographic, groundwater * Mathf.InverseLerp(p.pondingSlope.max, p.pondingSlope.min, slope[i]));
-            wetness[i] = (float)Principles.TerrainWetness.ClimateSharpened(topographic, climate, p.aridSharpening);
+            wetness[i] = (float)Principles.TerrainWetness.ClimateSharpened(topographic, rainfall == null ? climate : p.ClimateOf(context.Map, rainfall[i], true), p.aridSharpening);
         }
 
         // Seeps: drainage lines the ground soaks up are wet by how close they come to running (saturated just below a

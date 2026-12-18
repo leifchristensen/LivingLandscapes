@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Patch>
 
-  <!-- Biome transition width on mixed-biome tiles (Docs/GAMEPLAY-PLAN.md, G4). Needs Odyssey, which defines the mutator. -->
+  <!-- Biome border on mixed-biome tiles (#315, Docs/GAMEPLAY-PLAN.md G4). Needs Odyssey, which defines the mutator.
+       The zone's width is not set here: it follows from the plants' fit and how far their seeds travel. Only the drawn
+       patch field's scale is a stand-in (tracked in #356). -->
   <Operation Class="PatchOperationConditional">
     <xpath>/Defs/TileMutatorDef[defName="MixedBiome"]</xpath>
     <match Class="PatchOperationAddModExtension">
       <xpath>/Defs/TileMutatorDef[defName="MixedBiome"]</xpath>
       <value>
         <li Class="LivingLandscapes.Gameplay.EcotoneExtension">
-          <halfWidth>40</halfWidth>
-          <patchScale>10</patchScale>
-          <!-- Majority filter: a cell takes the other biome when this many of its 8 neighbours hold it (0 = off). -->
-          <majorityNeighbours>7</majorityNeighbours>
+          <!-- Stand-in: wavelength of the establishment patch field, in seed spreads. -->
+          <patchWavelengthPerSigma>4</patchWavelengthPerSigma>
+          <!-- The map's resolution: the least spread (cells) the share is smoothed with. -->
+          <minSigma>1</minSigma>
         </li>
       </value>
     </match>
