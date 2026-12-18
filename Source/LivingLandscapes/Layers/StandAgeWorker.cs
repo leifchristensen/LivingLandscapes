@@ -71,8 +71,8 @@ public class StandAgeExtension : DefModExtension
 
 /// <summary>
 /// Years since the last stand-replacing disturbance (P22, shifting mosaic). Disturbances are simulated over a few
-/// rotations: events arrive at random (so ages follow P(age > a) = exp(-a / R)), each starts where fuel is driest
-/// (fire) or the ground most exposed (windthrow), draws a heavy-tailed size, and spreads over the cheapest ground,
+/// rotations: events arrive at random (so ages follow P(age > a) = exp(-a / R)), each starts where fire can spread
+/// (fire, in proportion to the spread rate) or the ground most exposed (windthrow), draws a heavy-tailed size, and spreads over the cheapest ground,
 /// stopping at water and where the fire-spread law gives no spread (too wet, or nothing to burn). A cell's age is the time since the latest event over it; ground no event
 /// reached is older than the record. Plants read it for succession (stage by age); nothing changes plants yet.
 /// </summary>
@@ -100,9 +100,11 @@ public class StandAgeWorker : EnvironmentLayerWorker
         float[] rate = SpreadRates(map, moisture, soil, sun, p, out float[] cover);
         long fuelMs = watch.ElapsedMilliseconds;
         var stand = new bool[n];
-        int standCells = 0, burnable = 0;
+        int standCells = 0, burnable = 0, water = 0;
         for (int i = 0; i < n; i++)
         {
+            if (map.terrainGrid.TerrainAt(i).IsWater)
+                water++;
             stand[i] = cover[i] > 0f;
             if (stand[i])
                 standCells++;
@@ -128,12 +130,15 @@ public class StandAgeWorker : EnvironmentLayerWorker
         // Events in the record: rate x horizon = standCells x horizonRotations / mean patch size.
         float meanFire = MeanSize(p.patchCells, p.fireSizeExponent), meanWind = MeanSize(p.patchCells, p.windSizeExponent);
         float meanSize = regime.fireShare * meanFire + (1f - regime.fireShare) * meanWind;
-        int events = Mathf.RoundToInt(standCells * p.horizonRotations / meanSize);
-        var times = new List<float>(events);
+        // Fires only land on ground that burns and windthrow on any stand, so each is counted over its own ground: every
+        // spot a kind of event can reach then sees it at the rotation.
+        int fires = Mathf.RoundToInt(regime.fireShare * burnable * p.horizonRotations / meanSize);
+        int events = fires + Mathf.RoundToInt((1f - regime.fireShare) * standCells * p.horizonRotations / meanSize);
+        var times = new List<(float yearsAgo, bool fire)>(events);
         for (int e = 0; e < events; e++)
-            times.Add(Rand.Range(0f, horizon));
+            times.Add((Rand.Range(0f, horizon), e < fires));
         // Oldest first, so later events overwrite earlier ones.
-        times.Sort((a, b) => b.CompareTo(a));
+        times.Sort((a, b) => b.yearsAgo.CompareTo(a.yearsAgo));
 
         // A fire starts where it can spread: start cells are drawn in proportion to the spread rate.
         var cumulative = new double[n];
@@ -145,7 +150,7 @@ public class StandAgeWorker : EnvironmentLayerWorker
         int painted = 0, failed = 0;
         for (int e = 0; e < times.Count; e++)
         {
-            bool fire = Rand.Chance(regime.fireShare);
+            bool fire = times[e].fire;
             int size = Mathf.RoundToInt(DrawSize(p.patchCells, fire ? p.fireSizeExponent : p.windSizeExponent));
             int start = fire ? FireStart(cumulative, total) : PickStart(stand, exposure, n);
             if (start < 0)
@@ -153,11 +158,11 @@ public class StandAgeWorker : EnvironmentLayerWorker
                 failed++;
                 continue;
             }
-            painted += Spread(start, size, e + 1, times[e], fire, stand, rate, p, sizeX, sizeZ, stamp, age);
+            painted += Spread(start, size, e + 1, times[e].yearsAgo, fire, stand, rate, p, sizeX, sizeZ, stamp, age);
         }
         Log.Message($"[LivingLandscapes] Stand age on {map}: rotation {rotation:F0} years ({map.Biome.defName}, rainfall {map.TileInfo?.rainfall ?? 0f:F0} mm), " +
-                    $"{events} disturbances over {horizon:F0} years ({failed} found no ground), fire share {regime.fireShare:0.##}, {painted} cells painted; " +
-                    $"{standCells} cells carry a stand, fire can spread on {burnable} of them (#315); fuel {fuelMs} ms, whole layer {watch.ElapsedMilliseconds} ms.");
+                    $"{events} disturbances ({fires} fires) over {horizon:F0} years ({failed} found no ground), fire share {regime.fireShare:0.##}, {painted} cells painted; " +
+                    $"of {n} cells {water} are water, {standCells} carry a stand, fire can spread on {burnable} of them (#315); fuel {fuelMs} ms, whole layer {watch.ElapsedMilliseconds} ms.");
         return age;
     }
 
@@ -169,7 +174,7 @@ public class StandAgeWorker : EnvironmentLayerWorker
     {
         float Weather(float rain) => (float)(1.0 / Principles.Succession.Rotation(1, rain, p.fuelRainfall, p.drynessRainfall, 1));
         float tile = Weather(Mathf.Max(rainfall, 1f)), typical = Weather(Mathf.Max(regime.rainfall, 1f));
-        // Rainfall is floored at 1 mm above, so both rates are above zero.
+        // Rainfall is floored at 1 mm above, so both rates are above zero for any real rainfall.
         return regime.years * typical / tile;
     }
 
@@ -255,8 +260,18 @@ public class StandAgeWorker : EnvironmentLayerWorker
     {
         if (total <= 0)
             return -1;
-        int at = System.Array.BinarySearch(cumulative, Rand.Value * total);
-        return Mathf.Min(at < 0 ? ~at : at, cumulative.Length - 1);
+        // The first cell whose running total passes the draw: a cell with no rate adds nothing and is never the first.
+        double draw = Rand.Value * total;
+        int low = 0, high = cumulative.Length - 1;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (cumulative[middle] > draw)
+                high = middle;
+            else
+                low = middle + 1;
+        }
+        return cumulative[low] > draw ? low : -1;
     }
 
     /// <summary>A start cell for windthrow, weighted by exposure, from a handful of random tries (rule tracked in #363).</summary>
