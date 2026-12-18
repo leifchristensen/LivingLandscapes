@@ -51,9 +51,8 @@ public static class Patch_WildPlantSpawner_PlantChoiceWeight
             __result *= Mathf.Pow(ShareBias.Evaluate(raw / scale) / Mathf.Max(ShareBias.Evaluate(raw), 0.01f), strength);
 
         // 2. Fitness, and the stand's succession stage (young stands favour pioneers, old ones the canopy).
-        float succession = ecology.Succession(plantDef, index);
-        // The same weight the carrying capacity counts the species with (MapComponent_Ecology.ChoiceWeight), eased in by the ecology strength.
-        __result *= Mathf.Lerp(1f, succession > 0f ? ecology.ChoiceWeight(plantDef, index) / succession : 0f, strength) * succession;
+        // The fitness weight is the one the carrying capacity counts the species with (MapComponent_Ecology.FitnessWeight).
+        __result *= Mathf.Lerp(1f, MapComponent_Ecology.FitnessWeight(ecology.Fitness(plantDef, index)), strength) * ecology.Succession(plantDef, index);
 
         // 3. Competition: plants of its own layer around the cell crowd a newcomer out, big species more than small ones.
         PlantHabitat habitat = PlantHabitat.For(plantDef);

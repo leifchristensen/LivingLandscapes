@@ -12,7 +12,7 @@ namespace LivingLandscapes.Flora;
 /// Vanilla fills the map in a single random pass, so a clump can only grow into cells the pass has not visited yet and
 /// clumps stay small; seeding the clumps first, canopy before shrubs before ground plants, lets them grow whole. The
 /// seeder places only a share of each species' target (<see cref="PlantEcologyDef.seedShare"/>); vanilla's pass then
-/// fills the rest, against its own saturation and shares, so the map's density and species mix stay vanilla's.
+/// fills the rest, against the saturation and shares, so the species mix stays vanilla's and the map holds what its ground carries (#310).
 /// Regrowth in play needs no seeder: the spawner's weights, boosted by the same cluster density grids, grow clumps back.
 /// </summary>
 public static class PlantSeeder

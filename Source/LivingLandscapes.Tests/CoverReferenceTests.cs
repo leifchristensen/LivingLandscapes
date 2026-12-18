@@ -21,8 +21,8 @@ public class CoverReferenceTests
     [Fact]
     public void CapacityIsIdenticalForIdenticalGround()
     {
-        // The same species on the same ground give the same capacity: there is no stored reference to drift between
-        // generation and a reload (#85).
+        // The same species on the same ground give the same capacity: the function keeps no state between calls. (That the
+        // live grids match a rebuild after a load, #85, is checked in game by the battery's "live grids vs rebuild".)
         var ground = new (double, double)[] { (0.2, 0.3), (0.4, 0.5), (0.6, 0.7), (0.8, 0.9), (1.0, 1.0) };
         Assert.Equal(Capacity(ground), Capacity(((double, double)[])ground.Clone()));
     }

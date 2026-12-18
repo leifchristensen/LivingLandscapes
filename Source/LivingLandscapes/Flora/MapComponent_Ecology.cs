@@ -781,7 +781,7 @@ public class MapComponent_Ecology : MapComponent
     /// (wetter ground never carries less). In drylands the desert species' realised niche peaks on dry ground, which made
     /// dry ground look best; what a site can carry rises with water, and the Gaussian niche still decides who wins it.
     /// </summary>
-    private float CarryingFitness(ThingDef def, int index, bool openSky = false)
+    private float CarryingFitness(ThingDef def, int index, float light)
     {
         PlantHabitat habitat = PlantHabitat.For(def);
         if (!carrying.TryGetValue(def, out float[] grid))
@@ -791,7 +791,7 @@ public class MapComponent_Ecology : MapComponent
                 grid[i] = sampler.Site(habitat, i, fundamental: true);
             carrying[def] = grid;
         }
-        return grid[index] * habitat.light.Response(openSky ? 1f : LightAt(index)) * ThermalShareGrid(def)[index];
+        return grid[index] * habitat.light.Response(light) * ThermalShareGrid(def)[index];
     }
 
     /// <summary>Shade 0..1 on a cell from the plants standing now: the share of a clear noon's light they block.</summary>
@@ -841,10 +841,13 @@ public class MapComponent_Ecology : MapComponent
     private static MapComponent_Ecology cachedEcology;
 
     /// <summary>Fitness 0..1 of a species on a cell: the ground's fitness (water, root room) times its light curve at the light reaching the ground now, times its warmth there (<see cref="ThermalGrid"/>).</summary>
-    public float Fitness(ThingDef def, int index)
+    public float Fitness(ThingDef def, int index) => Fitness(def, index, LightAt(index));
+
+    /// <summary>The same at a light already read for the cell (one read serves every species there).</summary>
+    private float Fitness(ThingDef def, int index, float light)
     {
         PlantHabitat habitat = PlantHabitat.For(def);
-        return SiteGrid(def, habitat)[index] * habitat.light.Response(LightAt(index)) * ThermalGrid(def)[index];
+        return SiteGrid(def, habitat)[index] * habitat.light.Response(light) * ThermalGrid(def)[index];
     }
 
     /// <summary>Fitness 0..1 of a species on a cell with the light at its best: the ground and warmth alone (dev metrics: tells a cell no species suits from one only shade rules out).</summary>
@@ -1078,16 +1081,21 @@ public class MapComponent_Ecology : MapComponent
     /// <summary>
     /// What the cell can carry (<see cref="Principles.ResourceLimitation.WinnersCapacity"/>): the carrying fitness of the
     /// biome's species there, each counted by its chance to take the cell: how common it is, the pull of its own clumps,
-    /// and the weight the spawner chooses it with (<see cref="ChoiceWeight"/>). A species' own viability on the cell is in
+    /// and the weight the spawner chooses it with for the cell's fitness and the stand's stage (<see cref="FitnessWeight"/>).
+    /// The spawner's passing states (crowding by the plants standing, its balancing of shares) are not part of what the ground can carry. A species' own viability on the cell is in
     /// both its weight and what it carries, so ground no species can live on carries nothing (#125).
     /// </summary>
     private float Capacity(int index, BiomeDef biome)
     {
+        PlantEcologyDef tuning = PlantEcologyDef.Current;
+        float light = LightAt(index);
         candidates.Clear();
         foreach (BiomePlantRecord record in biome.wildPlants)
         {
-            double weight = record.commonality * Mathf.Pow(ClusterPull(record.plant, index), PlantEcologyDef.Current.establishmentPull) * ChoiceWeight(record.plant, index);
-            candidates.Add((weight, CarryingFitness(record.plant, index)));
+            double weight = record.commonality * FitnessWeight(Fitness(record.plant, index, light)) * Succession(record.plant, index);
+            if (tuning.establishmentPull != 0f)
+                weight *= Mathf.Pow(ClusterPull(record.plant, index), tuning.establishmentPull);
+            candidates.Add((weight, CarryingFitness(record.plant, index, light)));
         }
         return (float)Principles.ResourceLimitation.WinnersCapacity(candidates);
     }
@@ -1095,12 +1103,13 @@ public class MapComponent_Ecology : MapComponent
     private readonly List<(double weight, double carrying)> candidates = new List<(double, double)>();
 
     /// <summary>
-    /// The weight a species is chosen with on a cell from how well the cell suits it and the stand's stage: fitness ^ k
-    /// (<see cref="Principles.NicheResponse.ChoiceWeight"/>) times its succession weight. One place for the spawner's choice
-    /// (<see cref="Patches.Patch_WildPlantSpawner_PlantChoiceWeight"/>) and the carrying capacity.
+    /// The weight a species is chosen with from how well a cell suits it: fitness ^ k
+    /// (<see cref="Principles.NicheResponse.ChoiceWeight"/>). One place for the spawner's choice
+    /// (<see cref="Patches.Patch_WildPlantSpawner_PlantChoiceWeight"/>) and the carrying capacity; both multiply it by the
+    /// stand's succession stage (<see cref="Succession"/>).
     /// </summary>
-    public float ChoiceWeight(ThingDef def, int index) =>
-        (float)Principles.NicheResponse.ChoiceWeight(Fitness(def, index), PlantEcologyDef.Current.fitnessExponent) * Succession(def, index);
+    public static float FitnessWeight(float fitness) =>
+        (float)Principles.NicheResponse.ChoiceWeight(fitness, PlantEcologyDef.Current.fitnessExponent);
 
     private List<ThingDef> wildSpecies;
 

@@ -2701,11 +2701,12 @@ internal static class ResourceLimitation
     /// has any weight the place carries nothing.
     /// </summary>
     /// <param name="candidates">Each species' selection weight at the place and the fitness it would carry there.</param>
-    public static double WinnersCapacity(System.Collections.Generic.IEnumerable<(double weight, double carrying)> candidates)
+    public static double WinnersCapacity(System.Collections.Generic.IReadOnlyList<(double weight, double carrying)> candidates)
     {
         double weights = 0, sum = 0;
-        foreach ((double weight, double carrying) in candidates)
+        for (int i = 0; i < candidates.Count; i++)
         {
+            (double weight, double carrying) = candidates[i];
             if (weight <= 0)
                 continue;
             weights += weight;
