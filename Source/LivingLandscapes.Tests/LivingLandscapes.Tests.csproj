@@ -20,6 +20,7 @@
     <Compile Include="..\LivingLandscapes\Geology\Throughflow.cs" Link="Linked\Throughflow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\DeltaMath.cs" Link="Linked\DeltaMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\GridMath.cs" Link="Linked\GridMath.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\Outlets.Keeping.cs" Link="Linked\Outlets.Keeping.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WaterFeatureMath.cs" Link="Linked\WaterFeatureMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\GroundCover.cs" Link="Linked\GroundCover.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ScatterPlacement.cs" Link="Linked\ScatterPlacement.cs" />
@@ -33,6 +34,7 @@
     <Compile Include="..\LivingLandscapes\Geology\RegionalSlopeMath.cs" Link="Linked\RegionalSlopeMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverEntryRules.cs" Link="Linked\RiverEntryRules.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBed.cs" Link="Linked\RiverBed.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\MeanderGrowth.cs" Link="Linked\MeanderGrowth.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WorldWidthMath.cs" Link="Linked\WorldWidthMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WorldDischarge.cs" Link="Linked\WorldDischarge.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverExitRule.cs" Link="Linked\RiverExitRule.cs" />
@@ -58,11 +60,14 @@
     <Compile Include="..\LivingLandscapes\Geology\Features\FeatureConditions.cs" Link="Linked\FeatureConditions.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\TimeWindow.cs" Link="Linked\TimeWindow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\FeatureShapeMath.cs" Link="Linked\FeatureShapeMath.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\Features\ValleyWidth.cs" Link="Linked\ValleyWidth.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\Features\WorldRiverCourse.cs" Link="Linked\WorldRiverCourse.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\RegionExpectationMath.cs" Link="Linked\RegionExpectationMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\ConditionCombine.cs" Link="Linked\ConditionCombine.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\FeatureRequirements.cs" Link="Linked\FeatureRequirements.cs" />
     <Compile Include="..\LivingLandscapes\Flora\ShadeRadiusRules.cs" Link="Linked\ShadeRadiusRules.cs" />
     <Compile Include="..\LivingLandscapes\Flora\CoverReference.cs" Link="Linked\CoverReference.cs" />
+    <Compile Include="..\LivingLandscapes\Flora\DerivedHabitatRules.cs" Link="Linked\DerivedHabitatRules.cs" />
     <Compile Include="..\LivingLandscapes\Layers\WaterFieldMath.cs" Link="Linked\WaterFieldMath.cs" />
     <Compile Include="..\LivingLandscapes\Overlay\TopologyBandMath.cs" Link="Linked\TopologyBandMath.cs" />
   </ItemGroup>

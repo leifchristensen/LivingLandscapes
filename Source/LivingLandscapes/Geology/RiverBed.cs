@@ -36,6 +36,33 @@ public static class RiverBed
 /// </summary>
 public static class PrescribedCourse
 {
+    /// <summary>
+    /// A grown bend that touches itself closes a loop the water cannot follow (a cell with two successors would send it round
+    /// the loop for ever): the loop is cut, as a neck cutoff takes it off the course.
+    /// </summary>
+    public static System.Collections.Generic.List<int> EraseLoops(System.Collections.Generic.IEnumerable<int> cells)
+    {
+        var result = new System.Collections.Generic.List<int>();
+        var at = new System.Collections.Generic.Dictionary<int, int>();
+        foreach (int c in cells)
+        {
+            if (at.TryGetValue(c, out int k))
+            {
+                for (int j = result.Count - 1; j > k; j--)
+                {
+                    at.Remove(result[j]);
+                    result.RemoveAt(j);
+                }
+            }
+            else
+            {
+                at[c] = result.Count;
+                result.Add(c);
+            }
+        }
+        return result;
+    }
+
     /// <summary>The cells with a cell equal to its predecessor dropped.</summary>
     public static System.Collections.Generic.List<int> Dedupe(System.Collections.Generic.IEnumerable<int> cells)
     {

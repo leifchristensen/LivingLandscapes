@@ -60,8 +60,8 @@
     <clusterNucleation>0.2</clusterNucleation>
     <clusterNucleation2>0.5</clusterNucleation2>
     <clusterGain2PerNeighbour>0.5</clusterGain2PerNeighbour>
-    <!-- Canopy shadows fall toward the pole by this share of their radius. -->
-    <shadowShift>0.5</shadowShift>
+    <!-- Crown height as a share of crown radius (a real tree is about 3: an oak is about 20 m high with a crown radius of about 6 m). A shadow is that height / tan(sun height) long, away from the sun. -->
+    <shadowShift>3</shadowShift>
     <!-- Multiplies every canopy plant's shadeCast. 0.6 (owner 2026-10-26: forests too bare): the understory fills in
          under trees; at 1 deep shade covered about 60% of forest land. -->
     <shadeCastScale>0.6</shadeCastScale>
