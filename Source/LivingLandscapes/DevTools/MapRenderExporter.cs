@@ -17,7 +17,7 @@ public static class MapRenderExporter
 {
     private const int DefaultPixelsPerCell = 8;
 
-    /// <summary>Frames the capture camera renders before the picture is read: the sky and the light overlay settle on the new time.</summary>
+    /// <summary>Frames to wait before the picture is taken: the sky and the light overlay settle on the new time.</summary>
     private const int SettleFrames = 4;
 
     private static Camera camera;
@@ -59,7 +59,9 @@ public static class MapRenderExporter
         // The game draws only what its own camera sees; vanilla's gravship capture widens that, here to the whole map.
         GravshipCapturer.GravshipCaptureBounds = whole;
         GravshipCapturer.IsGravshipRenderInProgress = true;
-        camera.enabled = true;
+        // Rendered by hand in Tick, in the frame's own draw calls: a test window is minimised, and an enabled camera is not
+        // rendered then.
+        camera.enabled = false;
         framesLeft = SettleFrames;
         Pending = true;
         Log.Message($"[LivingLandscapes] Map render: capturing {map} at {pixelsPerCell} px per cell ({texture.width} x {texture.height}), clear noon.");
@@ -72,10 +74,13 @@ public static class MapRenderExporter
             return;
         try
         {
-            camera.enabled = false;
+            // This runs after the map queued this frame's meshes (Map.MapUpdate draws, then updates its components).
+            camera.Render();
             camera.targetTexture = null;
             texture.SaveAsPNG(path);
             Log.Message($"[LivingLandscapes] Map render: wrote {path}.");
+            if (GenCommandLine.CommandLineArgPassed("ll-export"))
+                LayerImageExporter.WriteLog();
         }
         catch (System.Exception e)
         {
