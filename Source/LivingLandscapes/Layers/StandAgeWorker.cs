@@ -198,7 +198,7 @@ public class StandAgeWorker : EnvironmentLayerWorker
     /// vanilla flammability F (how readily the plant burns; not its mass):
     /// continuity = the biome's plant density x sum(c f) / sum(c); fuel = sum(c f F) / sum(c f); the moisture of
     /// extinction is the fuel-weighted mix of the plants' classes. Fuel moisture comes from the ground's
-    /// (<see cref="Principles.FireSpread.FuelMoisture"/>, a tracked stand-in). The fit to temperature is left out: it
+    /// (<see cref="Principles.FireSpread.FuelMoisture"/>, a stand-in tracked in #363). The fit to temperature is left out: it
     /// changes little within one map.
     /// </summary>
     private static float[] SpreadRates(Map map, float[] moisture, float[] soil, float[] sun, StandAgeExtension p, out float[] cover)
@@ -259,7 +259,7 @@ public class StandAgeWorker : EnvironmentLayerWorker
         return Mathf.Min(at < 0 ? ~at : at, cumulative.Length - 1);
     }
 
-    /// <summary>A start cell for windthrow, weighted by exposure, from a handful of random tries (rule tracked with the fire issue).</summary>
+    /// <summary>A start cell for windthrow, weighted by exposure, from a handful of random tries (rule tracked in #363).</summary>
     private static int PickStart(bool[] stand, float[] exposure, int n)
     {
         int best = -1;

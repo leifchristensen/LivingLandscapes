@@ -2725,7 +2725,7 @@ internal static class FireSpread
         fuelLoad * continuity * Math.Max(0, 1 - fuelMoisture / Math.Max(moistureOfExtinction, 1e-9));
 
     /// <summary>
-    /// Stand-in (rule tracked in #315's fire issue): moisture of the dead fuel on the ground (mass of water per dry mass) from how wet the
+    /// Stand-in (rule tracked in #363): moisture of the dead fuel on the ground (mass of water per dry mass) from how wet the
     /// ground is, a straight line between two published end values: fuelMoisture = dry + (saturated - dry) x groundMoisture.
     /// Dead fuel really follows the air's humidity and the dry season, and a canopy shelters it; until those are modelled
     /// the yearly ground moisture stands for them.
