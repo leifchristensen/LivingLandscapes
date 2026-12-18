@@ -171,7 +171,7 @@ public class PlantHabitat : DefModExtension
     private static PlantHabitat Derive(ThingDef plant)
     {
         PlantProperties p = plant.plant;
-        bool tree = p != null && DerivedHabitatRules.IsCanopy(p.IsTree, p.growDays, plant.blockWind, p.harvestAfterGrowth > 0f);
+        bool tree = p != null && DerivedHabitatRules.IsCanopy(p.IsTree, p.growDays, plant.blockWind, p.harvestAfterGrowth > 0f, p.cavePlant || p.diesToLight);
         bool bush = !tree && p != null && p.visualSizeRange.max > 1.2f;
         var habitat = new PlantHabitat
         {

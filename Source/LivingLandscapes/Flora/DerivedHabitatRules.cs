@@ -62,8 +62,10 @@ public static class DerivedHabitatRules
     /// Whether an undescribed plant is a canopy tree (#163, #193, #166). It must take long enough to grow a crown
     /// (<see cref="ShadeRadiusRules.CanopyMinGrowDays"/>), and it must be woody: vanilla calls it a tree (wood harvest), or its
     /// trunk blocks the wind, or it regrows from the same stock after harvest (a perennial: fruit and palm trees that are not
-    /// felled for wood, like the coconut palm). Drawn size is not read: visual mods rescale it.
+    /// felled for wood, like the coconut palm). A plant of the dark (a cave plant, or one that dies to light: a mushroom like
+    /// the Odyssey boomshroom) is not woody, so regrowth alone does not make it a canopy tree. Drawn size is not read:
+    /// visual mods rescale it.
     /// </summary>
-    public static bool IsCanopy(bool isTree, float growDays, bool blocksWind, bool regrowsAfterHarvest)
-        => growDays >= ShadeRadiusRules.CanopyMinGrowDays && (isTree || blocksWind || regrowsAfterHarvest);
+    public static bool IsCanopy(bool isTree, float growDays, bool blocksWind, bool regrowsAfterHarvest, bool livesInDark = false)
+        => growDays >= ShadeRadiusRules.CanopyMinGrowDays && (isTree || blocksWind || (regrowsAfterHarvest && !livesInDark));
 }

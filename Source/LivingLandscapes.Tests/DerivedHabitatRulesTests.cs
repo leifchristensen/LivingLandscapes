@@ -59,4 +59,14 @@ public class DerivedHabitatRulesTests
     [InlineData(false, 20f, false, false, false)]  // a long-season annual that dies on harvest
     public void CanopyNeedsALongGrowthAndAWoodySignal(bool isTree, float growDays, bool blocksWind, bool regrows, bool expected)
         => Assert.Equal(expected, DerivedHabitatRules.IsCanopy(isTree, growDays, blocksWind, regrows));
+
+    /// <summary>The Odyssey boomshroom grows 60 days and regrows after harvest, but it lives in the dark and is a mushroom, not a tree.</summary>
+    [Fact]
+    public void LongGrowingMushroomOfTheDarkIsNotCanopy()
+        => Assert.False(DerivedHabitatRules.IsCanopy(isTree: false, growDays: 60f, blocksWind: false, regrowsAfterHarvest: true, livesInDark: true));
+
+    /// <summary>A real tree of the dark (wood harvest) stays a tree: only the regrowth sign is set aside.</summary>
+    [Fact]
+    public void WoodTreeInTheDarkIsStillCanopy()
+        => Assert.True(DerivedHabitatRules.IsCanopy(isTree: true, growDays: 30f, blocksWind: false, regrowsAfterHarvest: false, livesInDark: true));
 }
