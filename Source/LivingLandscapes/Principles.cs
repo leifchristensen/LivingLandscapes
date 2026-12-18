@@ -2723,6 +2723,18 @@ internal static class FireSpread
     /// <param name="moistureOfExtinction">Moisture above which fire will not spread (about 0.3 for grass, higher for litter).</param>
     public static double SpreadRate(double fuelLoad, double continuity, double fuelMoisture, double moistureOfExtinction) =>
         fuelLoad * continuity * Math.Max(0, 1 - fuelMoisture / Math.Max(moistureOfExtinction, 1e-9));
+
+    /// <summary>
+    /// Stand-in (rule tracked in #315's fire issue): moisture of the dead fuel on the ground (mass of water per dry mass) from how wet the
+    /// ground is, a straight line between two published end values: fuelMoisture = dry + (saturated - dry) x groundMoisture.
+    /// Dead fuel really follows the air's humidity and the dry season, and a canopy shelters it; until those are modelled
+    /// the yearly ground moisture stands for them.
+    /// </summary>
+    /// <param name="groundMoisture">Water in the ground, 0 (dry) to 1 (saturated).</param>
+    /// <param name="dryFuelMoisture">Fuel moisture on bone-dry ground (about 0.03, air-dry fine fuel).</param>
+    /// <param name="saturatedFuelMoisture">Fuel moisture on saturated ground (about 0.35, fibre saturation).</param>
+    public static double FuelMoisture(double groundMoisture, double dryFuelMoisture, double saturatedFuelMoisture) =>
+        dryFuelMoisture + (saturatedFuelMoisture - dryFuelMoisture) * PrincipleMath.Clamp01(groundMoisture);
 }
 
 // =====================================================================================================================

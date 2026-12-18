@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using LivingLandscapes.Environment;
+using LivingLandscapes.Flora;
 using LivingLandscapes.Geology;
 using RimWorld;
 using UnityEngine;
@@ -36,9 +38,6 @@ public class StandAgeExtension : DefModExtension
     /// <summary>Dry spells fade with rain: dryness = exp(-P / this) (mm).</summary>
     public float drynessRainfall = 1500f;
 
-    /// <summary>Limits on how far the tile's climate moves R from the biome's value (times).</summary>
-    public FloatRange climateScale = new FloatRange(0.33f, 3f);
-
     /// <summary>Years simulated, in rotations: older ground has not burnt or blown down within the record.</summary>
     public float horizonRotations = 3f;
 
@@ -51,11 +50,17 @@ public class StandAgeExtension : DefModExtension
     /// <summary>beta for windthrow (steeper: mostly small gaps).</summary>
     public float windSizeExponent = 1f;
 
-    /// <summary>Moisture above which a fire stops (wet ground, marsh).</summary>
-    public float fireBreakMoisture = 0.75f;
+    /// <summary>
+    /// Moisture of extinction (Rothermel 1972; Anderson 1982 fuel models): the dead-fuel moisture at which fire no longer
+    /// spreads. Grasses and low plants (tall grass, 0.25); shrubs and trees (brush and timber litter, 0.30). The fuel
+    /// class is the plant's own stratum (<see cref="PlantHabitat.stratum"/>); a cell takes the mix of what would grow there.
+    /// </summary>
+    public float grassExtinction = 0.25f;
+    public float woodyExtinction = 0.30f;
 
-    /// <summary>Soil depth (m) below which ground is bare rock: nothing to burn or blow down.</summary>
-    public float bareRockSoil = 0.08f;
+    /// <summary>End values of the stand-in link from ground moisture to dead-fuel moisture (<see cref="Principles.FireSpread.FuelMoisture"/>).</summary>
+    public float dryFuelMoisture = 0.03f;
+    public float saturatedFuelMoisture = 0.35f;
 
     /// <summary>Radius (cells) of the surroundings an exposed spot stands above (windthrow).</summary>
     public float exposureRadius = 12f;
@@ -68,7 +73,7 @@ public class StandAgeExtension : DefModExtension
 /// Years since the last stand-replacing disturbance (P22, shifting mosaic). Disturbances are simulated over a few
 /// rotations: events arrive at random (so ages follow P(age > a) = exp(-a / R)), each starts where fuel is driest
 /// (fire) or the ground most exposed (windthrow), draws a heavy-tailed size, and spreads over the cheapest ground,
-/// stopping at water, wet ground and bare rock. A cell's age is the time since the latest event over it; ground no event
+/// stopping at water and where the fire-spread law gives no spread (too wet, or nothing to burn). A cell's age is the time since the latest event over it; ground no event
 /// reached is older than the record. Plants read it for succession (stage by age); nothing changes plants yet.
 /// </summary>
 public class StandAgeWorker : EnvironmentLayerWorker
@@ -89,14 +94,18 @@ public class StandAgeWorker : EnvironmentLayerWorker
         float rotation = Rotation(regime, map.TileInfo?.rainfall ?? regime.rainfall, p);
         float horizon = rotation * p.horizonRotations;
 
-        // Ground that can carry a stand: not water, not bare rock.
+        // Fuel: the plants that would grow on each cell (the stand itself is placed after this, by its age), and the rate
+        // fire spreads through them. Ground that can carry a stand: not water, and some plant of the biome can grow there.
+        float[] rate = SpreadRates(map, moisture, soil, sun, p, out float[] cover);
         var stand = new bool[n];
-        int standCells = 0;
+        int standCells = 0, burnable = 0;
         for (int i = 0; i < n; i++)
         {
-            stand[i] = !map.terrainGrid.TerrainAt(i).IsWater && soil[i] >= p.bareRockSoil;
+            stand[i] = cover[i] > 0f;
             if (stand[i])
                 standCells++;
+            if (rate[i] > 0f)
+                burnable++;
         }
         var age = new float[n];
         for (int i = 0; i < n; i++)
@@ -124,19 +133,29 @@ public class StandAgeWorker : EnvironmentLayerWorker
         // Oldest first, so later events overwrite earlier ones.
         times.Sort((a, b) => b.CompareTo(a));
 
+        // A fire starts where it can spread: start cells are drawn in proportion to the spread rate.
+        var cumulative = new double[n];
+        double total = 0;
+        for (int i = 0; i < n; i++)
+            cumulative[i] = total += rate[i];
+
         var stamp = new int[n];
-        int painted = 0;
+        int painted = 0, failed = 0;
         for (int e = 0; e < times.Count; e++)
         {
             bool fire = Rand.Chance(regime.fireShare);
             int size = Mathf.RoundToInt(DrawSize(p.patchCells, fire ? p.fireSizeExponent : p.windSizeExponent));
-            int start = PickStart(stand, moisture, sun, exposure, fire, n);
+            int start = fire ? FireStart(cumulative, total) : PickStart(stand, exposure, n);
             if (start < 0)
+            {
+                failed++;
                 continue;
-            painted += Spread(start, size, e + 1, times[e], fire, stand, moisture, sun, p, sizeX, sizeZ, stamp, age);
+            }
+            painted += Spread(start, size, e + 1, times[e], fire, stand, rate, p, sizeX, sizeZ, stamp, age);
         }
         Log.Message($"[LivingLandscapes] Stand age on {map}: rotation {rotation:F0} years ({map.Biome.defName}, rainfall {map.TileInfo?.rainfall ?? 0f:F0} mm), " +
-                    $"{events} disturbances over {horizon:F0} years, fire share {regime.fireShare:0.##}, {painted} cells painted.");
+                    $"{events} disturbances over {horizon:F0} years ({failed} found no ground), fire share {regime.fireShare:0.##}, {painted} cells painted; " +
+                    $"{standCells} cells carry a stand, fire can spread on {burnable} of them (#315).");
         return age;
     }
 
@@ -148,8 +167,8 @@ public class StandAgeWorker : EnvironmentLayerWorker
     {
         float Weather(float rain) => (float)(1.0 / Principles.Succession.Rotation(1, rain, p.fuelRainfall, p.drynessRainfall, 1));
         float tile = Weather(Mathf.Max(rainfall, 1f)), typical = Weather(Mathf.Max(regime.rainfall, 1f));
-        float scale = tile > 0f ? Mathf.Clamp(typical / tile, p.climateScale.min, p.climateScale.max) : p.climateScale.max;
-        return regime.years * scale;
+        // Rainfall is floored at 1 mm above, so both rates are above zero.
+        return regime.years * typical / tile;
     }
 
     /// <summary>Inverse CDF of the truncated power law P(size > s) ~ s^-beta on [min, max].</summary>
@@ -170,8 +189,76 @@ public class StandAgeWorker : EnvironmentLayerWorker
         return (float)(sum / 4000);
     }
 
-    /// <summary>A start cell weighted by dry, sunny fuel (fire) or by exposure (windthrow), from a handful of random tries.</summary>
-    private static int PickStart(bool[] stand, float[] moisture, float[] sun, float[] exposure, bool fire, int n)
+    /// <summary>
+    /// The plants that would grow on each cell as fuel, and the rate fire spreads through them (P16,
+    /// <see cref="Principles.FireSpread.SpreadRate"/>). For the cell's biome, over its wild plants s with commonality c,
+    /// site fit f (the ecology's own response to the cell's water and soil, <see cref="HabitatSampler.Site"/>) and
+    /// vanilla flammability F (how readily the plant burns; not its mass):
+    /// continuity = the biome's plant density x sum(c f) / sum(c); fuel = sum(c f F) / sum(c f); the moisture of
+    /// extinction is the fuel-weighted mix of the plants' classes. Fuel moisture comes from the ground's
+    /// (<see cref="Principles.FireSpread.FuelMoisture"/>, a tracked stand-in). The fit to temperature is left out: it
+    /// changes little within one map.
+    /// </summary>
+    private static float[] SpreadRates(Map map, float[] moisture, float[] soil, float[] sun, StandAgeExtension p, out float[] cover)
+    {
+        int n = moisture.Length;
+        var sampler = new HabitatSampler(map, moisture, soil, sun);
+        var rate = new float[n];
+        cover = new float[n];
+        var biomeOf = new BiomeDef[n];
+        for (int i = 0; i < n; i++)
+            biomeOf[i] = map.terrainGrid.TerrainAt(i).IsWater ? null : map.BiomeAt(map.cellIndices.IndexToCell(i));
+        foreach (BiomeDef biome in biomeOf.Where(b => b != null).Distinct().ToList())
+        {
+            var fit = new float[n];
+            var burn = new float[n];
+            var limit = new float[n];
+            float commonality = 0f;
+            foreach (BiomePlantRecord record in biome.wildPlants)
+            {
+                if (record.plant?.plant == null || record.commonality <= 0f)
+                    continue;
+                commonality += record.commonality;
+                PlantHabitat habitat = PlantHabitat.For(record.plant);
+                float flammability = record.plant.GetStatValueAbstract(StatDefOf.Flammability);
+                float extinction = habitat.stratum == PlantStratum.Ground ? p.grassExtinction : p.woodyExtinction;
+                for (int i = 0; i < n; i++)
+                {
+                    if (biomeOf[i] != biome)
+                        continue;
+                    float f = record.commonality * sampler.Site(habitat, i);
+                    fit[i] += f;
+                    burn[i] += f * flammability;
+                    limit[i] += f * flammability * extinction;
+                }
+            }
+            if (commonality <= 0f)
+                continue;
+            for (int i = 0; i < n; i++)
+            {
+                if (biomeOf[i] != biome || fit[i] <= 0f)
+                    continue;
+                cover[i] = biome.plantDensity * fit[i] / commonality;
+                if (burn[i] <= 0f)
+                    continue;
+                double fuelMoisture = Principles.FireSpread.FuelMoisture(moisture[i], p.dryFuelMoisture, p.saturatedFuelMoisture);
+                rate[i] = (float)Principles.FireSpread.SpreadRate(burn[i] / fit[i], cover[i], fuelMoisture, limit[i] / burn[i]);
+            }
+        }
+        return rate;
+    }
+
+    /// <summary>A start cell for a fire, drawn in proportion to the spread rate; -1 where nothing on the map burns.</summary>
+    private static int FireStart(double[] cumulative, double total)
+    {
+        if (total <= 0)
+            return -1;
+        int at = System.Array.BinarySearch(cumulative, Rand.Value * total);
+        return Mathf.Min(at < 0 ? ~at : at, cumulative.Length - 1);
+    }
+
+    /// <summary>A start cell for windthrow, weighted by exposure, from a handful of random tries (rule tracked with the fire issue).</summary>
+    private static int PickStart(bool[] stand, float[] exposure, int n)
     {
         int best = -1;
         float bestScore = float.MinValue;
@@ -180,8 +267,7 @@ public class StandAgeWorker : EnvironmentLayerWorker
             int i = Rand.Range(0, n);
             if (!stand[i])
                 continue;
-            float score = fire ? (1f - moisture[i]) * (sun?[i] ?? 1f) : (exposure?[i] ?? 0f);
-            score += Rand.Value * 0.05f;
+            float score = (exposure?[i] ?? 0f) + Rand.Value * 0.05f;
             if (score > bestScore)
             {
                 bestScore = score;
@@ -193,10 +279,11 @@ public class StandAgeWorker : EnvironmentLayerWorker
 
     /// <summary>
     /// Grows one patch from <paramref name="start"/> over the cheapest ground (Dijkstra with a random factor per step) until
-    /// it reaches <paramref name="size"/> cells or runs out of ground. Fire is cheap on dry, sunny ground and stops at
-    /// wet ground; windthrow spreads evenly. Returns the cells painted.
+    /// it reaches <paramref name="size"/> cells or runs out of ground. Fire takes distance / spread rate to cross a cell
+    /// and does not enter one where the rate is zero (too wet, or nothing to burn); windthrow spreads evenly. Returns the
+    /// cells painted.
     /// </summary>
-    private static int Spread(int start, int size, int id, float yearsAgo, bool fire, bool[] stand, float[] moisture, float[] sun,
+    private static int Spread(int start, int size, int id, float yearsAgo, bool fire, bool[] stand, float[] rate,
                               StandAgeExtension p, int sizeX, int sizeZ, int[] stamp, float[] age)
     {
         var open = new SortedSet<(float cost, int cell)>();
@@ -225,10 +312,9 @@ public class StandAgeWorker : EnvironmentLayerWorker
                     int next = nz * sizeX + nx;
                     if (!stand[next] || stamp[next] == id)
                         continue;
-                    if (fire && moisture[next] >= p.fireBreakMoisture)
+                    if (fire && rate[next] <= 0f)
                         continue;
-                    float resistance = fire ? 0.5f + moisture[next] * 2f - ((sun?[next] ?? 0.7f) - 0.7f) : 1f;
-                    float step = (dx != 0 && dz != 0 ? 1.41f : 1f) * Mathf.Max(resistance, 0.1f) * p.spreadNoise.RandomInRange;
+                    float step = (dx != 0 && dz != 0 ? 1.41f : 1f) / (fire ? rate[next] : 1f) * p.spreadNoise.RandomInRange;
                     float total = cost + step;
                     if (best.TryGetValue(next, out float known) && known <= total)
                         continue;
