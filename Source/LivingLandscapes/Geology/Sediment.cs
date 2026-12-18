@@ -351,6 +351,22 @@ public static partial class Sediment
         }
         if (sum <= 0f)
             return amount;
+        // With the graded-bed limit a cell's room depends on what the cells running into it hold, so they are laid first: by the
+        // water surface, highest first, and on a level surface by how far down the flow they lie (then by index, so the order is
+        // fixed). Without the limit the order does not matter and is left as it was.
+        if (bed.DonorStart != null)
+        {
+            weights.Sort((a, b) =>
+            {
+                int byLevel = filled[b.cell].CompareTo(filled[a.cell]);
+                if (byLevel != 0)
+                    return byLevel;
+                float alongA = downstream.x * (a.cell % sizeX - cx) + downstream.y * (a.cell / sizeX - cz);
+                float alongB = downstream.x * (b.cell % sizeX - cx) + downstream.y * (b.cell / sizeX - cz);
+                int byFlow = alongA.CompareTo(alongB);
+                return byFlow != 0 ? byFlow : a.cell.CompareTo(b.cell);
+            });
+        }
         float refused = 0f;
         foreach ((int i, float weight, _) in weights)
         {
