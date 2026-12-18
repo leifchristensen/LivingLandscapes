@@ -11,11 +11,11 @@ namespace LivingLandscapes.DevTools;
 /// for comparing two builds by eye. A second camera, copied from the game's, looks at the whole map and renders into a
 /// texture, the way vanilla captures the ground under a gravship (<see cref="GravshipCapturer"/>); the game's own
 /// camera cannot zoom out that far. The map is shown at a clear noon with the fog lifted, so two runs of one map match.
-/// Limits seen in the first pictures: river channels come out dark grey-brown while the sea and lakes are blue-green (the
-/// game draws water with the help of a second camera pass this capture does not get; which part that explains is not
-/// established), hazy grey patches appeared on one map (not explained; possibly a weather overlay left from before the
-/// sky was cleared), and the picture can come out darker than the game's screen (the screen's colour adjustment belongs
-/// to the game's camera).
+/// Checked once against a real screenshot of the same paused clear noon (a rainforest map with sea, lakes, river
+/// channels and haze): ground, plants, sea, lakes and the haze match. Differences: the deepest parts of river channels
+/// are near black on screen and lighter here (the game shades water with a second camera pass this capture does not
+/// get; pointing that pass at the whole map was tried and changed nothing), the picture is slightly brighter overall,
+/// and it carries no pawn name labels.
 /// The capture pauses the game and changes its clock, weather and fog and does not put them back, so a test run takes
 /// it as its last act (<see cref="TestRun"/>). Inactive without its launch argument.
 /// </summary>
