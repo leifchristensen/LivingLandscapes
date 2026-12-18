@@ -84,8 +84,40 @@ public class WorldContext
 
     public RiverMouth Mouth;
 
+    /// <summary>
+    /// Each neighbouring tile: its heading from here (a map-space unit vector), whether a world river comes from it, and whether
+    /// it is water-covered (sea or lake). Used to tell which side of the map is upstream of a world river.
+    /// </summary>
+    public List<(Vector2 heading, bool riverFrom, bool water)> Neighbours = new List<(Vector2 heading, bool riverFrom, bool water)>();
+
+    /// <summary>
+    /// Whether the neighbouring tile nearest in heading to <paramref name="direction"/> (from the map's centre) is one a world
+    /// river comes from, and not water-covered. A world river flows from that tile into this one, so the land toward it lies
+    /// upstream of the river. False where the tile knows no neighbours.
+    /// </summary>
+    public bool RiverComesFrom(Vector2 direction)
+    {
+        if (Neighbours.Count == 0 || direction == Vector2.zero)
+            return false;
+        direction = direction.normalized;
+        int nearest = 0;
+        for (int k = 1; k < Neighbours.Count; k++)
+        {
+            if (Vector2.Dot(Neighbours[k].heading, direction) > Vector2.Dot(Neighbours[nearest].heading, direction))
+                nearest = k;
+        }
+        return Neighbours[nearest].riverFrom && !Neighbours[nearest].water;
+    }
+
     /// <summary>Least fall per metre along a world river's map (the real fall can be a metre in tens of kilometres).</summary>
     private const float MinRiverGradient = 0.0005f;
+
+    /// <summary>
+    /// The edge cells of a <paramref name="sizeX"/> x <paramref name="sizeZ"/> grid that face a tile a world river comes from
+    /// (<see cref="RiverComesFrom"/>, seen from <paramref name="centre"/>): the upstream side, which water never leaves by. Null if none.
+    /// </summary>
+    public bool[] UpstreamEdge(int sizeX, int sizeZ, Vector2 centre, params int[] exempt) =>
+        HasRiver ? Outlets.UpstreamEdge(sizeX, sizeZ, centre.x, centre.y, (x, z) => RiverComesFrom(new Vector2(x, z)), exempt) : null;
 
     /// <param name="p">The generation settings: each neighbour's fall counts by the relief contrast of the two tiles'
     /// hilliness. Null counts every neighbour fully (callers that only need the river).</param>
@@ -119,6 +151,7 @@ public class WorldContext
             downhill += dir * (hereHeight - Mathf.Max(WorldAltitude.At(n), 0f)) * weight;
             if (other.WaterCovered)
                 sea += dir;
+            context.Neighbours.Add((dir, false, other.WaterCovered));
         }
         if (sea.sqrMagnitude > 1e-6f)
         {
@@ -150,6 +183,9 @@ public class WorldContext
             context.RiverExitWidth = links.Max(rl => rl.river.widthOnMap);
             foreach (SurfaceTile.RiverLink link in upstream)
             {
+                int side = neighbours.IndexOf(link.neighbor);
+                if (side >= 0)
+                    context.Neighbours[side] = (context.Neighbours[side].heading, true, context.Neighbours[side].water);
                 context.RiverInflows.Add(new RiverInflow
                 {
                     From = Heading(Find.WorldGrid.GetHeadingFromTo(here, link.neighbor)),

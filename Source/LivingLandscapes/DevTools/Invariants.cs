@@ -286,7 +286,26 @@ public static class Invariants
         // whether or not it fails, so a map that passes by a small margin can be compared with one that fails.
         if (worstCells != null && worstPeakAt >= 0 && rivers.FinalGrains?.Slope != null)
             summary.AppendLine($"invariant 9 cells around the peak (#186 grain order 4, ch{worstChannel} climb {worst:F2}, {(worst > tolerance ? "FAIL" : "ok")}): " +
-                               PeakTable(rivers, worstCells, worstPeakAt, inflow, map.Size.x));
+                               PeakTable(rivers, worstCells, worstPeakAt, inflow, map.Size.x) + ReachStart(rivers, worstCells, inflow, map.Size.x));
+    }
+
+    /// <summary>
+    /// The cell the climbing reach starts at: its own deposit against the thickness below which the check ignores a deposit, and what
+    /// the sediment walk itself dropped there (nothing: the bed only spread there from a neighbour). Measurement only.
+    /// </summary>
+    private static string ReachStart(RiverSystem rivers, List<int> cells, bool[] inflow, int sizeX)
+    {
+        var settings = new SedimentSettings();
+        GrainLoads.WorstDownstreamCoarsening(cells, rivers.OwnGrainSize, rivers.OwnAlluvium, inflow, out _, out int start, out float cutOff,
+            settings.minDepositShare, settings.depositGapCells);
+        if (start < 0)
+            return "";
+        int c = cells[start];
+        float dropped = 0f;
+        foreach (float[] deposit in rivers.FinalGrains.Deposit)
+            dropped += deposit[c];
+        return $"; the reach starts {start} cells from the source at ({c % sizeX},{c / sizeX}) with {rivers.OwnAlluvium[c] * 100f:F1} cm of grain " +
+               $"{rivers.OwnGrainSize[c]:F2} (deposits under {cutOff * 100f:F1} cm are ignored; the walk dropped {dropped:G3} there)";
     }
 
     /// <summary>Cells either side of a climb's peak in <see cref="PeakTable"/>.</summary>
@@ -365,6 +384,8 @@ public static class Invariants
             // What invariant 9 walks since L17: the part of that bed the channel itself laid.
             bool own = rivers.OwnAlluvium != null && rivers.OwnAlluvium[c] > 0f;
             rows.Append(own ? $" | {rivers.OwnGrainSize[c]:F2}, {rivers.OwnAlluvium[c] * 100f:F0}" : " | -");
+            if (g.HollowDepth != null && g.HollowDepth[c] > 0.01f)
+                rows.Append($" | in a filled hollow {g.HollowDepth[c]:F2} m deep");
             rows.Append(i == at ? " <peak;" : ";");
         }
         string Means(int side) => count[side] == 0 ? "no walked cells"

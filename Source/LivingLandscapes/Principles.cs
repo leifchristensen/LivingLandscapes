@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace LivingLandscapes.Principles;
 
@@ -374,6 +375,23 @@ internal static class FlowMomentum
     /// <summary>Speed where flows join, conserving momentum along the joined way: sum(Q u) / sum(Q).</summary>
     public static double JoinedSpeed(double momentumFluxSum, double dischargeSum) =>
         dischargeSum <= 0 ? 0 : momentumFluxSum / dischargeSum;
+
+    /// <summary>
+    /// Direction of the joined flow below a confluence: momentum is a vector and is conserved, so the water leaves along the sum of
+    /// the inflows' momentum fluxes, sum(Q u d) (a unit vector). Each inflow is a flux Q u (discharge times speed) along a unit
+    /// direction; the result is the unit vector of their sum, or the first inflow's direction where they cancel.
+    /// </summary>
+    public static (double X, double Z) JoinedDirection(IReadOnlyList<double> flux, IReadOnlyList<double> dirX, IReadOnlyList<double> dirZ)
+    {
+        double sx = 0, sz = 0;
+        for (int i = 0; i < flux.Count; i++)
+        {
+            sx += flux[i] * dirX[i];
+            sz += flux[i] * dirZ[i];
+        }
+        double length = Math.Sqrt(sx * sx + sz * sz);
+        return length < 1e-12 ? (dirX[0], dirZ[0]) : (sx / length, sz / length);
+    }
 }
 
 /// <summary>
@@ -751,6 +769,61 @@ internal static class ChannelPlanform
         wavelength / Math.PI * Math.Sqrt(Math.Max(0, sinuosity - 1));
 
     /// <summary>
+    /// How the excess speed along the outer bank, e = u'/U, changes along a river (1 / m), from the momentum balance of shallow water
+    /// in a bend (Ikeda, Parker and Sawai 1981, linear bend theory):
+    /// de/ds = -e / L + (w / 2) (-dk/ds + k (F^2 + A) / (2 L)).
+    /// The terms in order: friction makes the flow forget the bend over the length L; where the curvature k rises, at the entrance of a
+    /// bend, the water's momentum carries it straight on and the fast water runs along the INNER bank; in the bend the tilted water
+    /// surface (F^2) and the bed scoured deeper at the outer bank (A) move the fast water to the outer bank. The second term damps short
+    /// bends, so bends grow at a length of their own (<see cref="AdaptationLength"/>).
+    /// </summary>
+    /// <param name="excess">e here, positive where the fast water is on the outer side of positive curvature.</param>
+    /// <param name="curvature">Signed curvature k of the centre line (1 / m).</param>
+    /// <param name="curvatureGradient">dk/ds, its change downstream (1 / m^2).</param>
+    /// <param name="width">Channel width w (m).</param>
+    /// <param name="adaptationLength">L (m), how far the flow remembers a bend.</param>
+    /// <param name="froudeSquared">F^2 = U^2 / (g d).</param>
+    /// <param name="scourFactor">A, how much deeper the bed is scoured along the outer bank (2.89 in natural bends, Suga 1963).</param>
+    public static double BendExcessGradient(double excess, double curvature, double curvatureGradient, double width, double adaptationLength,
+        double froudeSquared, double scourFactor) =>
+        -excess / adaptationLength
+        + 0.5 * width * (-curvatureGradient + curvature * (froudeSquared + scourFactor) / (2.0 * adaptationLength));
+
+    /// <summary>
+    /// The flow's adaptation length L (m) at which bends of a given wavelength grow fastest. In <see cref="BendExcessGradient"/> a bend of
+    /// wave number K grows as K^2 (a / L^2 - K^2) / (K^2 + 1 / L^2) with a = (F^2 + A) / 2, which is largest at (K L)^2 = sqrt(1 + a) - 1.
+    /// So L = wavelength / (2 pi) sqrt(sqrt(1 + a) - 1). Used with <see cref="MeanderWavelength"/>: at map scale, where widths and
+    /// depths are compressed differently, the observed bend length fixes the memory that depth and friction would give in the field.
+    /// </summary>
+    /// <param name="wavelength">Meander wavelength (m).</param>
+    /// <param name="froudeSquared">F^2.</param>
+    /// <param name="scourFactor">A.</param>
+    public static double AdaptationLength(double wavelength, double froudeSquared, double scourFactor) =>
+        wavelength / (2.0 * Math.PI) * Math.Sqrt(Math.Sqrt(1.0 + 0.5 * (froudeSquared + scourFactor)) - 1.0);
+
+    /// <summary>
+    /// Speed at which a bank retreats, in m / s: the bank's erodibility E (a dimensionless share of the flow speed that becomes bank
+    /// retreat) times the near-bank excess speed, E U (u'/U) (Ikeda, Parker and Sawai 1981; Hasegawa 1989). The outer bank erodes
+    /// where it is positive; the point bar builds on the inner side at the same speed, so the channel moves with its width kept.
+    /// </summary>
+    /// <param name="erodibility">E, the bank's erodibility (strong rock near 0; loose soil near 1e-7 to 1e-6).</param>
+    /// <param name="meanSpeed">Mean flow speed U (m / s), from <see cref="FlowResistance"/>.</param>
+    /// <param name="relativeExcess">u'/U from <see cref="BendExcessGradient"/>.</param>
+    public static double BankMigrationSpeed(double erodibility, double meanSpeed, double relativeExcess) =>
+        erodibility * meanSpeed * relativeExcess;
+
+    /// <summary>
+    /// Weight of the bend upstream on the speed excess here: the flow keeps its distorted velocity profile for a while after a
+    /// curve (the lag that makes bends migrate downstream and fixes their wavelength). w(s) = exp(-s / L) for a distance s
+    /// upstream, with L the adaptation length of the flow: d / (2 Cf) at true scale
+    /// (Johannesson and Parker 1989), <see cref="AdaptationLength"/> at map scale.
+    /// </summary>
+    /// <param name="distanceUpstream">Distance s upstream (m), not negative.</param>
+    /// <param name="adaptationLength">L (m).</param>
+    public static double UpstreamMemory(double distanceUpstream, double adaptationLength) =>
+        adaptationLength <= 0 ? (distanceUpstream <= 0 ? 1 : 0) : Math.Exp(-Math.Max(0, distanceUpstream) / adaptationLength);
+
+    /// <summary>
     /// Leopold and Wolman's slope threshold between meandering and braiding: S = 0.012 Q^-0.44 (Q in cubic feet per second).
     /// A river steeper than this for its discharge braids; flatter, it meanders.
     /// </summary>
@@ -779,11 +852,25 @@ internal static class ChannelPlanform
     /// <param name="minCount">Smallest valley width in channel widths (3).</param>
     /// <param name="maxCount">Largest valley width in channel widths (24).</param>
     public static double ValleyWidthInChannelWidths(double relief, double hillWavelength, double referenceCount,
-        double referenceGradient, double exponent, double minCount, double maxCount)
+        double referenceGradient, double exponent, double minCount, double maxCount) =>
+        ValleyWidthInChannelWidthsAtGradient(HillslopeGradient(relief, hillWavelength), referenceCount, referenceGradient, exponent,
+            minCount, maxCount);
+
+    /// <summary>
+    /// <see cref="ValleyWidthInChannelWidths"/> for a hillslope gradient G already known (where the land differs from the
+    /// tile's, G comes from the steady-state law, not from relief and wavelength): n = clamp(nRef (Gref / G)^beta, min, max).
+    /// </summary>
+    public static double ValleyWidthInChannelWidthsAtGradient(double gradient, double referenceCount, double referenceGradient,
+        double exponent, double minCount, double maxCount)
     {
-        double g = Math.Max(relief / Math.Max(hillWavelength / 2, 1e-6), 1e-6);
+        double g = Math.Max(gradient, 1e-6);
         return Math.Max(minCount, Math.Min(maxCount, referenceCount * Math.Pow(referenceGradient / g, exponent)));
     }
+
+    /// <summary>A hillslope's gradient: its relief over half the hill wavelength, G = relief / (lambda / 2) (metres per metre).</summary>
+    /// <param name="relief">Relief of the land (m).</param>
+    /// <param name="hillWavelength">Wavelength of the hills (m).</param>
+    public static double HillslopeGradient(double relief, double hillWavelength) => relief / Math.Max(hillWavelength / 2, 1e-6);
 }
 
 /// <summary>
@@ -919,6 +1006,24 @@ internal static class StreamPowerErosion
         double slopeExponent) =>
         Math.Pow(Math.Max(uplift, 0) / Math.Max(erodibility * Math.Pow(Math.Max(drainageArea, 1e-9), areaExponent), 1e-12),
             1.0 / slopeExponent);
+
+    /// <summary>
+    /// How much steeper the land stands at steady state in one place than in another at the same drainage area:
+    /// S1 / S2 = ((U1 / K1) / (U2 / K2))^(1/n), from <see cref="SteadyStateSlope"/>. Hard or rising land stands steeper.
+    /// 1 when either place has no uplift or no erodibility.
+    /// </summary>
+    /// <param name="uplift">U1, the place's uplift.</param>
+    /// <param name="erodibility">K1, the place's erodibility.</param>
+    /// <param name="referenceUplift">U2, the reference's uplift.</param>
+    /// <param name="referenceErodibility">K2, the reference's erodibility.</param>
+    /// <param name="slopeExponent">n.</param>
+    public static double SteadyStateSlopeRatio(double uplift, double erodibility, double referenceUplift, double referenceErodibility,
+        double slopeExponent)
+    {
+        if (uplift <= 0 || erodibility <= 0 || referenceUplift <= 0 || referenceErodibility <= 0)
+            return 1;
+        return SteadyStateSlope(uplift, erodibility, 1, 0, slopeExponent) / SteadyStateSlope(referenceUplift, referenceErodibility, 1, 0, slopeExponent);
+    }
 
     /// <summary>
     /// Largest uplift a river can keep cutting through (the antecedent river): U_max = K A^m S_max^n. Where uplift exceeds
@@ -2194,6 +2299,46 @@ internal static class SolarGeometry
     public static double SlopeInsolationRatio(double slopeAngle, double zenithAngle, double aspect, double sunAzimuth) =>
         Math.Max(0, CosIncidence(slopeAngle, zenithAngle, aspect, sunAzimuth)) / Math.Max(Math.Cos(zenithAngle), 1e-3);
 
+    /// <summary>
+    /// Latitude where the sun is overhead through the year: -tilt x cos(2 pi day / year length). Day 0 is the winter solstice of
+    /// the northern hemisphere (the sign vanilla's own sun offset uses).
+    /// </summary>
+    /// <param name="dayOfYear">Day of the year (0 to year length).</param>
+    /// <param name="daysPerYear">Length of the year in days (60 in RimWorld).</param>
+    /// <param name="axialTiltDegrees">Tilt of the planet's axis (23.44 for Earth), the largest declination.</param>
+    public static double DeclinationDegrees(double dayOfYear, double daysPerYear, double axialTiltDegrees) =>
+        -axialTiltDegrees * Math.Cos(2.0 * Math.PI * dayOfYear / daysPerYear);
+
+    /// <summary>
+    /// Sine of the sun's elevation: sin h = sin(lat) sin(decl) + cos(lat) cos(decl) cos(H). Zero at the horizon, 1 overhead,
+    /// negative at night.
+    /// </summary>
+    /// <param name="latitudeDegrees">Latitude of the place (degrees, north positive).</param>
+    /// <param name="declinationDegrees">Latitude where the sun is overhead (degrees).</param>
+    /// <param name="hourAngle">H: sun's angle from the meridian (radians, 0 at solar noon, negative in the morning).</param>
+    public static double SinElevation(double latitudeDegrees, double declinationDegrees, double hourAngle)
+    {
+        double lat = latitudeDegrees * Math.PI / 180.0, decl = declinationDegrees * Math.PI / 180.0;
+        return Math.Sin(lat) * Math.Sin(decl) + Math.Cos(lat) * Math.Cos(decl) * Math.Cos(hourAngle);
+    }
+
+    /// <summary>
+    /// Compass direction of the sun on the ground as (east, north), unit length (zero when the sun is overhead):
+    /// east is proportional to -cos(decl) sin(H), north to sin(decl) cos(lat) - cos(decl) sin(lat) cos(H). A shadow falls the
+    /// opposite way.
+    /// </summary>
+    /// <param name="latitudeDegrees">Latitude of the place (degrees).</param>
+    /// <param name="declinationDegrees">Declination of the sun (degrees).</param>
+    /// <param name="hourAngle">H (radians, negative in the morning).</param>
+    public static (double east, double north) SunGroundDirection(double latitudeDegrees, double declinationDegrees, double hourAngle)
+    {
+        double lat = latitudeDegrees * Math.PI / 180.0, decl = declinationDegrees * Math.PI / 180.0;
+        double east = -Math.Cos(decl) * Math.Sin(hourAngle);
+        double north = Math.Sin(decl) * Math.Cos(lat) - Math.Cos(decl) * Math.Sin(lat) * Math.Cos(hourAngle);
+        double length = Math.Sqrt(east * east + north * north);
+        return length < 1e-9 ? (0.0, 0.0) : (east / length, north / length);
+    }
+
     /// <summary>Length of the shadow of an object: height / tan(sun elevation).</summary>
     /// <param name="objectHeight">Height of the object (m).</param>
     /// <param name="sunElevationDegrees">Elevation of the sun above the horizon (degrees).</param>
@@ -2332,6 +2477,43 @@ internal static class LightTransmission
     /// <param name="skyLogAttenuation">Log attenuation of the diffuse sky light.</param>
     public static double GroundLight(double directShare, double directLogAttenuation, double skyLogAttenuation) =>
         directShare * Math.Exp(-directLogAttenuation) + (1 - directShare) * Math.Exp(-skyLogAttenuation);
+
+    /// <summary>
+    /// Direct share of the daylight reaching level ground under an open sky (clear-sky air-mass law, Meinel and Meinel 1976;
+    /// diffuse part from Liu and Jordan 1960). The beam is weakened by the air it crosses, tau_b = 0.7^(1 / sin h) (air mass 1 / sin h);
+    /// the diffuse sky light on level ground is tau_d = 0.271 - 0.294 tau_b of the same top-of-air light; cloud removes the beam in
+    /// proportion to its cover. Direct share = tau_b (1 - cloud) / (tau_b (1 - cloud) + tau_d).
+    /// </summary>
+    /// <param name="sinElevation">sin h of the sun, kept above a numerical floor by the caller.</param>
+    /// <param name="cloudCover">Share of the sky covered by cloud, 0..1.</param>
+    /// <param name="clearSkyTransmittance">Beam transmittance of a clear sky with the sun overhead (0.7).</param>
+    public static double OpenSkyDirectShare(double sinElevation, double cloudCover, double clearSkyTransmittance = 0.7)
+    {
+        double beam = Math.Pow(clearSkyTransmittance, 1.0 / Math.Max(sinElevation, 1e-3));
+        double diffuse = 0.271 - 0.294 * beam;
+        double direct = beam * (1.0 - Math.Min(Math.Max(cloudCover, 0.0), 1.0));
+        return direct / Math.Max(direct + diffuse, 1e-9);
+    }
+
+    /// <summary>
+    /// Direct share under canopy at a given sun height and cloud, calibrated so the noon of a clear day keeps its authored share:
+    /// noonShare x OpenSkyDirectShare(now) / OpenSkyDirectShare(sun overhead, clear). The share falls as the sun gets low or cloud
+    /// covers it, so light under trees turns soft and even.
+    /// </summary>
+    /// <param name="noonShare">d at a clear noon (0.75, PlantEcologyDef.directShare).</param>
+    /// <param name="sinElevation">sin h of the sun now.</param>
+    /// <param name="cloudCover">Share of the sky under cloud, 0..1.</param>
+    public static double DirectShareNow(double noonShare, double sinElevation, double cloudCover) =>
+        noonShare * OpenSkyDirectShare(sinElevation, cloudCover) / OpenSkyDirectShare(1.0, 0.0);
+
+    /// <summary>
+    /// How much longer the beam's path through a crown is than at solar noon: sin(h noon) / sin(h now) (a slanted path through a
+    /// layer of leaves is 1 / sin h times its thickness, Beer-Lambert). 1 at noon, above 1 in the morning and evening.
+    /// </summary>
+    /// <param name="sinElevationNoon">sin h at solar noon of this day.</param>
+    /// <param name="sinElevationNow">sin h now (above a numerical floor).</param>
+    public static double PathLengthRatio(double sinElevationNoon, double sinElevationNow) =>
+        Math.Max(sinElevationNoon, 1e-3) / Math.Max(sinElevationNow, 1e-3);
 
     /// <summary>
     /// Light at a cell: the sun's strength there (slope, aspect, latitude) times the canopy's transmittance.
