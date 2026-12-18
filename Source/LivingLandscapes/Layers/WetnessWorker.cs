@@ -139,8 +139,13 @@ public class WetnessWorker : EnvironmentLayerWorker
     /// </summary>
     private static float[] SeepTables(Drainage flow, RiverSystem rivers, float[] soilDepth, float[] line, float[] lineArea, bool[] lineWater)
     {
-        if (rivers?.Seep == null || soilDepth == null)
+        if (rivers?.Seep == null)
             return null;
+        if (soilDepth == null)
+        {
+            Log.Warning("[LivingLandscapes] Wetness: no soil depth layer, so seeps do not wet the ground from their water table.");
+            return null;
+        }
         int n = line.Length;
         int[] next = flow.Receiver;
         // Receivers lie lower on the filled surface: low to high resolves each cell's receiver first.
@@ -153,9 +158,12 @@ public class WetnessWorker : EnvironmentLayerWorker
         foreach (int c in order)
         {
             int r = next[c];
-            if (rivers.Seep[c])
+            // Standing water is its own water table, whatever lies under it.
+            if (lineWater[c])
+                table[c] = float.NaN;
+            else if (rivers.Seep[c])
                 table[c] = (float)Principles.TerrainWetness.SeepTableDepth(rivers.SeepWater?[c] ?? 1f, soilDepth[c]);
-            else if (lineWater[c] || r < 0 || line[c] != line[r] || lineArea[c] != lineArea[r])
+            else if (r < 0 || line[c] != line[r] || lineArea[c] != lineArea[r])
                 table[c] = float.NaN;
             else
                 table[c] = table[r];
