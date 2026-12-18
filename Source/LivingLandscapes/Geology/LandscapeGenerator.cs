@@ -676,7 +676,7 @@ public static class LandscapeGenerator
         // The river's grade (#352): a world river's region is laid before the ground, so the ground is made with the fall the river
         // needs. The model's own bed falls next to nothing in metres (its heights are relative), so where they become metres the
         // land climbs along each world river from its outlet at the river's own slope (Manning read from flow to slope, for a
-        // river of its width; a map cell is one metre), beside the world's regional tilt. Smoothed like the window, at the model
+        // river of its width in metres, cells times the cell size), beside the world's regional tilt. Smoothed like the window, at the model
         // cell size. Dev: -ll-grade=<scale> scales it (0 turns it off).
         float gradeScale = GenCommandLine.TryGetCommandLineArg("ll-grade", out string gradeArg)
             ? float.Parse(gradeArg, System.Globalization.CultureInfo.InvariantCulture) : 1f;
@@ -690,7 +690,7 @@ public static class LandscapeGenerator
                 return seaWater != null && cx >= 0 && cz >= 0 && cx < sizeX && cz < sizeZ && seaWater[cz * sizeX + cx];
             }
             List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths,
-                w => Principles.FlowResistance.GradedSlopeForWidthFloat(w, Principles.FlowResistance.DefaultManningN), Sea);
+                w => Principles.FlowResistance.GradedSlopeForWidthFloat(w * p.cellSize, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
             riverRise = GridMath.Blur(GradedPlain.RiseField(coursePoints, rises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
             Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {Principles.FlowResistance.GradedSlopeForWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
         }

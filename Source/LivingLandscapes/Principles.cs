@@ -188,16 +188,19 @@ internal static class HydraulicGeometry
     /// <summary>A real river's mean depth for its discharge, in SI units: d = 0.27 x Q^0.39 (Moody and Troutman 2002).</summary>
     public const double RealDepthCoefficient = 0.27;
 
-    /// <summary>Exponent of <see cref="RealDepthCoefficient"/>'s relation (Leopold and Maddock's 0.4).</summary>
+    /// <summary>
+    /// Exponent of <see cref="RealDepthCoefficient"/>'s relation: 0.39 as Moody and Troutman fitted it (Leopold and Maddock's rounded
+    /// value is 0.4). Used only for a real river's depth; the map's channels keep their own depth law (<see cref="Depth"/>, exponent 0.3).
+    /// </summary>
     public const double RealDepthExponent = 0.39;
 
     /// <summary>The real discharge (m^3 / s) of a river of this width (m): the inverse of w = <see cref="RealWidthCoefficient"/> x Q^0.5.</summary>
     public static double RealDischargeForWidth(double width) =>
-        width <= 0 ? 0 : Math.Pow(width / RealWidthCoefficient, 1.0 / WidthExponent);
+        width <= 0 ? 0 : DischargeForWidth(width, RealWidthCoefficient);
 
     /// <summary>The mean depth (m) of a real river carrying this discharge (m^3 / s): d = <see cref="RealDepthCoefficient"/> x Q^<see cref="RealDepthExponent"/>.</summary>
     public static double RealDepthForDischarge(double realDischarge) =>
-        realDischarge <= 0 ? 0 : RealDepthCoefficient * Math.Pow(realDischarge, RealDepthExponent);
+        Depth(realDischarge, RealDepthCoefficient, RealDepthExponent);
 
     /// <summary>
     /// Mean speed from continuity, u = Q / (w d). The model's Q is relative, so this is only meaningful when Q is in real units.

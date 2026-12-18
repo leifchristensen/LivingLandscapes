@@ -55,9 +55,9 @@ public static partial class TerrainChannels
             ? new WorldCourse(worldCourses.ConvertAll(points => (IReadOnlyList<int>)CourseCells(points, !OnMap(points[0], sizeX, sizeZ), sizeX, sizeZ)), n)
             : new WorldCourse(trenched.OrderByDescending(c => c.WorldRiver).Select(c => (IReadOnlyList<int>)CourseCells(c, sizeX, sizeZ)).ToList(), n);
         // A world river's course falls at the slope its own flow needs (#352): Manning's flow law read from flow to slope, for a
-        // river of its width (a map cell is one metre). The landform already climbs at that slope along the course
+        // river of its width (a map cell is one metre). The landform already climbs along the course at the slope of each reach
         // (LandscapeGenerator, the river's grade), so this cut only keeps the course from stepping uphill over the ground's small
-        // roughness. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
+        // roughness; it uses one slope, that of the tile's largest world river, which is the gentlest any reach has. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
         if (vanillaWidth > 0f)
             worldCourse.Fall = Principles.FlowResistance.GradedSlopeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
         else
