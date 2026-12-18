@@ -54,7 +54,7 @@ public static partial class TerrainChannels
         worldCourse = worldCourses != null && worldCourses.Count > 0
             ? new WorldCourse(worldCourses.ConvertAll(points => (IReadOnlyList<int>)CourseCells(points, !OnMap(points[0], sizeX, sizeZ), sizeX, sizeZ)), n)
             : new WorldCourse(trenched.OrderByDescending(c => c.WorldRiver).Select(c => (IReadOnlyList<int>)CourseCells(c, sizeX, sizeZ)).ToList(), n);
-        // A world river's valley floor is graded to the river's own slope (#352): Manning's flow law read from flow to slope gives the
+        // A world river's valley floor is graded to the river's own slope (#352; a map cell is one metre, as everywhere in the terrain core): Manning's flow law read from flow to slope gives the
         // slope its water needs, and the plain it crosses has been built up to climb at that slope from where the river leaves, not
         // left level at the outlet's height (which the routing's fall would lift the water above).
         if (vanillaWidth > 0f && worldCourse.Legs.Count > 0 && worldCourse.Legs[0].Count > 0)

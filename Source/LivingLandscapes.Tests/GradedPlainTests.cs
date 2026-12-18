@@ -35,12 +35,13 @@ public class GradedPlainTests
     {
         Assert.Equal(4.37, FlowResistance.GradedPlainHeight(4.37, 1e-3, 0), 12);
         Assert.Equal(4.37 + 0.285, FlowResistance.GradedPlainHeight(4.37, 1e-3, 285), 12);
+        Assert.Equal(4.655f, FlowResistance.GradedPlainHeightFloat(4.37f, 1e-3f, 285f), 4);
     }
 
     [Fact]
     public void DistanceToOutlet_CountsStepsDownTheCourse_TributaryJoinsItsRiver()
     {
-        // 6 x 1 map: main course 0-1-2-3, tributary 4-2 (4 is below 2 in row 1? use one row: cells 0..5 on a line).
+        // One row of 6 cells: main course 0-1-2-3 (outlet 3), tributary 4 joins it at 2; cell 5 is off the course.
         int[] receivers = { 1, 2, 3, -1, 2, -1 };
         var legs = new System.Collections.Generic.List<System.Collections.Generic.IReadOnlyList<int>> { new[] { 0, 1, 2, 3 }, new[] { 4, 2 } };
         float[] d = GradedPlain.DistanceToOutlet(receivers, legs, 6);

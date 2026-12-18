@@ -56,7 +56,7 @@ public static class GradedPlain
         {
             if (float.IsNaN(distanceToOutlet[c]))
                 continue;
-            level[c] = (float)Principles.FlowResistance.GradedPlainHeight(outletLevel, slope, distanceToOutlet[c]);
+            level[c] = Principles.FlowResistance.GradedPlainHeightFloat(outletLevel, slope, distanceToOutlet[c]);
             seen[c] = true;
             queue.Enqueue(c);
         }

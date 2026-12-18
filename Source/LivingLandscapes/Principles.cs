@@ -264,6 +264,10 @@ internal static class FlowResistance
     public static double GradedPlainHeight(double outletLevel, double slope, double distanceAlong) =>
         outletLevel + Math.Max(slope, 0) * Math.Max(distanceAlong, 0);
 
+    /// <summary>Float twin of <see cref="GradedPlainHeight"/> for the terrain core, which compares heights in single precision (#262).</summary>
+    public static float GradedPlainHeightFloat(float outletLevel, float slope, float distanceAlong) =>
+        outletLevel + Math.Max(slope, 0f) * Math.Max(distanceAlong, 0f);
+
     /// <summary>Froude number u / sqrt(g d): below 1 the flow is tranquil, above 1 it is rapid.</summary>
     /// <param name="speed">Mean speed u (m / s).</param>
     /// <param name="depth">Flow depth d (m).</param>
