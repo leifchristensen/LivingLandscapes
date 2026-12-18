@@ -164,7 +164,7 @@ public class WetnessWorker : EnvironmentLayerWorker
             // The law is about water moving through saturated soil: on bare rock there is none to hold a water table, and
             // the line is a dry drainage line like any other.
             else if (rivers.Seep[c])
-                table[c] = soilDepth[c] > 0f ? (float)Principles.TerrainWetness.SeepTableDepth(rivers.SeepWater?[c] ?? 1f, soilDepth[c]) : float.NaN;
+                table[c] = WaterFieldMath.SeepTable(rivers.SeepWater?[c] ?? 1f, soilDepth[c]);
             else if (r < 0 || line[c] != line[r] || lineArea[c] != lineArea[r])
                 table[c] = float.NaN;
             else
