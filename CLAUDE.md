@@ -36,8 +36,13 @@ The owner audits and decides:
 Agents flag these and wait. They do not decide them. A work order may not pre-authorize a rule ("a stand-in is
 acceptable") without the owner's word.
 
-## 4. Work orders
-Use the maintainer's work-order template (`handover/briefs/WORK-ORDER.md` in the knowledge repository). An order:
+## 4. Working in a session, and work orders
+In a Claude session, work with the owner in conversation. Put design choices and trade-offs to the owner in question
+windows, agree the cause, then build. Do not reduce a problem to a written work order first: that over- or mis-defines it.
+A short starting prompt (the goal, the cause found so far, the open questions) is enough to start a session.
+
+Written work orders are for handoffs where nobody can answer questions, such as queued tasks for the local model. Use the
+maintainer's work-order template (`handover/briefs/WORK-ORDER.md` in the knowledge repository). An order:
 - starts from the natural process: which law produces the effect, and why it does not here;
 - names the cause to fix;
 - gives no visibility or coverage targets;
