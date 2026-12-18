@@ -783,6 +783,65 @@ public static partial class Sediment
                 seepEnds[SeepEndChannel] += units;
             // else another seep cell: the load is still in the seep's water and is booked where it leaves it.
         }
+        // The jet of the mouth being laid: marched once per mouth (PrepareJet), then each class is laid by it (LayJet).
+        float[] jetSpeed = null, jetHalfWidth = null, jetLaid = null, jetBinSum = null;
+        int jetSteps = 0;
+        float jetDepth = 0f, jetLevel = 0f;
+        // Running water of speed u0, depth and width w enters still water at the cell mouth along axis: its speed decays as the
+        // jet spreads (JetProfile.March), which sets how far each grain class travels while it sinks.
+        void PrepareJet(int mouth, Vector2 axis, float u0, float depth, float w)
+        {
+            jetSteps = Mathf.Max((int)p.jetMaxReach, 1);
+            u0 = Mathf.Max(u0, p.uMin);
+            jetDepth = Mathf.Max(depth, p.dMin);
+            jetSpeed = new float[jetSteps];
+            jetHalfWidth = new float[jetSteps];
+            jetLaid = new float[jetSteps];
+            JetProfile.March(u0, jetDepth, w, p.jetSpreadRate, grains.ManningN, jetSteps, jetSpeed, jetHalfWidth);
+            // Where the jet can lay depends on the mouth, not the class: find the cells and their Gaussians once.
+            jetBinSum = new float[jetSteps];
+            // Under still water the jet builds the floor up only until the water over it is 0.4 of the mouth's depth: there a mouth
+            // bar stalls and the flow goes round it (Principles.MouthAndShore.BarStagnationDepth, Edmonds and Slingerland 2007,
+            // P29). filled is the still water's surface. It used to be one flood depth ABOVE the water, which built a sand flat
+            // across the river's mouth. The same in the sea and in a lake (owner 2026-12-17: the law holds wherever a river meets
+            // still water).
+            jetLevel = filled[mouth] - Principles.MouthAndShore.BarStagnationDepthFloat(jetDepth);
+            JetKernel.ProfileShape(mouth, axis.x, axis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum);
+        }
+        // Lays amount of class k by the prepared jet. What is left suspended or unlaid spreads over the still region.
+        void LayJet(int mouth, int k, float amount)
+        {
+            GrainClass g = p.grains[k];
+            float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
+            float unlaid;
+            JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, weights, out unlaid);
+            float refused = 0f;
+            foreach ((int i, float weight, float d) in weights)
+                refused += bed.Lay(i, amount * weight, jetLevel, g.index);
+            float left = amount * (remaining + unlaid);
+            if (left <= 0f && refused <= 0f)
+                return;
+            List<int> region = RegionOf(mouth);
+            if (regionEdge[regionLabel[mouth]])
+            {
+                // Open water: the fines past the jet's reach leave as washload; what the jet's reach had no room for
+                // goes on into the sea. Both leave the map: they are booked (Sea, Washload) but laid nowhere, and
+                // no height changes for them.
+                washload += left;
+                grains.WashloadByClass[k] += left;
+                sea += refused;
+            }
+            else
+            {
+                // Water enclosed inside the map (a lake, or a still reach of a river) lays the load over its region up to
+                // the room under the mouth's flood surface (P28 with accommodation). What the whole region has no
+                // room for is not kept: it leaves with the water by the outlet (L14c, #302). Only a sink keeps it (lake).
+                // The region fills by room (FillRegion): shallow cells that are full do not send load on while deep
+                // cells still have room.
+                float overfill = bed.FillRegion(region, left + refused, jetLevel, g.index, fillScratch);
+                LeaveStillWater(mouth, k, overfill);
+            }
+        }
         void PassOn(int c, int k, float units, bool fromSeep = false)
         {
             if (units <= 0f)
@@ -809,14 +868,14 @@ public static partial class Sediment
                 // surface a receiver can come before its donor): booked, not lost, and reported per map in the log line.
                 if (still != null && still[r] && !inNetwork[r])
                 {
-                    // The water runs on into still water the network does not trace (a lake or the sea beside the channel): the
-                    // water stops there, so it carries the load no further. Open water takes it (sea); water inside the map fills
-                    // by room up to its surface, and what it has no room for leaves by its outlet, as a jet's leftover does (P28
-                    // with accommodation, L14c). No jet is marched here: the cell has no channel width or momentum of its own.
-                    if (regionEdge[RegionLabelOf(r)])
-                        sea += units;
-                    else
-                        LeaveStillWater(r, k, bed.FillRegion(RegionOf(r), units, filled[r], p.grains[k].index, fillScratch));
+                    // The water runs on into still water the network does not trace (a lake or the sea beside the channel). It
+                    // loses its momentum there like any river entering still water (owner 2026-12-18): the jet is marched from
+                    // this cell's own speed, depth and width, along the way its water runs, and each class settles over its own
+                    // length; the rest follows the still-water laws (LayJet).
+                    Vector2 axis = momentum != null && momentum[c] != Vector2.zero ? momentum[c].normalized
+                        : new Vector2(r % sizeX - c % sizeX, r / sizeX - c / sizeX).normalized;
+                    PrepareJet(r, axis, grains.Speed[c], grains.Depth[c], Mathf.Max(width[c], 1f));
+                    LayJet(r, k, units);
                     return;
                 }
                 unplaced += units;
@@ -905,32 +964,9 @@ public static partial class Sediment
             bool jet = momentum != null && stillHere && momentum[c] != Vector2.zero;
             float w = Mathf.Max(width[c], 1f);
             // The jet marches once per mouth cell, not once per class: the speed and half-width profile are shared.
-            float[] jetSpeed = null, jetHalfWidth = null, jetLaid = null, jetBinSum = null;
-            int jetSteps = 0;
-            float jetDepth = 0f, jetLevel = 0f;
-            Vector2 jetAxis = Vector2.zero;
             if (jet)
-            {
-                jetSteps = Mathf.Max((int)p.jetMaxReach, 1);
-                float u0 = grains.MouthSpeed != null && grains.MouthSpeed[c] > 0f ? grains.MouthSpeed[c] : grains.Speed[c];
-                u0 = Mathf.Max(u0, p.uMin);
-                jetDepth = grains.MouthDepth != null && grains.MouthDepth[c] > 0f ? grains.MouthDepth[c] : grains.Depth[c];
-                jetDepth = Mathf.Max(jetDepth, p.dMin);
-                jetSpeed = new float[jetSteps];
-                jetHalfWidth = new float[jetSteps];
-                jetLaid = new float[jetSteps];
-                JetProfile.March(u0, jetDepth, w, p.jetSpreadRate, grains.ManningN, jetSteps, jetSpeed, jetHalfWidth);
-                jetAxis = momentum[c].normalized;
-                // Where the jet can lay depends on the mouth, not the class: find the cells and their Gaussians once.
-                jetBinSum = new float[jetSteps];
-                // Under still water the jet builds the floor up only until the water over it is 0.4 of the mouth's depth: there a mouth
-                // bar stalls and the flow goes round it (Principles.MouthAndShore.BarStagnationDepth, Edmonds and Slingerland 2007,
-                // P29). filled is the still water's surface. It used to be one flood depth ABOVE the water, which built a sand flat
-                // across the river's mouth. The same in the sea and in a lake (owner 2026-12-17: the law holds wherever a river meets
-                // still water).
-                jetLevel = filled[c] - Principles.MouthAndShore.BarStagnationDepthFloat(jetDepth);
-                JetKernel.ProfileShape(c, jetAxis.x, jetAxis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum);
-            }
+                PrepareJet(c, momentum[c].normalized, grains.MouthSpeed != null && grains.MouthSpeed[c] > 0f ? grains.MouthSpeed[c] : grains.Speed[c],
+                    grains.MouthDepth != null && grains.MouthDepth[c] > 0f ? grains.MouthDepth[c] : grains.Depth[c], w);
             float dx = r >= 0 ? Hydraulics.StepLength(c, r, sizeX) : 1f;
             // The load carried in is offered to the walk's capacity here (GrainLoads.DropAgain, the walk's own drop rule on its load
             // plus the carried one): only the excess the water cannot carry settles, by 1 - exp(-dx / ell); a competent reach carries
@@ -952,39 +988,7 @@ public static partial class Sediment
                 float onward = carried - settles;
                 GrainClass g = p.grains[k];
                 if (amount > 0f && jet)
-                {
-                    // The jet settles each class over its own length; what is left suspended or unlaid spreads over the still region.
-                    float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
-                    float unlaid;
-                    JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, weights, out unlaid);
-                    float refused = 0f;
-                    foreach ((int i, float weight, float d) in weights)
-                        refused += bed.Lay(i, amount * weight, jetLevel, g.index);
-                    float left = amount * (remaining + unlaid);
-                    if (left > 0f || refused > 0f)
-                    {
-                        List<int> region = RegionOf(c);
-                        if (regionEdge[regionLabel[c]])
-                        {
-                            // Open water: the fines past the jet's reach leave as washload; what the jet's reach had no room for
-                            // goes on into the sea. Both leave the map: they are booked (Sea, Washload) but laid nowhere, and
-                            // no height changes for them.
-                            washload += left;
-                            grains.WashloadByClass[k] += left;
-                            sea += refused;
-                        }
-                        else
-                        {
-                            // Water enclosed inside the map (a lake, or a still reach of a river) lays the load over its region up to
-                            // the room under the mouth's flood surface (P28 with accommodation). What the whole region has no
-                            // room for is not kept: it leaves with the water by the outlet (L14c, #302). Only a sink keeps it (lake).
-                            // The region fills by room (FillRegion): shallow cells that are full do not send load on while deep
-                            // cells still have room.
-                            float overfill = bed.FillRegion(region, left + refused, jetLevel, g.index, fillScratch);
-                            LeaveStillWater(c, k, overfill);
-                        }
-                    }
-                }
+                    LayJet(c, k, amount); // the jet settles each class over its own length
                 else if (amount > 0f)
                 {
                     float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
