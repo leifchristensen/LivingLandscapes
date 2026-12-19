@@ -3,24 +3,10 @@ using UnityEngine;
 
 namespace LivingLandscapes.Geology;
 
-/// <summary>Tuning of <see cref="TerrainChannels"/>' feedback passes (P7 deposits change the ground the water is routed over).</summary>
-public class FeedbackSettings
-{
-    /// <summary>Routing passes in which the network's deposits raise the ground before the water is routed again (0: none).</summary>
-    public int passes = 3;
-
-    /// <summary>
-    /// Share of a pass's alluvium (the sediment budget's deposits spread as it lays them down, in metres) that raises the ground
-    /// before the next routing: each pass stands for a span of the river's history, the share for how much of the map's
-    /// alluvium builds up in that span.
-    /// </summary>
-    public float aggradationShare = 0.6f;
-}
-
 /// <summary>
 /// Stage 3c, feedback (P7 -> routing): between routing passes the sediment budget runs on the network as it stands, its
 /// deposits spread over the ground near the water as they settle (bars in the channel, banks and floodplain beside it, the load
-/// dropped where the river meets still water), and a share of that alluvium raises the ground. The water is then routed again
+/// dropped where the river meets still water), and raises the ground. Each pass lays its share of the accumulation time. The water is then routed again
 /// over the changed ground: a channel that silts up stands higher than the ground beside it and loses its water to a lower way
 /// (avulsion), a bar raised in the flow divides it, and a mouth bar that rises above the sea becomes land the river must go
 /// around. Nothing here names a delta: it is what the river's own deposits do to its routing.
@@ -38,38 +24,54 @@ public static partial class TerrainChannels
     private static int Aggrade(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float dischargeScale, float threshold,
         float[] height, float[] filled, float[] inflow, float[] rockStrength, bool[] moving, float[] width, float[] depth, bool[] sand, Standing standing,
         System.Func<int, bool> isOutlet, int sizeX, int sizeZ, TerrainChannelSettings p, DepositLedger ledger, AccommodationTally accom,
-        out float raisedVolume, AggradationTrace trace = null)
+        out float raisedVolume, AggradationTrace trace = null, int[] channelOf = null, float[] gougedUnits = null)
     {
         int n = height.Length;
         raisedVolume = 0f;
-        // Base level as the water stands now: the sea and the network's outlets. Lakes and hollows are not base level here (the
-        // budget still drops its load where the river meets them); what they do with that load is the accommodation cap below.
-        var baseLevel = new bool[n];
-        for (int i = 0; i < n; i++)
-            baseLevel[i] = standing.IsSea(i) || (isOutlet(i) && !Outlets.IsEdge(i, sizeX, sizeZ));
-        // The junction zones and the flow direction, from the receivers as they stand (Impact may have changed them this pass).
-        int[] main = MainDonors(cells, receiver, discharge, threshold, n);
-        Vector2[] direction = Hydraulics.Directions(cells, receiver, main, sizeX, p.flowSmoothingSteps);
+        // Still water as it stands now, of any kind: the sea, the network's outlets inside the map, and every lake, pond or hollow
+        // on the way (owner 2026-12-18). Running water that meets it loses its momentum (the jet, Principles.SedimentTransport.JetSpeed),
+        // so each grain class travels a shorter distance while it falls (SettlingLength = speed x depth / fall speed) and the load
+        // settles there by the jet; what a lake has no room for leaves by its outlet (the accommodation cap below). One mask for the
+        // walk, the spread and the graded-bed limit, so the three cannot disagree about where the water stands.
         var stillNow = new bool[n];
         for (int i = 0; i < n; i++)
             stillNow[i] = standing.Is(i, height[i], depth[i]);
+        var baseLevel = new bool[n];
+        for (int i = 0; i < n; i++)
+            baseLevel[i] = stillNow[i] || standing.IsSea(i) || (isOutlet(i) && !Outlets.IsEdge(i, sizeX, sizeZ));
+        // The junction zones and the flow direction, from the receivers as they stand (Impact may have changed them this pass).
+        int[] main = MainDonors(cells, receiver, discharge, threshold, n);
+        Vector2[] direction = Hydraulics.Directions(cells, receiver, main, sizeX, p.flowSmoothingSteps);
         JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _);
         ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillNow, sizeX, p.confluences, push);
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX);
         grains.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
-            out float[] deposit, out float[] depositGrain, out _, out _, out _, out _, sand: sand, zones: zones, secondary: secondary, secondaryShare: secondaryShare,
-            grains: grains);
+            out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare,
+            grains);
+        // This pass stands for its share of the accumulation time, so it lays that share of the load: the metres one budget unit makes
+        // (kappa) shrink with the time, and the room each deposit has is measured against what this pass lays.
         // The ground rises by every deposit laid, traces thinner than the alluvium layer's minThickness included (L14b review: a
         // trace is on the ground, not lost). A seep lays nothing: what its walk dropped travels on with its water (L16).
-        Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, ledger, out _,
-            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving);
+        // Beds under standing water (the sea, the outlets, lakes and hollows): their water surface does not rise with them.
+        bool[] underWater = baseLevel;
+        // The record of the pass (channelOf: who laid what, for invariant 9; measurement only).
+        var passLedger = new DepositLedger(p.sediment, p.feedback.PassShare);
+        var laid = new ChannelDeposit { ChannelOf = channelOf };
         // Accommodation (D5, #186): a standing-water bed rises only through the room left below its water surface, so a lake
-        // shallows over the passes instead of climbing out of the hole it fills. Everywhere else the rise is the plain share of
-        // the alluvium.
+        // shallows over the passes instead of climbing out of the hole it fills. The spread keeps both limits while it lays (the
+        // room, and no bed above the bed upstream), so what does not fit travels on with the water and nothing is cut afterwards.
         float[] roomCap = RoomBelowWater(stillNow, standing, height, depth);
-        float[] rises = ledger.Raise(alluvium, p.feedback.aggradationShare, roomCap, out raisedVolume);
-        Hydraulics.GradeRises(cells, receiver, secondary, filled, rises);
+        LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
+            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater, roomCap);
+        // The same two laws once more over the finished laying: they should find nothing to trim, and anything they do trim is
+        // booked as held back (the log shows it), never silently dropped.
+        float[] rises = DepositLedger.Rises(alluvium, 1f, roomCap);
+        Hydraulics.GradeRises(cells, receiver, secondary, filled, rises, underWater);
+        // The one record (owner 2026-12-17): what the ground rises by now is what the rivers laid, with its grain. The alluvium and
+        // grain layers are read from it; the load is not laid again on the finished ground.
+        raisedVolume = ledger.Keep(rises, laid, passLedger, totals);
+        ledger.KeepWalk(grains, p.feedback.PassShare, eroded, deposited, atBase);
         accom.Observe(rises, stillNow, standing);
         if (trace != null)
         {

@@ -4,7 +4,7 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// The small formulas of the delta model (Docs DELTA-MODEL-PLAN.md, sections 2 and 6), game-free so they can be tested alone.
-/// D1 only measures with them (the "Delta report" log line); later phases let them limit and drive the sea fill. Lengths are in
+/// D1 only measures with them (the "Delta report" log line); later phases let them limit and drive the delta. Lengths are in
 /// map cells, heights and depths in metres.
 /// </summary>
 public static class DeltaMath

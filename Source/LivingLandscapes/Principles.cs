@@ -1822,9 +1822,22 @@ internal static class SedimentBudget
         return 0f > d ? 0f : d;
     }
 
+    /// <summary>
+    /// A graded bed never rises downstream (Mackin 1948, the graded river): the most a channel cell's water surface may rise is up to
+    /// the lowest raised surface among the cells whose water runs into it, so a deposit cannot stand higher than the bed upstream of
+    /// it and dam it into a lake (#217). max(0, lowestDonorTop - surface), in single precision (heights are compared, #262).
+    /// </summary>
+    /// <param name="lowestDonorTop">The lowest water surface, after its own rise, of the cells running into this one (m).</param>
+    /// <param name="surface">This cell's water surface before it rises (m).</param>
+    public static float GradedRiseFloat(float lowestDonorTop, float surface)
+    {
+        float d = lowestDonorTop - surface;
+        return 0f > d ? 0f : d;
+    }
+
     /// <summary>Rise of the bed in a step: the smaller of the share of the alluvium that settles and the room available.</summary>
     /// <param name="alluvium">Thickness of deposit supplied (m).</param>
-    /// <param name="aggradationShare">Share of the supplied deposit that raises the bed in one pass (0.6).</param>
+    /// <param name="aggradationShare">Share of the supplied deposit that raises the bed in one pass.</param>
     /// <param name="room">Room from <see cref="Room"/> (m).</param>
     public static double Aggradation(double alluvium, double aggradationShare, double room) =>
         Math.Min(aggradationShare * alluvium, room);
@@ -1948,6 +1961,41 @@ internal static class MouthAndShore
     /// <param name="barDepthRatio">rho: ratio of basin depth to channel depth below which a bar forms (1 to 1.5).</param>
     public static bool MouthBarForms(double basinDepth, double channelDepth, double barDepthRatio) =>
         basinDepth < barDepthRatio * channelDepth;
+
+    /// <summary>
+    /// Depth of water left over a river-mouth bar when the bar stops building basinward (stagnates): h = 0.4 h0, h0 the depth of the
+    /// channel at its mouth. Below it the water pressure on the bar's upstream face forces the flow round the bar instead of over it;
+    /// the flow over the crest slows, the bar aggrades in place (runaway aggradation, the start of an island) and the channel splits
+    /// round it. Edmonds and Slingerland (2007), Mechanics of river mouth bar formation, J. Geophys. Res. 112, F02034, section 5.4 and
+    /// paragraph 59: 75% of the modelled bars stagnate at h/h0 below 0.40.
+    /// </summary>
+    /// <param name="inletDepth">h0: depth of the channel at its mouth (m).</param>
+    public static double BarStagnationDepth(double inletDepth) => BarStagnationDepthRatio * inletDepth;
+
+    /// <summary><see cref="BarStagnationDepth"/> in single precision, for levels that heights are compared with (issue #262).</summary>
+    public static float BarStagnationDepthFloat(float inletDepth) => (float)BarStagnationDepthRatio * inletDepth;
+
+    /// <summary>h/h0 at which a river-mouth bar stagnates (Edmonds and Slingerland 2007, see <see cref="BarStagnationDepth"/>).</summary>
+    public const double BarStagnationDepthRatio = 0.4;
+
+    /// <summary>
+    /// How far a delta front advances (progradation): sediment that finds no room on the delta's top (already at the bar's stall depth)
+    /// is carried across it and laid down the front's slope (the clinoform) into the deeper water ahead. Conservation of sediment (the
+    /// Exner equation integrated over the front) gives the advance dx = V / (W (h_ahead - h_top)): the volume V spread over the front's
+    /// width W and the water it has to fill, from the depth ahead h_ahead up to the depth left over the top h_top. Deep water slows
+    /// the front, shallow water lets it run. Swenson, Voller, Paola, Parker and Marr (2000), Fluvio-deltaic sedimentation: a generalized
+    /// Stefan problem, Eur. J. Appl. Math. 11, 433-452 (the shoreline/front as a moving boundary fixed by mass balance).
+    /// </summary>
+    /// <param name="volume">V: sediment carried past the delta top (m^3, or metres of floor summed over cells with W in cells).</param>
+    /// <param name="frontWidth">W: width of the front (same length unit as the advance).</param>
+    /// <param name="depthAhead">h_ahead: water depth in front of the delta (m, positive).</param>
+    /// <param name="depthOverTop">h_top: water depth left over the delta top (m, positive; the bar's stall depth).</param>
+    /// <returns>The advance, in the unit of the front's width; 0 where the water ahead is no deeper than over the top (nothing to fill).</returns>
+    public static double FrontAdvance(double volume, double frontWidth, double depthAhead, double depthOverTop)
+    {
+        double fill = frontWidth * (depthAhead - depthOverTop);
+        return volume > 0.0 && fill > 0.0 ? volume / fill : 0.0;
+    }
 
     /// <summary>
     /// Wave energy reaching a shore: exposure x exp(-shelfWidth / damping). A wide shelf takes the energy out of waves before they land.

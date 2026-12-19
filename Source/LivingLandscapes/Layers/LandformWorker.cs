@@ -75,6 +75,8 @@ public class LandformWorker : EnvironmentLayerWorker
                         $"sea {(world.SeaDirection == UnityEngine.Vector2.zero ? "none" : $"({world.SeaDirection.x:F2}, {world.SeaDirection.y:F2})")}, " +
                         $"mutators [{string.Join(", ", map.TileInfo.Mutators.Select(m => m.defName))}], " +
                         $"{strata.BedCount} rock beds {strata.BedThickness.min:F0}-{strata.BedThickness.max:F0} m thick dipping {strata.DipDegrees:F1} deg toward ({strata.DipDirection.x:F2}, {strata.DipDirection.y:F2}).");
+            // The landform after the channels and the map-scale sediment step: the heights the coast's water tiles are painted from.
+            DevTools.ErosionGridExport.Write("Landform", generated, map.Size.x, map.Size.z);
             return generated;
         }
 

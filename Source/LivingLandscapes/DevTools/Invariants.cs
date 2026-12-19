@@ -194,6 +194,20 @@ public static class Invariants
         var inflow = new bool[rivers.ChannelOf.Length];
         int measured = 0, coarsening = 0, worstChannel = -1, nearMouth = 0, flaggedReceiving = 0, worstPeakAt = -1, worstLen = 0;
         float worst = 0f;
+        // The trial beside this check (owner 2026-12-18): see TrialCoarsening. Its own counts; it changes nothing above.
+        GrainLoads final = rivers.FinalGrains;
+        float[] pull = null;
+        bool[] trialInflow = null;
+        if (final?.Speed != null && final.Walked != null && final.Donors != null)
+        {
+            pull = new float[rivers.ChannelOf.Length];
+            for (int c = 0; c < pull.Length; c++)
+                pull[c] = final.Walked[c] ? final.Speed[c] : float.NaN;
+            trialInflow = new bool[pull.Length];
+        }
+        int trialMeasured = 0, trialFlagged = 0, trialWorstChannel = -1, trialAlsoFlagged = 0, trialWorstAt = -1;
+        float trialWorst = 0f;
+        var trialNames = new StringBuilder();
         List<int> worstCells = null;
         var detail = new StringBuilder();
         for (int k = 0; k < rivers.Channels.Count; k++)
@@ -240,6 +254,32 @@ public static class Invariants
             }
             int worstAt;
             float rise = GrainLoads.WorstDownstreamCoarsening(cells, rivers.OwnGrainSize, rivers.OwnAlluvium, inflow, out worstAt, new SedimentSettings().minDepositShare, new SedimentSettings().depositGapCells);
+            if (pull != null)
+            {
+                // The plan's junctions and the cells the walk itself hands a second load to.
+                foreach (int c in cells)
+                    trialInflow[c] = inflow[c] || final.Donors[c] > 1;
+                float trial = GrainLoads.WorstCoarseningUnderWeakerWater(cells, rivers.OwnGrainSize, rivers.OwnAlluvium, trialInflow, pull, out int trialAt,
+                    new SedimentSettings().minDepositShare, new SedimentSettings().depositGapCells);
+                if (!float.IsNaN(trial))
+                {
+                    trialMeasured++;
+                    if (trial > tolerance)
+                    {
+                        trialFlagged++;
+                        if (!float.IsNaN(rise) && rise > tolerance)
+                            trialAlsoFlagged++;
+                        if (trialFlagged <= 6)
+                            trialNames.Append($" ch{k}({trial:F2} at ({cells[trialAt] % map.Size.x},{cells[trialAt] / map.Size.x}), speed {pull[cells[trialAt]]:F2})");
+                    }
+                    if (trial > trialWorst)
+                    {
+                        trialWorst = trial;
+                        trialWorstChannel = k;
+                        trialWorstAt = cells[trialAt];
+                    }
+                }
+            }
             if (float.IsNaN(rise))
                 continue;
             measured++;
@@ -282,6 +322,15 @@ public static class Invariants
                             (detail.Length > 0 ? $"; flagged:{detail}" : "") +
                             $"; profile of ch{worstChannel} (source to mouth, < marks the peak of the climb, * a junction cell): " +
                             GrainProfile(rivers, worstCells, worstPeakAt, inflow))}");
+        // The trial's own line. The words "ok" and "FAIL" are kept out of it on purpose: it is not a gate, and the battery's
+        // pass/fail report reads those words.
+        if (pull != null)
+            summary.AppendLine($"trial 9b (grain coarsens only where the water is stronger; reported beside invariant 9, not a gate): " +
+                               $"{(trialFlagged == 0 ? "clear" : "flagged")} | {trialMeasured} channels measured, {trialFlagged} flagged over the same {tolerance:F2}" +
+                               $" ({trialAlsoFlagged} of them also flagged by invariant 9, which flags {coarsening}), worst {trialWorst:F2}" +
+                               (trialWorstChannel >= 0 ? $" (channel {trialWorstChannel} at ({trialWorstAt % map.Size.x},{trialWorstAt / map.Size.x}))" : "") +
+                               (trialNames.Length > 0 ? $"; flagged:{trialNames}" : "") +
+                               "; strength is the finished network's water speed, while the deposits were laid over the passes");
         // Its own line, so the line above stays as it was (grain order 4, #186: measurement only). Printed for the worst channel
         // whether or not it fails, so a map that passes by a small margin can be compared with one that fails.
         if (worstCells != null && worstPeakAt >= 0 && rivers.FinalGrains?.Slope != null)
@@ -815,8 +864,10 @@ public static class Invariants
                 exits++;
                 Vector2 end = plan.Main[plan.Main.Count - 1];
                 bool atEdge = !Inside(map, end) || NearEdge(map, end, EdgeBand);
-                // An expected sea exit must reach ocean water on the map: the coast's sea cells include the beach band.
-                bool atSea = expectSea ? NearOcean(map, end, 3) : NearSea(map, sea, end, 3);
+                // An expected sea exit must reach ocean water on the map: the coast's sea cells include the beach band. Checked on the
+                // drawn map, after every deposit is laid: the river's own water must run on into the ocean, so a sand flat or bar laid
+                // across the channel's end (which leaves ocean a few cells away but the river closed off) fails.
+                bool atSea = expectSea ? WaterReachesOcean(map, plan.Main) : NearSea(map, sea, end, 3);
                 bool side = !expectSea && Vector2.Dot((end - centre).normalized, expectHeading) >= SideDot;
                 if (atSea || (atEdge && side))
                     exitsOk++;
@@ -886,17 +937,42 @@ public static class Invariants
     /// <summary>Dot product of unit directions from the map centre above which a river counts as being on the world's side (about 60 degrees).</summary>
     private const float SideDot = 0.5f;
 
-    /// <summary>True when ocean water lies within <paramref name="reach"/> cells of the point, as the map was built.</summary>
-    private static bool NearOcean(Map map, Vector2 v, int reach)
+    /// <summary>
+    /// True when the drawn water of a river reaches ocean terrain: from the last point of <paramref name="course"/> whose terrain is
+    /// water (walking back from its end), water cells joined side by side are followed until an ocean cell is met. Land between the
+    /// river's water and the sea (a deposit laid across the mouth) stops the walk.
+    /// </summary>
+    private static bool WaterReachesOcean(Map map, List<Vector2> course)
     {
-        int cx = Mathf.RoundToInt(v.x), cz = Mathf.RoundToInt(v.y);
-        for (int dz = -reach; dz <= reach; dz++)
+        IntVec3 start = IntVec3.Invalid;
+        for (int k = course.Count - 1; k >= 0 && !start.IsValid; k--)
         {
-            for (int dx = -reach; dx <= reach; dx++)
+            var c = new IntVec3(Mathf.RoundToInt(course[k].x), 0, Mathf.RoundToInt(course[k].y));
+            if (c.InBounds(map) && map.terrainGrid.TerrainAt(c).IsWater)
+                start = c;
+        }
+        if (!start.IsValid)
+            return false;
+        var seen = new bool[map.Size.x * map.Size.z];
+        var queue = new Queue<IntVec3>();
+        queue.Enqueue(start);
+        seen[map.cellIndices.CellToIndex(start)] = true;
+        while (queue.Count > 0)
+        {
+            IntVec3 c = queue.Dequeue();
+            TerrainDef t = map.terrainGrid.TerrainAt(c);
+            if (t.IsOcean)
+                return true;
+            foreach (IntVec3 d in GenAdj.CardinalDirections)
             {
-                var c = new IntVec3(cx + dx, 0, cz + dz);
-                if (c.InBounds(map) && map.terrainGrid.TerrainAt(c).IsOcean)
-                    return true;
+                IntVec3 q = c + d;
+                if (!q.InBounds(map))
+                    continue;
+                int i = map.cellIndices.CellToIndex(q);
+                if (seen[i] || !map.terrainGrid.TerrainAt(q).IsWater)
+                    continue;
+                seen[i] = true;
+                queue.Enqueue(q);
             }
         }
         return false;

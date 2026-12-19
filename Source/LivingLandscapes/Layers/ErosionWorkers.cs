@@ -36,6 +36,29 @@ public class DepositionWorker : EnvironmentLayerWorker
     }
 }
 
+/// <summary>
+/// Metres of sediment the map's rivers laid on the sea floor in front of their mouths (the river step's rise of the ground, on the cells
+/// the coast paints as water). 0 elsewhere; null without a coast.
+/// </summary>
+public class SeaDepositWorker : EnvironmentLayerWorker
+{
+    public override GenerationStage StageFor(Map map) => EnvironmentLayerDefOf.LL_Landform.Worker.StageFor(map);
+
+    public override float[] Compute(EnvironmentContext context)
+    {
+        if (context.Get(EnvironmentLayerDefOf.LL_Landform) == null)
+            return null;
+        float[] risen = context.Environment.PlannedRivers?.Aggraded;
+        bool[] water = Geology.Coastline.WaterCells(context.Map);
+        if (water == null)
+            return null;
+        var laid = new float[water.Length];
+        for (int i = 0; risen != null && i < laid.Length; i++)
+            laid[i] = water[i] ? risen[i] : 0f;
+        return laid;
+    }
+}
+
 /// <summary>Hard beds below each cell's surface (<see cref="Geology.RockStrata.HardBedsBelow"/>): the terrace stages follow it.</summary>
 public class RockStageWorker : EnvironmentLayerWorker
 {

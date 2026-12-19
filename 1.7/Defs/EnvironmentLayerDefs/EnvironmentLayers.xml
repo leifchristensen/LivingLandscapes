@@ -139,19 +139,6 @@
         <areaExponent>0.5</areaExponent>
         <hillslopeDiffusion>0.12</hillslopeDiffusion>
         <regionalUpliftBias>0.5</regionalUpliftBias>
-        <!-- Deltas (DELTA-MODEL-PLAN.md D3): the sea keeps river sediment in the last stillstandShare of the run (R26). The waves' capacity
-             at the biggest mouth is energy / waveEnergyReference of its own load (river-to-wave ratio R = reference / energy); the energy is a stand-in (R27) until
-             each shore cell has its own exposure: low at a RiverDelta tile, higher on an open coast. The jet settles each grain class over its own
-             settling length (speed x depth / fall speed), the speed falling as the jet spreads (P27, the map-drawing step's law). One scale for delta size, never per hilliness. -->
-        <stillstandShare>0.03</stillstandShare>
-        <deltaWaveEnergy>0.1</deltaWaveEnergy>
-        <openWaveEnergy>0.9</openWaveEnergy>
-        <waveEnergyReference>0.45</waveEnergyReference>
-        <seaMetresPerReferenceRiver>70</seaMetresPerReferenceRiver>
-        <seaReferenceRiverWidth>12</seaReferenceRiverWidth>
-        <seaJetMaxReach>50</seaJetMaxReach>
-        <seaJetWindowMargin>8</seaJetWindowMargin>
-        <seaJetSpread>0.12</seaJetSpread>
         <!-- Channel network (rules V1-V3): channels first, valleys follow; widths compressed to map scale. -->
         <network>
           <sourceShare>0.02</sourceShare>
@@ -281,6 +268,28 @@
         <li><value>0</value><color>(0.9, 0.8, 0.5, 0)</color></li>
         <li><value>1</value><color>(0.9, 0.8, 0.5, 0.4)</color></li>
         <li><value>10</value><color>(0.55, 0.35, 0.15, 0.95)</color></li>
+      </colors>
+    </overlay>
+  </LivingLandscapes.Environment.EnvironmentLayerDef>
+
+  <LivingLandscapes.Environment.EnvironmentLayerDef>
+    <defName>LL_SeaDeposit</defName>
+    <label>sea deposit</label>
+    <description>Metres of sediment the map's rivers laid on the sea floor in front of their mouths. Zero on land and where nothing was laid.</description>
+    <workerClass>LivingLandscapes.Layers.SeaDepositWorker</workerClass>
+    <precision>UShort</precision>
+    <unit>m</unit>
+    <dependsOn>
+      <li>LL_Landform</li>
+    </dependsOn>
+    <overlay>
+      <toggle>false</toggle>
+      <labelFormat>0.00</labelFormat>
+      <fillOpacity>0.75</fillOpacity>
+      <colors>
+        <li><value>0</value><color>(0.9, 0.8, 0.5, 0)</color></li>
+        <li><value>0.05</value><color>(0.95, 0.85, 0.4, 0.6)</color></li>
+        <li><value>2</value><color>(0.6, 0.3, 0.1, 0.95)</color></li>
       </colors>
     </overlay>
   </LivingLandscapes.Environment.EnvironmentLayerDef>

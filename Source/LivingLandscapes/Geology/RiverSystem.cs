@@ -89,8 +89,8 @@ public class RiverSystem
     public float[] OwnAlluvium, OwnGrainSize;
 
     /// <summary>
-    /// Metres the feedback passes raised the ground with the channels' deposits (<see cref="DepositLedger.Aggraded"/>); that rise is
-    /// part of the landform already, so soil depth counts <see cref="Alluvium"/> only beyond it.
+    /// Metres the feedback passes raised the ground with the channels' deposits (<see cref="DepositLedger.Aggraded"/>); every cell's deposit,
+    /// the traces thinner than the alluvium layer shows included.
     /// </summary>
     public float[] Aggraded;
 
