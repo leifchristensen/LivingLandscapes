@@ -177,7 +177,7 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
 
     /// <summary>
     /// "-ll-coast" (or "-ll-coast=North|East|South|West": the sea lies that way) makes a neighbour ocean. "-ll-rivers=
-    /// Creek,River,~HugeRiver" ("-" skips a neighbour) replaces the tile's river links, one per land neighbour in order; a name prefixed "~"
+    /// Creek,River,~HugeRiver" ("-" skips a neighbour) replaces the tile's river links, one per land neighbour in order (with a coast: the neighbours farthest from the sea first); a name prefixed "~"
     /// links to the ocean (a river mouth; needs -ll-coast). The tile's Coast and river mutators then follow from this as
     /// world generation assigns them (<c>WorldGenStep_Mutators</c>): Coast for a coastal tile; RiverDelta for a coastal
     /// tile with more than two links, Headwater for one link, RiverConfluence for more than two, else River. This mirrors
@@ -234,6 +234,13 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
             sea.PrimaryBiome = BiomeDefOf.Ocean;
             sea.elevation = -100f;
             neighbours.Remove(ocean);
+            // Rivers come from inland: the land neighbours are taken farthest from the sea first (ties keep their order). In a
+            // generated world a tile beside the sea sends its river into the sea, not sideways into the next coastal tile, so a
+            // forced river from the neighbour next to the ocean one would enter the map beside the shore with no river behind it.
+            float seaHeading = Find.WorldGrid.GetHeadingFromTo(start, ocean);
+            neighbours = neighbours
+                .Select((n, order) => (n, order, away: UnityEngine.Mathf.Round(UnityEngine.Mathf.Abs(UnityEngine.Mathf.DeltaAngle(seaHeading, Find.WorldGrid.GetHeadingFromTo(start, n))) / 30f)))
+                .OrderByDescending(t => t.away).ThenBy(t => t.order).Select(t => t.n).ToList();
         }
         if (rivers && tile is SurfaceTile surface)
         {
