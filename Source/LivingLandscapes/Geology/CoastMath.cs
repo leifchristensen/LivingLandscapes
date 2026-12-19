@@ -80,4 +80,50 @@ public static class CoastMath
         }
         return sea;
     }
+
+    /// <summary>
+    /// The open sea (issue #376): the cells of <paramref name="water"/> joined, through water (the eight neighbours), to water on
+    /// the map's edge, where the ocean lies beyond the map. The sea is the level rivers run down to because it is one body with
+    /// the ocean; a pocket of the coast pattern cut off from it by dry land has no such level and is ground like any other
+    /// (it may hold a pond of its own, at its own rim).
+    /// </summary>
+    public static bool[] OpenSea(bool[] water, int sizeX, int sizeZ)
+    {
+        return JoinedTo(water, i => { int x = i % sizeX, z = i / sizeX; return x == 0 || z == 0 || x == sizeX - 1 || z == sizeZ - 1; }, sizeX, sizeZ);
+    }
+
+    /// <summary>The cells of <paramref name="inside"/> joined, through cells of it (the eight neighbours), to one that is a <paramref name="seed"/>.</summary>
+    public static bool[] JoinedTo(bool[] inside, Func<int, bool> seed, int sizeX, int sizeZ)
+    {
+        var joined = new bool[inside.Length];
+        var open = new System.Collections.Generic.Stack<int>();
+        for (int i = 0; i < inside.Length; i++)
+        {
+            if (inside[i] && seed(i))
+            {
+                joined[i] = true;
+                open.Push(i);
+            }
+        }
+        while (open.Count > 0)
+        {
+            int c = open.Pop(), x = c % sizeX, z = c / sizeX;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = x + dx, nz = z + dz;
+                    if (nx < 0 || nz < 0 || nx >= sizeX || nz >= sizeZ)
+                        continue;
+                    int k = nz * sizeX + nx;
+                    if (inside[k] && !joined[k])
+                    {
+                        joined[k] = true;
+                        open.Push(k);
+                    }
+                }
+            }
+        }
+        return joined;
+    }
 }

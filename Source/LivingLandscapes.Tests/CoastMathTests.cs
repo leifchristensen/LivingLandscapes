@@ -108,4 +108,53 @@ public class CoastMathTests
             last = f;
         }
     }
+
+    // 7 x 5, row by row from z = 0. S: sea on the edge and joined to it; P: a pocket of the pattern inland; . land.
+    private static bool[] Mask(params string[] rows)
+    {
+        var mask = new bool[rows.Length * rows[0].Length];
+        for (int z = 0; z < rows.Length; z++)
+            for (int x = 0; x < rows[z].Length; x++)
+                mask[z * rows[z].Length + x] = rows[z][x] != '.';
+        return mask;
+    }
+
+    [Fact]
+    public void OpenSea_KeepsWaterJoinedToTheMapEdge_AndDropsAPocketCutOffByLand()
+    {
+        string[] rows = { "SS.....", "SS.....", "S...P..", "....P..", "......." };
+        bool[] open = CoastMath.OpenSea(Mask(rows), 7, 5);
+        for (int z = 0; z < 5; z++)
+            for (int x = 0; x < 7; x++)
+                Assert.Equal(rows[z][x] == 'S', open[z * 7 + x]);
+    }
+
+    [Fact]
+    public void OpenSea_FollowsAnInletAcrossADiagonalStep()
+    {
+        // The inlet reaches inland by a diagonal step: water crosses it, so it is one body with the sea.
+        string[] rows = { "S......", ".S.....", "..S....", "......." };
+        bool[] open = CoastMath.OpenSea(Mask(rows), 7, 4);
+        Assert.True(open[2 * 7 + 2]);
+    }
+
+    [Fact]
+    public void OpenSea_WithNoWaterOnTheEdge_IsEmpty()
+    {
+        string[] rows = { ".......", "..PP...", "..PP...", "......." };
+        Assert.DoesNotContain(true, CoastMath.OpenSea(Mask(rows), 7, 4));
+    }
+
+    [Fact]
+    public void JoinedTo_TakesTheBandBesideTheSeed_NotTheBandRoundAPocket()
+    {
+        // The sand band (B) beside the open sea (S) is its beach; the band round an inland pocket (b) is not.
+        string[] rows = { "SSB..bb", "SSB..bb", "SBB....", "BB....." };
+        bool[] band = Mask(rows);
+        bool[] sea = Mask("SS.....", "SS.....", "S......", ".......");
+        bool[] coast = CoastMath.JoinedTo(band, i => sea[i], 7, 4);
+        for (int z = 0; z < 4; z++)
+            for (int x = 0; x < 7; x++)
+                Assert.Equal(rows[z][x] == 'S' || rows[z][x] == 'B', coast[z * 7 + x]);
+    }
 }

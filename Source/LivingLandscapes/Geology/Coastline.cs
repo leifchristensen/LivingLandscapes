@@ -114,16 +114,44 @@ public static class Coastline
         return noise;
     }
 
+    // The open sea of a map (CoastMath.OpenSea), found once per map and shared by every caller.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Map, bool[]> MapOpenSea = new();
+
     /// <summary>
-    /// Cells the map's coast mutator will paint as water or beach (its coast noise below the sand limit), less sea stacks; null on
-    /// tiles without one.
+    /// The water of the coast pattern (its noise below the water limit) that is one body with the ocean beyond the map's edge
+    /// (issue #376). A pocket of the pattern cut off from it by dry land is not sea: it is ground of the model.
+    /// </summary>
+    private static bool[] OpenSeaOver(Map map, TileMutatorWorker_Coast coast)
+    {
+        if (MapOpenSea.TryGetValue(map, out bool[] open) && open.Length == map.Area)
+            return open;
+        float[] noise = NoiseOver(map, coast);
+        float waterline = WaterLimit(coast);
+        var water = new bool[noise.Length];
+        for (int i = 0; i < water.Length; i++)
+            water[i] = noise[i] < waterline;
+        open = CoastMath.OpenSea(water, map.Size.x, map.Size.z);
+        MapOpenSea.AddOrUpdate(map, open);
+        return open;
+    }
+
+    /// <summary>Whether the coast pattern's water at this cell is part of the open sea; false without a coast.</summary>
+    public static bool IsOpenSea(Map map, int cell)
+    {
+        TileMutatorWorker_Coast coast = Find(map);
+        return coast != null && OpenSeaOver(map, coast)[cell];
+    }
+
+    /// <summary>
+    /// The open sea and its beach (coast noise below the sand limit, joined to the open sea), less sea stacks; null on tiles
+    /// without a coast.
     /// </summary>
     public static bool[] SeaCells(Map map)
     {
         return CoastCells(map, beach: true);
     }
 
-    /// <summary>Cells the map's coast mutator paints as water (its coast noise below the water limit): the sea of the model; null without a coast.</summary>
+    /// <summary>The open sea: the coast pattern's water (its noise below the water limit) joined to the map's edge, the sea of the model; null without a coast.</summary>
     public static bool[] WaterCells(Map map)
     {
         return CoastCells(map, beach: false);
@@ -148,22 +176,31 @@ public static class Coastline
         TileMutatorWorker_Coast coast = Find(map);
         if (coast == null)
             return null;
-        float shore = beach ? SandLimit(coast) : WaterLimit(coast);
-        float[] noise = NoiseOver(map, coast);
+        bool[] open = OpenSeaOver(map, coast);
+        bool[] sea = open;
+        if (beach)
+        {
+            // The beach belongs to the sea it borders: the sand band joined to the open sea, not the band round a cut-off pocket.
+            float sand = SandLimit(coast);
+            float[] noise = NoiseOver(map, coast);
+            var band = new bool[map.Area];
+            for (int i = 0; i < band.Length; i++)
+                band[i] = noise[i] < sand;
+            sea = CoastMath.JoinedTo(band, i => open[i], map.Size.x, map.Size.z);
+        }
         var environment = map.GetComponent<Environment.MapComponent_Environment>();
         bool[] stacks = environment?.PlannedStacks;
-        var sea = new bool[map.Area];
-        for (int i = 0; i < sea.Length; i++)
-        {
-            sea[i] = (stacks == null || !stacks[i]) && noise[i] < shore;
-        }
-        return sea;
+        var cells = new bool[map.Area];
+        for (int i = 0; i < cells.Length; i++)
+            cells[i] = (stacks == null || !stacks[i]) && sea[i];
+        return cells;
     }
 
     /// <summary>
     /// How far offshore each point lies (0 at the waterline, 1 at the coast noise's deepest), for any map coordinates, including
     /// beyond the map's edges (the erosion model's region); negative on land, the beach band (water limit to sand limit) included:
-    /// the sea is the water, and the beach is land the water has to cross. False on tiles without a coast.
+    /// the sea is the water, and the beach is land the water has to cross. On the map, a pocket of the pattern cut off from the
+    /// open sea is land too (0, issue #376). False on tiles without a coast.
     /// </summary>
     public static bool TryOffshore(Map map, out System.Func<float, float, float> offshore)
     {
@@ -172,7 +209,15 @@ public static class Coastline
         if (coast == null)
             return false;
         float shore = WaterLimit(coast);
-        offshore = (x, z) => (shore - NoiseAt(coast, new IntVec3(Mathf.RoundToInt(x), 0, Mathf.RoundToInt(z)))) / Mathf.Max(shore, 0.01f);
+        bool[] open = OpenSeaOver(map, coast);
+        int sizeX = map.Size.x, sizeZ = map.Size.z;
+        offshore = (x, z) =>
+        {
+            int cx = Mathf.RoundToInt(x), cz = Mathf.RoundToInt(z);
+            float value = (shore - NoiseAt(coast, new IntVec3(cx, 0, cz))) / Mathf.Max(shore, 0.01f);
+            bool pocket = value > 0f && cx >= 0 && cz >= 0 && cx < sizeX && cz < sizeZ && !open[cz * sizeX + cx];
+            return pocket ? 0f : value;
+        };
         return true;
     }
 
@@ -216,10 +261,18 @@ public static class Coastline
         int sizeX = map.Size.x, n = height.Length, sizeZ = n / sizeX;
         float[] noise = NoiseOver(map, coast);
         float waterline = WaterLimit(coast);
-        var water = new bool[n];
+        // Only the open sea is set to the sea floor: a pocket of the pattern cut off from it stays the model's ground (#376).
+        bool[] water = (bool[])OpenSeaOver(map, coast).Clone();
         bool any = false;
+        int pockets = 0;
         for (int i = 0; i < n; i++)
-            any |= water[i] = noise[i] < waterline;
+        {
+            any |= water[i];
+            if (!water[i] && noise[i] < waterline)
+                pockets++;
+        }
+        if (pockets > 0)
+            Log.Message($"[LivingLandscapes] Coast pattern on {map}: {pockets} water cells are cut off from the open sea by dry land and stay ground.");
         if (!any)
             return 0;
         OriginalWater = water;
