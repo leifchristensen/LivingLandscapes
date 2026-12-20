@@ -130,7 +130,7 @@ public static class PrescribedCourse
     /// The drainage area each course cell carries for the rivers entering at <paramref name="starts"/> (<paramref name="amounts"/>:
     /// the area each brings in): every river's amount is added once to each cell its water passes, following the bound receivers
     /// (<paramref name="receivers"/>, as <see cref="PrescribedReceivers"/> makes them) from its start to where the binding ends.
-    /// By mass conservation the result never falls downstream, however the legs the courses were drawn from overlap: a tributary
+    /// By mass conservation the result never falls downstream over the cells not skipped, however the legs the courses were drawn from overlap: a tributary
     /// whose drawn leg touches the exit river before the meeting joins it there, and its water is not counted again further on
     /// (issue #377). Cells where <paramref name="skip"/> holds (base-level cells, which the course does not bind) get nothing.
     /// </summary>

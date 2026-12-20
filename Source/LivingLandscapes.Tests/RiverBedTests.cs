@@ -139,7 +139,7 @@ public class PrescribedCourseTests
     [Fact]
     public void CourseFlowCountsEachRiverOnceWhereATributarysLegRunsBackAlongTheExitRiver()
     {
-        // Issue #377 (test map c4). Exit river 5 -> 6 -> 7 -> 8 -> 9, meeting at 5. Tributary A: 1 -> 5. Tributary B is drawn
+        // Issue #377 (seen on test map c4). Exit river 5 -> 6 -> 7 -> 8 -> 9, meeting at 5. Tributary A: 1 -> 5. Tributary B is drawn
         // 12 -> 8 -> 7 -> 6 -> 5: it reaches the exit river at 8 and its drawn leg runs back up the river to the meeting. Its
         // water joins at 8; counted along the drawn leg and then down the exit river, it was added twice at 8, 7 and 6.
         int[] r = Receivers(13, new[] { 5, 6, 7, 8, 9 }, new[] { 1, 5 }, new[] { 12, 8, 7, 6, 5 });

@@ -104,7 +104,7 @@ public static class ChannelTree
                         topCount++;
                 }
             }
-            order[c] = main < 0 ? 1 : top + (topCount >= 2 ? 1 : 0);
+            order[c] = Principles.DrainageNetwork.StrahlerOrder(top, topCount);
             if (main < 0)
             {
                 channelOf[c] = result.Courses.Count;
