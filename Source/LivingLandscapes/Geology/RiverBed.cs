@@ -127,6 +127,29 @@ public static class PrescribedCourse
     }
 
     /// <summary>
+    /// The drainage area each course cell carries for the rivers entering at <paramref name="starts"/> (<paramref name="amounts"/>:
+    /// the area each brings in): every river's amount is added once to each cell its water passes, following the bound receivers
+    /// (<paramref name="receivers"/>, as <see cref="PrescribedReceivers"/> makes them) from its start to where the binding ends.
+    /// By mass conservation the result never falls downstream, however the legs the courses were drawn from overlap: a tributary
+    /// whose drawn leg touches the exit river before the meeting joins it there, and its water is not counted again further on
+    /// (issue #377). Cells where <paramref name="skip"/> holds (base-level cells, which the course does not bind) get nothing.
+    /// </summary>
+    public static float[] CourseFlow(int[] receivers, System.Collections.Generic.IReadOnlyList<int> starts,
+        System.Collections.Generic.IReadOnlyList<float> amounts, bool[] skip = null)
+    {
+        var flow = new float[receivers.Length];
+        for (int e = 0; e < starts.Count; e++)
+        {
+            for (int c = starts[e], step = 0; c >= 0 && step <= receivers.Length; c = receivers[c], step++)
+            {
+                if (skip == null || !skip[c])
+                    flow[c] += amounts[e];
+            }
+        }
+        return flow;
+    }
+
+    /// <summary>
     /// The point on any of the <paramref name="paths"/> (polylines) nearest to (<paramref name="x"/>, <paramref name="z"/>): the foot of
     /// the perpendicular on the nearest segment, or the nearest end of it. False when there is no path point at all.
     /// </summary>

@@ -1185,7 +1185,6 @@ public static class LandscapeGenerator
         prescribed = PrescribedCourse.PrescribedReceivers(n, legs);
         for (int e = 0; e < starts.Count; e++)
         {
-            int entry = starts[e];
             List<int> course = PrescribedCourse.Dedupe(entryLegs[e].Concat(exitLeg));
             float low = float.MaxValue;
             var ground = new float[course.Count];
@@ -1203,10 +1202,21 @@ public static class LandscapeGenerator
                 float f = bed[k] - uplift[c];
                 floor[c] = float.IsNaN(floor[c]) ? f : Mathf.Min(floor[c], f);
                 bedOut[c] = float.IsNaN(bedOut[c]) ? bed[k] : Mathf.Min(bedOut[c], bed[k]);
-                // The river the course carries is the world river's own discharge (P3): its drainage area, wherever the ground lies.
-                courseFlow[c] += inflow[entry];
             }
         }
+        // The river the course carries is the world river's own discharge (P3): its drainage area, wherever the ground lies. Each
+        // river's water is counted once, down the cells its course is bound to (mass conservation, issue #377).
+        var flowStarts = new List<int>();
+        var flowAmounts = new List<float>();
+        for (int e = 0; e < starts.Count; e++)
+        {
+            // Rivers entering at one cell share its inflow.
+            if (starts.IndexOf(starts[e]) != e)
+                continue;
+            flowStarts.Add(entryLegs[e][0]);
+            flowAmounts.Add(inflow[starts[e]]);
+        }
+        courseFlow = PrescribedCourse.CourseFlow(prescribed, flowStarts, flowAmounts, outlet);
         return floor;
     }
 

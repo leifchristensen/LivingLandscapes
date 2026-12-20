@@ -137,6 +137,39 @@ public class PrescribedCourseTests
     }
 
     [Fact]
+    public void CourseFlowCountsEachRiverOnceWhereATributarysLegRunsBackAlongTheExitRiver()
+    {
+        // Issue #377 (test map c4). Exit river 5 -> 6 -> 7 -> 8 -> 9, meeting at 5. Tributary A: 1 -> 5. Tributary B is drawn
+        // 12 -> 8 -> 7 -> 6 -> 5: it reaches the exit river at 8 and its drawn leg runs back up the river to the meeting. Its
+        // water joins at 8; counted along the drawn leg and then down the exit river, it was added twice at 8, 7 and 6.
+        int[] r = Receivers(13, new[] { 5, 6, 7, 8, 9 }, new[] { 1, 5 }, new[] { 12, 8, 7, 6, 5 });
+        float[] flow = PrescribedCourse.CourseFlow(r, new[] { 1, 12 }, new[] { 10f, 4f });
+        Assert.Equal(new[] { 10f, 10f, 10f, 10f, 14f, 14f, 4f }, new[] { flow[1], flow[5], flow[6], flow[7], flow[8], flow[9], flow[12] });
+        for (int c = 0; c < r.Length; c++)
+        {
+            if (r[c] >= 0)
+                Assert.True(flow[r[c]] >= flow[c], $"drainage area falls downstream from cell {c} to {r[c]}: {flow[c]} then {flow[r[c]]}");
+        }
+        Assert.Equal(0f, flow[0]);
+    }
+
+    [Fact]
+    public void CourseFlowAddsTheRiversWhereTheyMeet()
+    {
+        int[] r = Receivers(10, new[] { 5, 6, 7 }, new[] { 1, 2, 5 }, new[] { 3, 4, 5 });
+        float[] flow = PrescribedCourse.CourseFlow(r, new[] { 1, 3 }, new[] { 2f, 3f });
+        Assert.Equal(new[] { 2f, 2f, 3f, 3f, 5f, 5f, 5f }, new[] { flow[1], flow[2], flow[3], flow[4], flow[5], flow[6], flow[7] });
+    }
+
+    [Fact]
+    public void CourseFlowLeavesOutSkippedCells()
+    {
+        int[] r = Receivers(4, new[] { 0, 1, 2, 3 });
+        float[] flow = PrescribedCourse.CourseFlow(r, new[] { 0 }, new[] { 7f }, new[] { false, false, true, false });
+        Assert.Equal(new[] { 7f, 7f, 0f, 7f }, flow);
+    }
+
+    [Fact]
     public void DedupeDropsRepeatedNeighbours() =>
         Assert.Equal(new[] { 1, 2, 3 }, PrescribedCourse.Dedupe(new[] { 1, 1, 2, 2, 3 }).ToArray());
 
