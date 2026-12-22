@@ -64,11 +64,15 @@ public static partial class TerrainChannels
         // Where the rain runs off: the climate's mean, distributed by the ground (rock, slope; GroundRunoff, #216).
         float[] runoffAt = GroundRunoff.Distribute(runoff, climate, p.AbsorptionOf(biome), rockStrength, GridMath.Slope(height, sizeX, sizeZ),
             p.rockAbsorptionLoss, p.slopeAbsorptionHalf);
+        // The closed hollow each cell belongs to, so a hollow can be opened again when a river's course moves into it.
+        var basin = new int[n];
+        for (int i = 0; i < n; i++)
+            basin[i] = -1;
         Drain(height, sizeX, sizeZ, courses, riverCentre, runoff, water, p, worldRiverWidth, out float[] filled, out int[] receiver,
             out float[] inflow, out bool[] worldSource, out float vanillaWidth, out float[] outletLevel, out float yield, out float[] lakeLoss, out WorldCourse worldCourse,
             worldInflows, sea, seaLevel, edgeOpen, lakeShare, system.Sink, upstreamEdge: upstreamEdge,
             yieldScale: (f, r, inf, ws) => OwnDischargeScale(f, r, inf, ws, runoff, threshold, mapSpread, sizeX, sizeZ, p, worldRiverWidth, worldFlow, loss, runoffAt, lakeShare, out _),
-            worldCourses: worldCourses);
+            worldCourses: worldCourses, basin: basin);
         system.BaseLevel = outletLevel;
         system.YieldScale = yield;
         System.Func<int, bool> isOutlet = i => Outlets.IsOutlet(outletLevel, i);
@@ -242,6 +246,11 @@ public static partial class TerrainChannels
                 {
                     // A world river is pinned at its entry and exit only: between them its course follows the bends that grew (#293).
                     worldCourse.FollowGrown(grownStems);
+                    // The closed basins were judged against the course before its bends grew (Drain): one the grown course now runs
+                    // through is fed from beyond the map like any basin on a world river's course, and drains on (closed-basin water balance, #99).
+                    int opened = PrescribedCourse.OpenBasinsOnCourse(basin, system.Sink, outletLevel, worldCourse.Legs);
+                    if (opened > 0)
+                        Log.Message($"[LivingLandscapes] Map closed basins (#99): {opened} opened, a world river's course runs through them since its bends grew.");
                     receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
                 }
             }

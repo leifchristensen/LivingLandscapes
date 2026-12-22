@@ -26,7 +26,7 @@ public static partial class TerrainChannels
         out float[] inflow, out bool[] worldSource, out float vanillaWidth, out float[] baseLevel, out float yield, out float[] lakeLoss, out WorldCourse worldCourse,
         List<WorldContext.RiverInflow> worldInflows = null, bool[] sea = null, float seaLevel = float.NaN,
         bool[] edgeOpen = null, float lakeShare = float.PositiveInfinity, bool[] sink = null,
-        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null, bool[] upstreamEdge = null)
+        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null, bool[] upstreamEdge = null, int[] basin = null)
     {
         int n = sizeX * sizeZ;
         float sourceRadius = (water?.centreRadiusShare ?? 0f) * Mathf.Max(sizeX, sizeZ) * p.sourceRadiusShare;
@@ -79,7 +79,7 @@ public static partial class TerrainChannels
             // A hollow a world river's course runs through is fed by water from beyond the map: it is no closed basin (as in the model).
             bool[] onCourse = worldCourse.Cells(n);
             int closed = Outlets.CloseBasins(ground, baseLevel, GridMath.FlowAccumulationMfd(filled, sizeX, sizeZ), receiver, lakeShare, sizeX, sizeZ,
-                i => fed[i] > 0f || onCourse[i], sink);
+                i => fed[i] > 0f || onCourse[i], sink, basin);
             Log.Message($"[LivingLandscapes] Map closed basins (#99): {closed} keep their water.");
             if (closed > 0)
             {
@@ -115,7 +115,8 @@ public static partial class TerrainChannels
             for (float t = k == 0 ? 1f : 0f; t <= 1f; t += length > 0.5f ? 0.5f / length : 1f)
                 cells.Add(Cell(Vector2.Lerp(a, b, t)));
         }
-        return PrescribedCourse.Dedupe(cells);
+        // Rounded to map cells, a course can pass one cell twice: the loop is cut, so the legs kept are the legs bound (PrescribedReceivers).
+        return PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(cells));
     }
 
     /// <summary>

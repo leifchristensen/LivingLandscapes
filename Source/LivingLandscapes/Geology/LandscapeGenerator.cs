@@ -995,7 +995,7 @@ public static class LandscapeGenerator
         }
         List<int> exitLeg = bentExitLeg != null && bentExitLeg.Count > 1
             ? PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Through(bentExitLeg).Concat(Line(At(exitOnWindow), At(exit)))))
-            : PrescribedCourse.Dedupe(Line(meeting, At(exitOnWindow)).Concat(Line(At(exitOnWindow), At(exit))));
+            : PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Line(meeting, At(exitOnWindow)).Concat(Line(At(exitOnWindow), At(exit)))));
         var legs = new List<IReadOnlyList<int>> { exitLeg };
         var entryLegs = new List<List<int>>();
         for (int e = 0; e < starts.Count; e++)
@@ -1003,7 +1003,7 @@ public static class LandscapeGenerator
             int start = starts[e];
             List<int> leg = bentEntryLegs != null && e < bentEntryLegs.Count && bentEntryLegs[e].Count > 1
                 ? PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Through(bentEntryLegs[e]).Concat(new[] { exitLeg[0] })))
-                : PrescribedCourse.Dedupe(Line(At(start), meeting).Concat(new[] { exitLeg[0] }));
+                : PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Line(At(start), meeting).Concat(new[] { exitLeg[0] })));
             entryLegs.Add(leg);
             legs.Add(leg);
         }
@@ -1038,7 +1038,6 @@ public static class LandscapeGenerator
         prescribed = PrescribedCourse.PrescribedReceivers(n, legs);
         for (int e = 0; e < starts.Count; e++)
         {
-            int entry = starts[e];
             List<int> course = PrescribedCourse.Dedupe(entryLegs[e].Concat(exitLeg));
             float low = float.MaxValue;
             var ground = new float[course.Count];
@@ -1056,10 +1055,21 @@ public static class LandscapeGenerator
                 float f = bed[k] - uplift[c];
                 floor[c] = float.IsNaN(floor[c]) ? f : Mathf.Min(floor[c], f);
                 bedOut[c] = float.IsNaN(bedOut[c]) ? bed[k] : Mathf.Min(bedOut[c], bed[k]);
-                // The river the course carries is the world river's own discharge (P3): its drainage area, wherever the ground lies.
-                courseFlow[c] += inflow[entry];
             }
         }
+        // The river the course carries is the world river's own discharge (P3): its drainage area, wherever the ground lies. Each
+        // river's water is counted once, down the cells its course is bound to (mass conservation, issue #377).
+        var flowStarts = new List<int>();
+        var flowAmounts = new List<float>();
+        for (int e = 0; e < starts.Count; e++)
+        {
+            // Rivers entering at one cell share its inflow.
+            if (starts.IndexOf(starts[e]) != e)
+                continue;
+            flowStarts.Add(entryLegs[e][0]);
+            flowAmounts.Add(inflow[starts[e]]);
+        }
+        courseFlow = PrescribedCourse.CourseFlow(prescribed, flowStarts, flowAmounts, outlet);
         return floor;
     }
 
