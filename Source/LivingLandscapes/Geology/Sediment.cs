@@ -563,9 +563,10 @@ public static partial class Sediment
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, float[] discharge = null, bool[] still = null,
         ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
-        ChannelDeposit byChannel = null, LaidBooks books = null, System.Func<int, float> overflowDepth = null) =>
+        ChannelDeposit byChannel = null, LaidBooks books = null, System.Func<int, float> overflowDepth = null,
+        System.Func<int, bool> coastWater = null) =>
         Spread(cells, receiver, flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger, out alluvium, out grainSize, out _,
-            discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel, books: books, overflowDepth: overflowDepth);
+            discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel, books: books, overflowDepth: overflowDepth, coastWater: coastWater);
 
     /// <summary>
     /// <see cref="Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],ConfluenceZones,int[],float[],GrainLoads,bool[])"/>
@@ -577,7 +578,7 @@ public static partial class Sediment
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, out float[] onGround, float[] discharge = null, bool[] still = null,
         ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
         ChannelDeposit byChannel = null, bool[] gradeBedsNotUnder = null, float[] riseCap = null, LaidBooks books = null,
-        System.Func<int, float> overflowDepth = null)
+        System.Func<int, float> overflowDepth = null, System.Func<int, bool> coastWater = null)
     {
         int n = filled.Length;
         // Budget units laid on the ground; the ledger converts them to metres (one kappa for the map).
@@ -663,6 +664,7 @@ public static partial class Sediment
         var regionCells = new List<List<int>>();
         var regionEdge = new List<bool>();
         bool StillWater(int i) => still != null && still[i];
+        bool OnMapEdge(int i) => i % sizeX == 0 || i / sizeX == 0 || i % sizeX == sizeX - 1 || i / sizeX == sizeZ - 1;
         List<int> RegionOf(int c)
         {
             if (regionLabel[c] >= 0)
@@ -678,7 +680,11 @@ public static partial class Sediment
                 int i = stack.Pop();
                 found.Add(i);
                 int x = i % sizeX, z = i / sizeX;
-                if (x == 0 || z == 0 || x == sizeX - 1 || z == sizeZ - 1)
+                // Open water: still water the world's coast makes (the sea, or a large lake on a lakeshore tile; owner
+                // 2026-12-22), which goes on beyond the map and takes what the map's part of it has no room for. Any other
+                // still water is enclosed, also where it touches the map's edge: it fills, and its excess leaves by its outlet.
+                // Without the coast's water (coastWater null: game-free callers) the map's edge decides, as before.
+                if (coastWater != null ? coastWater(i) : x == 0 || z == 0 || x == sizeX - 1 || z == sizeZ - 1)
                     edge = true;
                 if (x > 0 && still[i - 1] && regionLabel[i - 1] < 0) { regionLabel[i - 1] = id; stack.Push(i - 1); }
                 if (x < sizeX - 1 && still[i + 1] && regionLabel[i + 1] < 0) { regionLabel[i + 1] = id; stack.Push(i + 1); }
@@ -824,6 +830,11 @@ public static partial class Sediment
                 sea += units;
                 books?.Ends(books.Sea, k, units);
             }
+            else if (OnMapEdge(end))
+            {
+                exit += units; // enclosed water whose own water leaves the map there: its excess leaves with it
+                books?.Ends(books.Exit, k, units);
+            }
             else
             {
                 sinkRegions.Add(regionLabel[end]);
@@ -866,7 +877,7 @@ public static partial class Sediment
             // still water).
             jetLevel = filled[mouth] - Principles.MouthAndShore.BarStagnationDepthFloat(jetDepth);
             jetBlocked = new bool[jetSteps];
-            JetKernel.ProfileShape(mouth, axis.x, axis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum, jetBlocked);
+            JetKernel.ProfileShape(mouth, axis.x, axis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum, jetBlocked, filled[mouth]);
         }
         // Lays amount of class k by the prepared jet. What is left suspended or unlaid spreads over the still region.
         // Coarse first (owner 2026-12-22), in still water as beside running water: the class is laid at no larger share of its
@@ -875,8 +886,9 @@ public static partial class Sediment
         // with no room lowers it: in open water the part that stays in suspension past the jet's reach is the settling law's,
         // not a refusal, so the share is what the bed took of what settles within the jet's reach. Load that settles where
         // the jet finds no floor below the bar's level to lay it on (a mouth bar already built up; owner 2026-12-22, "Yes, it
-        // is no room") counts as refused; load that settles in a section of the jet off the map does not (no floor of the map
-        // refused it).
+        // is no room") counts as refused: a floor under the still water's surface that already stands above the bar's level.
+        // Load that settles in a section of the jet off the map, or on land (ground above the water's surface: the jet does
+        // not reach it at all), does not: no floor refused it.
         float LayJet(int mouth, int k, float amount, float share = 1f)
         {
             GrainClass g = p.grains[k];
@@ -984,6 +996,11 @@ public static partial class Sediment
                 {
                     sea += units;
                     books?.Ends(books.Sea, k, units);
+                }
+                else if (OnMapEdge(c))
+                {
+                    exit += units; // enclosed water whose own water leaves the map here: the load leaves with it
+                    books?.Ends(books.Exit, k, units);
                 }
                 else
                 {

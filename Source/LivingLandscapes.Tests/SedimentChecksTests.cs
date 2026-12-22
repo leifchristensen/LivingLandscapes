@@ -33,7 +33,7 @@ public class SedimentChecksTests
         public readonly LaidBooks Books;
         public readonly SedimentSettings P;
 
-        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true, bool pondSpills = false, bool barFull = false)
+        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true, bool pondSpills = false, bool barFull = false, bool landAtTheMouth = false, bool noCoast = false)
         {
             int n = SizeX * SizeZ;
             P = new SedimentSettings { accommodation = room };
@@ -107,8 +107,16 @@ public class SedimentChecksTests
             }
             if (barFull)
             {
-                // The floor of the still water's first cell already stands at its surface (a mouth bar built up): no room there.
-                natural[Row * SizeX + SizeX - Pond] = filled[Row * SizeX + SizeX - Pond];
+                // The floor across the still water's first column already stands at its surface (a mouth bar built up): no room there.
+                for (int z = 0; z < SizeZ; z++)
+                    natural[z * SizeX + SizeX - Pond] = filled[Row * SizeX + SizeX - Pond];
+            }
+            if (landAtTheMouth)
+            {
+                // Dry land across the column where the still water's first cell would be: ground above the water's surface,
+                // not a full floor.
+                for (int z = 0; z < SizeZ; z++)
+                    natural[z * SizeX + SizeX - Pond] = filled[Row * SizeX + SizeX - Pond] + 1f;
             }
             Filled = filled;
             Grains = new GrainLoads(P, speed, depth);
@@ -117,7 +125,8 @@ public class SedimentChecksTests
             Books = keepBooks ? new LaidBooks() : null;
             Sediment.Spread(Cells, Receiver, null, deposit, depositGrain, width, filled, natural, SizeX, SizeZ, P, new DepositLedger(P),
                 out Alluvium, out Grain, discharge, still, grains: Grains, books: Books,
-                overflowDepth: pondSpills ? i => i == Row * SizeX + SizeX - 1 ? SpillDepth : 0f : null);
+                overflowDepth: pondSpills ? i => i == Row * SizeX + SizeX - 1 ? SpillDepth : 0f : null,
+                coastWater: noCoast ? _ => false : null);
         }
 
         public int Cell(int x) => Row * SizeX + x;
@@ -344,6 +353,55 @@ public class SedimentChecksTests
         SedimentCheck laid = SedimentChecks.ConservationLaid(b), totals = SedimentChecks.MapTotalsLaid(b);
         Assert.True(laid.Ok, "conservation, deposited: " + Say(laid));
         Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));
+    }
+
+    /// <summary>
+    /// Land is not a full floor (owner 2026-12-22): with dry ground where the still water's first cell would be, the load aimed
+    /// there is not refused by any floor, so the finer sizes are not held back for it: the still water takes more sand and
+    /// fines than it does behind a built-up floor of the same extent.
+    /// </summary>
+    [Fact]
+    public void LandInTheJetsPathDoesNotHoldTheFinerSizesBack()
+    {
+        River land = new River(false, true, pondBesideChannel: true, landAtTheMouth: true),
+            bar = new River(false, true, pondBesideChannel: true, barFull: true);
+        float finerBehindLand = 0f, finerBehindBar = 0f;
+        for (int i = 1; i < land.Grains.Count; i++)
+        {
+            for (int x = SizeX - Pond; x < SizeX; x++)
+            {
+                finerBehindLand += land.Books.OnBed[i][land.Cell(x)];
+                finerBehindBar += bar.Books.OnBed[i][bar.Cell(x)];
+            }
+        }
+        Assert.True(finerBehindLand > finerBehindBar, $"sand and fines laid: {finerBehindLand} behind land, {finerBehindBar} behind a full floor");
+        SedimentCheck totals = SedimentChecks.MapTotalsLaid(land.Books);
+        Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));
+    }
+
+    /// <summary>
+    /// Open water is the water the world's coast makes, not any still water at the map's edge (owner 2026-12-22): the same
+    /// still water beside the channel, touching the map's edge, sends its leftover off as washload and into the sea when the
+    /// coast makes it, and when no coast does it is enclosed water, whose excess leaves the map by its own outlet at the edge.
+    /// </summary>
+    [Fact]
+    public void StillWaterAtTheMapsEdgeIsOpenOnlyWhereTheCoastMakesIt()
+    {
+        River coast = new River(false, true, pondBesideChannel: true), pond = new River(false, true, pondBesideChannel: true, noCoast: true);
+        float Sum(float[] a) { float s = 0f; foreach (float v in a) s += v; return s; }
+        Assert.True(Sum(coast.Books.Washload) + Sum(coast.Books.Sea) > 0f, "the coast's water must take the leftover");
+        Assert.Equal(0f, Sum(pond.Books.Washload) + Sum(pond.Books.Sea));
+        float taken = 0f, coastTaken = 0f;
+        for (int i = 0; i < pond.Grains.Count; i++)
+            for (int x = SizeX - Pond; x < SizeX; x++)
+            {
+                taken += pond.Books.OnBed[i][pond.Cell(x)];
+                coastTaken += coast.Books.OnBed[i][coast.Cell(x)];
+            }
+        Assert.True(taken > coastTaken, $"enclosed water keeps more of the load: {taken} against {coastTaken}");
+        SedimentCheck totals = SedimentChecks.MapTotalsLaid(pond.Books), laid = SedimentChecks.ConservationLaid(pond.Books);
+        Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));
+        Assert.True(laid.Ok, "conservation, deposited: " + Say(laid));
     }
 
     /// <summary>Keeping the books is measurement only: the bed the spread lays is the same with and without them.</summary>

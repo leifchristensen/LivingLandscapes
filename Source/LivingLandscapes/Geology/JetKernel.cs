@@ -60,12 +60,13 @@ public static class JetKernel
     /// slanting axis gave neighbouring bins one and two rows of cells in turn, and the bins' equal loads drew stripes across the jet.
     /// <paramref name="binSum"/>[bin] is the sum of the Gaussians (times that nearness) of the bin's cells (0 when the bin has no cell: off the map, blocked, or beyond the Gaussian cut).
     /// Compute it once per mouth and pass it to <see cref="ProfileWeights(List{ValueTuple{int, int, float}}, float[], float[], int, List{ValueTuple{int, float, float}}, out float)"/>
-    /// once per class. <paramref name="blocked"/>[bin] (optional) is set where a cell of the map lies in the bin but its ground
-    /// stands above <paramref name="level"/>: a bin with no cell for that reason has a floor with no room, unlike one that lies
-    /// off the map.
+    /// once per class. <paramref name="blocked"/>[bin] (optional) is set where a cell of the map lies in the bin with its ground
+    /// above <paramref name="level"/> but not above <paramref name="surface"/> (the still water's surface): a floor under the
+    /// water with no room. A bin with no cell for that reason differs from one that lies off the map or on land.
     /// </summary>
     public static void ProfileShape(int c, float axisX, float axisZ, float level, float[] natural, int sizeX, int sizeZ,
-        float[] halfWidth, int steps, List<(int cell, int bin, float gauss)> shape, float[] binSum, bool[] blocked = null)
+        float[] halfWidth, int steps, List<(int cell, int bin, float gauss)> shape, float[] binSum, bool[] blocked = null,
+        float surface = float.PositiveInfinity)
     {
         float acrossX = -axisZ, acrossZ = axisX;
         int cx = c % sizeX, cz = c / sizeX;
@@ -100,7 +101,8 @@ public static class JetKernel
                         continue;
                     if (high)
                     {
-                        blocked[bin] = true;
+                        if (natural[i] <= surface)
+                            blocked[bin] = true;
                         continue;
                     }
                     float g = share * (float)Principles.PrincipleMath.Gaussian(side, halfWidth[bin]);
