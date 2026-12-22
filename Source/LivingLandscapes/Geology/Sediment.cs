@@ -563,9 +563,9 @@ public static partial class Sediment
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, float[] discharge = null, bool[] still = null,
         ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
-        ChannelDeposit byChannel = null, LaidBooks books = null) =>
+        ChannelDeposit byChannel = null, LaidBooks books = null, System.Func<int, float> overflowDepth = null) =>
         Spread(cells, receiver, flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger, out alluvium, out grainSize, out _,
-            discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel, books: books);
+            discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel, books: books, overflowDepth: overflowDepth);
 
     /// <summary>
     /// <see cref="Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],ConfluenceZones,int[],float[],GrainLoads,bool[])"/>
@@ -576,7 +576,8 @@ public static partial class Sediment
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, out float[] onGround, float[] discharge = null, bool[] still = null,
         ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
-        ChannelDeposit byChannel = null, bool[] gradeBedsNotUnder = null, float[] riseCap = null, LaidBooks books = null)
+        ChannelDeposit byChannel = null, bool[] gradeBedsNotUnder = null, float[] riseCap = null, LaidBooks books = null,
+        System.Func<int, float> overflowDepth = null)
     {
         int n = filled.Length;
         // Budget units laid on the ground; the ledger converts them to metres (one kappa for the map).
@@ -723,6 +724,11 @@ public static partial class Sediment
             end = o;
             return -2;
         }
+        // The jet of the mouth being laid: marched once per mouth (PrepareJet), then each class is laid by it (LayJet).
+        float[] jetSpeed = null, jetHalfWidth = null, jetLaid = null, jetBinSum = null;
+        bool[] jetBlocked = null; // per section of the jet: ground of the map lies there, above the level the jet fills to
+        int jetSteps = 0;
+        float jetDepth = 0f, jetLevel = 0f;
         // Load of class k that still water at c has no room for (L14c, #302; P28 with accommodation): it leaves with the water by
         // the water body's outlet and travels on from there under the bypass and settling laws. Only where the water ends in still
         // water does it stay: carried into the sea where that water is open to the map's edge, or held by a sink (booked as lake).
@@ -741,22 +747,40 @@ public static partial class Sediment
             // An outlet the network does not trace (the lake spills over ground with no channel on it): the load goes on with the
             // water, down its own way, to the first channel cell, the map's edge or the low point it ends in, and settles along
             // the way by the settling law (owner 2026-12-18, "Settle along the way"): on each cell the share 1 - exp(-dx / ell)
-            // of it drops, ell from the speed and depth the water has there (the uniform speed of the cell's own depth and
-            // slope, as the river walk reads a cell no water arrives at with a known speed), up to the room under its flood
-            // surface; in still water on the way all of it drops, up to the room under the water. What is laid is laid by the
-            // lake's cell (measurement: the books' source); only the rest leaves it.
+            // of it drops, up to the room under its flood surface. The water there has no channel shaped for it, so its depth is
+            // the depth its own discharge makes by the hydraulic-geometry law (overflowDepth; owner 2026-12-22, "Depth from its
+            // discharge"), and its speed the uniform speed of that depth on the ground's slope, as the river walk reads a cell
+            // no water arrives at with a known speed. Without that depth nothing is known of the water and nothing settles (the
+            // load travels on as before). Still water on the way is still water like any other: the spill enters it as a jet
+            // with the speed, depth and direction it arrives with (PrepareJet, LayJet), and what that water has no room for
+            // leaves by its own outlet. What is laid is laid by the lake's cell (measurement: the books' source); only the
+            // rest leaves it.
+            int from = -1;
+            float arriveSpeed = 0f, arriveDepth = 0f;
             for (int steps = 0; o >= 0 && !inNetwork[o] && steps < n; steps++)
             {
                 int next = receiver[o];
-                if (units > 0f)
+                if (still != null && still[o] && from >= 0 && arriveDepth > 0f)
                 {
-                    bool stillHere = still != null && still[o];
-                    float d = grains.Depth[o];
+                    // The jet of the mouth being laid belongs to the caller: keep it, lay this one, and give it back.
+                    var keep = (jetSpeed, jetHalfWidth, jetLaid, jetBinSum, jetSteps, jetDepth, jetLevel, jetShape, jetBlocked);
+                    jetShape = new List<(int cell, int bin, float gauss)>();
+                    PrepareJet(o, new Vector2(o % sizeX - from % sizeX, o / sizeX - from / sizeX).normalized, arriveSpeed, arriveDepth, Mathf.Max(width[from], 1f));
+                    LayJet(o, k, units);
+                    (jetSpeed, jetHalfWidth, jetLaid, jetBinSum, jetSteps, jetDepth, jetLevel, jetShape, jetBlocked) = keep;
+                    return;
+                }
+                float d = overflowDepth != null ? overflowDepth(o) : 0f;
+                if (d > 0f && !(still != null && still[o]))
+                {
                     float dx = next >= 0 ? Hydraulics.StepLength(o, next, sizeX) : 1f;
-                    float settles = stillHere ? units
-                        : units * grains.Settled(k, Hydraulics.Speed(d, Hydraulics.ReachSlope(o, receiver, filled, sizeX), grains.ManningN), d, dx);
-                    float back = bed.Lay(o, settles, stillHere ? filled[o] : filled[o] + FloodStage(d, p), p.grains[k].index);
+                    float u = Hydraulics.Speed(d, Hydraulics.ReachSlope(o, receiver, filled, sizeX), grains.ManningN);
+                    float settles = units * grains.Settled(k, u, d, dx);
+                    float back = bed.Lay(o, settles, filled[o] + FloodStage(d, p), p.grains[k].index);
                     units -= settles - back;
+                    from = o;
+                    arriveSpeed = u;
+                    arriveDepth = d;
                 }
                 if (units <= 0f)
                     return;
@@ -822,10 +846,6 @@ public static partial class Sediment
                 seepEnds[SeepEndChannel] += units;
             // else another seep cell: the load is still in the seep's water and is booked where it leaves it.
         }
-        // The jet of the mouth being laid: marched once per mouth (PrepareJet), then each class is laid by it (LayJet).
-        float[] jetSpeed = null, jetHalfWidth = null, jetLaid = null, jetBinSum = null;
-        int jetSteps = 0;
-        float jetDepth = 0f, jetLevel = 0f;
         // Running water of speed u0, depth and width w enters still water at the cell mouth along axis: its speed decays as the
         // jet spreads (JetProfile.March), which sets how far each grain class travels while it sinks.
         void PrepareJet(int mouth, Vector2 axis, float u0, float depth, float w)
@@ -845,14 +865,18 @@ public static partial class Sediment
             // across the river's mouth. The same in the sea and in a lake (owner 2026-12-17: the law holds wherever a river meets
             // still water).
             jetLevel = filled[mouth] - Principles.MouthAndShore.BarStagnationDepthFloat(jetDepth);
-            JetKernel.ProfileShape(mouth, axis.x, axis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum);
+            jetBlocked = new bool[jetSteps];
+            JetKernel.ProfileShape(mouth, axis.x, axis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum, jetBlocked);
         }
         // Lays amount of class k by the prepared jet. What is left suspended or unlaid spreads over the still region.
         // Coarse first (owner 2026-12-22), in still water as beside running water: the class is laid at no larger share of its
         // amount than the coarser classes before it got (share); the part held back goes where the load with no room goes.
         // Returns the share the next finer class may be laid at (Principles.SedimentTransport.CoarseFirstShareFloat). Only a bed
-        // with no room lowers it: in open water the part that stays in suspension past the jet's reach (washload) is the
-        // settling law's, not a refusal, so the share is what the bed took of what the jet lays within its reach.
+        // with no room lowers it: in open water the part that stays in suspension past the jet's reach is the settling law's,
+        // not a refusal, so the share is what the bed took of what settles within the jet's reach. Load that settles where
+        // the jet finds no floor below the bar's level to lay it on (a mouth bar already built up; owner 2026-12-22, "Yes, it
+        // is no room") counts as refused; load that settles in a section of the jet off the map does not (no floor of the map
+        // refused it).
         float LayJet(int mouth, int k, float amount, float share = 1f)
         {
             GrainClass g = p.grains[k];
@@ -885,7 +909,12 @@ public static partial class Sediment
                     books.Ends(books.Washload, k, left);
                     books.Ends(books.Sea, k, refused + held);
                 }
-                return Principles.SedimentTransport.CoarseFirstShareFloat(share, taken, amount * (1f - remaining - unlaid));
+                // Of the load in sections with no cell (unlaid), the part in sections where the map's floor stands too high.
+                float onFullFloor = 0f;
+                for (int bin = 0; bin < jetSteps; bin++)
+                    if (jetBinSum[bin] == 0f && jetBlocked[bin])
+                        onFullFloor += jetLaid[bin];
+                return Principles.SedimentTransport.CoarseFirstShareFloat(share, taken, amount * (1f - remaining - (unlaid - onFullFloor)));
             }
             else
             {

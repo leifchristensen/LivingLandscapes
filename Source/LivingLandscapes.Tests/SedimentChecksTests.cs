@@ -25,11 +25,15 @@ public class SedimentChecksTests
         public readonly List<int> Cells = new List<int>();
         public readonly int[] Receiver = new int[SizeX * SizeZ];
         public readonly float[] Alluvium, Grain;
+        public readonly float[] Filled;
+        /// <summary>The depth of the water spilling over the ground cell (m), as the game derives it from the overflow's discharge.</summary>
+        public const float SpillDepth = 0.2f;
+        public const float GroundBelowWater = 0.2f;
         public readonly GrainLoads Grains;
         public readonly LaidBooks Books;
         public readonly SedimentSettings P;
 
-        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true, bool pondSpills = false)
+        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true, bool pondSpills = false, bool barFull = false)
         {
             int n = SizeX * SizeZ;
             P = new SedimentSettings { accommodation = room };
@@ -94,14 +98,26 @@ public class SedimentChecksTests
                 }
                 int ground = Row * SizeX + SizeX - 1;
                 filled[ground] = filled[ground - 1] - 0.05f;
-                natural[ground] = filled[ground] - 0.5f;
+                // The ground stands above the level the pond's jet fills to, so only the spill lays on it; its room is the
+                // GroundBelowWater metres under its water plus the flood stage.
+                natural[ground] = filled[ground] - GroundBelowWater;
+                // As in the game: no channel is shaped on that ground, so it has no depth or speed of its own.
+                depth[ground] = 0f;
+                speed[ground] = 0f;
             }
+            if (barFull)
+            {
+                // The floor of the still water's first cell already stands at its surface (a mouth bar built up): no room there.
+                natural[Row * SizeX + SizeX - Pond] = filled[Row * SizeX + SizeX - Pond];
+            }
+            Filled = filled;
             Grains = new GrainLoads(P, speed, depth);
             Sediment.Deposits(Cells, Receiver, discharge, 1f, filled, inflow, null, still, SizeX, P, out float[] deposit, out float[] depositGrain,
                 out _, out _, out _, out _, grains: Grains);
             Books = keepBooks ? new LaidBooks() : null;
             Sediment.Spread(Cells, Receiver, null, deposit, depositGrain, width, filled, natural, SizeX, SizeZ, P, new DepositLedger(P),
-                out Alluvium, out Grain, discharge, still, grains: Grains, books: Books);
+                out Alluvium, out Grain, discharge, still, grains: Grains, books: Books,
+                overflowDepth: pondSpills ? i => i == Row * SizeX + SizeX - 1 ? SpillDepth : 0f : null);
         }
 
         public int Cell(int x) => Row * SizeX + x;
@@ -222,8 +238,8 @@ public class SedimentChecksTests
     /// Coarse first in the laying step: on a river whose ground has not room for all that is due, at every cell the ground
     /// takes no larger share of a finer size's due than of a coarser one's, and the fining check on the laying step passes.
     /// The fixture must be short of room somewhere, or the test proves nothing. Both variants are laid by the floodplain law
-    /// (the fixture gives no flow direction, so the still mouth has no jet); the jet's coarse first is pinned by
-    /// GrainLoadsTests.EveryConsumerOfTheSettlingConstantsIsPinned.
+    /// (the fixture gives no flow direction, so the still mouth has no jet); the jet's coarse first is tested by
+    /// AFullFloorAtTheMouthHoldsTheFinerSizesBackToo.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -274,10 +290,53 @@ public class SedimentChecksTests
         }
         Assert.True(onGround > 0f, "the spill must lay sediment on the ground it crosses");
         Assert.True(left > 0f, "what does not settle on the way must leave the map");
-        // A coarser size settles a larger share over the same step (it falls faster).
-        for (int i = 1; i < share.Length; i++)
-            if (!float.IsNaN(share[i]) && !float.IsNaN(share[i - 1]))
-                Assert.True(share[i] <= share[i - 1] + 1e-4f, $"class {i} settled {share[i]} of its load, more than the coarser class's {share[i - 1]}");
+        // The ground has no depth of its own (as in the game); the water's depth is the overflow's, its speed the uniform speed of
+        // that depth on the ground's slope, and each size drops the share the settling law gives over the one-cell step.
+        float u = Hydraulics.Speed(River.SpillDepth, Hydraulics.ReachSlope(ground, river.Receiver, river.Filled, SizeX), river.Grains.ManningN);
+        int measured = 0;
+        float byLaw = 0f;
+        for (int i = 0; i < share.Length; i++)
+        {
+            if (float.IsNaN(share[i]))
+                continue;
+            measured++;
+            float law = (float)Principles.SedimentTransport.Settled(1, 0, 1, river.Grains.Length(i, u, River.SpillDepth));
+            Assert.True(share[i] <= law + 1e-3f, $"class {i} settled {share[i]} of its load, more than the settling law's {law}");
+            byLaw += law * (b.OnBed[i][ground] + b.Exit[i]);
+        }
+        Assert.True(measured > 0, "some size must reach the ground");
+        // All that the law drops is laid, up to the room under the spill's flood surface.
+        float room = (River.GroundBelowWater + Sediment.FloodStage(River.SpillDepth, river.P)) / new DepositLedger(river.P).Kappa;
+        Assert.Equal(Math.Min(byLaw, room), onGround, 3);
+        SedimentCheck laid = SedimentChecks.ConservationLaid(b), totals = SedimentChecks.MapTotalsLaid(b);
+        Assert.True(laid.Ok, "conservation, deposited: " + Say(laid));
+        Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));
+    }
+
+    /// <summary>
+    /// Coarse first in the jet (owner 2026-12-22, "Yes, it is no room"): where the still water's floor near the mouth already
+    /// stands at its surface, the gravel aimed there finds no room, and the sand and fines are laid at no larger share than the
+    /// gravel got, although the floor farther out has room for them.
+    /// </summary>
+    [Fact]
+    public void AFullFloorAtTheMouthHoldsTheFinerSizesBackToo()
+    {
+        var river = new River(false, true, pondBesideChannel: true, barFull: true);
+        LaidBooks b = river.Books;
+        int pond = river.Cell(SizeX - Pond);
+        float coarser = 1f;
+        int due = 0;
+        for (int i = 0; i < river.Grains.Count; i++)
+        {
+            if (b.Due[i][pond] <= 1e-4f)
+                continue;
+            due++;
+            float share = b.Laid[i][pond] / b.Due[i][pond];
+            Assert.True(share <= coarser + 1e-3f, $"class {i}: the still water took {share} of what was due, more than the {coarser} of a coarser size");
+            coarser = Math.Min(coarser, share);
+        }
+        Assert.True(due >= 2, "at least two sizes must reach the still water");
+        Assert.True(coarser < 0.99f, "the full floor must refuse part of the load");
         SedimentCheck laid = SedimentChecks.ConservationLaid(b), totals = SedimentChecks.MapTotalsLaid(b);
         Assert.True(laid.Ok, "conservation, deposited: " + Say(laid));
         Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));

@@ -65,7 +65,9 @@ public static partial class TerrainChannels
         // Measurement only (issue 379): this pass's books per grain class, kept with its walk for the sediment checks (the last pass's are read).
         var books = new LaidBooks();
         LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
-            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater, roomCap, books);
+            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater, roomCap, books,
+            // Water running over ground no channel is shaped for (a full lake's overflow): the depth its discharge makes (P3).
+            i => depth[i] > 0f ? depth[i] : p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(discharge[i] * dischargeScale, depthCoefficient: 1.0, p.depthExponent));
         ledger.LastLaid = new LaidPass { Grains = grains, Books = books }; // the last pass's replaces the one before
         // The same two laws once more over the finished laying: they should find nothing to trim, and anything they do trim is
         // booked as held back (the log shows it), never silently dropped.
