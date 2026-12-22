@@ -119,7 +119,25 @@ public sealed class LaidBooks
         return from;
     }
 
-    /// <summary>Back to the source cell the books stood at before <see cref="EntersStill"/>.</summary>
+    /// <summary>
+    /// Load of class <paramref name="k"/> still in the walk's water runs out of the network into still water at
+    /// <paramref name="cell"/>, which the walk never visits (issue 381): the laying step takes it over there. That cell becomes the
+    /// source, as a still-water cell offered <paramref name="units"/> and due to lay all of it. Returns where the books stood,
+    /// for <see cref="Back"/>.
+    /// </summary>
+    internal Source TakesFromWalk(int cell, int k, float units)
+    {
+        var from = new Source(source, cls, mud);
+        source = cell;
+        cls = k;
+        mud = false;
+        Offered[k][cell] += units;
+        Due[k][cell] += units;
+        Kind[cell] = StillWater;
+        return from;
+    }
+
+    /// <summary>Back to the source cell the books stood at before <see cref="EntersStill"/> or <see cref="TakesFromWalk"/>.</summary>
     internal void Back(Source from)
     {
         source = from.Cell;
@@ -247,9 +265,11 @@ public static class SedimentChecks
     /// Check 1 on the walk, between cells: what a cell's donors handed to it (main and second way) is what arrived there
     /// (<see cref="GrainLoads.DropLoad"/> minus <see cref="GrainLoads.Added"/>), per class. <c>Cells</c> counts the cells handed
     /// anything; <c>ByClass</c> is the units handed on that never arrived (a cell handed load after the walk had passed it, or a
-    /// cell the walk never visits).
+    /// cell the walk never visits). With the books of the laying step (<paramref name="b"/>): where the walk's water runs out of
+    /// the network into still water it never visits, what arrived there is what the laying step took over from the walk
+    /// (<see cref="LaidBooks.Offered"/> at that cell, issue 381), so a handover that loses or adds load still breaks the check.
     /// </summary>
-    public static SedimentCheck HandedOn(GrainLoads g)
+    public static SedimentCheck HandedOn(GrainLoads g, LaidBooks b = null)
     {
         int k = g.Count, n = g.Walked.Length;
         var result = new SedimentCheck { ByClass = new float[k] };
@@ -285,7 +305,7 @@ public static class SedimentChecks
             bool broke = false;
             for (int i = 0; i < k; i++)
             {
-                float arrived = g.Walked[c] ? g.DropLoad[i][c] - g.Added[i][c] : 0f;
+                float arrived = g.Walked[c] ? g.DropLoad[i][c] - g.Added[i][c] : b != null ? b.Offered[i][c] : 0f;
                 float gap = handed[i][c] - arrived;
                 lost[i] += gap;
                 if (Math.Abs(gap) > RoundingGuard(Math.Max(handed[i][c], arrived)))

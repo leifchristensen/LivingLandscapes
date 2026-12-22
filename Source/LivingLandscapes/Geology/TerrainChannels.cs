@@ -218,8 +218,12 @@ public static partial class TerrainChannels
                 }
                 system.Aggradation?.Snapshot(height, filled);
             }
-            // Water the ground turns strikes it: it cuts through to lower ground within reach, or is deflected (P6).
-            if (pass < passes - 1 && p.impact.enabled)
+            // Water the ground turns strikes it: it cuts through to lower ground within reach, or is deflected (P6). The ground it
+            // cuts joins the next pass's load, so it cuts only while a laying pass still follows (owner 2026-12-22: cut banks are
+            // carried downstream like every other source of sediment; the cut after the last laying pass was laid nowhere). With
+            // the feedback passes off nothing is laid at all, and the cuts run as before.
+            bool layingFollows = p.feedback.passes <= 0 || pass < passes - 2;
+            if (pass < passes - 1 && layingFollows && p.impact.enabled)
             {
                 int cuts = Impact(cells, height, filled, receiver, main, secondary, secondaryShare, discharge, width, depth, moving, rockStrength, sand,
                     isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out int cutCells, impactTally);
@@ -317,7 +321,7 @@ public static partial class TerrainChannels
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,
             secondary: secondary, secondaryShare: secondaryShare, grains: grains);
         float gougedTotal = gouged.Sum();
-        // Ground the last pass's impact cut: no pass comes after it to lay it, so it is still in the water. Said in the log, not dropped silently.
+        // Cut ground no pass laid (none while the feedback passes are on: every cut is followed by a laying pass). Said in the log, not dropped silently.
         float gougedInTransit = 0f;
         for (int i = 0; i < n; i++)
             gougedInTransit += Mathf.Max(gouged[i] - gougedLaid[i], 0f);

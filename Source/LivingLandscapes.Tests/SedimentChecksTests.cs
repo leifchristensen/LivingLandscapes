@@ -141,9 +141,9 @@ public class SedimentChecksTests
     /// Running water that leaves the network into still water beside it (a pond no channel crosses) lays its load there by the
     /// jet. The books count that load as leaving the last channel cell and as carried to the pond cell, which lays it as still
     /// water: nothing the pond took is booked as laid by the running cell, and all eight checks are asserted, for the sea beside
-    /// the channel (open to the map's edge) and for a pond enclosed inside the map. Seven pass. The eighth is a known gap in the
-    /// river walk, pinned here and not hidden (issue 381): the walk hands the load still in its water to the still-water cell, which
-    /// it never visits, so that load is "handed on but never arrived" and is laid nowhere.
+    /// the channel (open to the map's edge) and for a pond enclosed inside the map. The load still in the walk's water is taken
+    /// over by the laying step at the still-water cell (issue 381): read with the laying step's books it arrives there, read on
+    /// the walk alone it is handed to a cell the walk never visits.
     /// </summary>
     [Theory]
     [InlineData(true)]
@@ -166,13 +166,22 @@ public class SedimentChecksTests
         Assert.True(laidInPond > 0f && taken > 0f, "the pond must take some of it");
         Assert.Equal(LaidBooks.StillWater, b.Kind[pond]);
         Assert.Equal(LaidBooks.Running, b.Kind[last]);
-        SedimentCheck settled = SedimentChecks.ConservationSettled(g), handed = SedimentChecks.HandedOn(g), laid = SedimentChecks.ConservationLaid(b),
+        SedimentCheck settled = SedimentChecks.ConservationSettled(g), handed = SedimentChecks.HandedOn(g, b), walkOnly = SedimentChecks.HandedOn(g),
+            laid = SedimentChecks.ConservationLaid(b),
             totals = SedimentChecks.MapTotalsLaid(b), settles = SedimentChecks.SettlesWhereFlowAllows(g), lays = SedimentChecks.LaysWhereFlowAllows(g, b),
             walkFines = SedimentChecks.LoadCarriedOn(g), laidFines = SedimentChecks.LoadCarriedOn(g, b);
         Assert.True(settled.Ok, "conservation, settled: " + Say(settled));
-        // Issue 381: exactly one break, at the still-water cell the walk hands its load to. When the walk gives that load to the
-        // still-water law, this becomes Assert.True(handed.Ok).
-        Assert.True(handed.Breaks == 1 && handed.WorstCell == pond, "conservation, handed on (issue 381, one break at the pond cell): " + Say(handed));
+        Assert.True(handed.Ok, "conservation, handed on, with the laying step's books: " + Say(handed));
+        // Without the books the check cannot see the handover: the one break is at the still-water cell, as before the fix.
+        Assert.True(walkOnly.Breaks == 1 && walkOnly.WorstCell == pond, "conservation, handed on, the walk alone: " + Say(walkOnly));
+        float offeredAtPond = 0f, handedToPond = 0f;
+        for (int i = 0; i < g.Count; i++)
+        {
+            offeredAtPond += b.Offered[i][pond];
+            handedToPond += g.Onward[i][last];
+        }
+        Assert.True(handedToPond > 0f, "the walk must hand load to the pond");
+        Assert.Equal(handedToPond, offeredAtPond, 4);
         Assert.True(laid.Ok, "conservation, deposited: " + Say(laid));
         Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));
         Assert.True(settles.Ok, "settles where the flow allows: " + Say(settles));

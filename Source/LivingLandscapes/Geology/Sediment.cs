@@ -945,6 +945,33 @@ public static partial class Sediment
                     seepEnds[SeepEndLowPoint] += units;
             }
         }
+        // Issue 381: the load still in the walk's water where it runs out of the network into still water the walk never visits (a
+        // pond or the sea beside the channel). The walk handed it to that cell and kept no further record, so it was laid nowhere.
+        // It is running water entering still water like any other (owner 2026-12-18): the jet lays it there, from the speed, depth
+        // and width it leaves with, and the rest follows the still-water laws (LayJet). Booked as offered, so the ledger closes.
+        void WalkLoadEntersStill(int c, int target, float[][] handed)
+        {
+            if (handed == null || target < 0 || inNetwork[target] || still == null || !still[target])
+                return;
+            bool prepared = false;
+            for (int k = 0; k < classes; k++)
+            {
+                float units = handed[k][c];
+                if (units <= 0f)
+                    continue;
+                if (!prepared)
+                {
+                    Vector2 axis = momentum != null && momentum[c] != Vector2.zero ? momentum[c].normalized
+                        : new Vector2(target % sizeX - c % sizeX, target / sizeX - c / sizeX).normalized;
+                    PrepareJet(target, axis, grains.Speed[c], grains.Depth[c], Mathf.Max(width[c], 1f));
+                    prepared = true;
+                }
+                offered += units;
+                LaidBooks.Source from = books != null ? books.TakesFromWalk(target, k, units) : default;
+                LayJet(target, k, units);
+                books?.Back(from);
+            }
+        }
         var own = new float[classes];
         var carriedHere = new float[classes];
         var settlesHere = new float[classes];
@@ -955,6 +982,12 @@ public static partial class Sediment
             if (bed.ChannelOf != null)
                 bed.SourceChannel = bed.ChannelOf[c]; // measurement only: everything laid in this iteration comes from cell c
             books?.From(c, classes - 1);
+            if (grains.Walked != null && grains.Walked[c])
+            {
+                WalkLoadEntersStill(c, grains.WalkReceiver != null ? grains.WalkReceiver[c] : r, grains.Onward);
+                if (grains.WalkSecondary != null)
+                    WalkLoadEntersStill(c, grains.WalkSecondary[c], grains.OnwardSecond);
+            }
             // Overbank floods (we-8): the mud a flood left beside this cell is laid by the floodplain spread as fines, whether or
             // not the channel itself dropped anything here; what finds no room travels on with the channel's water.
             if (grains.Overbank != null && grains.Overbank[c] > 0f)

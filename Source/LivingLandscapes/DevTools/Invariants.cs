@@ -247,7 +247,7 @@ public static class Invariants
         }
         void Measure(string label, GrainLoads g, LaidBooks b)
         {
-            SedimentCheck settled = SedimentChecks.ConservationSettled(g), handed = SedimentChecks.HandedOn(g);
+            SedimentCheck settled = SedimentChecks.ConservationSettled(g), handed = SedimentChecks.HandedOn(g, b);
             Keep(0, label, Part("cells", settled, "units", Net) + "; " + Part("cells handed load", handed, "units", "handed on but never arrived"), settled, handed);
             SedimentCheck settles = SedimentChecks.SettlesWhereFlowAllows(g);
             Keep(2, label, Part("cells", settles, "units", settles.Breaks > 0 ? "beyond the law" : null), settles);
@@ -289,6 +289,8 @@ public static class Invariants
             return "";
         int k = g.Count, eroding = 0, noRoom = 0, carriedIn = 0, neither = 0, still = 0;
         double pickedShare = 0;
+        // Per size at the breaking cells: what the laws said to lay and what the ground took (the rest found no room).
+        double[] due = new double[k], took = new double[k];
         foreach (int c in laidFines.BreakCells)
         {
             float added = 0f, load = 0f, refused = 0f, carried = 0f;
@@ -301,6 +303,8 @@ public static class Invariants
                 }
                 refused += Mathf.Max(0f, b.Due[i][c] - b.Laid[i][c]);
                 carried += b.Carried[i][c];
+                due[i] += b.Due[i][c];
+                took[i] += b.Laid[i][c];
             }
             bool wantsRoom = refused > SedimentChecks.RoundingGuard(load), gotCarried = carried > SedimentChecks.RoundingGuard(load);
             if (added > SedimentChecks.RoundingGuard(load))
@@ -314,7 +318,7 @@ public static class Invariants
             if (b.Kind[c] == LaidBooks.StillWater) still++;
         }
         return $"; of the {laidFines.BreakCells.Count} cells that break it: {noRoom} had sediment due to be laid that found no room, {carriedIn} received sediment that found no room upstream, " +
-               $"{neither} neither; {eroding} picked up sediment from their own ground (on average {(eroding > 0 ? 100.0 * pickedShare / eroding : 0):0.#}% of their load), {still} are still water";
+               $"{neither} neither; {eroding} picked up sediment from their own ground (on average {(eroding > 0 ? 100.0 * pickedShare / eroding : 0):0.#}% of their load), {still} are still water; at those cells the ground took, of what was due per size: {string.Join(", ", System.Linq.Enumerable.Range(0, k).Select(i => $"{g.P.grains[i].name} {took[i]:0.##} of {due[i]:0.##}"))}";
     }
 
     /// <summary>
