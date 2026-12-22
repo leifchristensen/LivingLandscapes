@@ -29,7 +29,7 @@ public class SedimentChecksTests
         public readonly LaidBooks Books;
         public readonly SedimentSettings P;
 
-        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true)
+        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true, bool pondSpills = false)
         {
             int n = SizeX * SizeZ;
             P = new SedimentSettings { accommodation = room };
@@ -82,6 +82,20 @@ public class SedimentChecksTests
                 still[Row * SizeX + SizeX - 1] = endsInStillWater;
             else if (!pondOpenToEdge)
                 still[Row * SizeX + SizeX - 1] = false;
+            if (pondSpills)
+            {
+                // A full pond spills over the dry ground between it and the map's edge, where no channel runs: its water goes
+                // pond cell to pond cell and then over the last cell of the row, lower than the pond, off the map. The pond's
+                // floor lies at its surface, so it has no room and all it is given spills.
+                for (int x = SizeX - Pond; x < SizeX - 1; x++)
+                {
+                    Receiver[Row * SizeX + x] = Row * SizeX + x + 1;
+                    natural[Row * SizeX + x] = filled[Row * SizeX + x];
+                }
+                int ground = Row * SizeX + SizeX - 1;
+                filled[ground] = filled[ground - 1] - 0.05f;
+                natural[ground] = filled[ground] - 0.5f;
+            }
             Grains = new GrainLoads(P, speed, depth);
             Sediment.Deposits(Cells, Receiver, discharge, 1f, filled, inflow, null, still, SizeX, P, out float[] deposit, out float[] depositGrain,
                 out _, out _, out _, out _, grains: Grains);
@@ -234,6 +248,36 @@ public class SedimentChecksTests
         Assert.True(short_ > 0, "the fixture must have cells short of room");
         SedimentCheck laidFines = SedimentChecks.LoadCarriedOn(river.Grains, b);
         Assert.True(laidFines.Ok, "load carried on, deposited: " + Say(laidFines));
+    }
+
+    /// <summary>
+    /// A full lake spills over ground no channel runs on (owner 2026-12-18, "Settle along the way"): the load it has no room
+    /// for settles on that ground by the settling law, coarse more than fine, and only the rest leaves the map. The books
+    /// close: what the ground took is laid by the lake's cell, the rest is booked as leaving.
+    /// </summary>
+    [Fact]
+    public void ALakesSpillSettlesOnTheGroundItCrosses()
+    {
+        var river = new River(false, true, pondBesideChannel: true, pondOpenToEdge: false, pondSpills: true);
+        LaidBooks b = river.Books;
+        int ground = river.Cell(SizeX - 1);
+        float onGround = 0f, left = 0f;
+        var share = new float[river.Grains.Count];
+        for (int i = 0; i < river.Grains.Count; i++)
+        {
+            onGround += b.OnBed[i][ground];
+            left += b.Exit[i];
+            share[i] = b.OnBed[i][ground] + b.Exit[i] > 0f ? b.OnBed[i][ground] / (b.OnBed[i][ground] + b.Exit[i]) : float.NaN;
+        }
+        Assert.True(onGround > 0f, "the spill must lay sediment on the ground it crosses");
+        Assert.True(left > 0f, "what does not settle on the way must leave the map");
+        // A coarser size settles a larger share over the same step (it falls faster).
+        for (int i = 1; i < share.Length; i++)
+            if (!float.IsNaN(share[i]) && !float.IsNaN(share[i - 1]))
+                Assert.True(share[i] <= share[i - 1] + 1e-4f, $"class {i} settled {share[i]} of its load, more than the coarser class's {share[i - 1]}");
+        SedimentCheck laid = SedimentChecks.ConservationLaid(b), totals = SedimentChecks.MapTotalsLaid(b);
+        Assert.True(laid.Ok, "conservation, deposited: " + Say(laid));
+        Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));
     }
 
     /// <summary>Keeping the books is measurement only: the bed the spread lays is the same with and without them.</summary>

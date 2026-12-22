@@ -730,21 +730,39 @@ public static partial class Sediment
         {
             if (units <= 0f)
                 return;
-            books?.Leaves(k, units);
             int o = OutletOf(c, out int end);
             if (o == -2)
             {
+                books?.Leaves(k, units);
                 unplaced += units; // the walk ran out of steps: a broken network, booked, not lost
                 books?.Ends(books.Unplaced, k, units);
                 return;
             }
             // An outlet the network does not trace (the lake spills over ground with no channel on it): the load goes on with the
-            // water, down its own way, to the first channel cell, the map's edge or the low point it ends in.
+            // water, down its own way, to the first channel cell, the map's edge or the low point it ends in, and settles along
+            // the way by the settling law (owner 2026-12-18, "Settle along the way"): on each cell the share 1 - exp(-dx / ell)
+            // of it drops, ell from the speed and depth the water has there (the uniform speed of the cell's own depth and
+            // slope, as the river walk reads a cell no water arrives at with a known speed), up to the room under its flood
+            // surface; in still water on the way all of it drops, up to the room under the water. What is laid is laid by the
+            // lake's cell (measurement: the books' source); only the rest leaves it.
             for (int steps = 0; o >= 0 && !inNetwork[o] && steps < n; steps++)
             {
                 int next = receiver[o];
+                if (units > 0f)
+                {
+                    bool stillHere = still != null && still[o];
+                    float d = grains.Depth[o];
+                    float dx = next >= 0 ? Hydraulics.StepLength(o, next, sizeX) : 1f;
+                    float settles = stillHere ? units
+                        : units * grains.Settled(k, Hydraulics.Speed(d, Hydraulics.ReachSlope(o, receiver, filled, sizeX), grains.ManningN), d, dx);
+                    float back = bed.Lay(o, settles, stillHere ? filled[o] : filled[o] + FloodStage(d, p), p.grains[k].index);
+                    units -= settles - back;
+                }
+                if (units <= 0f)
+                    return;
                 if (next < 0)
                 {
+                    books?.Leaves(k, units);
                     if (o % sizeX == 0 || o / sizeX == 0 || o % sizeX == sizeX - 1 || o / sizeX == sizeZ - 1)
                     {
                         exit += units;
@@ -760,6 +778,7 @@ public static partial class Sediment
                 }
                 o = next;
             }
+            books?.Leaves(k, units);
             if (o >= 0)
             {
                 if (inNetwork[o] && !walked[o])
