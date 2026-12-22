@@ -144,18 +144,15 @@ public class RiverSystem
     public GrainLoads FinalGrains;
 
     /// <summary>
-    /// Measurement only (issue 379): what the last pass's laying step was offered, laid and sent on per grain class and source cell
-    /// (the sediment is laid by the passes; every pass's books are in <see cref="LaidPasses"/>, which the sediment checks,
-    /// invariants 15 to 20, <see cref="SedimentChecks"/>, read). Null until the layers are built, or when no pass ran. Nothing
-    /// reads it back into the map.
+    /// Measurement only (issue 379): what the last pass's laying step was offered, laid and sent on per grain class and source cell,
+    /// for the sediment checks (invariants 15 to 20, <see cref="SedimentChecks"/>). The sediment is laid by the passes; the checks
+    /// judge the last one (owner decision 2026-12-22), with its own river walk (<see cref="LaidGrains"/>). Null until the layers
+    /// are built, or when no pass ran. Nothing reads it back into the map.
     /// </summary>
     public LaidBooks Laid;
 
-    /// <summary>
-    /// Measurement only (issue 379): every pass that laid sediment, with the walk it laid (<see cref="LaidPass"/>), in order. The
-    /// sediment checks run on each; <see cref="Laid"/> is the last one's books. Null until the layers are built.
-    /// </summary>
-    public List<LaidPass> LaidPasses;
+    /// <summary>Measurement only (issue 379): the river walk of the last pass, whose laying step <see cref="Laid"/> records. Null when no pass ran.</summary>
+    public GrainLoads LaidGrains;
 
     /// <summary>
     /// Measurement only (#186 grain order 4): ground and water surface before the first feedback (aggradation) pass and after

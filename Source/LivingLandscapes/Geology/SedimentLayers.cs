@@ -14,10 +14,10 @@ public static partial class Sediment
     {
         ledger.Layers(n, p, out float[] alluvium, out float[] grainSize, out float[] ownAlluvium, out float[] ownGrainSize);
         LayTotals laid = ledger.Totals;
-        // Measurement only (issue 379): the books of every pass that laid sediment, each with the walk it laid, for the sediment
-        // checks (invariants 15 to 20). Laid is the last pass's, the one laid on the routing nearest the finished map.
-        system.LaidPasses = ledger.LaidPasses;
-        system.Laid = ledger.LaidPasses.Count > 0 ? ledger.LaidPasses[ledger.LaidPasses.Count - 1].Books : null;
+        // Measurement only (issue 379): the last pass's walk and the books of its laying step, for the sediment checks
+        // (invariants 15 to 20; owner decision 2026-12-22: the last pass only, laid on the routing nearest the finished map).
+        system.LaidGrains = ledger.LastLaid?.Grains;
+        system.Laid = ledger.LastLaid?.Books;
         system.Alluvium = alluvium;
         system.GrainSize = grainSize;
         system.OwnAlluvium = ownAlluvium;

@@ -180,11 +180,13 @@ public static class Invariants
         if (rivers == null || rivers.Channels.Count == 0)
             return;
         // The ground is built by several passes, each a river walk (what settled) and its laying step (what was deposited), on the
-        // routing the water had then; the walk of the finished network lays nothing (one laying, one record). Every one of them
-        // is measured: the "settled" lines on each pass's walk and on the finished network's, the "deposited" lines on each pass.
-        // A line fails when any of them breaks its law, and shows the figures of the one with the most breaks.
+        // routing the water had then; the walk of the finished network lays nothing (one laying, one record). The checks judge
+        // the last pass only (owner decision 2026-12-22): its walk for the "settled" lines, its laying step for the "deposited"
+        // ones. Where no pass laid anything (the feedback passes are off) the "settled" lines read the finished network's walk.
         GrainLoads final = rivers.FinalGrains;
-        List<LaidPass> passes = rivers.LaidPasses;
+        var passes = new List<LaidPass>();
+        if (rivers.LaidGrains != null || rivers.Laid != null)
+            passes.Add(new LaidPass { Grains = rivers.LaidGrains, Books = rivers.Laid });
         string[] names =
         {
             "invariant 15 (settled: sediment types are conserved)",
@@ -262,16 +264,17 @@ public static class Invariants
             SedimentCheck laidFines = SedimentChecks.LoadCarriedOn(g, b);
             Keep(5, label, Part("cells", laidFines, "of the load", laidFines.Breaks > 0 ? "carried on beyond its share" : null) + LaidFiningDiagnosis(g, b, laidFines), laidFines);
         }
-        for (int i = 0; i < passes.Count; i++)
-            Measure($"pass {i + 1}", passes[i].Grains, passes[i].Books);
-        Measure("finished network (lays nothing)", final, null);
+        if (passes.Count > 0)
+            Measure("last pass", passes[0].Grains, passes[0].Books);
+        else
+            Measure("finished network (lays nothing)", final, null);
         for (int i = 0; i < names.Length; i++)
         {
             // No laying pass ran (the feedback passes are switched off): nothing was deposited, said and not left out.
             if (counts[i].Count == 0)
                 summary.AppendLine($"{names[i]}: not run | no pass laid sediment on this map (the feedback passes are off), so there is no deposit to measure");
             else
-                summary.AppendLine($"{names[i]}: {(broken[i] ? "FAIL" : "ok")} | breaks in each of the {counts[i].Count} measured: {string.Join(", ", counts[i])} | {string.Join(" | ", details[i])}");
+                summary.AppendLine($"{names[i]}: {(broken[i] ? "FAIL" : "ok")} | {string.Join(" | ", details[i])}");
         }
     }
 

@@ -132,7 +132,8 @@ public sealed class LaidBooks
 
 /// <summary>
 /// Measurement only (issue 379): one pass that laid sediment, as the walk that settled it (<see cref="Grains"/>) and the books of
-/// its laying step (<see cref="Books"/>). The ground is built by several such passes, each on the routing the water had then.
+/// its laying step (<see cref="Books"/>). The ground is built by several such passes, each on the routing the water had then;
+/// the sediment checks judge the last one.
 /// </summary>
 public sealed class LaidPass
 {

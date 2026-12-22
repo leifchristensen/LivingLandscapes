@@ -153,8 +153,12 @@ public sealed class DepositLedger
     /// <summary>Passes kept so far.</summary>
     public int Passes { get; private set; }
 
-    /// <summary>Measurement only (issue 379): each pass's walk and the books of its laying step, in order, for the sediment checks. Nothing reads them back into the map.</summary>
-    public readonly System.Collections.Generic.List<LaidPass> LaidPasses = new System.Collections.Generic.List<LaidPass>();
+    /// <summary>
+    /// Measurement only (issue 379): the last pass's walk and the books of its laying step, for the sediment checks (owner
+    /// decision 2026-12-22: the checks judge the last pass only, the one laid on the routing nearest the finished map). Null
+    /// until a pass has laid. Nothing reads it back into the map.
+    /// </summary>
+    public LaidPass LastLaid;
 
     /// <summary>Total of <see cref="Aggraded"/> (metres times cells).</summary>
     public float AggradedVolume { get; private set; }
