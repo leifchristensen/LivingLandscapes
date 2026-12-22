@@ -385,6 +385,9 @@ public static partial class Sediment
         public int SourceChannel = -1;
         public float[] OwnRaw, OwnGrainSum;
 
+        /// <summary>Measurement only (issue 379): the books of the laying step per grain class, or null. Nothing here changes what is laid.</summary>
+        public LaidBooks Books;
+
         /// <summary>Lays <paramref name="units"/> of grain <paramref name="index"/> on cell <paramref name="i"/> under the water surface <paramref name="level"/>; returns the units it had no room for.</summary>
         /// <summary>The units cell <paramref name="i"/> still has room for under the water surface <paramref name="level"/> (infinite without accommodation).</summary>
         public float RoomOf(int i, float level)
@@ -414,6 +417,7 @@ public static partial class Sediment
                 return units;
             Raw[i] += take;
             GrainSum[i] += take * index;
+            Books?.Lay(i, take);
             if (ChannelOf != null && SourceChannel >= 0 && ChannelOf[i] == SourceChannel)
             {
                 OwnRaw[i] += take;
@@ -492,9 +496,9 @@ public static partial class Sediment
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, float[] discharge = null, bool[] still = null,
         ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
-        ChannelDeposit byChannel = null) =>
+        ChannelDeposit byChannel = null, LaidBooks books = null) =>
         Spread(cells, receiver, flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger, out alluvium, out grainSize, out _,
-            discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel);
+            discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel, books);
 
     /// <summary>
     /// <see cref="Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],ConfluenceZones,int[],float[],GrainLoads,bool[])"/>
@@ -505,7 +509,7 @@ public static partial class Sediment
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, out float[] onGround, float[] discharge = null, bool[] still = null,
         ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
-        ChannelDeposit byChannel = null)
+        ChannelDeposit byChannel = null, LaidBooks books = null)
     {
         int n = filled.Length;
         // Budget units laid on the ground; the ledger converts them to metres (one kappa for the map).
@@ -542,6 +546,9 @@ public static partial class Sediment
         // The momentum each cell's water carries (cells are ordered highest first, so donors come before receivers).
         Vector2[] momentum = discharge != null && still != null ? Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare) : null;
         int classes = grains.Count;
+        // Measurement only (issue 379): what each source cell was offered, laid and sent on, per grain class.
+        books?.Start(classes, n);
+        bed.Books = books;
         System.Array.Clear(grains.WashloadByClass, 0, grains.WashloadByClass.Length); // a total of this spread, like Washload
         // Bypass: per class, the load that found no room upstream and arrives at each cell with the water.
         var carry = new float[classes][];
@@ -619,10 +626,12 @@ public static partial class Sediment
         {
             if (units <= 0f)
                 return;
+            books?.Leaves(k, units);
             int o = OutletOf(c, out int end);
             if (o == -2)
             {
                 unplaced += units; // the walk ran out of steps: a broken network, booked, not lost
+                books?.Ends(books.Unplaced, k, units);
                 return;
             }
             if (o >= 0)
@@ -634,16 +643,23 @@ public static partial class Sediment
                     outletRegions.Add(regionLabel[c]);
                 }
                 else
+                {
                     unplaced += units; // as PassOn: an outlet outside the network or already walked is booked, not lost
+                    books?.Ends(books.Unplaced, k, units);
+                }
                 return;
             }
             RegionOf(end);
             if (regionEdge[regionLabel[end]])
+            {
                 sea += units;
+                books?.Ends(books.Sea, k, units);
+            }
             else
             {
                 sinkRegions.Add(regionLabel[end]);
                 lakeByJet += units;
+                books?.Ends(books.Lake, k, units);
             }
         }
         // Load of class k that leaves cell c with its water: to the receiver's carry (divided with the second way by the walk's
@@ -665,6 +681,7 @@ public static partial class Sediment
         {
             if (units <= 0f)
                 return;
+            books?.Leaves(k, units);
             int r = receiver[c];
             int second = walkSecond != null && walkSecondShare != null ? walkSecond[c] : -1;
             if (second >= 0 && inNetwork[second] && !walked[second])
@@ -686,6 +703,7 @@ public static partial class Sediment
                 // A receiver outside the network or already walked (cells are sorted by filled height only, so on a flat filled
                 // surface a receiver can come before its donor): booked, not lost, and reported per map in the log line.
                 unplaced += units;
+                books?.Ends(books.Unplaced, k, units);
                 if (fromSeep)
                     seepEnds[SeepEndUnplaced] += units;
             }
@@ -693,16 +711,21 @@ public static partial class Sediment
             {
                 RegionOf(c);
                 if (regionEdge[regionLabel[c]])
+                {
                     sea += units;
+                    books?.Ends(books.Sea, k, units);
+                }
                 else
                 {
                     sinkRegions.Add(regionLabel[c]);
                     lakeAtChannelEnd += units;
+                    books?.Ends(books.Lake, k, units);
                 }
             }
             else if (c % sizeX == 0 || c / sizeX == 0 || c % sizeX == sizeX - 1 || c / sizeX == sizeZ - 1)
             {
                 exit += units; // on the map's edge (Outlets.IsEdge; written out here, the sediment code is game-free)
+                books?.Ends(books.Exit, k, units);
                 if (fromSeep)
                     seepEnds[SeepEndExit] += units;
             }
@@ -710,6 +733,7 @@ public static partial class Sediment
             {
                 lowPointSinks.Add(c);
                 lakeAtLowPoint += units;
+                books?.Ends(books.Lake, k, units);
                 if (fromSeep)
                     seepEnds[SeepEndLowPoint] += units;
             }
@@ -723,6 +747,7 @@ public static partial class Sediment
             int r = receiver[c];
             if (bed.ChannelOf != null)
                 bed.SourceChannel = bed.ChannelOf[c]; // measurement only: everything laid in this iteration comes from cell c
+            books?.From(c, classes - 1);
             // Overbank floods (we-8): the mud a flood left beside this cell is laid by the floodplain spread as fines, whether or
             // not the channel itself dropped anything here; what finds no room travels on with the channel's water.
             if (grains.Overbank != null && grains.Overbank[c] > 0f)
@@ -730,6 +755,7 @@ public static partial class Sediment
                 int fines = grains.Count - 1;
                 float mud = grains.Overbank[c];
                 offered += mud;
+                books?.Offer(fines, mud, due: true);
                 float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
                 PassOn(c, fines, Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights,
                     p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p)));
@@ -746,11 +772,18 @@ public static partial class Sediment
                 for (int k = 0; k < classes; k++)
                     classTotal += grains.Deposit[k][c];
                 if (classTotal <= 0f)
+                {
                     unplaced += deposit[c];
+                    if (books != null)
+                        books.UnplacedNoClass += deposit[c];
+                }
                 else
                 {
                     for (int k = 0; k < classes; k++)
+                    {
                         own[k] = deposit[c] * grains.Deposit[k][c] / classTotal;
+                        books?.Offer(k, own[k], due: false);
+                    }
                 }
             }
             else if (!anyCarry)
@@ -763,6 +796,7 @@ public static partial class Sediment
                 for (int k = 0; k < classes; k++)
                 {
                     seepOffered += own[k];
+                    books?.Arrives(k, carry[k][c], 0f, LaidBooks.Seep);
                     PassOn(c, k, own[k] + carry[k][c], fromSeep: true);
                     carry[k][c] = 0f;
                 }
@@ -813,6 +847,7 @@ public static partial class Sediment
                 float amount = own[k] + settles;
                 float onward = carried - settles;
                 GrainClass g = p.grains[k];
+                books?.Arrives(k, carried, amount, stillHere ? LaidBooks.StillWater : LaidBooks.Running);
                 if (amount > 0f && jet)
                 {
                     // The jet settles each class over its own length; what is left suspended or unlaid spreads over the still region.
@@ -834,6 +869,12 @@ public static partial class Sediment
                             washload += left;
                             grains.WashloadByClass[k] += left;
                             sea += refused;
+                            if (books != null)
+                            {
+                                books.Leaves(k, left + refused);
+                                books.Ends(books.Washload, k, left);
+                                books.Ends(books.Sea, k, refused);
+                            }
                         }
                         else
                         {
@@ -861,7 +902,10 @@ public static partial class Sediment
         for (int k = 0; k < classes; k++)
         {
             for (int i = 0; i < n; i++)
+            {
                 unplaced += carry[k][i];
+                books?.Ends(books.Unplaced, k, carry[k][i]);
+            }
         }
         ledger.Lay(bed.Raw, bed.GrainSum, p, offered, out alluvium, out grainSize, out onGround, out LayTotals totals);
         if (bed.ChannelOf != null)
