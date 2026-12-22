@@ -144,6 +144,13 @@ public class RiverSystem
     public GrainLoads FinalGrains;
 
     /// <summary>
+    /// Measurement only (issue 379): what the final laying step was offered, laid and sent on per grain class and source cell, for
+    /// the sediment checks (invariants 15 to 20, <see cref="SedimentChecks"/>). Null until the layers are built. Nothing reads it
+    /// back into the map.
+    /// </summary>
+    public LaidBooks Laid;
+
+    /// <summary>
     /// Measurement only (#186 grain order 4): ground and water surface before the first feedback (aggradation) pass and after
     /// each, for the invariant 2 and dry-hollow diagnosis lines. Null when no feedback pass ran. Nothing reads it back.
     /// </summary>
