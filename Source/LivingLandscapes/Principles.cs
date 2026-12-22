@@ -1571,6 +1571,18 @@ internal static class SedimentTransport
     }
 
     /// <summary>
+    /// Selective deposition where the ground has not room for all that is due (owner decision 2026-12-22, "coarse first"): a
+    /// coarser grain is harder to move and falls faster, so the bed takes at least as large a share of it as of any finer grain.
+    /// A finer size is therefore laid at no larger share of what is due than the coarser sizes before it were; the rest stays in
+    /// the water with the coarse load it would have settled among. Returns the largest share the next finer size may be laid
+    /// at: the smaller of the share so far and laid / due of this size (unchanged where nothing of this size was due).
+    /// Derived from the law the sediment checks test (the load left after the bed takes its share is never coarser than the
+    /// load that arrived); not checked against a paper.
+    /// </summary>
+    public static float CoarseFirstShareFloat(float shareSoFar, float laid, float due) =>
+        due > 0f ? Math.Min(shareSoFar, Math.Max(laid, 0f) / due) : shareSoFar;
+
+    /// <summary>
     /// How much farther (or less far) one grain is carried sideways over a floodplain than a reference grain. Mixing carries it
     /// sideways while it falls (D c'' = w c / d), so the length is sqrt(D d / w) and the ratio of two grains is sqrt(w_ref / w).
     /// Derived; not checked against a paper.

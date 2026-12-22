@@ -1059,6 +1059,10 @@ public static partial class Sediment
                     carriedHere[k] = carry[k][c];
                 byCapacity = grains.DropAgain(c, carriedHere, settlesHere);
             }
+            // Coarse first (owner 2026-12-22): where the ground beside running water has not room for all that is due, a finer
+            // size is laid at no larger share of its due than the coarser sizes got (Principles.SedimentTransport.
+            // CoarseFirstShareFloat). The classes run coarsest first; the share starts at all of it.
+            float coarserShare = 1f;
             for (int k = 0; k < classes; k++)
             {
                 float carried = carry[k][c];
@@ -1074,8 +1078,11 @@ public static partial class Sediment
                 else if (amount > 0f)
                 {
                     float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
-                    onward += Floodplain(c, amount, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights, g.index, lateral,
-                        FloodStage(grains.Depth[c], p), StillWater);
+                    float offer = amount * coarserShare;
+                    float refused = offer > 0f ? Floodplain(c, offer, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights, g.index,
+                        lateral, FloodStage(grains.Depth[c], p), StillWater) : 0f;
+                    onward += refused + (amount - offer);
+                    coarserShare = Principles.SedimentTransport.CoarseFirstShareFloat(coarserShare, offer - refused, amount);
                 }
                 PassOn(c, k, onward);
                 carry[k][c] = 0f;

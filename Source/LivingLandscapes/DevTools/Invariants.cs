@@ -792,7 +792,7 @@ public static class Invariants
     /// <summary>
     /// Invariant 14: a world river's discharge reaches its exit (conservation of water). Each river's water is followed down
     /// the final routing (<see cref="WorldDischarge"/>); the share ending in the exit crossing, the connected stretch of water
-    /// on the map edge where the world course leaves (for a sea exit also the delta's distributaries), must be 1 within
+    /// on the map edge where the world course leaves (for a sea exit also any water ending in that sea, owner decision 2026-12-22), must be 1 within
     /// rounding. The model takes no lake, seepage or evaporation loss from a world river's water, and the line says so.
     /// </summary>
     private static void WorldDischargeReachesExit(Map map, StringBuilder summary)
@@ -820,7 +820,7 @@ public static class Invariants
             if (!all)
             {
                 // The largest places the rest ends up, for the diagnosis.
-                var lost = river.Ends.FindAll(e => !crossing.Contains(e.cell) && !(rivers.WorldExitSea != null && rivers.WorldExitSea[e.cell] && !e.strayed));
+                var lost = river.Ends.FindAll(e => !crossing.Contains(e.cell) && !(rivers.WorldExitSea != null && rivers.WorldExitSea[e.cell]));
                 lost.Sort((a, b) => b.water.CompareTo(a.water));
                 foreach ((int cell, double water, bool _) in lost.GetRange(0, System.Math.Min(3, lost.Count)))
                     shares.Append($", {water / river.Discharge:F3} ends at ({cell % sizeX}, {cell / sizeX})");

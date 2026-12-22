@@ -190,6 +190,33 @@ public class SedimentChecksTests
         Assert.True(laidFines.Ok, "load carried on, deposited: " + Say(laidFines));
     }
 
+    /// <summary>
+    /// Coarse first (owner decision 2026-12-22): a finer size is laid at no larger share of what is due than the coarser sizes
+    /// before it; a size with nothing due sets no limit; the share never rises again.
+    /// </summary>
+    [Fact]
+    public void AFinerSizeIsLaidAtNoLargerShareThanTheCoarserOnes()
+    {
+        float share = Principles.SedimentTransport.CoarseFirstShareFloat(1f, 2f, 8f); // gravel: a quarter found room
+        Assert.Equal(0.25f, share, 6);
+        Assert.Equal(0.25f, Principles.SedimentTransport.CoarseFirstShareFloat(share, 0f, 0f), 6); // no sand due: no new limit
+        Assert.Equal(0.25f, Principles.SedimentTransport.CoarseFirstShareFloat(share, 3f, 3f), 6); // fines all laid: the limit stays
+        Assert.Equal(0f, Principles.SedimentTransport.CoarseFirstShareFloat(share, 0f, 5f), 6); // none found room: nothing finer is laid
+    }
+
+    /// <summary>
+    /// Where the bed has no room at all for what is due (ground as high as the water), nothing finer is laid beside it either:
+    /// the load left in the water is the load that arrived, and the fining check on the laying step passes.
+    /// </summary>
+    [Fact]
+    public void WithRoomShortTheLoadLeftIsNotCoarserThanTheLoadThatArrived()
+    {
+        var river = new River(false, true, poolThenRiffle: true);
+        SedimentCheck laidFines = SedimentChecks.LoadCarriedOn(river.Grains, river.Books);
+        Assert.True(laidFines.Cells > 10, "the river must carry load past cells that lay some");
+        Assert.True(laidFines.Ok, "load carried on, deposited: " + Say(laidFines));
+    }
+
     /// <summary>Keeping the books is measurement only: the bed the spread lays is the same with and without them.</summary>
     [Fact]
     public void KeepingTheBooksChangesNothingLaid()
