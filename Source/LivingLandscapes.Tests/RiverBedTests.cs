@@ -1,6 +1,7 @@
 using System.Linq;
 using LivingLandscapes.Geology;
 using Xunit;
+using System.Collections.Generic;
 
 namespace LivingLandscapes.Tests;
 
@@ -179,6 +180,39 @@ public class PrescribedCourseTests
     }
 
     [Fact]
+    public void CourseFlowCountsEachRiverOnceWhereATributarysLegRunsBackAlongTheExitRiver()
+    {
+        // Issue #377 (seen on test map c4). Exit river 5 -> 6 -> 7 -> 8 -> 9, meeting at 5. Tributary A: 1 -> 5. Tributary B is drawn
+        // 12 -> 8 -> 7 -> 6 -> 5: it reaches the exit river at 8 and its drawn leg runs back up the river to the meeting. Its
+        // water joins at 8; counted along the drawn leg and then down the exit river, it was added twice at 8, 7 and 6.
+        int[] r = Receivers(13, new[] { 5, 6, 7, 8, 9 }, new[] { 1, 5 }, new[] { 12, 8, 7, 6, 5 });
+        float[] flow = PrescribedCourse.CourseFlow(r, new[] { 1, 12 }, new[] { 10f, 4f });
+        Assert.Equal(new[] { 10f, 10f, 10f, 10f, 14f, 14f, 4f }, new[] { flow[1], flow[5], flow[6], flow[7], flow[8], flow[9], flow[12] });
+        for (int c = 0; c < r.Length; c++)
+        {
+            if (r[c] >= 0)
+                Assert.True(flow[r[c]] >= flow[c], $"drainage area falls downstream from cell {c} to {r[c]}: {flow[c]} then {flow[r[c]]}");
+        }
+        Assert.Equal(0f, flow[0]);
+    }
+
+    [Fact]
+    public void CourseFlowAddsTheRiversWhereTheyMeet()
+    {
+        int[] r = Receivers(10, new[] { 5, 6, 7 }, new[] { 1, 2, 5 }, new[] { 3, 4, 5 });
+        float[] flow = PrescribedCourse.CourseFlow(r, new[] { 1, 3 }, new[] { 2f, 3f });
+        Assert.Equal(new[] { 2f, 2f, 3f, 3f, 5f, 5f, 5f }, new[] { flow[1], flow[2], flow[3], flow[4], flow[5], flow[6], flow[7] });
+    }
+
+    [Fact]
+    public void CourseFlowLeavesOutSkippedCells()
+    {
+        int[] r = Receivers(4, new[] { 0, 1, 2, 3 });
+        float[] flow = PrescribedCourse.CourseFlow(r, new[] { 0 }, new[] { 7f }, new[] { false, false, true, false });
+        Assert.Equal(new[] { 7f, 7f, 0f, 7f }, flow);
+    }
+
+    [Fact]
     public void DedupeDropsRepeatedNeighbours() =>
         Assert.Equal(new[] { 1, 2, 3 }, PrescribedCourse.Dedupe(new[] { 1, 1, 2, 2, 3 }).ToArray());
 
@@ -217,5 +251,71 @@ public class PrescribedCourseTests
         Assert.False(PrescribedCourse.NearestOnPaths(Paths(), 5f, 6f, out float x, out float z));
         Assert.Equal(5f, x);
         Assert.Equal(6f, z);
+    }
+}
+
+public class ChannelTreeTests
+{
+    [Fact]
+    public void ACellWhoseDonorHasALargerAreaStaysOnItsOwnRiver()
+    {
+        // Issue #377. Cell 0 is an unrelated one-cell stream, the smallest in the region. The river runs 1 -> 2 -> 3 -> 4, and
+        // cell 2's drainage area is too large (a river counted twice), so the area falls from cell 2 to cell 3. Taken in order of
+        // area, cell 3 came before its donor and was attached to the unrelated stream.
+        int[] receiver = { -1, 2, 3, 4, -1 };
+        float[] area = { 1f, 100f, 300f, 200f, 250f };
+        ChannelTree.Channels channels = ChannelTree.Assign(receiver, area, c => true);
+        Assert.Equal(2, channels.Courses.Count);
+        Assert.Contains(channels.Courses, course => course.SequenceEqual(new[] { 0 }));
+        Assert.Contains(channels.Courses, course => course.SequenceEqual(new[] { 1, 2, 3, 4 }));
+    }
+
+    [Fact]
+    public void UpstreamFirstKeepsEveryDonorBeforeItsReceiverWhateverTheAreas()
+    {
+        // 0 -> 1 -> 2 -> 3 and 4 -> 2, with areas that fall downstream in two places.
+        int[] receiver = { 1, 2, 3, -1, 2 };
+        float[] area = { 50f, 10f, 5f, 1f, 7f };
+        List<int> order = ChannelTree.UpstreamFirst(receiver, area, c => true);
+        Assert.Equal(5, order.Count);
+        for (int c = 0; c < receiver.Length; c++)
+        {
+            if (receiver[c] >= 0)
+                Assert.True(order.IndexOf(c) < order.IndexOf(receiver[c]), $"cell {c} comes after its receiver {receiver[c]}");
+        }
+    }
+
+    [Fact]
+    public void UpstreamFirstIsTheOrderByAreaWhereAreaGrowsDownstream()
+    {
+        // Two branches joining at 4, then on to 5; equal areas (3 and 4's donors) are ranked by the tree.
+        int[] receiver = { 1, 4, 3, 4, 5, -1 };
+        float[] area = { 2f, 6f, 1f, 6f, 13f, 14f };
+        Assert.Equal(new[] { 2, 0, 1, 3, 4, 5 }, ChannelTree.UpstreamFirst(receiver, area, c => true).ToArray());
+    }
+
+    [Fact]
+    public void AtAJunctionTheLargerDonorKeepsItsChannelAndTheSmallerEndsThere()
+    {
+        // 0 -> 1 -> 4 (large) and 2 -> 3 -> 4 (small), then 4 -> 5.
+        int[] receiver = { 1, 4, 3, 4, 5, -1 };
+        float[] area = { 5f, 6f, 1f, 2f, 9f, 10f };
+        ChannelTree.Channels channels = ChannelTree.Assign(receiver, area, c => true);
+        int large = channels.Courses.FindIndex(course => course[0] == 0), small = channels.Courses.FindIndex(course => course[0] == 2);
+        Assert.Equal(new[] { 0, 1, 4, 5 }, channels.Courses[large].ToArray());
+        Assert.Equal(new[] { 2, 3, 4 }, channels.Courses[small].ToArray());
+        Assert.Equal(large, channels.Parents[small]);
+        Assert.Equal(-1, channels.Parents[large]);
+        Assert.Equal(1, channels.Orders[small]);
+        Assert.Equal(2, channels.Orders[large]);
+    }
+
+    [Fact]
+    public void CellsBelowTheChannelThresholdAreLeftOut()
+    {
+        int[] receiver = { 1, 2, -1 };
+        float[] area = { 1f, 5f, 6f };
+        ChannelTree.Channels channels = ChannelTree.Assign(receiver, area, c => area[c] >= 5f);
+        Assert.Equal(new[] { 1, 2 }, channels.Courses.Single().ToArray());
     }
 }
