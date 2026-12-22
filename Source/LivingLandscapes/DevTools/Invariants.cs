@@ -223,7 +223,47 @@ public static class Invariants
         SedimentCheck walkFines = SedimentChecks.LoadCarriedOn(g), laidFines = SedimentChecks.LoadCarriedOn(g, b);
         summary.AppendLine($"{Fines}: {(walkFines.Ok && laidFines.Ok ? "ok" : "FAIL")} | " +
                            Part("settled, cells", walkFines, "of the load", walkFines.Breaks > 0 ? "carried on beyond its share" : null) + "; " +
-                           Part("deposited, cells", laidFines, "of the load", laidFines.Breaks > 0 ? "carried on beyond its share" : null));
+                           Part("deposited, cells", laidFines, "of the load", laidFines.Breaks > 0 ? "carried on beyond its share" : null) +
+                           LaidFiningDiagnosis(g, b, laidFines));
+    }
+
+    /// <summary>
+    /// Diagnosis for invariant 17 on the laying step (measurement only): of the cells that break it, how many picked up sediment
+    /// from their own ground (and how much of their load that was), how many had load the laws said to lay that found no room, and
+    /// how many had load carried to them because it found no room upstream.
+    /// </summary>
+    private static string LaidFiningDiagnosis(GrainLoads g, LaidBooks b, SedimentCheck laidFines)
+    {
+        if (laidFines.Breaks == 0)
+            return "";
+        int k = g.Count, eroding = 0, noRoom = 0, carriedIn = 0, neither = 0, still = 0;
+        double pickedShare = 0;
+        foreach (int c in laidFines.BreakCells)
+        {
+            float added = 0f, load = 0f, refused = 0f, carried = 0f;
+            for (int i = 0; i < k; i++)
+            {
+                if (g.Walked[c])
+                {
+                    added += g.Added[i][c];
+                    load += g.DropLoad[i][c];
+                }
+                refused += Mathf.Max(0f, b.Due[i][c] - b.Laid[i][c]);
+                carried += b.Carried[i][c];
+            }
+            bool wantsRoom = refused > SedimentChecks.RoundingGuard(load), gotCarried = carried > SedimentChecks.RoundingGuard(load);
+            if (added > SedimentChecks.RoundingGuard(load))
+            {
+                eroding++;
+                pickedShare += load > 0f ? added / load : 0f;
+            }
+            if (wantsRoom) noRoom++;
+            if (gotCarried) carriedIn++;
+            if (!wantsRoom && !gotCarried) neither++;
+            if (b.Kind[c] == LaidBooks.StillWater) still++;
+        }
+        return $"; of the {laidFines.BreakCells.Count} cells that break it: {noRoom} had sediment due to be laid that found no room, {carriedIn} received sediment that found no room upstream, " +
+               $"{neither} neither; {eroding} picked up sediment from their own ground (on average {(eroding > 0 ? 100.0 * pickedShare / eroding : 0):0.#}% of their load), {still} are still water";
     }
 
     /// <summary>

@@ -111,8 +111,13 @@ public sealed class SedimentCheck
 
     public bool Ok => Breaks == 0;
 
+    /// <summary>The cells that break the law (for the diagnosis lines); empty for <see cref="SedimentChecks.MapTotalsLaid"/>.</summary>
+    public readonly System.Collections.Generic.List<int> BreakCells = new System.Collections.Generic.List<int>();
+
     internal void Break(float size, int cell, int k)
     {
+        if (cell >= 0 && (BreakCells.Count == 0 || BreakCells[BreakCells.Count - 1] != cell))
+            BreakCells.Add(cell);
         if (size > Worst)
         {
             Worst = size;
