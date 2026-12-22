@@ -205,15 +205,34 @@ public class SedimentChecksTests
     }
 
     /// <summary>
-    /// Where the bed has no room at all for what is due (ground as high as the water), nothing finer is laid beside it either:
-    /// the load left in the water is the load that arrived, and the fining check on the laying step passes.
+    /// Coarse first in the laying step: on a river whose ground has not room for all that is due, at every cell the ground
+    /// takes no larger share of a finer size's due than of a coarser one's, and the fining check on the laying step passes.
+    /// The fixture must be short of room somewhere, or the test proves nothing.
     /// </summary>
-    [Fact]
-    public void WithRoomShortTheLoadLeftIsNotCoarserThanTheLoadThatArrived()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithRoomShortTheGroundTakesNoLargerShareOfAFinerSize(bool endsInStillWater)
     {
-        var river = new River(false, true, poolThenRiffle: true);
-        SedimentCheck laidFines = SedimentChecks.LoadCarriedOn(river.Grains, river.Books);
-        Assert.True(laidFines.Cells > 10, "the river must carry load past cells that lay some");
+        var river = new River(endsInStillWater, true, poolThenRiffle: true);
+        LaidBooks b = river.Books;
+        int short_ = 0;
+        foreach (int c in river.Cells)
+        {
+            float coarser = 1f;
+            for (int i = 0; i < river.Grains.Count; i++)
+            {
+                if (b.Due[i][c] <= 1e-4f)
+                    continue;
+                float share = b.Laid[i][c] / b.Due[i][c];
+                Assert.True(share <= coarser + 1e-3f, $"cell {c}, class {i}: the ground took {share} of what was due, more than the {coarser} of a coarser size");
+                coarser = Math.Min(coarser, share);
+            }
+            if (coarser < 0.99f)
+                short_++;
+        }
+        Assert.True(short_ > 0, "the fixture must have cells short of room");
+        SedimentCheck laidFines = SedimentChecks.LoadCarriedOn(river.Grains, b);
         Assert.True(laidFines.Ok, "load carried on, deposited: " + Say(laidFines));
     }
 

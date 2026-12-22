@@ -22,7 +22,7 @@ public class WorldRiverWater
     /// The share of the river's discharge that reaches its exit crossing. <paramref name="crossing"/>: the cells of the
     /// crossing the world course leaves by. <paramref name="sea"/>: the sea's cells where the river's exit is the sea
     /// (null otherwise): water ending in any of them counts too, whether it left the course as a delta's distributary or
-    /// farther upstream (owner decision 2026-12-22: a river that reaches the sea its mouth lies in has arrived; the general
+    /// farther upstream (owner decision 2026-12-22: a river that reaches the open sea has arrived, at any sea cell of the map; the general
     /// course is what the world map gives). Water ending on land or in an inland pool does not count.
     /// </summary>
     public double ShareReaching(Func<int, bool> crossing, bool[] sea)

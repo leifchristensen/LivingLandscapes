@@ -182,7 +182,7 @@ public static class Invariants
         // The ground is built by several passes, each a river walk (what settled) and its laying step (what was deposited), on the
         // routing the water had then; the walk of the finished network lays nothing (one laying, one record). The checks judge
         // the last pass only (owner decision 2026-12-22): its walk for the "settled" lines, its laying step for the "deposited"
-        // ones. Where no pass laid anything (the feedback passes are off) the "settled" lines read the finished network's walk.
+        // ones; the "settled" lines also read the finished network's walk (owner 2026-12-22: "Check it too").
         GrainLoads final = rivers.FinalGrains;
         var passes = new List<LaidPass>();
         if (rivers.LaidGrains != null || rivers.Laid != null)
@@ -264,10 +264,10 @@ public static class Invariants
             SedimentCheck laidFines = SedimentChecks.LoadCarriedOn(g, b);
             Keep(5, label, Part("cells", laidFines, "of the load", laidFines.Breaks > 0 ? "carried on beyond its share" : null) + LaidFiningDiagnosis(g, b, laidFines), laidFines);
         }
+        // The finished network's walk lays nothing, so only the "settled" lines read it (owner 2026-12-22: check it too).
         if (passes.Count > 0)
             Measure("last pass", passes[0].Grains, passes[0].Books);
-        else
-            Measure("finished network (lays nothing)", final, null);
+        Measure("finished network (lays nothing)", final, null);
         for (int i = 0; i < names.Length; i++)
         {
             // No laying pass ran (the feedback passes are switched off): nothing was deposited, said and not left out.
@@ -792,7 +792,7 @@ public static class Invariants
     /// <summary>
     /// Invariant 14: a world river's discharge reaches its exit (conservation of water). Each river's water is followed down
     /// the final routing (<see cref="WorldDischarge"/>); the share ending in the exit crossing, the connected stretch of water
-    /// on the map edge where the world course leaves (for a sea exit also any water ending in that sea, owner decision 2026-12-22), must be 1 within
+    /// on the map edge where the world course leaves (for a sea exit also any water ending in the map's open sea, owner decision 2026-12-22), must be 1 within
     /// rounding. The model takes no lake, seepage or evaporation loss from a world river's water, and the line says so.
     /// </summary>
     private static void WorldDischargeReachesExit(Map map, StringBuilder summary)

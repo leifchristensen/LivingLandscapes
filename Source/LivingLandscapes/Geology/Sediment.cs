@@ -829,18 +829,26 @@ public static partial class Sediment
             JetKernel.ProfileShape(mouth, axis.x, axis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum);
         }
         // Lays amount of class k by the prepared jet. What is left suspended or unlaid spreads over the still region.
-        void LayJet(int mouth, int k, float amount)
+        // Coarse first (owner 2026-12-22), in still water as beside running water: the class is laid at no larger share of its
+        // amount than the coarser classes before it got (share); the part held back goes where the load with no room goes.
+        // Returns the share the next finer class may be laid at (Principles.SedimentTransport.CoarseFirstShareFloat).
+        float LayJet(int mouth, int k, float amount, float share = 1f)
         {
             GrainClass g = p.grains[k];
+            float offer = amount * share, held = amount - offer;
             float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
             float unlaid;
             JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, weights, out unlaid);
-            float refused = 0f;
+            float refused = 0f, taken = 0f;
             foreach ((int i, float weight, float d) in weights)
-                refused += bed.Lay(i, amount * weight, jetLevel, g.index);
-            float left = amount * (remaining + unlaid);
-            if (left <= 0f && refused <= 0f)
-                return;
+            {
+                float back = bed.Lay(i, offer * weight, jetLevel, g.index);
+                refused += back;
+                taken += offer * weight - back;
+            }
+            float left = offer * (remaining + unlaid);
+            if (left <= 0f && refused <= 0f && held <= 0f)
+                return Principles.SedimentTransport.CoarseFirstShareFloat(share, taken, amount);
             List<int> region = RegionOf(mouth);
             if (regionEdge[regionLabel[mouth]])
             {
@@ -849,12 +857,12 @@ public static partial class Sediment
                 // no height changes for them.
                 washload += left;
                 grains.WashloadByClass[k] += left;
-                sea += refused;
+                sea += refused + held;
                 if (books != null)
                 {
-                    books.Leaves(k, left + refused);
+                    books.Leaves(k, left + refused + held);
                     books.Ends(books.Washload, k, left);
-                    books.Ends(books.Sea, k, refused);
+                    books.Ends(books.Sea, k, refused + held);
                 }
             }
             else
@@ -865,9 +873,13 @@ public static partial class Sediment
                 // The region fills by room (FillRegion): shallow cells that are full do not send load on while deep
                 // cells still have room.
                 float overfill = bed.FillRegion(region, left + refused, jetLevel, g.index, fillScratch);
-                LeaveStillWater(mouth, k, overfill);
+                taken += left + refused - overfill;
+                LeaveStillWater(mouth, k, overfill + held);
             }
+            return Principles.SedimentTransport.CoarseFirstShareFloat(share, taken, amount);
         }
+        // The coarse-first share of the load one cell's water carries on into still water beside the channel (reset per cell).
+        float sideShare = 1f;
         void PassOn(int c, int k, float units, bool fromSeep = false)
         {
             if (units <= 0f)
@@ -905,7 +917,7 @@ public static partial class Sediment
                     // Measurement only (issue 379): the load has left cell c (booked above); the still-water cell it enters keeps
                     // its own books for what the jet lays there and what goes on, like a still cell of the network.
                     LaidBooks.Source from = books != null ? books.EntersStill(r, k, units) : default;
-                    LayJet(r, k, units);
+                    sideShare = LayJet(r, k, units, sideShare);
                     books?.Back(from);
                     return;
                 }
@@ -954,6 +966,7 @@ public static partial class Sediment
             if (handed == null || target < 0 || inNetwork[target] || still == null || !still[target])
                 return;
             bool prepared = false;
+            float share = 1f;
             for (int k = 0; k < classes; k++)
             {
                 float units = handed[k][c];
@@ -968,7 +981,7 @@ public static partial class Sediment
                 }
                 offered += units;
                 LaidBooks.Source from = books != null ? books.TakesFromWalk(target, k, units) : default;
-                LayJet(target, k, units);
+                share = LayJet(target, k, units, share);
                 books?.Back(from);
             }
         }
@@ -978,6 +991,7 @@ public static partial class Sediment
         foreach (int c in cells)
         {
             walked[c] = true;
+            sideShare = 1f;
             int r = receiver[c];
             if (bed.ChannelOf != null)
                 bed.SourceChannel = bed.ChannelOf[c]; // measurement only: everything laid in this iteration comes from cell c
@@ -1059,8 +1073,8 @@ public static partial class Sediment
                     carriedHere[k] = carry[k][c];
                 byCapacity = grains.DropAgain(c, carriedHere, settlesHere);
             }
-            // Coarse first (owner 2026-12-22): where the ground beside running water has not room for all that is due, a finer
-            // size is laid at no larger share of its due than the coarser sizes got (Principles.SedimentTransport.
+            // Coarse first (owner 2026-12-22): where the ground has not room for all that is due, beside running water and in
+            // still water alike, a finer size is laid at no larger share of its due than the coarser sizes got (Principles.SedimentTransport.
             // CoarseFirstShareFloat). The classes run coarsest first; the share starts at all of it.
             float coarserShare = 1f;
             for (int k = 0; k < classes; k++)
@@ -1074,7 +1088,7 @@ public static partial class Sediment
                 GrainClass g = p.grains[k];
                 books?.Arrives(k, carried, amount, stillHere ? LaidBooks.StillWater : LaidBooks.Running);
                 if (amount > 0f && jet)
-                    LayJet(c, k, amount); // the jet settles each class over its own length
+                    coarserShare = LayJet(c, k, amount, coarserShare); // the jet settles each class over its own length
                 else if (amount > 0f)
                 {
                     float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);

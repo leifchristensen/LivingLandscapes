@@ -865,10 +865,13 @@ public class GrainLoadsTests
         // Re-pinned 2026-12-17 (P29, owner approved): the jet now fills still water only to the depth at which a mouth bar stalls
         // (0.4 of the mouth's depth below the surface), not a flood depth above it, and the share of a flood spread that falls on the open sea stays in the water; the fixture's sea
         // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
+        // Re-pinned 2026-12-22 a second time (coarse first applies in still water too): at the mouth the sand and fines are laid at
+        // no larger share than the gravel the bar had room for; what is held back goes on into the sea with the gravel that
+        // found no room. Before: alluvium at the mouth 0.8653 (grain 0.7563), laid 63.49, sea 0, washload 3.4496.
         PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2469f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.2469f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.5323f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.8653f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7563f },
-            offered: 66.94f, laid: 63.49f, trace: 0.32f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.4496f);
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.8043f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7819f },
+            offered: 66.94f, laid: 63.43f, trace: 0.32f, sea: 1.65f, lake: 0f, exit: 0f, unplaced: 0f, washload: 1.8565f);
     }
 
 
