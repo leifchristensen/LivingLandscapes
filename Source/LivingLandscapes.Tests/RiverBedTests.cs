@@ -113,7 +113,7 @@ public class PrescribedCourseTests
     private static (int[] basin, bool[] sink, float[] level) TwoHollows() => (
         new[] { -1, 0, 0, 0, 0, -1, 1, -1 },
         new[] { false, true, false, false, true, false, true, false },
-        new[] { float.NaN, 2f, float.NaN, float.NaN, 3f, float.NaN, 7f, 0f });
+        new[] { float.NaN, 2f, float.NaN, float.NaN, 2f, float.NaN, 7f, 0f });
 
     [Theory]
     [InlineData(1)] // through one pool: the hollow's other pool opens too
