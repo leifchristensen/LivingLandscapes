@@ -171,7 +171,7 @@ public static class Invariants
     /// reported apart so a map that passes on "settled" and fails on "deposited" points at the laying step.
     /// 15: sediment types are conserved, one way down the size ladder (per cell, between cells, over the map).
     /// 16: a type settles only where the flow allows (the settling length law with the threshold of motion).
-    /// 17: the load carried on from a cell is never coarser than the load that reached it (selective deposition).
+    /// 17: the load left after the bed takes its share is never coarser than the load that reached the cell (selective deposition).
     /// </summary>
     private static void SedimentLaws(Map map, StringBuilder summary)
     {
@@ -181,7 +181,7 @@ public static class Invariants
         GrainLoads g = rivers.FinalGrains;
         LaidBooks b = rivers.Laid;
         const string Conserved = "invariant 15 (sediment types are conserved)", Settles = "invariant 16 (a sediment type settles only where the flow allows)",
-            Fines = "invariant 17 (the load carried on is never coarser than the load that arrived)";
+            Fines = "invariant 17 (the load left after the bed takes its share is never coarser than the load that arrived)";
         if (g?.Added == null || b?.Offered == null)
         {
             // Said, not left out: a missing line would read as "not failed".
@@ -202,7 +202,7 @@ public static class Invariants
             ? $" at {r.WorstCell % sizeX},{r.WorstCell / sizeX} ({classes[r.WorstClass].name})"
             : r.WorstClass >= 0 ? $" ({classes[r.WorstClass].name})" : "";
         string Part(string what, SedimentCheck r, string unit, string byClass) =>
-            $"{what}: {r.Breaks} of {r.Cells} break it" + (r.Breaks > 0 ? $", worst {r.Worst:0.####} {unit}{Where(r)}" : "") +
+            $"{what}: {r.Breaks} of {r.Cells} break it" + (r.Breaks > 0 ? $", worst {r.Worst:0.######} {unit}{Where(r)}" : "") +
             (byClass != null ? $", {byClass} {Units(r.ByClass)}" : "");
 
         SedimentCheck settled = SedimentChecks.ConservationSettled(g), handed = SedimentChecks.HandedOn(g),
