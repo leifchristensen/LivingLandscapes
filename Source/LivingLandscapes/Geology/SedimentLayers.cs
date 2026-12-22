@@ -17,7 +17,7 @@ public static partial class Sediment
     {
         // Measurement only (L17): what each channel laid on its own cells, for invariant 9 (grain does not coarsen downstream).
         var byChannel = new ChannelDeposit { ChannelOf = system.ChannelOf };
-        // Measurement only (issue 379): the laying step's books per grain class, for the sediment checks (invariants 15 to 17).
+        // Measurement only (issue 379): the laying step's books per grain class, for the sediment checks (invariants 15 to 20).
         var books = new LaidBooks();
         LayTotals laid = Spread(cells, receiver, system.Flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger,
             out float[] alluvium, out float[] grainSize, discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel, books);

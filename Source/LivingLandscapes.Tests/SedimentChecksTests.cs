@@ -7,7 +7,7 @@ namespace LivingLandscapes.Tests;
 
 /// <summary>
 /// Issue 379 (owner decisions 2026-12-22): the sediment checks that replace "grain does not coarsen downstream"
-/// (<see cref="SedimentChecks"/>, DevTools invariants 15 to 17). Each check passes the real river walk and laying step on a
+/// (<see cref="SedimentChecks"/>, DevTools invariants 15 to 20). Each check passes the real river walk and laying step on a
 /// hand-made river, and fails when its books are changed the way the law forbids: sediment created, a finer class turning into a
 /// coarser one, load lost between cells, a class settling or being laid where the flow carries it, the load carried on coarsening.
 /// </summary>

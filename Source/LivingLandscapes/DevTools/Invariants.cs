@@ -166,12 +166,13 @@ public static class Invariants
     }
 
     /// <summary>
-    /// Invariants 15 to 17 (issue 379, owner decisions 2026-12-22): the sediment laws that replace "grain does not coarsen
-    /// downstream" (<see cref="SedimentChecks"/>), each on what the river walk settled and on what the laying step deposited,
-    /// reported apart so a map that passes on "settled" and fails on "deposited" points at the laying step.
-    /// 15: sediment types are conserved, one way down the size ladder (per cell, between cells, over the map).
-    /// 16: a type settles only where the flow allows (the settling length law with the threshold of motion).
-    /// 17: the load left after the bed takes its share is never coarser than the load that reached the cell (selective deposition).
+    /// Invariants 15 to 20 (issue 379, owner decisions 2026-12-22): the sediment laws that replace "grain does not coarsen
+    /// downstream" (<see cref="SedimentChecks"/>). Each law has two lines with their own verdict, one on what the river walk
+    /// settled and one on what the laying step deposited, so a map that passes on "settled" and fails on "deposited" points at
+    /// the laying step, and an accepted break of one half never covers the other.
+    /// 15, 16: sediment types are conserved, one way down the size ladder (per cell, between cells, over the map).
+    /// 17, 18: a type settles, and is laid, only where the flow allows (the settling length law with the threshold of motion).
+    /// 19, 20: the load left after the bed takes its share is never coarser than the load that reached the cell (selective deposition).
     /// </summary>
     private static void SedimentLaws(Map map, StringBuilder summary)
     {
@@ -180,12 +181,19 @@ public static class Invariants
             return;
         GrainLoads g = rivers.FinalGrains;
         LaidBooks b = rivers.Laid;
-        const string Conserved = "invariant 15 (sediment types are conserved)", Settles = "invariant 16 (a sediment type settles only where the flow allows)",
-            Fines = "invariant 17 (the load left after the bed takes its share is never coarser than the load that arrived)";
+        string[] names =
+        {
+            "invariant 15 (settled: sediment types are conserved)",
+            "invariant 16 (deposited: sediment types are conserved)",
+            "invariant 17 (settled: a sediment type settles only where the flow allows)",
+            "invariant 18 (deposited: a sediment type is laid only where the flow allows)",
+            "invariant 19 (settled: the load left after the bed takes its share is never coarser than the load that arrived)",
+            "invariant 20 (deposited: the load left after the bed takes its share is never coarser than the load that arrived)",
+        };
         if (g?.Added == null || b?.Offered == null)
         {
             // Said, not left out: a missing line would read as "not failed".
-            foreach (string name in new[] { Conserved, Settles, Fines })
+            foreach (string name in names)
                 summary.AppendLine($"{name}: not run | the sediment walk or the laying step kept no books on this map");
             return;
         }
@@ -195,7 +203,7 @@ public static class Invariants
         {
             var parts = new List<string>();
             for (int i = 0; i < byClass.Length; i++)
-                parts.Add($"{classes[i].name} {byClass[i]:0.###}");
+                parts.Add($"{classes[i].name} {byClass[i]:0.######}");
             return string.Join(", ", parts);
         }
         string Where(SedimentCheck r) => r.WorstCell >= 0
@@ -203,32 +211,40 @@ public static class Invariants
             : r.WorstClass >= 0 ? $" ({classes[r.WorstClass].name})" : "";
         string Part(string what, SedimentCheck r, string unit, string byClass) =>
             $"{what}: {r.Breaks} of {r.Cells} break it" + (r.Breaks > 0 ? $", worst {r.Worst:0.######} {unit}{Where(r)}" : "") +
-            (byClass != null ? $", {byClass} {Units(r.ByClass)}" : "");
+            (byClass != null ? $", {byClass} {Units(r.ByClass)}" : "") +
+            (r.Skipped > 0 ? $", {r.Skipped} cells not measured (running water the walk recorded no flow for)" : "");
+        string Verdict(params SedimentCheck[] parts)
+        {
+            foreach (SedimentCheck r in parts)
+                if (!r.Ok)
+                    return "FAIL";
+            return "ok";
+        }
+        // The net per size (out minus in) is printed whether or not the ladder holds: a coarse size losing mass to a finer one
+        // keeps the ladder (grains wear down) but no law in the model wears grains today, so a figure other than 0 is worth seeing.
+        const string Net = "out minus in per size";
 
         SedimentCheck settled = SedimentChecks.ConservationSettled(g), handed = SedimentChecks.HandedOn(g),
             laid = SedimentChecks.ConservationLaid(b), totals = SedimentChecks.MapTotalsLaid(b);
-        summary.AppendLine($"{Conserved}: {(settled.Ok && handed.Ok && laid.Ok && totals.Ok ? "ok" : "FAIL")} | " +
-                           Part("settled, cells", settled, "units", null) + "; " +
-                           Part("settled, cells handed load", handed, "units", "handed on but never arrived") + "; " +
-                           Part("deposited, source cells", laid, "units", null) + "; " +
-                           Part("deposited, sizes over the map", totals, "units", "on the ground and ended minus dropped") +
+        summary.AppendLine($"{names[0]}: {Verdict(settled, handed)} | " + Part("cells", settled, "units", Net) + "; " +
+                           Part("cells handed load", handed, "units", "handed on but never arrived"));
+        summary.AppendLine($"{names[1]}: {Verdict(laid, totals)} | " + Part("source cells", laid, "units", Net) + "; " +
+                           Part("sizes over the map", totals, "units", "on the ground and ended minus dropped") +
                            (b.UnplacedNoClass > 0f ? $"; {b.UnplacedNoClass:0.###} units dropped with no size on record" : ""));
 
         SedimentCheck settles = SedimentChecks.SettlesWhereFlowAllows(g), lays = SedimentChecks.LaysWhereFlowAllows(g, b);
-        summary.AppendLine($"{Settles}: {(settles.Ok && lays.Ok ? "ok" : "FAIL")} | " +
-                           Part("settled, cells", settles, "units", settles.Breaks > 0 ? "beyond the law" : null) + "; " +
-                           Part("deposited, running-water and seep cells", lays, "units", lays.Breaks > 0 ? "beyond the law" : null) +
-                           $"; report only, moved on for want of room: {Units(SedimentChecks.MovedOnForWantOfRoom(b))}");
+        summary.AppendLine($"{names[2]}: {Verdict(settles)} | " + Part("cells", settles, "units", settles.Breaks > 0 ? "beyond the law" : null));
+        summary.AppendLine($"{names[3]}: {Verdict(lays)} | " + Part("running-water and seep cells", lays, "units", lays.Breaks > 0 ? "beyond the law" : null) +
+                           $"; report only, moved on for want of room (counted again at every cell it passes): {Units(SedimentChecks.MovedOnForWantOfRoom(b))}");
 
         SedimentCheck walkFines = SedimentChecks.LoadCarriedOn(g), laidFines = SedimentChecks.LoadCarriedOn(g, b);
-        summary.AppendLine($"{Fines}: {(walkFines.Ok && laidFines.Ok ? "ok" : "FAIL")} | " +
-                           Part("settled, cells", walkFines, "of the load", walkFines.Breaks > 0 ? "carried on beyond its share" : null) + "; " +
-                           Part("deposited, cells", laidFines, "of the load", laidFines.Breaks > 0 ? "carried on beyond its share" : null) +
+        summary.AppendLine($"{names[4]}: {Verdict(walkFines)} | " + Part("cells", walkFines, "of the load", walkFines.Breaks > 0 ? "carried on beyond its share" : null));
+        summary.AppendLine($"{names[5]}: {Verdict(laidFines)} | " + Part("cells", laidFines, "of the load", laidFines.Breaks > 0 ? "carried on beyond its share" : null) +
                            LaidFiningDiagnosis(g, b, laidFines));
     }
 
     /// <summary>
-    /// Diagnosis for invariant 17 on the laying step (measurement only): of the cells that break it, how many picked up sediment
+    /// Diagnosis for invariant 20 (the fining check on the laying step) (measurement only): of the cells that break it, how many picked up sediment
     /// from their own ground (and how much of their load that was), how many had load the laws said to lay that found no room, and
     /// how many had load carried to them because it found no room upstream.
     /// </summary>
@@ -377,7 +393,7 @@ public static class Invariants
             }
         }
         // Report only since issue 379 (owner decision 2026-12-22): a finer deposit upstream of a coarser one breaks no law, so this
-        // tendency no longer passes or fails a map; invariants 15 to 17 (SedimentLaws) do. The line avoids the words the battery
+        // tendency no longer passes or fails a map; invariants 15 to 20 (SedimentLaws) do. The line avoids the words the battery
         // reads as a verdict.
         summary.AppendLine($"old check 9, report only (grain does not coarsen downstream): {(coarsening == 0 ? "within" : "over")} its old limit | {measured} of {rivers.Channels.Count} channels with deposits measured, " +
                            $"running mean grain climbs at most {worst:F2} over the {tolerance:F2} allowed" +

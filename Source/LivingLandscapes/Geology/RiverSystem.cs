@@ -145,7 +145,7 @@ public class RiverSystem
 
     /// <summary>
     /// Measurement only (issue 379): what the final laying step was offered, laid and sent on per grain class and source cell, for
-    /// the sediment checks (invariants 15 to 17, <see cref="SedimentChecks"/>). Null until the layers are built. Nothing reads it
+    /// the sediment checks (invariants 15 to 20, <see cref="SedimentChecks"/>). Null until the layers are built. Nothing reads it
     /// back into the map.
     /// </summary>
     public LaidBooks Laid;

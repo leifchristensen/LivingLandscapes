@@ -102,6 +102,9 @@ public sealed class SedimentCheck
 {
     public int Cells, Breaks;
 
+    /// <summary>Cells the check could not measure (said in the report, never counted as passing or failing).</summary>
+    public int Skipped;
+
     /// <summary>The largest break (budget units, or a share of the load for <see cref="SedimentChecks.LoadCarriedOn"/>) and where: cell and grain class (-1: none).</summary>
     public float Worst;
     public int WorstCell = -1, WorstClass = -1;
@@ -376,7 +379,10 @@ public static class SedimentChecks
             if (kind != LaidBooks.Running && kind != LaidBooks.Seep)
                 continue;
             if (kind == LaidBooks.Running && !g.Walked[c])
-                continue; // the walk recorded no flow here (never on a valid network): nothing to measure against
+            {
+                result.Skipped++; // the walk recorded no flow here (never on a valid network): nothing to measure against
+                continue;
+            }
             result.Cells++;
             if (kind == LaidBooks.Running)
             {
@@ -387,8 +393,8 @@ public static class SedimentChecks
             bool broke = false;
             for (int i = 0; i < k; i++)
             {
-                float allowed = kind == LaidBooks.Seep ? 0f
-                    : Math.Max(drop[i], g.Deposit[i][c]) + (i == fines && g.Overbank != null ? g.Overbank[c] : 0f);
+                // The flood's mud is laid by the overbank law whatever the cell's own water does, so it is allowed on both kinds.
+                float allowed = (kind == LaidBooks.Seep ? 0f : Math.Max(drop[i], g.Deposit[i][c])) + (i == fines ? b.MudLaid[c] : 0f);
                 float over = b.Laid[i][c] - allowed;
                 if (over > RoundingGuard(kind == LaidBooks.Seep ? b.Laid[i][c] : load[i]))
                 {
