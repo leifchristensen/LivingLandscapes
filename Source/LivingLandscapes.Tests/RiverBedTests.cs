@@ -96,6 +96,47 @@ public class PrescribedCourseTests
     }
 
     [Fact]
+    public void ALegThatReturnsToACellItPassedLeavesNoCellWithoutAReceiver()
+    {
+        // The leg runs 0 1 2 3, back to 1, then on to 4 and the exit 5: cells 2 and 3 are a loop. Bound with the loop left in, cell 3
+        // is bound to nothing and the river ends there; with the loop cut the water runs 0 1 4 5.
+        int[] r = Receivers(6, new[] { 0, 1, 2, 3, 1, 4, 5 });
+        Assert.Equal(1, r[0]);
+        Assert.Equal(4, r[1]);
+        Assert.Equal(5, r[4]);
+        Assert.Equal(-1, r[5]);
+        for (int c = 0, step = 0; c != 5; c = r[c], step++)
+            Assert.True(r[c] >= 0 && step < 6, $"cell {c} is bound to nothing before the exit");
+    }
+
+    [Fact]
+    public void ABasinTheCourseRunsThroughIsOpenedWhole()
+    {
+        // 4 x 3 cells. Basin A (cells 1, 5 at level 2) lies on the course 0 1 2 3; basin B (cells 8, 9 at level 7) does not.
+        var sink = new bool[12];
+        var level = new float[12];
+        for (int i = 0; i < 12; i++)
+            level[i] = float.NaN;
+        foreach (int c in new[] { 1, 5 }) { sink[c] = true; level[c] = 2f; }
+        foreach (int c in new[] { 8, 9 }) { sink[c] = true; level[c] = 7f; }
+        int opened = PrescribedCourse.OpenBasinsOnCourse(sink, level, new[] { new[] { 0, 1, 2, 3 } }, 4);
+        Assert.Equal(2, opened);
+        Assert.False(sink[1] || sink[5]);
+        Assert.True(float.IsNaN(level[1]) && float.IsNaN(level[5]));
+        Assert.True(sink[8] && sink[9]);
+        Assert.Equal(7f, level[8]);
+    }
+
+    [Fact]
+    public void ABasinAtTheCoursesLastCellStaysClosed()
+    {
+        var sink = new[] { false, false, true };
+        var level = new[] { float.NaN, float.NaN, 1f };
+        Assert.Equal(0, PrescribedCourse.OpenBasinsOnCourse(sink, level, new[] { new[] { 0, 1, 2 } }, 3));
+        Assert.True(sink[2]);
+    }
+
+    [Fact]
     public void LegsAreBoundCellToNextCell()
     {
         int[] r = Receivers(10, new[] { 1, 2, 3 });

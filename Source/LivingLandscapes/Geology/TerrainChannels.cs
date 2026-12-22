@@ -205,6 +205,10 @@ public static partial class TerrainChannels
                 {
                     // A world river is pinned at its entry and exit only: between them its course follows the bends that grew (#293).
                     worldCourse.FollowGrown(grownStems);
+                    // The closed basins were judged against the course before its bends grew (Drain): one the grown course now runs
+                    // through is fed from beyond the map like any basin on a world river's course, and drains on (P23, #99).
+                    if (system.Sink != null)
+                        PrescribedCourse.OpenBasinsOnCourse(system.Sink, outletLevel, worldCourse.Legs, sizeX);
                     receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
                 }
             }

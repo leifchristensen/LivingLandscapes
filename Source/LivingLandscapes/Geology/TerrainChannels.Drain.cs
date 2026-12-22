@@ -115,7 +115,8 @@ public static partial class TerrainChannels
             for (float t = k == 0 ? 1f : 0f; t <= 1f; t += length > 0.5f ? 0.5f / length : 1f)
                 cells.Add(Cell(Vector2.Lerp(a, b, t)));
         }
-        return PrescribedCourse.Dedupe(cells);
+        // Rounded to map cells, a course can pass one cell twice: the loop is cut, so the legs kept are the legs bound (PrescribedReceivers).
+        return PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(cells));
     }
 
     /// <summary>
