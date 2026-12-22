@@ -109,31 +109,32 @@ public class PrescribedCourseTests
             Assert.True(r[c] >= 0 && step < 6, $"cell {c} is bound to nothing before the exit");
     }
 
-    [Fact]
-    public void ABasinTheCourseRunsThroughIsOpenedWhole()
+    /// <summary>Eight cells in a row: hollow 0 is cells 1 to 4 with two pools (1 and 4, dry ground 2 and 3 between), hollow 1 is cell 6.</summary>
+    private static (int[] basin, bool[] sink, float[] level) TwoHollows() => (
+        new[] { -1, 0, 0, 0, 0, -1, 1, -1 },
+        new[] { false, true, false, false, true, false, true, false },
+        new[] { float.NaN, 2f, float.NaN, float.NaN, 3f, float.NaN, 7f, 0f });
+
+    [Theory]
+    [InlineData(1)] // through one pool: the hollow's other pool opens too
+    [InlineData(2)] // over the hollow's dry ground, touching no pool
+    public void AHollowTheCourseRunsThroughIsOpenedWhole(int crossed)
     {
-        // 4 x 3 cells. Basin A (cells 1, 5 at level 2) lies on the course 0 1 2 3; basin B (cells 8, 9 at level 7) does not.
-        var sink = new bool[12];
-        var level = new float[12];
-        for (int i = 0; i < 12; i++)
-            level[i] = float.NaN;
-        foreach (int c in new[] { 1, 5 }) { sink[c] = true; level[c] = 2f; }
-        foreach (int c in new[] { 8, 9 }) { sink[c] = true; level[c] = 7f; }
-        int opened = PrescribedCourse.OpenBasinsOnCourse(sink, level, new[] { new[] { 0, 1, 2, 3 } }, 4);
-        Assert.Equal(2, opened);
-        Assert.False(sink[1] || sink[5]);
-        Assert.True(float.IsNaN(level[1]) && float.IsNaN(level[5]));
-        Assert.True(sink[8] && sink[9]);
-        Assert.Equal(7f, level[8]);
+        (int[] basin, bool[] sink, float[] level) = TwoHollows();
+        Assert.Equal(1, PrescribedCourse.OpenBasinsOnCourse(basin, sink, level, new[] { new[] { 0, crossed, 5 } }));
+        Assert.False(sink[1] || sink[4]);
+        Assert.True(float.IsNaN(level[1]) && float.IsNaN(level[4]));
+        Assert.True(sink[6]);
+        Assert.Equal(7f, level[6]);
     }
 
     [Fact]
-    public void ABasinAtTheCoursesLastCellStaysClosed()
+    public void HollowsOffEveryCourseAndTheExitsBaseLevelStay()
     {
-        var sink = new[] { false, false, true };
-        var level = new[] { float.NaN, float.NaN, 1f };
-        Assert.Equal(0, PrescribedCourse.OpenBasinsOnCourse(sink, level, new[] { new[] { 0, 1, 2 } }, 3));
-        Assert.True(sink[2]);
+        (int[] basin, bool[] sink, float[] level) = TwoHollows();
+        Assert.Equal(0, PrescribedCourse.OpenBasinsOnCourse(basin, sink, level, new[] { new[] { 0, 5, 7 }, new[] { 5, 7 } }));
+        Assert.True(sink[1] && sink[4] && sink[6]);
+        Assert.Equal(0f, level[7]);
     }
 
     [Fact]

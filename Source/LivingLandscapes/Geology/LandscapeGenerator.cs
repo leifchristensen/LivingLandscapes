@@ -1142,7 +1142,7 @@ public static class LandscapeGenerator
         }
         List<int> exitLeg = bentExitLeg != null && bentExitLeg.Count > 1
             ? PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Through(bentExitLeg).Concat(Line(At(exitOnWindow), At(exit)))))
-            : PrescribedCourse.Dedupe(Line(meeting, At(exitOnWindow)).Concat(Line(At(exitOnWindow), At(exit))));
+            : PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Line(meeting, At(exitOnWindow)).Concat(Line(At(exitOnWindow), At(exit)))));
         var legs = new List<IReadOnlyList<int>> { exitLeg };
         var entryLegs = new List<List<int>>();
         for (int e = 0; e < starts.Count; e++)
@@ -1150,7 +1150,7 @@ public static class LandscapeGenerator
             int start = starts[e];
             List<int> leg = bentEntryLegs != null && e < bentEntryLegs.Count && bentEntryLegs[e].Count > 1
                 ? PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Through(bentEntryLegs[e]).Concat(new[] { exitLeg[0] })))
-                : PrescribedCourse.Dedupe(Line(At(start), meeting).Concat(new[] { exitLeg[0] }));
+                : PrescribedCourse.EraseLoops(PrescribedCourse.Dedupe(Line(At(start), meeting).Concat(new[] { exitLeg[0] })));
             entryLegs.Add(leg);
             legs.Add(leg);
         }

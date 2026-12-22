@@ -203,12 +203,15 @@ public static partial class Outlets
     /// catchment (<see cref="WaterBalance"/>). One whose lake fits below its spill level is a sink: its cells up to the lake's
     /// level become outlets at that level (a dry basin's floor), marked in <paramref name="sink"/>. The catchment is the area
     /// that reached the hollow over <paramref name="receiver"/>: its largest while it drained over its rim, the sum over its
-    /// roots once it was a sink. A hollow fed from beyond the map (<paramref name="fed"/>) always fills. Returns the sinks.
+    /// roots once it was a sink. A hollow fed from beyond the map (<paramref name="fed"/>) always fills. <paramref name="basin"/>
+    /// records the closed hollow each cell below a spill level belongs to, by number (-1: none). Returns the sinks.
     /// </summary>
     public static int CloseBasins(float[] ground, float[] baseLevel, float[] area, int[] receiver, float lakeShare, int sizeX, int sizeZ,
-        System.Func<int, bool> fed = null, bool[] sink = null)
+        System.Func<int, bool> fed = null, bool[] sink = null, int[] basin = null)
     {
         int n = ground.Length;
+        for (int i = 0; basin != null && i < n; i++)
+            basin[i] = -1;
         var filled = (float[])ground.Clone();
         var spill = new float[n];
         Fill(filled, sizeX, sizeZ, baseLevel, 0f, spill);
@@ -243,6 +246,11 @@ public static partial class Outlets
             float level = WaterBalance.LakeLevel(cells, ground, spillLevel, roots > 0f ? roots : largest, lakeShare);
             if (level >= spillLevel)
                 continue;
+            if (basin != null)
+            {
+                foreach (int c in cells)
+                    basin[c] = sinks;
+            }
             sinks++;
             foreach (int c in cells)
             {

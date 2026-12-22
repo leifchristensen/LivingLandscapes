@@ -164,49 +164,38 @@ public static class PrescribedCourse
     }
 
     /// <summary>
-    /// Closed basins a course now runs through are fed from beyond the map, so they are no closed basins (P23, #99): every basin
-    /// (<paramref name="sink"/>: its cells, each at its lake's level in <paramref name="baseLevel"/>) that a course cell lies in
-    /// is opened whole (no sink, no base level), so the water drains on over its rim. For a course that moved after the basins were
-    /// judged (the bends a river grows). A leg's last cell is its exit and is left as it is. Returns the cells opened.
+    /// Opens the closed basins a course runs through, for a course that moved after the basins were judged (the bends a river
+    /// grows). The test is the one <c>Outlets.CloseBasins</c> judges by: a hollow is fed from beyond the map if any of its cells
+    /// below the spill level lies on the course, and then none of it is closed. <paramref name="basin"/> is the hollow each cell
+    /// belongs to as recorded there (-1: in no closed hollow), dry ground above the lake and every pool of the hollow included.
+    /// Its <paramref name="sink"/> cells lose their mark and their <paramref name="baseLevel"/>, so the water drains on over the rim.
+    /// Returns the hollows opened.
     /// </summary>
-    public static int OpenBasinsOnCourse(bool[] sink, float[] baseLevel, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>> legs, int sizeX)
+    public static int OpenBasinsOnCourse(int[] basin, bool[] sink, float[] baseLevel, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>> legs)
     {
-        int sizeZ = sink.Length / sizeX, opened = 0;
-        var open = new System.Collections.Generic.Stack<int>();
+        var fed = new System.Collections.Generic.HashSet<int>();
         foreach (var leg in legs)
         {
-            for (int k = 0; k + 1 < leg.Count; k++)
+            foreach (int c in leg)
             {
-                if (!sink[leg[k]])
-                    continue;
-                // The basin is the connected sink cells at this lake's level.
-                float level = baseLevel[leg[k]];
-                sink[leg[k]] = false;
-                open.Push(leg[k]);
-                while (open.Count > 0)
-                {
-                    int c = open.Pop(), x = c % sizeX, z = c / sizeX;
-                    baseLevel[c] = float.NaN;
-                    opened++;
-                    for (int dz = -1; dz <= 1; dz++)
-                    {
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            int nx = x + dx, nz = z + dz;
-                            if (nx < 0 || nz < 0 || nx >= sizeX || nz >= sizeZ)
-                                continue;
-                            int o = nz * sizeX + nx;
-                            if (sink[o] && baseLevel[o] == level)
-                            {
-                                sink[o] = false;
-                                open.Push(o);
-                            }
-                        }
-                    }
-                }
+                if (basin[c] >= 0)
+                    fed.Add(basin[c]);
             }
         }
-        return opened;
+        if (fed.Count == 0)
+            return 0;
+        for (int i = 0; i < basin.Length; i++)
+        {
+            if (basin[i] < 0 || !fed.Contains(basin[i]))
+                continue;
+            basin[i] = -1;
+            if (sink[i])
+            {
+                sink[i] = false;
+                baseLevel[i] = float.NaN;
+            }
+        }
+        return fed.Count;
     }
 
     private static bool Reaches(int[] receiver, int from, int target)
