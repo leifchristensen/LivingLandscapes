@@ -305,6 +305,10 @@ public class SedimentChecksTests
             byLaw += law * (b.OnBed[i][ground] + b.Exit[i]);
         }
         Assert.True(measured > 0, "some size must reach the ground");
+        // A coarser size settles at least as large a share over the same step (it falls faster, and is laid first where room is short).
+        for (int i = 1; i < share.Length; i++)
+            if (!float.IsNaN(share[i]) && !float.IsNaN(share[i - 1]))
+                Assert.True(share[i] <= share[i - 1] + 1e-4f, $"class {i} settled {share[i]} of its load, more than the coarser class's {share[i - 1]}");
         // All that the law drops is laid, up to the room under the spill's flood surface.
         float room = (River.GroundBelowWater + Sediment.FloodStage(River.SpillDepth, river.P)) / new DepositLedger(river.P).Kappa;
         Assert.Equal(Math.Min(byLaw, room), onGround, 3);
