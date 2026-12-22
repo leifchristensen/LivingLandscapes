@@ -144,9 +144,10 @@ public class RiverSystem
     public GrainLoads FinalGrains;
 
     /// <summary>
-    /// Measurement only (issue 379): what the final laying step was offered, laid and sent on per grain class and source cell, for
-    /// the sediment checks (invariants 15 to 20, <see cref="SedimentChecks"/>). Null until the layers are built. Nothing reads it
-    /// back into the map.
+    /// Measurement only (issue 379): what the last pass's laying step was offered, laid and sent on per grain class and source cell
+    /// (the sediment is laid by the passes; every pass's books are in <see cref="LaidPasses"/>, which the sediment checks,
+    /// invariants 15 to 20, <see cref="SedimentChecks"/>, read). Null until the layers are built, or when no pass ran. Nothing
+    /// reads it back into the map.
     /// </summary>
     public LaidBooks Laid;
 

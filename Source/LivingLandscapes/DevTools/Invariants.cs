@@ -194,14 +194,14 @@ public static class Invariants
             "invariant 19 (settled: the load left after the bed takes its share is never coarser than the load that arrived)",
             "invariant 20 (deposited: the load left after the bed takes its share is never coarser than the load that arrived)",
         };
-        bool kept = final?.Added != null && passes != null && passes.Count > 0;
+        bool kept = final?.Added != null && passes != null;
         for (int i = 0; kept && i < passes.Count; i++)
             kept = passes[i].Grains?.Added != null && passes[i].Books?.Offered != null;
         if (!kept)
         {
             // Said, not left out: a missing line would read as "not failed".
             foreach (string name in names)
-                summary.AppendLine($"{name}: not run | the sediment walk or the laying step kept no books on this map");
+                summary.AppendLine($"{name}: not run | the sediment walk or a laying pass kept no books on this map");
             return;
         }
         int sizeX = map.Size.x;
@@ -224,26 +224,24 @@ public static class Invariants
         // keeps the ladder (grains wear down) but no law in the model wears grains today, so a figure other than 0 is worth seeing.
         const string Net = "out minus in per size";
 
-        // Per line: the breaks of every walk or pass measured, and the figures of the one with the most.
+        // Per line: the breaks and the full figures of every walk or pass measured (none is left out: the net per size, the cells
+        // not measured and the units with no size on record are worth seeing whether or not that pass breaks the law).
         var counts = new List<string>[names.Length];
-        var most = new int[names.Length];
-        var shown = new string[names.Length];
+        var details = new List<string>[names.Length];
+        var broken = new bool[names.Length];
         for (int i = 0; i < names.Length; i++)
         {
             counts[i] = new List<string>();
-            most[i] = -1;
+            details[i] = new List<string>();
         }
         void Keep(int line, string label, string detail, params SedimentCheck[] parts)
         {
             int breaks = 0;
             foreach (SedimentCheck r in parts)
                 breaks += r.Breaks;
+            broken[line] |= breaks > 0;
             counts[line].Add($"{label} {breaks}");
-            if (breaks > most[line])
-            {
-                most[line] = breaks;
-                shown[line] = $"{label} | {detail}";
-            }
+            details[line].Add($"{label}: {detail}");
         }
         void Measure(string label, GrainLoads g, LaidBooks b)
         {
@@ -268,7 +266,13 @@ public static class Invariants
             Measure($"pass {i + 1}", passes[i].Grains, passes[i].Books);
         Measure("finished network (lays nothing)", final, null);
         for (int i = 0; i < names.Length; i++)
-            summary.AppendLine($"{names[i]}: {(most[i] > 0 ? "FAIL" : "ok")} | breaks in each of the {counts[i].Count} measured: {string.Join(", ", counts[i])}; shown: {shown[i]}");
+        {
+            // No laying pass ran (the feedback passes are switched off): nothing was deposited, said and not left out.
+            if (counts[i].Count == 0)
+                summary.AppendLine($"{names[i]}: not run | no pass laid sediment on this map (the feedback passes are off), so there is no deposit to measure");
+            else
+                summary.AppendLine($"{names[i]}: {(broken[i] ? "FAIL" : "ok")} | breaks in each of the {counts[i].Count} measured: {string.Join(", ", counts[i])} | {string.Join(" | ", details[i])}");
+        }
     }
 
     /// <summary>

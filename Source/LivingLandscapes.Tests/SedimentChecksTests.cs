@@ -29,7 +29,7 @@ public class SedimentChecksTests
         public readonly LaidBooks Books;
         public readonly SedimentSettings P;
 
-        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false)
+        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true)
         {
             int n = SizeX * SizeZ;
             P = new SedimentSettings { accommodation = room };
@@ -58,7 +58,8 @@ public class SedimentChecksTests
                 natural[i] = filled[i] - 0.3f;
             }
             // Pond beside the channel: the river's last cells are still water no channel crosses, so its water runs out of the
-            // network into them (the last three cells of the row, level, open to the map's edge).
+            // network into them (the last three cells of the row, level). Open to the map's edge it is the sea; with its last
+            // cell dry it is a pond enclosed inside the map.
             int channelEnd = pondBesideChannel ? SizeX - Pond : SizeX;
             for (int x = 0; x < SizeX; x++)
             {
@@ -77,7 +78,10 @@ public class SedimentChecksTests
                 }
             }
             inflow[Row * SizeX] = 10f;
-            still[Row * SizeX + SizeX - 1] = endsInStillWater;
+            if (!pondBesideChannel)
+                still[Row * SizeX + SizeX - 1] = endsInStillWater;
+            else if (!pondOpenToEdge)
+                still[Row * SizeX + SizeX - 1] = false;
             Grains = new GrainLoads(P, speed, depth);
             Sediment.Deposits(Cells, Receiver, discharge, 1f, filled, inflow, null, still, SizeX, P, out float[] deposit, out float[] depositGrain,
                 out _, out _, out _, out _, grains: Grains);
@@ -136,12 +140,17 @@ public class SedimentChecksTests
     /// <summary>
     /// Running water that leaves the network into still water beside it (a pond no channel crosses) lays its load there by the
     /// jet. The books count that load as leaving the last channel cell and as carried to the pond cell, which lays it as still
-    /// water: every check still passes, and nothing the pond took is booked as laid by the running cell.
+    /// water: nothing the pond took is booked as laid by the running cell, and all eight checks are asserted, for the sea beside
+    /// the channel (open to the map's edge) and for a pond enclosed inside the map. Seven pass. The eighth is a known gap in the
+    /// river walk, pinned here and not hidden (issue 381): the walk hands the load still in its water to the still-water cell, which
+    /// it never visits, so that load is "handed on but never arrived" and is laid nowhere.
     /// </summary>
-    [Fact]
-    public void LoadLaidInAPondBesideTheChannelIsBookedToThePond()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LoadLaidInStillWaterBesideTheChannelIsBookedToThatWater(bool openToEdge)
     {
-        var river = new River(false, true, pondBesideChannel: true);
+        var river = new River(false, true, pondBesideChannel: true, pondOpenToEdge: openToEdge);
         GrainLoads g = river.Grains;
         LaidBooks b = river.Books;
         int last = river.Cell(SizeX - Pond - 1), pond = river.Cell(SizeX - Pond);
@@ -157,11 +166,18 @@ public class SedimentChecksTests
         Assert.True(laidInPond > 0f && taken > 0f, "the pond must take some of it");
         Assert.Equal(LaidBooks.StillWater, b.Kind[pond]);
         Assert.Equal(LaidBooks.Running, b.Kind[last]);
-        SedimentCheck laid = SedimentChecks.ConservationLaid(b), totals = SedimentChecks.MapTotalsLaid(b), lays = SedimentChecks.LaysWhereFlowAllows(g, b),
-            laidFines = SedimentChecks.LoadCarriedOn(g, b);
+        SedimentCheck settled = SedimentChecks.ConservationSettled(g), handed = SedimentChecks.HandedOn(g), laid = SedimentChecks.ConservationLaid(b),
+            totals = SedimentChecks.MapTotalsLaid(b), settles = SedimentChecks.SettlesWhereFlowAllows(g), lays = SedimentChecks.LaysWhereFlowAllows(g, b),
+            walkFines = SedimentChecks.LoadCarriedOn(g), laidFines = SedimentChecks.LoadCarriedOn(g, b);
+        Assert.True(settled.Ok, "conservation, settled: " + Say(settled));
+        // Issue 381: exactly one break, at the still-water cell the walk hands its load to. When the walk gives that load to the
+        // still-water law, this becomes Assert.True(handed.Ok).
+        Assert.True(handed.Breaks == 1 && handed.WorstCell == pond, "conservation, handed on (issue 381, one break at the pond cell): " + Say(handed));
         Assert.True(laid.Ok, "conservation, deposited: " + Say(laid));
         Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));
+        Assert.True(settles.Ok, "settles where the flow allows: " + Say(settles));
         Assert.True(lays.Ok, "lays where the flow allows: " + Say(lays));
+        Assert.True(walkFines.Ok, "load carried on, settled: " + Say(walkFines));
         Assert.True(laidFines.Ok, "load carried on, deposited: " + Say(laidFines));
     }
 

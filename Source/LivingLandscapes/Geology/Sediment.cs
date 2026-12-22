@@ -770,7 +770,7 @@ public static partial class Sediment
                 }
                 else
                 {
-                    unplaced += units; // as PassOn: an outlet already walked is booked, not lost
+                    unplaced += units; // as PassOn: an outlet outside the network or already walked is booked, not lost
                     books?.Ends(books.Unplaced, k, units);
                 }
                 return;
