@@ -850,7 +850,9 @@ public static partial class Sediment
         // Lays amount of class k by the prepared jet. What is left suspended or unlaid spreads over the still region.
         // Coarse first (owner 2026-12-22), in still water as beside running water: the class is laid at no larger share of its
         // amount than the coarser classes before it got (share); the part held back goes where the load with no room goes.
-        // Returns the share the next finer class may be laid at (Principles.SedimentTransport.CoarseFirstShareFloat).
+        // Returns the share the next finer class may be laid at (Principles.SedimentTransport.CoarseFirstShareFloat). Only a bed
+        // with no room lowers it: in open water the part that stays in suspension past the jet's reach (washload) is the
+        // settling law's, not a refusal, so the share is what the bed took of what the jet lays within its reach.
         float LayJet(int mouth, int k, float amount, float share = 1f)
         {
             GrainClass g = p.grains[k];
@@ -883,6 +885,7 @@ public static partial class Sediment
                     books.Ends(books.Washload, k, left);
                     books.Ends(books.Sea, k, refused + held);
                 }
+                return Principles.SedimentTransport.CoarseFirstShareFloat(share, taken, amount * (1f - remaining - unlaid));
             }
             else
             {
@@ -1032,6 +1035,7 @@ public static partial class Sediment
                 float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
                 PassOn(c, fines, Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights,
                     p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p), StillWater));
+                sideShare = 1f; // the flood's mud is the finest size and is laid by its own law: it sets no limit for the coarser sizes
             }
             // The cell's own deposit, by class: divided as the classes dropped it.
             System.Array.Clear(own, 0, classes);

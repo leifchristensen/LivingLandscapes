@@ -221,7 +221,9 @@ public class SedimentChecksTests
     /// <summary>
     /// Coarse first in the laying step: on a river whose ground has not room for all that is due, at every cell the ground
     /// takes no larger share of a finer size's due than of a coarser one's, and the fining check on the laying step passes.
-    /// The fixture must be short of room somewhere, or the test proves nothing.
+    /// The fixture must be short of room somewhere, or the test proves nothing. Both variants are laid by the floodplain law
+    /// (the fixture gives no flow direction, so the still mouth has no jet); the jet's coarse first is pinned by
+    /// GrainLoadsTests.EveryConsumerOfTheSettlingConstantsIsPinned.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -247,6 +249,7 @@ public class SedimentChecksTests
         }
         Assert.True(short_ > 0, "the fixture must have cells short of room");
         SedimentCheck laidFines = SedimentChecks.LoadCarriedOn(river.Grains, b);
+        Assert.True(laidFines.Cells > 10, "the river must carry load past cells that lay some");
         Assert.True(laidFines.Ok, "load carried on, deposited: " + Say(laidFines));
     }
 
