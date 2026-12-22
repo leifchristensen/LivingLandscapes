@@ -106,15 +106,18 @@ public static class PrescribedCourse
     /// <summary>
     /// The receiver each course cell is bound to: the next cell along its leg (-1 elsewhere). <paramref name="legs"/> are cell paths
     /// in flow order, the exit leg first: where legs share a cell, the leg listed first decides (the way toward the exit), so
-    /// tributaries join the exit river by construction. A step that would close a loop is skipped.
+    /// tributaries join the exit river by construction. A leg that returns to a cell it already passed drops the loop in between
+    /// (<see cref="EraseLoops"/>, a neck cutoff): bound cell to next cell with the loop left in, the cell that closes it would be
+    /// bound to nothing and the river would end there. A step that would close a loop across legs is skipped.
     /// </summary>
     public static int[] PrescribedReceivers(int cellCount, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>> legs)
     {
         var receiver = new int[cellCount];
         for (int i = 0; i < cellCount; i++)
             receiver[i] = -1;
-        foreach (var leg in legs)
+        foreach (var drawn in legs)
         {
+            System.Collections.Generic.List<int> leg = EraseLoops(drawn);
             for (int k = 0; k + 1 < leg.Count; k++)
             {
                 int a = leg[k], b = leg[k + 1];
@@ -158,6 +161,41 @@ public static class PrescribedCourse
             }
         }
         return found;
+    }
+
+    /// <summary>
+    /// Opens the closed basins a course runs through, for a course that moved after the basins were judged (the bends a river
+    /// grows). The test is the one <c>Outlets.CloseBasins</c> judges by: a hollow is fed from beyond the map if any of its cells
+    /// below the spill level lies on the course, and then none of it is closed. <paramref name="basin"/> is the hollow each cell
+    /// belongs to as recorded there (-1: in no closed hollow), dry ground above the lake and every pool of the hollow included.
+    /// Its <paramref name="sink"/> cells lose their mark and their <paramref name="baseLevel"/>, so the water drains on over the rim.
+    /// Returns the hollows opened.
+    /// </summary>
+    public static int OpenBasinsOnCourse(int[] basin, bool[] sink, float[] baseLevel, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<int>> legs)
+    {
+        var fed = new System.Collections.Generic.HashSet<int>();
+        foreach (var leg in legs)
+        {
+            foreach (int c in leg)
+            {
+                if (basin[c] >= 0)
+                    fed.Add(basin[c]);
+            }
+        }
+        if (fed.Count == 0)
+            return 0;
+        for (int i = 0; i < basin.Length; i++)
+        {
+            if (basin[i] < 0 || !fed.Contains(basin[i]))
+                continue;
+            basin[i] = -1;
+            if (sink[i])
+            {
+                sink[i] = false;
+                baseLevel[i] = float.NaN;
+            }
+        }
+        return fed.Count;
     }
 
     private static bool Reaches(int[] receiver, int from, int target)

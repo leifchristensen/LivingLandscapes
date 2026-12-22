@@ -96,6 +96,48 @@ public class PrescribedCourseTests
     }
 
     [Fact]
+    public void ALegThatReturnsToACellItPassedLeavesNoCellWithoutAReceiver()
+    {
+        // The leg runs 0 1 2 3, back to 1, then on to 4 and the exit 5: cells 2 and 3 are a loop. Bound with the loop left in, cell 3
+        // is bound to nothing and the river ends there; with the loop cut the water runs 0 1 4 5.
+        int[] r = Receivers(6, new[] { 0, 1, 2, 3, 1, 4, 5 });
+        Assert.Equal(1, r[0]);
+        Assert.Equal(4, r[1]);
+        Assert.Equal(5, r[4]);
+        Assert.Equal(-1, r[5]);
+        for (int c = 0, step = 0; c != 5; c = r[c], step++)
+            Assert.True(r[c] >= 0 && step < 6, $"cell {c} is bound to nothing before the exit");
+    }
+
+    /// <summary>Eight cells in a row: hollow 0 is cells 1 to 4 with two pools (1 and 4, dry ground 2 and 3 between), hollow 1 is cell 6.</summary>
+    private static (int[] basin, bool[] sink, float[] level) TwoHollows() => (
+        new[] { -1, 0, 0, 0, 0, -1, 1, -1 },
+        new[] { false, true, false, false, true, false, true, false },
+        new[] { float.NaN, 2f, float.NaN, float.NaN, 2f, float.NaN, 7f, 0f });
+
+    [Theory]
+    [InlineData(1)] // through one pool: the hollow's other pool opens too
+    [InlineData(2)] // over the hollow's dry ground, touching no pool
+    public void AHollowTheCourseRunsThroughIsOpenedWhole(int crossed)
+    {
+        (int[] basin, bool[] sink, float[] level) = TwoHollows();
+        Assert.Equal(1, PrescribedCourse.OpenBasinsOnCourse(basin, sink, level, new[] { new[] { 0, crossed, 5 } }));
+        Assert.False(sink[1] || sink[4]);
+        Assert.True(float.IsNaN(level[1]) && float.IsNaN(level[4]));
+        Assert.True(sink[6]);
+        Assert.Equal(7f, level[6]);
+    }
+
+    [Fact]
+    public void HollowsOffEveryCourseAndTheExitsBaseLevelStay()
+    {
+        (int[] basin, bool[] sink, float[] level) = TwoHollows();
+        Assert.Equal(0, PrescribedCourse.OpenBasinsOnCourse(basin, sink, level, new[] { new[] { 0, 5, 7 }, new[] { 5, 7 } }));
+        Assert.True(sink[1] && sink[4] && sink[6]);
+        Assert.Equal(0f, level[7]);
+    }
+
+    [Fact]
     public void LegsAreBoundCellToNextCell()
     {
         int[] r = Receivers(10, new[] { 1, 2, 3 });
