@@ -316,6 +316,18 @@ public sealed class GrainLoads
     /// <inheritdoc cref="DropCapacity"/>
     public float[][] DropLoad;
 
+    /// <summary>
+    /// Measurement only (issue 379, the sediment checks <see cref="SedimentChecks"/>): per class and cell of the last walk
+    /// ([class][cell], budget units), the load the cell itself added (erosion, entry, gouged ground, loose sand), the load it handed
+    /// on by the main way (at the end of the network: the load that left it) and by the second way; and the receivers the walk
+    /// followed. With <see cref="DropLoad"/> (arrived plus added), <see cref="Deposit"/> and <see cref="Overbank"/> these are the
+    /// books of every cell: arrived + added = settled + flooded + handed on. Nothing reads them back into the map.
+    /// </summary>
+    public float[][] Added, Onward, OnwardSecond;
+
+    /// <inheritdoc cref="Added"/>
+    public int[] WalkReceiver;
+
     /// <summary>The second ways and their shares the last walk divided its load by (null when it had none); the bypass divides the same way.</summary>
     public int[] WalkSecondary;
 
@@ -656,8 +668,18 @@ public static partial class Sediment
         grains.DropStill = new bool[n];
         grains.DropThreshold = new bool[n];
         grains.DropLoad = new float[k][];
+        // Measurement only (issue 379): each cell's books per class, for the sediment checks.
+        grains.Added = new float[k][];
+        grains.Onward = new float[k][];
+        grains.OnwardSecond = new float[k][];
+        grains.WalkReceiver = receiver;
         for (int i = 0; i < k; i++)
+        {
             grains.DropLoad[i] = new float[n];
+            grains.Added[i] = new float[n];
+            grains.Onward[i] = new float[n];
+            grains.OnwardSecond[i] = new float[n];
+        }
         grains.WalkSecondary = secondary;
         grains.WalkSecondaryShare = secondaryShare;
         deposit = new float[n];
@@ -781,6 +803,7 @@ public static partial class Sediment
                     : entryByCompetence ? (supply - entry) * mix[i] + entry * entryMix[i] : supply * mix[i];
                 avail[i] = load[i][c] + added;
                 grains.Supplied[i] += added;
+                grains.Added[i][c] = added;
             }
             float u = grains.Speed[c], d = grains.Depth[c];
             int r = receiver[c];
@@ -870,7 +893,9 @@ public static partial class Sediment
                     float split = carried * secondaryShare[c];
                     load[i][second] += split;
                     carried -= split;
+                    grains.OnwardSecond[i][c] = split;
                 }
+                grains.Onward[i][c] = carried;
                 if (r >= 0)
                     load[i][r] += carried;
                 else

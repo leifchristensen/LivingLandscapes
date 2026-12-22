@@ -62,8 +62,11 @@ public static partial class TerrainChannels
         // shallows over the passes instead of climbing out of the hole it fills. The spread keeps both limits while it lays (the
         // room, and no bed above the bed upstream), so what does not fit travels on with the water and nothing is cut afterwards.
         float[] roomCap = RoomBelowWater(stillNow, standing, height, depth);
+        // Measurement only (issue 379): this pass's books per grain class, kept with its walk for the sediment checks.
+        var books = new LaidBooks();
         LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
-            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater, roomCap);
+            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater, roomCap, books);
+        ledger.LaidPasses.Add(new LaidPass { Grains = grains, Books = books });
         // The same two laws once more over the finished laying: they should find nothing to trim, and anything they do trim is
         // booked as held back (the log shows it), never silently dropped.
         float[] rises = DepositLedger.Rises(alluvium, 1f, roomCap);
