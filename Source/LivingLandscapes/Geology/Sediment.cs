@@ -877,7 +877,7 @@ public static partial class Sediment
             // still water).
             jetLevel = filled[mouth] - Principles.MouthAndShore.BarStagnationDepthFloat(jetDepth);
             jetBlocked = new bool[jetSteps];
-            JetKernel.ProfileShape(mouth, axis.x, axis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum, jetBlocked, filled[mouth]);
+            JetKernel.ProfileShape(mouth, axis.x, axis.y, jetLevel, natural, sizeX, sizeZ, jetHalfWidth, jetSteps, jetShape, jetBinSum, jetBlocked, StillWater);
         }
         // Lays amount of class k by the prepared jet. What is left suspended or unlaid spreads over the still region.
         // Coarse first (owner 2026-12-22), in still water as beside running water: the class is laid at no larger share of its
@@ -886,9 +886,10 @@ public static partial class Sediment
         // with no room lowers it: in open water the part that stays in suspension past the jet's reach is the settling law's,
         // not a refusal, so the share is what the bed took of what settles within the jet's reach. Load that settles where
         // the jet finds no floor below the bar's level to lay it on (a mouth bar already built up; owner 2026-12-22, "Yes, it
-        // is no room") counts as refused: a floor under the still water's surface that already stands above the bar's level.
-        // Load that settles in a section of the jet off the map, or on land (ground above the water's surface: the jet does
-        // not reach it at all), does not: no floor refused it.
+        // is no room") counts as refused: a floor of the still water itself that already stands above the bar's level. Load
+        // that settles in a section of the jet off the map, or on ground that is not still water (land: the jet does not
+        // reach it at all; this session's reading of the owner's answer, which was about a built-up sea floor), does not: no
+        // floor refused it.
         float LayJet(int mouth, int k, float amount, float share = 1f)
         {
             GrainClass g = p.grains[k];

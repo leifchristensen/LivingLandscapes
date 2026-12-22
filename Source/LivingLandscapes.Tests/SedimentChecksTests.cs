@@ -33,7 +33,7 @@ public class SedimentChecksTests
         public readonly LaidBooks Books;
         public readonly SedimentSettings P;
 
-        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true, bool pondSpills = false, bool barFull = false, bool landAtTheMouth = false, bool noCoast = false)
+        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true, bool pondSpills = false, bool barFull = false, bool landAtTheMouth = false, bool noCoast = false, bool pondFullToTheEdge = false)
         {
             int n = SizeX * SizeZ;
             P = new SedimentSettings { accommodation = room };
@@ -107,16 +107,30 @@ public class SedimentChecksTests
             }
             if (barFull)
             {
-                // The floor across the still water's first column already stands at its surface (a mouth bar built up): no room there.
+                // The floor across the still water's first column already stands at its surface (a mouth bar built up): no room
+                // there. The whole column is still water, as a bar across a mouth is.
                 for (int z = 0; z < SizeZ; z++)
+                {
                     natural[z * SizeX + SizeX - Pond] = filled[Row * SizeX + SizeX - Pond];
+                    still[z * SizeX + SizeX - Pond] = true;
+                }
+            }
+            if (pondFullToTheEdge)
+            {
+                // The pond's floor stands at its surface (no room), and its water runs cell to cell to the map's edge.
+                for (int x = SizeX - Pond; x < SizeX; x++)
+                {
+                    natural[Row * SizeX + x] = filled[Row * SizeX + x];
+                    Receiver[Row * SizeX + x] = x < SizeX - 1 ? Row * SizeX + x + 1 : -1;
+                }
             }
             if (landAtTheMouth)
             {
-                // Dry land across the column where the still water's first cell would be: ground above the water's surface,
-                // not a full floor.
+                // Dry land either side of the still water's first cell: ground as high as a built-up floor would be, but not
+                // still water, so not a full floor. The still water's own cell keeps its depth.
                 for (int z = 0; z < SizeZ; z++)
-                    natural[z * SizeX + SizeX - Pond] = filled[Row * SizeX + SizeX - Pond] + 1f;
+                    if (z != Row)
+                        natural[z * SizeX + SizeX - Pond] = filled[Row * SizeX + SizeX - Pond];
             }
             Filled = filled;
             Grains = new GrainLoads(P, speed, depth);
@@ -356,7 +370,8 @@ public class SedimentChecksTests
     }
 
     /// <summary>
-    /// Land is not a full floor (owner 2026-12-22): with dry ground where the still water's first cell would be, the load aimed
+    /// Land is not a full floor (this session's reading of the owner's 2026-12-22 answer, which was about a sea floor built up
+    /// to bar height): with dry ground where the still water's first cell would be, the load aimed
     /// there is not refused by any floor, so the finer sizes are not held back for it: the still water takes more sand and
     /// fines than it does behind a built-up floor of the same extent.
     /// </summary>
@@ -382,7 +397,8 @@ public class SedimentChecksTests
     /// <summary>
     /// Open water is the water the world's coast makes, not any still water at the map's edge (owner 2026-12-22): the same
     /// still water beside the channel, touching the map's edge, sends its leftover off as washload and into the sea when the
-    /// coast makes it, and when no coast does it is enclosed water, whose excess leaves the map by its own outlet at the edge.
+    /// coast makes it, and when no coast does it is enclosed water, which keeps its leftover (the fixture's pond has room and no
+    /// outlet, so nothing leaves it).
     /// </summary>
     [Fact]
     public void StillWaterAtTheMapsEdgeIsOpenOnlyWhereTheCoastMakesIt()
@@ -400,6 +416,23 @@ public class SedimentChecksTests
             }
         Assert.True(taken > coastTaken, $"enclosed water keeps more of the load: {taken} against {coastTaken}");
         SedimentCheck totals = SedimentChecks.MapTotalsLaid(pond.Books), laid = SedimentChecks.ConservationLaid(pond.Books);
+        Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));
+        Assert.True(laid.Ok, "conservation, deposited: " + Say(laid));
+    }
+
+    /// <summary>
+    /// Enclosed still water at the map's edge that is full sends its excess off the map where its own water leaves it (the
+    /// pond's water runs to the edge cell and ends there), booked as leaving by the map's edge, not as sea or washload.
+    /// </summary>
+    [Fact]
+    public void FullEnclosedWaterAtTheMapsEdgeSendsItsExcessOffTheMap()
+    {
+        var river = new River(false, true, pondBesideChannel: true, noCoast: true, pondFullToTheEdge: true);
+        LaidBooks b = river.Books;
+        float Sum(float[] a) { float s = 0f; foreach (float v in a) s += v; return s; }
+        Assert.True(Sum(b.Exit) > 0f, "a full pond's excess must leave by the map's edge");
+        Assert.Equal(0f, Sum(b.Washload) + Sum(b.Sea) + Sum(b.Lake));
+        SedimentCheck totals = SedimentChecks.MapTotalsLaid(b), laid = SedimentChecks.ConservationLaid(b);
         Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));
         Assert.True(laid.Ok, "conservation, deposited: " + Say(laid));
     }

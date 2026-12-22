@@ -44,6 +44,8 @@ public sealed class Standing
     public float LevelAt(int i) => level[i];
 
     /// <summary>The sea.</summary>
+    // "Sea" here is the water the world's Coast feature makes and that joins the map's edge: the ocean, or a large lake on a
+    // tile at that lake's coast. It is what the sediment step treats as open water (owner 2026-12-22).
     public bool IsSea(int i) => sea != null && sea[i];
 
     /// <summary>
