@@ -33,7 +33,7 @@ public class SedimentChecksTests
         public readonly LaidBooks Books;
         public readonly SedimentSettings P;
 
-        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true, bool pondSpills = false, bool barFull = false, bool landAtTheMouth = false, bool noCoast = false, bool pondFullToTheEdge = false)
+        public River(bool endsInStillWater, bool room, bool keepBooks = true, bool poolThenRiffle = false, bool pondBesideChannel = false, bool pondOpenToEdge = true, bool pondSpills = false, bool barFull = false, bool landAtTheMouth = false, bool noCoast = false, bool pondFullToTheEdge = false, bool barBeyondTheMouth = false)
         {
             int n = SizeX * SizeZ;
             P = new SedimentSettings { accommodation = room };
@@ -126,11 +126,22 @@ public class SedimentChecksTests
             }
             if (landAtTheMouth)
             {
-                // Dry land either side of the still water's first cell: ground as high as a built-up floor would be, but not
-                // still water, so not a full floor. The still water's own cell keeps its depth.
+                // Dry land across the whole second column of the still water: ground as high as a built-up floor would be,
+                // but not still water, so not a full floor. One whole section of the jet has no cell with room.
                 for (int z = 0; z < SizeZ; z++)
-                    if (z != Row)
-                        natural[z * SizeX + SizeX - Pond] = filled[Row * SizeX + SizeX - Pond];
+                {
+                    natural[z * SizeX + SizeX - Pond + 1] = filled[Row * SizeX + SizeX - Pond];
+                    still[z * SizeX + SizeX - Pond + 1] = false;
+                }
+            }
+            if (barBeyondTheMouth)
+            {
+                // The same column as a floor of the still water built up to its surface: the same section, with no room.
+                for (int z = 0; z < SizeZ; z++)
+                {
+                    natural[z * SizeX + SizeX - Pond + 1] = filled[Row * SizeX + SizeX - Pond];
+                    still[z * SizeX + SizeX - Pond + 1] = true;
+                }
             }
             Filled = filled;
             Grains = new GrainLoads(P, speed, depth);
@@ -140,7 +151,7 @@ public class SedimentChecksTests
             Sediment.Spread(Cells, Receiver, null, deposit, depositGrain, width, filled, natural, SizeX, SizeZ, P, new DepositLedger(P),
                 out Alluvium, out Grain, discharge, still, grains: Grains, books: Books,
                 overflowDepth: pondSpills ? i => i == Row * SizeX + SizeX - 1 ? SpillDepth : 0f : null,
-                coastWater: noCoast ? _ => false : null);
+                coastWater: noCoast ? _ => false : landAtTheMouth || barBeyondTheMouth ? i => still[i] : null);
         }
 
         public int Cell(int x) => Row * SizeX + x;
@@ -371,15 +382,16 @@ public class SedimentChecksTests
 
     /// <summary>
     /// Land is not a full floor (this session's reading of the owner's 2026-12-22 answer, which was about a sea floor built up
-    /// to bar height): with dry ground where the still water's first cell would be, the load aimed
-    /// there is not refused by any floor, so the finer sizes are not held back for it: the still water takes more sand and
-    /// fines than it does behind a built-up floor of the same extent.
+    /// to bar height): with dry ground across one whole section of the jet, the load aimed there is not refused by any floor,
+    /// so the finer sizes are not held back for it: the still water takes more sand and fines than it does with a built-up
+    /// floor of the still water in the same place. The two rivers differ only in whether that ground is still water; both
+    /// meet open water (the coast's).
     /// </summary>
     [Fact]
     public void LandInTheJetsPathDoesNotHoldTheFinerSizesBack()
     {
         River land = new River(false, true, pondBesideChannel: true, landAtTheMouth: true),
-            bar = new River(false, true, pondBesideChannel: true, barFull: true);
+            bar = new River(false, true, pondBesideChannel: true, barBeyondTheMouth: true);
         float finerBehindLand = 0f, finerBehindBar = 0f;
         for (int i = 1; i < land.Grains.Count; i++)
         {
@@ -389,6 +401,16 @@ public class SedimentChecksTests
                 finerBehindBar += bar.Books.OnBed[i][bar.Cell(x)];
             }
         }
+        // What coarse first holds back at a mouth in open water goes on into the sea: behind the built-up floor the finer sizes
+        // lose part of their load that way, behind land none.
+        float heldBehindLand = 0f, heldBehindBar = 0f;
+        for (int i = 1; i < land.Grains.Count; i++)
+        {
+            heldBehindLand += land.Books.Sea[i];
+            heldBehindBar += bar.Books.Sea[i];
+        }
+        Assert.True(heldBehindBar > 1e-3f, $"a full floor of the still water must hold part of the finer sizes back: {heldBehindBar}");
+        Assert.True(heldBehindLand < 1e-5f, $"land in the jet's path must hold none of the finer sizes back: {heldBehindLand}");
         Assert.True(finerBehindLand > finerBehindBar, $"sand and fines laid: {finerBehindLand} behind land, {finerBehindBar} behind a full floor");
         SedimentCheck totals = SedimentChecks.MapTotalsLaid(land.Books);
         Assert.True(totals.Ok, "conservation, map totals: " + Say(totals));

@@ -61,13 +61,15 @@ public static class JetKernel
     /// <paramref name="binSum"/>[bin] is the sum of the Gaussians (times that nearness) of the bin's cells (0 when the bin has no cell: off the map, blocked, or beyond the Gaussian cut).
     /// Compute it once per mouth and pass it to <see cref="ProfileWeights(List{ValueTuple{int, int, float}}, float[], float[], int, List{ValueTuple{int, float, float}}, out float)"/>
     /// once per class. <paramref name="blocked"/>[bin] (optional) is set where a cell of the map lies in the bin with its ground
-    /// above <paramref name="level"/> and is under still water (<paramref name="underWater"/>; null: every such cell): a floor
+    /// above <paramref name="level"/> and is under still water (<paramref name="underWater"/>, required with it): a floor
     /// under the water with no room. A bin with no cell for that reason differs from one that lies off the map or on land.
     /// </summary>
     public static void ProfileShape(int c, float axisX, float axisZ, float level, float[] natural, int sizeX, int sizeZ,
         float[] halfWidth, int steps, List<(int cell, int bin, float gauss)> shape, float[] binSum, bool[] blocked = null,
         System.Func<int, bool> underWater = null)
     {
+        if (blocked != null && underWater == null)
+            throw new System.ArgumentNullException(nameof(underWater), "a full floor is a floor of still water: the still-water mask is needed to mark one");
         float acrossX = -axisZ, acrossZ = axisX;
         int cx = c % sizeX, cz = c / sizeX;
         // A cell of the last bin lies up to steps along and 3 half-widths aside; the box must reach that distance along each
@@ -101,7 +103,7 @@ public static class JetKernel
                         continue;
                     if (high)
                     {
-                        if (underWater == null || underWater(i))
+                        if (underWater(i))
                             blocked[bin] = true;
                         continue;
                     }

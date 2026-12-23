@@ -125,4 +125,39 @@ public class JetProfileWeightsTests
         }
         Assert.True(most / least < 1.25f, $"thickness varies {most / least:F2} times along the jet");
     }
+
+    /// <summary>
+    /// A section of the jet whose cells all stand above the level is a full floor only where that ground is under still
+    /// water (owner 2026-12-22: a mouth bar already built up is no room). The same ground as dry land is no floor at all:
+    /// the section is empty either way, and only the still water marks it.
+    /// </summary>
+    [Fact]
+    public void ASectionOfHighGroundIsAFullFloorOnlyUnderStillWater()
+    {
+        const int wall = 5;
+        int cx = 10, cz = Size / 2;
+        float[] natural = Natural(1f, (x, z) => x == cx + wall);
+        float[] hw = HalfWidth();
+        var shape = new List<(int cell, int bin, float gauss)>();
+        float[] binSum = new float[Steps];
+        bool[] underWater = new bool[Steps], onLand = new bool[Steps];
+        JetKernel.ProfileShape(cz * Size + cx, 1f, 0f, 0.5f, natural, Size, Size, hw, Steps, shape, binSum, underWater, _ => true);
+        Assert.Equal(0f, binSum[wall]);
+        Assert.True(underWater[wall], "high ground under still water across a whole section is a full floor");
+        JetKernel.ProfileShape(cz * Size + cx, 1f, 0f, 0.5f, natural, Size, Size, hw, Steps, shape, binSum, onLand, _ => false);
+        Assert.Equal(0f, binSum[wall]);
+        Assert.False(onLand[wall], "the same ground as dry land is not a full floor");
+        for (int bin = 0; bin < Steps; bin++)
+            if (bin != wall)
+                Assert.False(underWater[bin], $"section {bin} has cells with room: it is not a full floor");
+    }
+
+    /// <summary>The full-floor marker needs the still-water mask: without it land would count as a full floor.</summary>
+    [Fact]
+    public void TheFullFloorMarkerNeedsTheStillWaterMask()
+    {
+        var shape = new List<(int cell, int bin, float gauss)>();
+        Assert.Throws<ArgumentNullException>(() => JetKernel.ProfileShape(Size * Size / 2 + 10, 1f, 0f, 0.5f, Natural(0f), Size, Size,
+            HalfWidth(), Steps, shape, new float[Steps], new bool[Steps]));
+    }
 }
