@@ -37,9 +37,10 @@ public static class WorldAltitude
         => info != null && info.tile.Valid ? At(info.tile) : info?.elevation ?? 0f;
 
     /// <summary>
-    /// Degrees to add to the tile's temperature so it follows our altitude: vanilla baked the cooling of its own elevation
-    /// in, so take that out and put the cooling of ours in (same curve, <see cref="WorldAltitudeDef.CoolingAt"/>).
-    /// Kept within the biome's temperature range (<see cref="WorldAltitudeDef.biomeTemperatures"/>). Zero where the model is off.
+    /// Degrees to add to the tile's temperature so it follows our altitude. Vanilla baked the cooling of its own elevation
+    /// into the stored temperature: put that back to get the sea-level temperature, then cool by the lapse rate at our
+    /// altitude (<see cref="WorldAltitudeMath.TemperatureOffset"/>; air cools with height at the real lapse rate). The tile keeps its vanilla
+    /// biome label; nothing pulls the temperature toward it. Zero where the model is off.
     /// </summary>
     public static float TemperatureOffset(PlanetTile tile)
     {
@@ -49,16 +50,7 @@ public static class WorldAltitude
         Tile info = Find.WorldGrid[tile];
         if (info == null)
             return 0f;
-        float offset = def.CoolingAt(info.elevation) - def.CoolingAt(At(tile));
-        WorldAltitudeDef.BiomeTemperature range = def.biomeTemperatures.Find(b => b.biome == info.PrimaryBiome);
-        if (range == null)
-            return offset;
-        // Toward the biome's range, no further than needed and by no more than maxBiomeAdjustment; vanilla's own value, even outside the range, is the limit.
-        float stored = info.temperature;
-        float low = System.Math.Min(range.min, stored), high = System.Math.Max(range.max, stored);
-        float free = stored + offset;
-        float adjustment = UnityEngine.Mathf.Clamp(UnityEngine.Mathf.Clamp(free, low, high) - free, -def.maxBiomeAdjustment, def.maxBiomeAdjustment);
-        return offset + adjustment;
+        return WorldAltitudeMath.TemperatureOffset(def.CoolingAt(info.elevation), At(tile));
     }
 
     /// <summary>

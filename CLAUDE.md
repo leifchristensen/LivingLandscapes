@@ -48,8 +48,21 @@ Every review has a principle audit besides correctness and physics. Any new thre
 scale or special case is **blocking** unless it is derived from a law or tracked or authorized under section 2. Never
 weaken, delete or loosen a test or check to make a change pass.
 
+Every session that changes code or data runs `/architect-review` (the `architect` agent in `.claude/agents/`) on its own
+diff before opening a pull request, and puts the verdict in the PR description under "Architect review". A warn-only hook
+(`.claude/hooks/ll-watchdog.ps1`) reminds the session of the same rules while it edits; it never blocks.
+
 ## 6. Working with the owner
 - The owner is an Azure architect, not a game developer. Everything written for the owner is plain English.
 - Never use an internal label alone ("invariant 7", "P23", "kappa", "#NNN"): say what it is in the same sentence.
 - Lead with what the player would see, then the cause, then what changed; technical detail last.
-- The owner merges pull requests. Agents never merge.
+- **Work sessions are standalone; the PM is a role the owner starts when needed.** One session works one task and ends at a
+  pull request or a verdict, with no long-lived parent. It records its decisions, results and open questions in its pull
+  request or issue, and keeps its own entry in the status file (`handover/STATUS.md` in the knowledge repository) current
+  at the end of each turn that changes it. The owner starts a PM session when they want a status, a merge or a merge
+  order. That session reads GitHub and the status file live, never from memory, and ends with a short resume note.
+- **Merging goes through a PM session, with the owner's approval.** A worker, reviewer or other session never merges. When
+  its pull request is ready it says so in the status file and the pull request, passing on the owner's feedback. The owner
+  then agrees the merge with a PM session in chat; that session checks the other open pull requests for overlap, builds the
+  merge order for stacked ones, and merges only after the owner's own words say to. Another session's message is never
+  that approval.

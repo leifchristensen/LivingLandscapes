@@ -43,14 +43,16 @@ public class LandformWorker : EnvironmentLayerWorker
             float climate = Mathf.Clamp01((EnvironmentLayerDefOf.LL_Wetness.GetModExtension<WetnessExtension>() ?? new WetnessExtension()).ClimateOf(map)
                                           + (water?.climateOffset ?? 0f));
             var riverCentre = new Vector2(map.Size.x * (0.5f + world.RiverCentre.x), map.Size.z * 0.5f + world.RiverCentre.y * map.Size.x);
+            long channelsStart = System.Diagnostics.Stopwatch.GetTimestamp();
             RiverSystem rivers = TerrainChannels.Build(generated, map.Size.x, map.Size.z, channels, riverCentre, climate, map.Biome?.defName, rockStrength, water,
                 generation.terrainChannels, generation.network.worldRiverWidth, Coastline.SeaCells(map), world.RiverInflows,
                 world.HasRiver ? float.NaN : world.Flow,
                 seaLevel: map.GetComponent<MapComponent_Environment>()?.PlannedSeaLevel ?? float.NaN,
                 lakeShare: Geology.WaterBalance.LakeShare(map, out _),
                 sand: Coastline.BeachCells(map),
-                edgeOpen: LandscapeGenerator.MapEdgeOpen, worldCourses: LandscapeGenerator.WorldCourses,
+                edgeOpen: LandscapeGenerator.MapEdgeOpen, upstreamEdge: LandscapeGenerator.MapEdgeUpstream, worldCourses: LandscapeGenerator.WorldCourses,
                 mouth: world.Mouth, coast: generation.coast, hilliness: world.Hilliness);
+            GenerationTimes.ChannelsMs = GenerationTimes.Since(channelsStart);
             var environment = map.GetComponent<MapComponent_Environment>();
             if (environment != null)
             {
@@ -73,6 +75,8 @@ public class LandformWorker : EnvironmentLayerWorker
                         $"sea {(world.SeaDirection == UnityEngine.Vector2.zero ? "none" : $"({world.SeaDirection.x:F2}, {world.SeaDirection.y:F2})")}, " +
                         $"mutators [{string.Join(", ", map.TileInfo.Mutators.Select(m => m.defName))}], " +
                         $"{strata.BedCount} rock beds {strata.BedThickness.min:F0}-{strata.BedThickness.max:F0} m thick dipping {strata.DipDegrees:F1} deg toward ({strata.DipDirection.x:F2}, {strata.DipDirection.y:F2}).");
+            // The landform after the channels and the map-scale sediment step: the heights the coast's water tiles are painted from.
+            DevTools.ErosionGridExport.Write("Landform", generated, map.Size.x, map.Size.z);
             return generated;
         }
 

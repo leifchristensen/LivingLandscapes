@@ -67,76 +67,14 @@ public static class RiverNetwork
         float mapCellsPerModelCell, int sizeX, int sizeZ, List<(int cell, float width)> entries, int riverExit, float exitWidth,
         float sourceShare, RiverNetworkSettings p)
     {
-        int n = gx * gz;
         float cellArea = mapCellsPerModelCell * mapCellsPerModelCell;
         float threshold = sourceShare * sizeX * sizeZ / cellArea;
         bool IsChannel(int c) => area[c] >= threshold;
 
-        // Channel donors of each channel cell.
-        var donors = new List<int>[n];
-        for (int c = 0; c < n; c++)
-        {
-            if (!IsChannel(c))
-                continue;
-            int r = receiver[c];
-            if (r >= 0 && IsChannel(r))
-                (donors[r] ??= new List<int>()).Add(c);
-        }
-        // Cells from small area to large (donors before receivers). Where a world river's entry makes neighbouring cells' areas
-        // equal in a float, the drainage tree itself (RiverEntryRules.DonorsFirst) breaks the tie.
-        List<int> cells = RiverEntryRules.DonorsFirst(receiver, IsChannel);
-        var rank = new int[n];
-        for (int i = 0; i < cells.Count; i++)
-            rank[cells[i]] = i;
-        cells.Sort((a, b) => { int d = area[a].CompareTo(area[b]); return d != 0 ? d : rank[a].CompareTo(rank[b]); });
-
-        var channelOf = new int[n];
-        var order = new int[n];
-        var courses = new List<List<int>>();
-        var orders = new List<int>();
-        var parents = new List<int>();
-        foreach (int c in cells)
-        {
-            List<int> from = donors[c];
-            int main = -1, top = 0, topCount = 0;
-            if (from != null)
-            {
-                foreach (int d in from)
-                {
-                    if (main < 0 || area[d] > area[main])
-                        main = d;
-                    if (order[d] > top)
-                    {
-                        top = order[d];
-                        topCount = 1;
-                    }
-                    else if (order[d] == top)
-                        topCount++;
-                }
-            }
-            order[c] = main < 0 ? 1 : top + (topCount >= 2 ? 1 : 0);
-            if (main < 0)
-            {
-                channelOf[c] = courses.Count;
-                courses.Add(new List<int>());
-                orders.Add(0);
-                parents.Add(-1);
-            }
-            else
-                channelOf[c] = channelOf[main];
-            courses[channelOf[c]].Add(c);
-            orders[channelOf[c]] = Mathf.Max(orders[channelOf[c]], order[c]);
-            // The smaller donors end here, joining this channel.
-            if (from == null)
-                continue;
-            foreach (int d in from)
-            {
-                if (d == main)
-                    continue;
-                courses[channelOf[d]].Add(c);
-                parents[channelOf[d]] = channelOf[c];
-            }
-        }
+        // The drainage tree cut into channels, upstream cells first: the tree decides the order, not the drainage area (issue #377).
+        ChannelTree.Channels tree = ChannelTree.Assign(receiver, area, IsChannel);
+        List<List<int>> courses = tree.Courses;
+        List<int> orders = tree.Orders, parents = tree.Parents;
 
         // Cut each channel to the map (one point beyond each edge) and keep those long enough, or joined by a kept one.
         bool Inside(Vector2 v) => v.x >= 0f && v.y >= 0f && v.x < sizeX && v.y < sizeZ;

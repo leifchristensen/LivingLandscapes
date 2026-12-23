@@ -150,7 +150,7 @@ public static class FeatureRegionReport
     }
 
     /// <summary>The regions measured together: each alone, except a type laid along the world rivers (one per river).</summary>
-    private static IEnumerable<List<PlannedRegion>> Groups(PlannedRegions regions) => regions.Table
+    internal static IEnumerable<List<PlannedRegion>> Groups(PlannedRegions regions) => regions.Table
         .GroupBy(r => r.region.type.shape.placement == Placement.AlongWorldRivers ? (object)r.region.type : r)
         .Select(g => g.ToList());
 

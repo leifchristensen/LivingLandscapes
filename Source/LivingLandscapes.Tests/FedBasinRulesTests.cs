@@ -51,4 +51,19 @@ public class FedBasinRulesTests
         Assert.Equal(1, FedBasinRules.LiftFedSinks(sink, b, area, 100, 2, 2));
         Assert.False(sink[3]);
     }
+
+    [Fact]
+    public void ASinkAWorldRiversWaterRunsIntoIsLiftedWhole_AndOthersStay()
+    {
+        // Two sinks in a row of 8: cells 1-2 and 5-6. World water reaches cell 2 only.
+        var sink = new[] { false, true, true, false, false, true, true, false };
+        var b = new[] { float.NaN, 1f, 1f, float.NaN, float.NaN, 2f, 2f, float.NaN };
+        var world = new[] { true, false, true, false, false, false, false, false };
+        Assert.Equal(1, FedBasinRules.LiftSinks(sink, b, c => world[c], 8, 1));
+        Assert.False(sink[1] || sink[2]);
+        Assert.True(float.IsNaN(b[1]) && float.IsNaN(b[2]));
+        Assert.True(sink[5] && sink[6]);
+        Assert.Equal(2f, b[5]);
+        Assert.Equal(0, FedBasinRules.LiftSinks(sink, b, c => world[c], 8, 1)); // nothing left to lift
+    }
 }

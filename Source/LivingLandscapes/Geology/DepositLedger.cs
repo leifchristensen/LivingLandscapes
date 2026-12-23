@@ -18,6 +18,24 @@ public struct LayTotals
     public float Laid;
 
     /// <summary>
+    /// Volume the spread laid that the passes did not let the ground rise by: a deposit may not stand higher than the bed upstream of
+    /// it (<see cref="Hydraulics.GradeRises"/>), and a lake bed rises only through its room. It is on no cell. Over the passes,
+    /// <c>Offered = Laid + HeldBack + Sea + Lake + Exit + Washload + Unplaced</c>; one spread alone has none.
+    /// </summary>
+    public float HeldBack;
+
+    /// <summary>Adds another spread's volumes and counts (the passes of one map lay one load between them).</summary>
+    public void Add(LayTotals o)
+    {
+        Offered += o.Offered; Laid += o.Laid; Trace += o.Trace; Sea += o.Sea; Lake += o.Lake; LakeByJet += o.LakeByJet;
+        LakeAtChannelEnd += o.LakeAtChannelEnd; LakeAtLowPoint += o.LakeAtLowPoint; ThroughOutlets += o.ThroughOutlets;
+        OutletRegions += o.OutletRegions; SinkRegions += o.SinkRegions; LowPointSinks += o.LowPointSinks; Exit += o.Exit;
+        Washload += o.Washload; Unplaced += o.Unplaced; LaidInStillWater += o.LaidInStillWater; RoomCells += o.RoomCells;
+        SeepOffered += o.SeepOffered; SeepToChannel += o.SeepToChannel; SeepToStill += o.SeepToStill; SeepToLowPoint += o.SeepToLowPoint;
+        SeepToExit += o.SeepToExit; SeepUnplaced += o.SeepUnplaced; HeldBack += o.HeldBack;
+    }
+
+    /// <summary>
     /// Measurement only: of <see cref="Laid"/>, the volume on cells where the deposit is thinner than <c>minThickness</c>. It is on the
     /// ground (the aggradation passes raise the ground by it) but the alluvium layer does not show it (L14b review: no longer lost).
     /// </summary>
@@ -88,8 +106,10 @@ public struct LayTotals
 
 /// <summary>
 /// The deposit ledger of one map (HYDRO-UNIFICATION E3 and D2, issue #186 step S4): the one conversion from the sediment
-/// budget's units to metres of alluvium (<see cref="Kappa"/>), and the one place the aggradation passes' rise is kept. It is an
-/// instance made in <c>TerrainChannels.Build</c> and passed down, not a static.
+/// budget's units to metres of alluvium (<see cref="Kappa"/>), and the one record of what the rivers laid: the aggradation passes
+/// lay the load, the ground rises by it, and the ledger keeps its thickness, its grain and where the rest went (owner decision
+/// 2026-12-17: one laying, one record). The alluvium and grain layers are read from it (<see cref="Layers"/>); nothing lays the
+/// load a second time. It is an instance made in <c>TerrainChannels.Build</c> and passed down, not a static.
 ///
 /// Kappa is in real units (owner 2026-12-10): the same on every map, from the physical conversion of the settings
 /// (<see cref="Principles.SedimentBudget.MetresPerBudgetUnit"/>), so the same deposit is the same thickness in every call, every pass
@@ -101,10 +121,44 @@ public sealed class DepositLedger
     public float Kappa { get; }
 
     /// <summary>
-    /// The rise the aggradation passes gave the ground, per cell (metres), summed over the passes. It is kept for the height only:
-    /// the final alluvium is rebuilt from the final network, and soil depth counts alluvium beyond this rise (it is in the landform).
+    /// The rise the aggradation passes gave the ground, per cell (metres), summed over the passes: everything the rivers laid there.
     /// </summary>
     public float[] Aggraded { get; private set; }
+
+    /// <summary>Sum over the passes of rise x grain index, per cell; <see cref="Aggraded"/> divides it into the deposit's mean grain.</summary>
+    public float[] GrainSum { get; private set; }
+
+    /// <summary>
+    /// Measurement only (L17, invariant 9): the part of <see cref="Aggraded"/> and <see cref="GrainSum"/> each cell took from deposits of
+    /// its own channel, as the channels stood in the pass that laid it. Null when no pass recorded channels.
+    /// </summary>
+    public float[] OwnAggraded { get; private set; }
+
+    /// <inheritdoc cref="OwnAggraded"/>
+    public float[] OwnGrainSum { get; private set; }
+
+    /// <summary>Where the load of all passes went, in metres times cells (<see cref="LayTotals"/>).</summary>
+    public LayTotals Totals;
+
+    /// <summary>
+    /// The sediment walks of the passes, each weighted by its share of the accumulation time: per grain class what was supplied,
+    /// dropped by the channel, left by floods, washed off the map and left at channel ends; the supply by source; and the walk's
+    /// totals (supplied, deposited, deposited at base level). Budget units of the whole accumulation time.
+    /// </summary>
+    public float[] ClassSupplied, ClassDeposited, ClassOverbanked, ClassWashload, ClassExits;
+
+    /// <inheritdoc cref="ClassSupplied"/>
+    public float SuppliedByBed, SuppliedByLooseSand, SuppliedByGouging, SuppliedByEntry, WalkEroded, WalkDeposited, WalkAtBase;
+
+    /// <summary>Passes kept so far.</summary>
+    public int Passes { get; private set; }
+
+    /// <summary>
+    /// Measurement only (issue 379): the last pass's walk and the books of its laying step, for the sediment checks (owner
+    /// decision 2026-12-22: the checks judge the last pass only, the one laid on the routing nearest the finished map). Null
+    /// until a pass has laid. Nothing reads it back into the map.
+    /// </summary>
+    public LaidPass LastLaid;
 
     /// <summary>Total of <see cref="Aggraded"/> (metres times cells).</summary>
     public float AggradedVolume { get; private set; }
@@ -114,10 +168,13 @@ public sealed class DepositLedger
     {
     }
 
-    /// <summary>The ledger of <paramref name="p"/>: kappa from its physical conversion.</summary>
-    public DepositLedger(SedimentSettings p)
+    /// <summary>
+    /// The ledger of <paramref name="p"/>: kappa from its physical conversion, over <paramref name="timeShare"/> of the accumulation time
+    /// (kappa is proportional to the time: <see cref="Principles.SedimentBudget.MetresPerBudgetUnit"/>).
+    /// </summary>
+    public DepositLedger(SedimentSettings p, float timeShare = 1f)
     {
-        Kappa = KappaOf(p);
+        Kappa = KappaOf(p) * timeShare;
     }
 
     /// <summary>
@@ -176,9 +233,15 @@ public sealed class DepositLedger
     /// </summary>
     public float[] Raise(float[] alluvium, float share, float[] room, out float volume)
     {
-        Aggraded ??= new float[alluvium.Length];
+        float[] rise = Rises(alluvium, share, room);
+        volume = Book(rise);
+        return rise;
+    }
+
+    /// <summary>The rise a pass's deposit gives each cell, capped by its room (null: no cap); books nothing.</summary>
+    public static float[] Rises(float[] alluvium, float share, float[] room)
+    {
         var rise = new float[alluvium.Length];
-        volume = 0f;
         for (int i = 0; i < alluvium.Length; i++)
         {
             if (alluvium[i] <= 0f)
@@ -187,10 +250,112 @@ public sealed class DepositLedger
             // rounded result equals the old float product capped with Mathf.Min (only a NaN alluvium, never seen on a valid map,
             // would come out NaN instead of the room).
             rise[i] = (float)Principles.SedimentBudget.Aggradation(alluvium[i], share, room != null ? room[i] : float.PositiveInfinity);
+        }
+        return rise;
+    }
+
+    private float Book(float[] rise)
+    {
+        Aggraded ??= new float[rise.Length];
+        float volume = 0f;
+        for (int i = 0; i < rise.Length; i++)
+        {
             Aggraded[i] += rise[i];
             volume += rise[i];
         }
         AggradedVolume += volume;
-        return rise;
+        return volume;
+    }
+
+    /// <summary>
+    /// Keeps one pass in the record: the ground rose by <paramref name="rises"/> (metres, after the pass's caps) out of what the
+    /// spread laid (<paramref name="laid"/>, its raw units at <paramref name="pass"/>'s kappa); the rise keeps the laid deposit's
+    /// grain and the share its own channel laid, and what the caps held back is booked (<see cref="LayTotals.HeldBack"/>).
+    /// <paramref name="totals"/> is where the spread sent the pass's load. Returns the volume risen.
+    /// </summary>
+    public float Keep(float[] rises, ChannelDeposit laid, DepositLedger pass, LayTotals totals)
+    {
+        int n = rises.Length;
+        GrainSum ??= new float[n];
+        if (laid.OwnRaw != null && OwnAggraded == null)
+        {
+            OwnAggraded = new float[n];
+            OwnGrainSum = new float[n];
+        }
+        float held = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float raw = laid.Raw[i];
+            if (raw <= 0f)
+                continue;
+            float offered = raw * pass.Kappa;
+            held += offered - rises[i];
+            if (rises[i] <= 0f)
+                continue;
+            float metresPerUnit = rises[i] / raw;
+            GrainSum[i] += laid.GrainSum[i] * metresPerUnit;
+            if (laid.OwnRaw != null)
+            {
+                OwnAggraded[i] += laid.OwnRaw[i] * metresPerUnit;
+                OwnGrainSum[i] += laid.OwnGrainSum[i] * metresPerUnit;
+            }
+        }
+        totals.Laid -= held;
+        totals.HeldBack += held;
+        Totals.Add(totals);
+        Passes++;
+        return Book(rises);
+    }
+
+    /// <summary>Adds a pass's sediment walk to the class record, weighted by the pass's share of the accumulation time.</summary>
+    public void KeepWalk(GrainLoads grains, float share, float eroded, float deposited, float atBase)
+    {
+        int k = grains.Count;
+        ClassSupplied ??= new float[k];
+        ClassDeposited ??= new float[k];
+        ClassOverbanked ??= new float[k];
+        ClassWashload ??= new float[k];
+        ClassExits ??= new float[k];
+        for (int i = 0; i < k; i++)
+        {
+            ClassSupplied[i] += grains.Supplied[i] * share;
+            ClassDeposited[i] += grains.Deposited[i] * share;
+            ClassOverbanked[i] += grains.Overbanked[i] * share;
+            ClassWashload[i] += grains.WashloadByClass[i] * share;
+            ClassExits[i] += grains.Exits[i] * share;
+        }
+        SuppliedByBed += grains.SuppliedByBed * share;
+        SuppliedByLooseSand += grains.SuppliedByLooseSand * share;
+        SuppliedByGouging += grains.SuppliedByGouging * share;
+        SuppliedByEntry += grains.SuppliedByEntry * share;
+        WalkEroded += eroded * share;
+        WalkDeposited += deposited * share;
+        WalkAtBase += atBase * share;
+    }
+
+    /// <summary>
+    /// The alluvium and grain layers, read from the record: every cell's deposit and its mean grain (0 fines to 1 gravel); the
+    /// alluvium layer leaves out cells thinner than <c>minThickness</c> (a display threshold of the layer only, rule R30). The own
+    /// layers are the same for the part each cell's own channel laid (null when not recorded).
+    /// </summary>
+    public void Layers(int cells, SedimentSettings p, out float[] alluvium, out float[] grainSize, out float[] ownAlluvium, out float[] ownGrainSize)
+    {
+        Read(Aggraded, GrainSum, cells, p.minThickness, out alluvium, out grainSize);
+        ownAlluvium = ownGrainSize = null;
+        if (OwnAggraded != null)
+            Read(OwnAggraded, OwnGrainSum, cells, p.minThickness, out ownAlluvium, out ownGrainSize);
+    }
+
+    private static void Read(float[] metres, float[] grainSum, int cells, float thinnest, out float[] layer, out float[] grain)
+    {
+        layer = new float[cells];
+        grain = new float[cells];
+        for (int i = 0; metres != null && i < cells; i++)
+        {
+            if (metres[i] < thinnest || metres[i] <= 0f)
+                continue;
+            layer[i] = metres[i];
+            grain[i] = Mathf.Clamp01(grainSum[i] / metres[i]);
+        }
     }
 }

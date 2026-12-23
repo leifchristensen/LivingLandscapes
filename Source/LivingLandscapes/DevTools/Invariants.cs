@@ -45,6 +45,7 @@ public static class Invariants
         MovingWaterFlows(map, summary);
         StandingAgrees(map, summary);
         GrainFinesDownstream(map, summary);
+        SedimentLaws(map, summary);
         Lakes(map, landform.ToArray(), sizeX, sizeZ, summary);
         JunctionsHold(map, summary);
         RockIslandsInRivers(map, summary);
@@ -165,7 +166,163 @@ public static class Invariants
     }
 
     /// <summary>
-    /// Invariant 9 (grain does not coarsen downstream, HYDRO-UNIFICATION S3 #186): walking each channel from its source to its mouth,
+    /// Invariants 15 to 20 (issue 379, owner decisions 2026-12-22): the sediment laws that replace "grain does not coarsen
+    /// downstream" (<see cref="SedimentChecks"/>). Each law has two lines with their own verdict, one on what the river walk
+    /// settled and one on what the laying step deposited, so a map that passes on "settled" and fails on "deposited" points at
+    /// the laying step, and an accepted break of one half never covers the other.
+    /// 15, 16: sediment types are conserved, one way down the size ladder (per cell, between cells, over the map).
+    /// 17, 18: a type settles, and is laid, only where the flow allows (the settling length law with the threshold of motion).
+    /// 19, 20: the load left after the bed takes its share is never coarser than the load that reached the cell (selective deposition).
+    /// </summary>
+    private static void SedimentLaws(Map map, StringBuilder summary)
+    {
+        RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
+        if (rivers == null || rivers.Channels.Count == 0)
+            return;
+        // The ground is built by several passes, each a river walk (what settled) and its laying step (what was deposited), on the
+        // routing the water had then; the walk of the finished network lays nothing (one laying, one record). The checks judge
+        // the last pass only (owner decision 2026-12-22): its walk for the "settled" lines, its laying step for the "deposited"
+        // ones; the "settled" lines also read the finished network's walk (owner 2026-12-22: "Check it too").
+        GrainLoads final = rivers.FinalGrains;
+        var passes = new List<LaidPass>();
+        if (rivers.LaidGrains != null || rivers.Laid != null)
+            passes.Add(new LaidPass { Grains = rivers.LaidGrains, Books = rivers.Laid });
+        string[] names =
+        {
+            "invariant 15 (settled: sediment types are conserved)",
+            "invariant 16 (deposited: sediment types are conserved)",
+            "invariant 17 (settled: a sediment type settles only where the flow allows)",
+            "invariant 18 (deposited: a sediment type is laid only where the flow allows)",
+            "invariant 19 (settled: the load left after the bed takes its share is never coarser than the load that arrived)",
+            "invariant 20 (deposited: the load left after the bed takes its share is never coarser than the load that arrived)",
+        };
+        bool kept = final?.Added != null && passes != null;
+        for (int i = 0; kept && i < passes.Count; i++)
+            kept = passes[i].Grains?.Added != null && passes[i].Books?.Offered != null;
+        if (!kept)
+        {
+            // Said, not left out: a missing line would read as "not failed".
+            foreach (string name in names)
+                summary.AppendLine($"{name}: not run | the sediment walk or a laying pass kept no books on this map");
+            return;
+        }
+        int sizeX = map.Size.x;
+        var classes = final.P.grains;
+        string Units(float[] byClass)
+        {
+            var parts = new List<string>();
+            for (int i = 0; i < byClass.Length; i++)
+                parts.Add($"{classes[i].name} {byClass[i]:0.######}");
+            return string.Join(", ", parts);
+        }
+        string Where(SedimentCheck r) => r.WorstCell >= 0
+            ? $" at {r.WorstCell % sizeX},{r.WorstCell / sizeX} ({classes[r.WorstClass].name})"
+            : r.WorstClass >= 0 ? $" ({classes[r.WorstClass].name})" : "";
+        string Part(string what, SedimentCheck r, string unit, string byClass) =>
+            $"{what}: {r.Breaks} of {r.Cells} break it" + (r.Breaks > 0 ? $", worst {r.Worst:0.######} {unit}{Where(r)}" : "") +
+            (byClass != null ? $", {byClass} {Units(r.ByClass)}" : "") +
+            (r.Skipped > 0 ? $", {r.Skipped} cells not measured (running water the walk recorded no flow for)" : "");
+        // The net per size (out minus in) is printed whether or not the ladder holds: a coarse size losing mass to a finer one
+        // keeps the ladder (grains wear down) but no law in the model wears grains today, so a figure other than 0 is worth seeing.
+        const string Net = "out minus in per size";
+
+        // Per line: the breaks and the full figures of every walk or pass measured (none is left out: the net per size, the cells
+        // not measured and the units with no size on record are worth seeing whether or not that pass breaks the law).
+        var counts = new List<string>[names.Length];
+        var details = new List<string>[names.Length];
+        var broken = new bool[names.Length];
+        for (int i = 0; i < names.Length; i++)
+        {
+            counts[i] = new List<string>();
+            details[i] = new List<string>();
+        }
+        void Keep(int line, string label, string detail, params SedimentCheck[] parts)
+        {
+            int breaks = 0;
+            foreach (SedimentCheck r in parts)
+                breaks += r.Breaks;
+            broken[line] |= breaks > 0;
+            counts[line].Add($"{label} {breaks}");
+            details[line].Add($"{label}: {detail}");
+        }
+        void Measure(string label, GrainLoads g, LaidBooks b)
+        {
+            SedimentCheck settled = SedimentChecks.ConservationSettled(g), handed = SedimentChecks.HandedOn(g, b);
+            Keep(0, label, Part("cells", settled, "units", Net) + "; " + Part("cells handed load", handed, "units", "handed on but never arrived"), settled, handed);
+            SedimentCheck settles = SedimentChecks.SettlesWhereFlowAllows(g);
+            Keep(2, label, Part("cells", settles, "units", settles.Breaks > 0 ? "beyond the law" : null), settles);
+            SedimentCheck walkFines = SedimentChecks.LoadCarriedOn(g);
+            Keep(4, label, Part("cells", walkFines, "of the load", walkFines.Breaks > 0 ? "carried on beyond its share" : null), walkFines);
+            if (b == null)
+                return;
+            SedimentCheck laid = SedimentChecks.ConservationLaid(b), totals = SedimentChecks.MapTotalsLaid(b);
+            Keep(1, label, Part("source cells", laid, "units", Net) + "; " + Part("sizes over the map", totals, "units", "on the ground and ended minus dropped") +
+                           (b.UnplacedNoClass > 0f ? $"; {b.UnplacedNoClass:0.###} units dropped with no size on record" : ""), laid, totals);
+            SedimentCheck lays = SedimentChecks.LaysWhereFlowAllows(g, b);
+            Keep(3, label, Part("running-water and seep cells", lays, "units", lays.Breaks > 0 ? "beyond the law" : null) +
+                           $"; report only, moved on for want of room (counted again at every cell it passes): {Units(SedimentChecks.MovedOnForWantOfRoom(b))}", lays);
+            SedimentCheck laidFines = SedimentChecks.LoadCarriedOn(g, b);
+            Keep(5, label, Part("cells", laidFines, "of the load", laidFines.Breaks > 0 ? "carried on beyond its share" : null) + LaidFiningDiagnosis(g, b, laidFines), laidFines);
+        }
+        // The finished network's walk lays nothing, so only the "settled" lines read it (owner 2026-12-22: check it too).
+        if (passes.Count > 0)
+            Measure("last pass", passes[0].Grains, passes[0].Books);
+        Measure("finished network (lays nothing)", final, null);
+        for (int i = 0; i < names.Length; i++)
+        {
+            // No laying pass ran (the feedback passes are switched off): nothing was deposited, said and not left out.
+            if (counts[i].Count == 0)
+                summary.AppendLine($"{names[i]}: not run | no pass laid sediment on this map (the feedback passes are off), so there is no deposit to measure");
+            else
+                summary.AppendLine($"{names[i]}: {(broken[i] ? "FAIL" : "ok")} | {string.Join(" | ", details[i])}");
+        }
+    }
+
+    /// <summary>
+    /// Diagnosis for invariant 20 (the fining check on the laying step) (measurement only): of the cells that break it, how many picked up sediment
+    /// from their own ground (and how much of their load that was), how many had load the laws said to lay that found no room, and
+    /// how many had load carried to them because it found no room upstream.
+    /// </summary>
+    private static string LaidFiningDiagnosis(GrainLoads g, LaidBooks b, SedimentCheck laidFines)
+    {
+        if (laidFines.Breaks == 0)
+            return "";
+        int k = g.Count, eroding = 0, noRoom = 0, carriedIn = 0, neither = 0, still = 0;
+        double pickedShare = 0;
+        // Per size at the breaking cells: what the laws said to lay and what the ground took (the rest found no room).
+        double[] due = new double[k], took = new double[k];
+        foreach (int c in laidFines.BreakCells)
+        {
+            float added = 0f, load = 0f, refused = 0f, carried = 0f;
+            for (int i = 0; i < k; i++)
+            {
+                if (g.Walked[c])
+                {
+                    added += g.Added[i][c];
+                    load += g.DropLoad[i][c];
+                }
+                refused += Mathf.Max(0f, b.Due[i][c] - b.Laid[i][c]);
+                carried += b.Carried[i][c];
+                due[i] += b.Due[i][c];
+                took[i] += b.Laid[i][c];
+            }
+            bool wantsRoom = refused > SedimentChecks.RoundingGuard(load), gotCarried = carried > SedimentChecks.RoundingGuard(load);
+            if (added > SedimentChecks.RoundingGuard(load))
+            {
+                eroding++;
+                pickedShare += load > 0f ? added / load : 0f;
+            }
+            if (wantsRoom) noRoom++;
+            if (gotCarried) carriedIn++;
+            if (!wantsRoom && !gotCarried) neither++;
+            if (b.Kind[c] == LaidBooks.StillWater) still++;
+        }
+        return $"; of the {laidFines.BreakCells.Count} cells that break it: {noRoom} had sediment due to be laid that found no room, {carriedIn} received sediment that found no room upstream, " +
+               $"{neither} neither; {eroding} picked up sediment from their own ground (on average {(eroding > 0 ? 100.0 * pickedShare / eroding : 0):0.#}% of their load), {still} are still water; at those cells the ground took, of what was due per size: {string.Join(", ", System.Linq.Enumerable.Range(0, k).Select(i => $"{g.P.grains[i].name} {took[i]:0.##} of {due[i]:0.##}"))}";
+    }
+
+    /// <summary>
+    /// Old check 9, report only since issue 379 (grain does not coarsen downstream, HYDRO-UNIFICATION S3 #186): walking each channel from its source to its mouth,
     /// the running mean of the deposit grain index must not climb above the lowest mean already passed by more than
     /// <see cref="SedimentSettings.coarsenTolerance"/>. A river drops its gravel first and its sand and fines last, so its deposits
     /// fine toward the mouth; gravel turning up downstream of sand breaks the settling order. The running mean restarts where another
@@ -185,7 +342,7 @@ public static class Invariants
         if (rivers.OwnGrainSize == null || rivers.OwnAlluvium == null)
         {
             // Said, not left out: a missing line would read as "not failed" (L17 review).
-            summary.AppendLine("invariant 9 (grain does not coarsen downstream): not measured | the channels' own deposits were not recorded on this map");
+            summary.AppendLine("old check 9, report only (grain does not coarsen downstream): not measured | the channels' own deposits were not recorded on this map");
             return;
         }
         float tolerance = new SedimentSettings().coarsenTolerance;
@@ -194,6 +351,20 @@ public static class Invariants
         var inflow = new bool[rivers.ChannelOf.Length];
         int measured = 0, coarsening = 0, worstChannel = -1, nearMouth = 0, flaggedReceiving = 0, worstPeakAt = -1, worstLen = 0;
         float worst = 0f;
+        // The trial beside this check (owner 2026-12-18): see TrialCoarsening. Its own counts; it changes nothing above.
+        GrainLoads final = rivers.FinalGrains;
+        float[] pull = null;
+        bool[] trialInflow = null;
+        if (final?.Speed != null && final.Walked != null && final.Donors != null)
+        {
+            pull = new float[rivers.ChannelOf.Length];
+            for (int c = 0; c < pull.Length; c++)
+                pull[c] = final.Walked[c] ? final.Speed[c] : float.NaN;
+            trialInflow = new bool[pull.Length];
+        }
+        int trialMeasured = 0, trialFlagged = 0, trialWorstChannel = -1, trialAlsoFlagged = 0, trialWorstAt = -1;
+        float trialWorst = 0f;
+        var trialNames = new StringBuilder();
         List<int> worstCells = null;
         var detail = new StringBuilder();
         for (int k = 0; k < rivers.Channels.Count; k++)
@@ -240,6 +411,32 @@ public static class Invariants
             }
             int worstAt;
             float rise = GrainLoads.WorstDownstreamCoarsening(cells, rivers.OwnGrainSize, rivers.OwnAlluvium, inflow, out worstAt, new SedimentSettings().minDepositShare, new SedimentSettings().depositGapCells);
+            if (pull != null)
+            {
+                // The plan's junctions and the cells the walk itself hands a second load to.
+                foreach (int c in cells)
+                    trialInflow[c] = inflow[c] || final.Donors[c] > 1;
+                float trial = GrainLoads.WorstCoarseningUnderWeakerWater(cells, rivers.OwnGrainSize, rivers.OwnAlluvium, trialInflow, pull, out int trialAt,
+                    new SedimentSettings().minDepositShare, new SedimentSettings().depositGapCells);
+                if (!float.IsNaN(trial))
+                {
+                    trialMeasured++;
+                    if (trial > tolerance)
+                    {
+                        trialFlagged++;
+                        if (!float.IsNaN(rise) && rise > tolerance)
+                            trialAlsoFlagged++;
+                        if (trialFlagged <= 6)
+                            trialNames.Append($" ch{k}({trial:F2} at ({cells[trialAt] % map.Size.x},{cells[trialAt] / map.Size.x}), speed {pull[cells[trialAt]]:F2})");
+                    }
+                    if (trial > trialWorst)
+                    {
+                        trialWorst = trial;
+                        trialWorstChannel = k;
+                        trialWorstAt = cells[trialAt];
+                    }
+                }
+            }
             if (float.IsNaN(rise))
                 continue;
             measured++;
@@ -274,7 +471,10 @@ public static class Invariants
                 worstCells = cells;
             }
         }
-        summary.AppendLine($"invariant 9 (grain does not coarsen downstream): {(coarsening == 0 ? "ok" : "FAIL")} | {measured} of {rivers.Channels.Count} channels with deposits measured, " +
+        // Report only since issue 379 (owner decision 2026-12-22): a finer deposit upstream of a coarser one breaks no law, so this
+        // tendency no longer passes or fails a map; invariants 15 to 20 (SedimentLaws) do. The line avoids the words the battery
+        // reads as a verdict.
+        summary.AppendLine($"old check 9, report only (grain does not coarsen downstream): {(coarsening == 0 ? "within" : "over")} its old limit | {measured} of {rivers.Channels.Count} channels with deposits measured, " +
                            $"running mean grain climbs at most {worst:F2} over the {tolerance:F2} allowed" +
                            $"{(worstChannel >= 0 ? $" (channel {worstChannel}, width {rivers.Channels[worstChannel].NominalWidth:F0})" : "")}" +
                             $"{(coarsening == 0 ? "" : $"; diagnosis: worst climb peaks {Mathf.Max(worstLen - 1 - worstPeakAt, 0)} walk cells above channel {worstChannel}'s mouth of {worstLen} cells, " +
@@ -282,11 +482,39 @@ public static class Invariants
                             (detail.Length > 0 ? $"; flagged:{detail}" : "") +
                             $"; profile of ch{worstChannel} (source to mouth, < marks the peak of the climb, * a junction cell): " +
                             GrainProfile(rivers, worstCells, worstPeakAt, inflow))}");
+        // The trial's own line. The words "ok" and "FAIL" are kept out of it on purpose: it is not a gate, and the battery's
+        // pass/fail report reads those words.
+        if (pull != null)
+            summary.AppendLine($"trial 9b (grain coarsens only where the water is stronger; reported beside invariant 9, not a gate): " +
+                               $"{(trialFlagged == 0 ? "clear" : "flagged")} | {trialMeasured} channels measured, {trialFlagged} flagged over the same {tolerance:F2}" +
+                               $" ({trialAlsoFlagged} of them also flagged by invariant 9, which flags {coarsening}), worst {trialWorst:F2}" +
+                               (trialWorstChannel >= 0 ? $" (channel {trialWorstChannel} at ({trialWorstAt % map.Size.x},{trialWorstAt / map.Size.x}))" : "") +
+                               (trialNames.Length > 0 ? $"; flagged:{trialNames}" : "") +
+                               "; strength is the finished network's water speed, while the deposits were laid over the passes");
         // Its own line, so the line above stays as it was (grain order 4, #186: measurement only). Printed for the worst channel
         // whether or not it fails, so a map that passes by a small margin can be compared with one that fails.
         if (worstCells != null && worstPeakAt >= 0 && rivers.FinalGrains?.Slope != null)
-            summary.AppendLine($"invariant 9 cells around the peak (#186 grain order 4, ch{worstChannel} climb {worst:F2}, {(worst > tolerance ? "FAIL" : "ok")}): " +
-                               PeakTable(rivers, worstCells, worstPeakAt, inflow, map.Size.x));
+            summary.AppendLine($"old check 9 cells around the peak (#186 grain order 4, ch{worstChannel} climb {worst:F2}, {(worst > tolerance ? "over" : "within")} its old limit): " +
+                               PeakTable(rivers, worstCells, worstPeakAt, inflow, map.Size.x) + ReachStart(rivers, worstCells, inflow, map.Size.x));
+    }
+
+    /// <summary>
+    /// The cell the climbing reach starts at: its own deposit against the thickness below which the check ignores a deposit, and what
+    /// the sediment walk itself dropped there (nothing: the bed only spread there from a neighbour). Measurement only.
+    /// </summary>
+    private static string ReachStart(RiverSystem rivers, List<int> cells, bool[] inflow, int sizeX)
+    {
+        var settings = new SedimentSettings();
+        GrainLoads.WorstDownstreamCoarsening(cells, rivers.OwnGrainSize, rivers.OwnAlluvium, inflow, out _, out int start, out float cutOff,
+            settings.minDepositShare, settings.depositGapCells);
+        if (start < 0)
+            return "";
+        int c = cells[start];
+        float dropped = 0f;
+        foreach (float[] deposit in rivers.FinalGrains.Deposit)
+            dropped += deposit[c];
+        return $"; the reach starts {start} cells from the source at ({c % sizeX},{c / sizeX}) with {rivers.OwnAlluvium[c] * 100f:F1} cm of grain " +
+               $"{rivers.OwnGrainSize[c]:F2} (deposits under {cutOff * 100f:F1} cm are ignored; the walk dropped {dropped:G3} there)";
     }
 
     /// <summary>Cells either side of a climb's peak in <see cref="PeakTable"/>.</summary>
@@ -365,6 +593,8 @@ public static class Invariants
             // What invariant 9 walks since L17: the part of that bed the channel itself laid.
             bool own = rivers.OwnAlluvium != null && rivers.OwnAlluvium[c] > 0f;
             rows.Append(own ? $" | {rivers.OwnGrainSize[c]:F2}, {rivers.OwnAlluvium[c] * 100f:F0}" : " | -");
+            if (g.HollowDepth != null && g.HollowDepth[c] > 0.01f)
+                rows.Append($" | in a filled hollow {g.HollowDepth[c]:F2} m deep");
             rows.Append(i == at ? " <peak;" : ";");
         }
         string Means(int side) => count[side] == 0 ? "no walked cells"
@@ -562,7 +792,7 @@ public static class Invariants
     /// <summary>
     /// Invariant 14: a world river's discharge reaches its exit (conservation of water). Each river's water is followed down
     /// the final routing (<see cref="WorldDischarge"/>); the share ending in the exit crossing, the connected stretch of water
-    /// on the map edge where the world course leaves (for a sea exit also the delta's distributaries), must be 1 within
+    /// on the map edge where the world course leaves (for a sea exit also any water ending in the map's open sea, owner decision 2026-12-22), must be 1 within
     /// rounding. The model takes no lake, seepage or evaporation loss from a world river's water, and the line says so.
     /// </summary>
     private static void WorldDischargeReachesExit(Map map, StringBuilder summary)
@@ -590,7 +820,7 @@ public static class Invariants
             if (!all)
             {
                 // The largest places the rest ends up, for the diagnosis.
-                var lost = river.Ends.FindAll(e => !crossing.Contains(e.cell) && !(rivers.WorldExitSea != null && rivers.WorldExitSea[e.cell] && !e.strayed));
+                var lost = river.Ends.FindAll(e => !crossing.Contains(e.cell) && !(rivers.WorldExitSea != null && rivers.WorldExitSea[e.cell]));
                 lost.Sort((a, b) => b.water.CompareTo(a.water));
                 foreach ((int cell, double water, bool _) in lost.GetRange(0, System.Math.Min(3, lost.Count)))
                     shares.Append($", {water / river.Discharge:F3} ends at ({cell % sizeX}, {cell / sizeX})");
@@ -794,8 +1024,10 @@ public static class Invariants
                 exits++;
                 Vector2 end = plan.Main[plan.Main.Count - 1];
                 bool atEdge = !Inside(map, end) || NearEdge(map, end, EdgeBand);
-                // An expected sea exit must reach ocean water on the map: the coast's sea cells include the beach band.
-                bool atSea = expectSea ? NearOcean(map, end, 3) : NearSea(map, sea, end, 3);
+                // An expected sea exit must reach ocean water on the map: the coast's sea cells include the beach band. Checked on the
+                // drawn map, after every deposit is laid: the river's own water must run on into the ocean, so a sand flat or bar laid
+                // across the channel's end (which leaves ocean a few cells away but the river closed off) fails.
+                bool atSea = expectSea ? WaterReachesOcean(map, plan.Main) : NearSea(map, sea, end, 3);
                 bool side = !expectSea && Vector2.Dot((end - centre).normalized, expectHeading) >= SideDot;
                 if (atSea || (atEdge && side))
                     exitsOk++;
@@ -851,17 +1083,42 @@ public static class Invariants
     /// <summary>Dot product of unit directions from the map centre above which a river counts as being on the world's side (about 60 degrees).</summary>
     private const float SideDot = 0.5f;
 
-    /// <summary>True when ocean water lies within <paramref name="reach"/> cells of the point, as the map was built.</summary>
-    private static bool NearOcean(Map map, Vector2 v, int reach)
+    /// <summary>
+    /// True when the drawn water of a river reaches ocean terrain: from the last point of <paramref name="course"/> whose terrain is
+    /// water (walking back from its end), water cells joined side by side are followed until an ocean cell is met. Land between the
+    /// river's water and the sea (a deposit laid across the mouth) stops the walk.
+    /// </summary>
+    private static bool WaterReachesOcean(Map map, List<Vector2> course)
     {
-        int cx = Mathf.RoundToInt(v.x), cz = Mathf.RoundToInt(v.y);
-        for (int dz = -reach; dz <= reach; dz++)
+        IntVec3 start = IntVec3.Invalid;
+        for (int k = course.Count - 1; k >= 0 && !start.IsValid; k--)
         {
-            for (int dx = -reach; dx <= reach; dx++)
+            var c = new IntVec3(Mathf.RoundToInt(course[k].x), 0, Mathf.RoundToInt(course[k].y));
+            if (c.InBounds(map) && map.terrainGrid.TerrainAt(c).IsWater)
+                start = c;
+        }
+        if (!start.IsValid)
+            return false;
+        var seen = new bool[map.Size.x * map.Size.z];
+        var queue = new Queue<IntVec3>();
+        queue.Enqueue(start);
+        seen[map.cellIndices.CellToIndex(start)] = true;
+        while (queue.Count > 0)
+        {
+            IntVec3 c = queue.Dequeue();
+            TerrainDef t = map.terrainGrid.TerrainAt(c);
+            if (t.IsOcean)
+                return true;
+            foreach (IntVec3 d in GenAdj.CardinalDirections)
             {
-                var c = new IntVec3(cx + dx, 0, cz + dz);
-                if (c.InBounds(map) && map.terrainGrid.TerrainAt(c).IsOcean)
-                    return true;
+                IntVec3 q = c + d;
+                if (!q.InBounds(map))
+                    continue;
+                int i = map.cellIndices.CellToIndex(q);
+                if (seen[i] || !map.terrainGrid.TerrainAt(q).IsWater)
+                    continue;
+                seen[i] = true;
+                queue.Enqueue(q);
             }
         }
         return false;

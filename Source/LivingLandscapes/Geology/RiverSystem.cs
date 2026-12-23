@@ -89,8 +89,8 @@ public class RiverSystem
     public float[] OwnAlluvium, OwnGrainSize;
 
     /// <summary>
-    /// Metres the feedback passes raised the ground with the channels' deposits (<see cref="DepositLedger.Aggraded"/>); that rise is
-    /// part of the landform already, so soil depth counts <see cref="Alluvium"/> only beyond it.
+    /// Metres the feedback passes raised the ground with the channels' deposits (<see cref="DepositLedger.Aggraded"/>); every cell's deposit,
+    /// the traces thinner than the alluvium layer shows included.
     /// </summary>
     public float[] Aggraded;
 
@@ -142,6 +142,17 @@ public class RiverSystem
     /// Nothing reads it back into the map.
     /// </summary>
     public GrainLoads FinalGrains;
+
+    /// <summary>
+    /// Measurement only (issue 379): what the last pass's laying step was offered, laid and sent on per grain class and source cell,
+    /// for the sediment checks (invariants 15 to 20, <see cref="SedimentChecks"/>). The sediment is laid by the passes; the checks
+    /// judge the last one (owner decision 2026-12-22), with its own river walk (<see cref="LaidGrains"/>). Null until the layers
+    /// are built, or when no pass ran. Nothing reads it back into the map.
+    /// </summary>
+    public LaidBooks Laid;
+
+    /// <summary>Measurement only (issue 379): the river walk of the last pass, whose laying step <see cref="Laid"/> records. Null when no pass ran.</summary>
+    public GrainLoads LaidGrains;
 
     /// <summary>
     /// Measurement only (#186 grain order 4): ground and water surface before the first feedback (aggradation) pass and after

@@ -1,0 +1,434 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+
+  <!--
+    Frost-sensitive plants (#299, rule R20 replaced). RimWorld already has the mechanism: a plant drops its leaves when the air
+    is colder than its minimum growth temperature minus 10 to 18 K, and a plant with dieIfLeafless then dies; any other plant
+    just overwinters leafless. Vanilla sets that flag on crops and its planted cocoa tree only, so wild tropical trees and succulents would survive any
+    winter. This patch sets the flag on species that frost or chilling kills in nature (literature in each comment; peers for
+    fictional plants and for other mods' plants of the same species or genus). The map generator reads the same flag
+    (PlantEcologyDef.ColdSurvival), so what stands on a generated map is what survives in play. A mod's plant not listed keeps
+    its own setting; add it here or in your own patch with the same operation. Each entry is skipped if the plant is not installed.
+    Audited against published cold tolerance on 2026-12-18 (sources in each note; most read from search summaries, the NC State
+    Extension pages opened). Taken off after the audit: peyote (survived -14 C in the field, Terry 2011), bunny-ears cactus
+    (sources range from -1 to -18 C), sweet orange (hardened trees take about -7 C), and the game's fictional chokevine and
+    rat palm (no published figure for their peers). Not listed because vanilla already marks it: the cocoa tree.
+  -->
+
+  <!-- Plant_TreeTeak: Tectona grandis: USDA zone 10-12; can be killed near 3 C, by frost when young (Plants For A Future; Yale ELTI) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreeTeak"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreeTeak"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeTeak"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeTeak"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_TreeCecropia: Cecropia peltata: USDA zone 10-11, takes only brief chill above freezing; frost kills (Floridata) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreeCecropia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreeCecropia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeCecropia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeCecropia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_TreePalm: coconut-type palm (Cocos nucifera): chilling injury below 10 C, prolonged 0-3 C rots the trunk; one growing point, so the whole palm dies (University of Florida ENH-92) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreePalm"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreePalm"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreePalm"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreePalm"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_CoconutPalm: Cocos nucifera: as the vanilla palm -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_CoconutPalm"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_CoconutPalm"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_CoconutPalm"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_CoconutPalm"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_Alocasia: Alocasia: freezing kills the top; it regrows from the base where winters are mild (University of Florida FP033). Marked on the owner's decision 2026-12-18: the game has no die-back-and-regrow state -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_Alocasia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_Alocasia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_Alocasia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_Alocasia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_Clivia: Clivia miniata: USDA zone 9-11, hardy to about -4 C (NC State Extension; Desert-Tropicals) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_Clivia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_Clivia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_Clivia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_Clivia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_SaguaroCactus: Carnegiea gigantea: survives a brief -8 C, killed by about a day of continuous freezing (Shreve 1911; US National Park Service). Frost sets its range; the game kills it a few degrees warmer (owner 2026-12-18: stays marked) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_SaguaroCactus"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_SaguaroCactus"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_SaguaroCactus"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_SaguaroCactus"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_TreeDrago: Dracaena draco: USDA zone 9b-12, hardy to about -5 C; another database lists it as not frost tolerant (Desert-Tropicals; AUB) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreeDrago"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreeDrago"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeDrago"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeDrago"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_TreeBamboo: giant tropical bamboo (Dendrocalamus): severe damage below 0 C, about -1 to -4 C (grower source only; no published figure found) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_TreeBamboo"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_TreeBamboo"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeBamboo"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_TreeBamboo"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_Rafflesia: Rafflesia: no frost figure published; lowland rainforest parasite, habitat mean 24-30 C (peer-based) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_Rafflesia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_Rafflesia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_Rafflesia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_Rafflesia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_NightRafflesia: fictional, peer of Rafflesia (peer-based) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_NightRafflesia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_NightRafflesia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_NightRafflesia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_NightRafflesia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_PebbleCactus: Lithops-type stone plant: tolerates 2-3 C, not frost hardy (RHS trial notes; SANBI) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_PebbleCactus"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_PebbleCactus"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_PebbleCactus"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_PebbleCactus"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- Plant_PincushionCactus: Mammillaria: the genus is cold-intolerant; the hardiest species (M. heyderi) takes about -12 C (NC State Extension) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Plant_PincushionCactus"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Plant_PincushionCactus"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="Plant_PincushionCactus"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Plant_PincushionCactus"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_BananaTree: Musa acuminata (dessert banana): USDA zone 10-11; frost kills the top and the rhizome can resprout (NC State Extension). Marked on the owner's decision 2026-12-18: the game has no die-back-and-regrow state -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_BananaTree"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_BananaTree"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_BananaTree"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_BananaTree"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_AloeVera: Aloe vera: USDA zone 10a-12b (NC State Extension) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_AloeVera"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_AloeVera"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_AloeVera"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_AloeVera"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_AloeVera: Aloe vera: as above -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_AloeVera"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_AloeVera"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_AloeVera"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_AloeVera"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_SnakePlant: Dracaena trifasciata: USDA zone 10a-12b, tolerates about 10 C (NC State Extension) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_SnakePlant"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_SnakePlant"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_SnakePlant"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_SnakePlant"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_JadePlant: Crassula ovata: may take light frost, killed by freezing (University of Wisconsin Extension) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_JadePlant"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_JadePlant"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_JadePlant"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_JadePlant"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_Echeveria: Echeveria: not truly frost hardy; E. elegans and E. agavoides about -4 to -7 C (NC State Extension) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_Echeveria"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_Echeveria"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_Echeveria"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_Echeveria"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_FairyWashboard: Haworthiopsis attenuata: USDA zone 9a-11b, not frost-tolerant (NC State Extension) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_FairyWashboard"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_FairyWashboard"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_FairyWashboard"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_FairyWashboard"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_PincushionPlant: Mammillaria: as the vanilla pincushion cactus -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_PincushionPlant"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_PincushionPlant"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_PincushionPlant"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_PincushionPlant"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VPEF_Plant_Saintpaulia: Saintpaulia (African violet): USDA zone 11a-12b, stunted below about 15 C, frost tender (NC State Extension) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VPEF_Plant_Saintpaulia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VPEF_Plant_Saintpaulia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VPEF_Plant_Saintpaulia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VPEF_Plant_Saintpaulia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VPEF_Plant_Strelitzia: Strelitzia reginae: USDA zone 10-11, takes about -4 C briefly (University of Florida ENH-79) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VPEF_Plant_Strelitzia"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VPEF_Plant_Strelitzia"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VPEF_Plant_Strelitzia"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VPEF_Plant_Strelitzia"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_Plant_Schlumbergera: Schlumbergera (Christmas cactus): minimum 13-15 C, cannot tolerate frost (University of Wisconsin Extension) -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_Plant_Schlumbergera"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_Plant_Schlumbergera"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_Schlumbergera"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_Plant_Schlumbergera"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_TreeMango: Mangifera indica: young trees damaged at -0.5 C, seedlings killed at -3 to -5 C (Florida State Horticultural Society 1983). A planted tree, marked on the owner's decision 2026-12-18 -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_TreeMango"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_TreeMango"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_TreeMango"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_TreeMango"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+  <!-- VCE_TreeAvocado: Persea americana: tropical (West Indian) types are frost-tender; the hardiest (Mexican) type is killed at -7 to -10 C (Florida State Horticultural Society 1983). A planted tree, marked on the owner's decision 2026-12-18 -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="VCE_TreeAvocado"]/plant</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="VCE_TreeAvocado"]/plant/dieIfLeafless</xpath>
+      <match Class="PatchOperationReplace">
+        <xpath>/Defs/ThingDef[defName="VCE_TreeAvocado"]/plant/dieIfLeafless</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="VCE_TreeAvocado"]/plant</xpath>
+        <value><dieIfLeafless>true</dieIfLeafless></value>
+      </nomatch>
+    </match>
+  </Operation>
+
+</Patch>

@@ -72,6 +72,27 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
                 Log.Warning($"[LivingLandscapes] -ll-tile: {text} is not a settleable tile of this world ({(reason.Length > 0 ? reason.ToString() : "no such tile")}); " +
                             $"keeping the random start tile {Find.GameInitData.startingTile}. Check the world seed and settings match the world the tile came from.");
         }
+        // "-ll-natural-biome=Tundra": start on a tile the world itself gave that biome, so its climate, seasons and
+        // neighbours belong to it (a forced biome keeps the random tile's latitude and seasons). The same tile for a seed.
+        if (GenCommandLine.TryGetCommandLineArg("ll-natural-biome", out string natural) && DefDatabase<BiomeDef>.GetNamedSilentFail(natural) is { } wanted)
+        {
+            int count = Find.WorldGrid.Surface.TilesCount, offset = Rand.RangeSeeded(0, count, Find.World.info.Seed);
+            PlanetTile found = PlanetTile.Invalid;
+            for (int k = 0; k < count && !found.Valid; k++)
+            {
+                var candidate = new PlanetTile((offset + k) % count, Find.WorldGrid.Surface.LayerID);
+                if (Find.WorldGrid[candidate].PrimaryBiome == wanted && TileFinder.IsValidTileForNewSettlement(candidate))
+                    found = candidate;
+            }
+            if (found.Valid)
+            {
+                Find.GameInitData.startingTile = found;
+                Tile tile = Find.WorldGrid[found];
+                Log.Message($"[LivingLandscapes] Quicktest natural {natural} tile {found.tileId}: {tile.hilliness}, {tile.elevation:F0} m, rain {tile.rainfall:F0} mm, {tile.temperature:F0} C.");
+            }
+            else
+                Log.Warning($"[LivingLandscapes] -ll-natural-biome: this world has no settleable {natural} tile; keeping the random start tile.");
+        }
         if (GenCommandLine.TryGetCommandLineArg("ll-map-size", out string size) && int.TryParse(size, out int mapSize) && mapSize >= 50)
             Find.GameInitData.mapSize = mapSize;
     }
@@ -156,7 +177,7 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
 
     /// <summary>
     /// "-ll-coast" (or "-ll-coast=North|East|South|West": the sea lies that way) makes a neighbour ocean. "-ll-rivers=
-    /// Creek,River,~HugeRiver" ("-" skips a neighbour) replaces the tile's river links, one per land neighbour in order; a name prefixed "~"
+    /// Creek,River,~HugeRiver" ("-" skips a neighbour) replaces the tile's river links, one per land neighbour in order (with a coast: the neighbours farthest from the sea first); a name prefixed "~"
     /// links to the ocean (a river mouth; needs -ll-coast). The tile's Coast and river mutators then follow from this as
     /// world generation assigns them (<c>WorldGenStep_Mutators</c>): Coast for a coastal tile; RiverDelta for a coastal
     /// tile with more than two links, Headwater for one link, RiverConfluence for more than two, else River. This mirrors
@@ -172,6 +193,15 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
             Find.WorldGrid.GetTileNeighbors(start, near);
             foreach (PlanetTile n in near)
                 Find.WorldGrid[n].PrimaryBiome = otherBiome;
+            // "-ll-neighbour-rainfall=250" (mm) and "-ll-neighbour-temperature=18" (C): the first neighbour's climate, so a border
+            // lies where the climate really changes (a ring of identical neighbours gives no direction to slide in).
+            if (near.Count > 0)
+            {
+                if (TryFloat("ll-neighbour-rainfall", out float nr))
+                    Find.WorldGrid[near[0]].rainfall = nr;
+                if (TryFloat("ll-neighbour-temperature", out float nt))
+                    Find.WorldGrid[near[0]].temperature = nt;
+            }
         }
         // "-ll-roads=DirtRoad,DirtRoad": one road link per neighbour, in order.
         if (GenCommandLine.TryGetCommandLineArg("ll-roads", out string roadList) && tile is SurfaceTile roadTile)
@@ -204,6 +234,13 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
             sea.PrimaryBiome = BiomeDefOf.Ocean;
             sea.elevation = -100f;
             neighbours.Remove(ocean);
+            // Rivers come from inland: the land neighbours are taken farthest from the sea first (ties keep their order). In a
+            // generated world a tile beside the sea sends its river into the sea, not sideways into the next coastal tile, so a
+            // forced river from the neighbour next to the ocean one would enter the map beside the shore with no river behind it.
+            float seaHeading = Find.WorldGrid.GetHeadingFromTo(start, ocean);
+            neighbours = neighbours
+                .Select((n, order) => (n, order, away: UnityEngine.Mathf.Round(UnityEngine.Mathf.Abs(UnityEngine.Mathf.DeltaAngle(seaHeading, Find.WorldGrid.GetHeadingFromTo(start, n))) / 30f)))
+                .OrderByDescending(t => t.away).ThenBy(t => t.order).Select(t => t.n).ToList();
         }
         if (rivers && tile is SurfaceTile surface)
         {

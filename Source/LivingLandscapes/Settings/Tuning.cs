@@ -11,7 +11,7 @@ namespace LivingLandscapes.Settings;
 /// <summary>
 /// Player overrides of the generation tuning (the constants and multipliers in the geology's equations, set in XML on
 /// LL_Landform's <see cref="GeologyGenerationExtension"/>). Every number, switch and range in that tuning is found by reflection
-/// and named by its path ("terrainChannels.feedback.aggradationShare"); overrides are kept in the mod's settings as text by
+/// and named by its path ("terrainChannels.feedback.passes"); overrides are kept in the mod's settings as text by
 /// path, applied to the live tuning at startup and whenever one changes, so the next map generated uses them.
 /// </summary>
 public static class Tuning

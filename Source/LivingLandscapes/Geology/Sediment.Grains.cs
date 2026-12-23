@@ -54,6 +54,9 @@ public sealed class GrainLoads
     /// </summary>
     public float[] Slope, PickedUp, CarriedIn;
 
+    /// <summary>How much deeper (m) the water stands than the channel dug there: over 0 inside a hollow the routing filled (diagnosis only).</summary>
+    public float[] HollowDepth;
+
     /// <summary>Measurement only (#186): per cell, how many walked cells hand their load to it (main or second way); more than
     /// one is a junction of the routing network. Any walked network cell counts, so a one-cell side rill counts as a donor. The
     /// main-way receiver is counted even when it was already walked (routing changed after a split): that load is added to a cell
@@ -313,6 +316,18 @@ public sealed class GrainLoads
     /// <inheritdoc cref="DropCapacity"/>
     public float[][] DropLoad;
 
+    /// <summary>
+    /// Measurement only (issue 379, the sediment checks <see cref="SedimentChecks"/>): per class and cell of the last walk
+    /// ([class][cell], budget units), the load the cell itself added (erosion, entry, gouged ground, loose sand), the load it handed
+    /// on by the main way (at the end of the network: the load that left it) and by the second way; and the receivers the walk
+    /// followed. With <see cref="DropLoad"/> (arrived plus added), <see cref="Deposit"/> and <see cref="Overbank"/> these are the
+    /// books of every cell: arrived + added = settled + flooded + handed on. Nothing reads them back into the map.
+    /// </summary>
+    public float[][] Added, Onward, OnwardSecond;
+
+    /// <inheritdoc cref="Added"/>
+    public int[] WalkReceiver;
+
     /// <summary>The second ways and their shares the last walk divided its load by (null when it had none); the bypass divides the same way.</summary>
     public int[] WalkSecondary;
 
@@ -467,8 +482,18 @@ public sealed class GrainLoads
     /// a flagged climb sits at the channel's mouth or mid-channel (#186 diagnosis).
     /// </summary>
     public static float WorstDownstreamCoarsening(List<int> cellsDownstream, float[] grain, float[] deposit, bool[] inflow, out int worstAt,
-        float minShare = 0f, int gapCells = 0)
+        float minShare = 0f, int gapCells = 0) =>
+        WorstDownstreamCoarsening(cellsDownstream, grain, deposit, inflow, out worstAt, out _, out _, minShare, gapCells);
+
+    /// <summary>
+    /// The same rule, also reporting for the diagnosis where the reach with the worst climb starts (<paramref name="reachStart"/>, an
+    /// index in the walk, -1 if nothing climbs) and the thickness (m) below which a deposit is ignored (<paramref name="cutOff"/>).
+    /// </summary>
+    public static float WorstDownstreamCoarsening(List<int> cellsDownstream, float[] grain, float[] deposit, bool[] inflow, out int worstAt,
+        out int reachStart, out float cutOff, float minShare, int gapCells)
     {
+        int firstOfReach = -1;
+        reachStart = -1;
         float sum = 0f, lowest = float.MaxValue, worst = 0f, thickest = 0f;
         int skipped = 0;
         // A deposit of a few centimetres beside one of several metres is the thin edge where the flow picks up or drops its load, not
@@ -478,6 +503,7 @@ public sealed class GrainLoads
         if (minShare > 0f)
             foreach (int cell in cellsDownstream)
                 thickest = Mathf.Max(thickest, deposit[cell]);
+        cutOff = minShare * thickest;
         int seen = 0, reach = 0, at = -1, i = -1;
         bool pendingReset = false;
         foreach (int c in cellsDownstream)
@@ -510,6 +536,8 @@ public sealed class GrainLoads
                 lowest = float.MaxValue;
                 pendingReset = false;
             }
+            if (reach == 0)
+                firstOfReach = i;
             sum += grain[c];
             seen++;
             reach++;
@@ -519,7 +547,78 @@ public sealed class GrainLoads
             {
                 worst = mean - lowest;
                 at = i;
+                reachStart = firstOfReach;
             }
+        }
+        worstAt = at;
+        return seen < 2 ? float.NaN : worst;
+    }
+
+    /// <summary>
+    /// Trial beside invariant 9 (owner 2026-12-18; reported, not a pass/fail gate): the same walk, the same running mean, the
+    /// same reaches and the same thin-deposit and gap rules as <see cref="WorstDownstreamCoarsening(List{int},float[],float[],bool[],out int,out int,out float,float,int)"/>,
+    /// but a climb only counts against water that was at least as strong. What a river lays at a cell follows the water's pull
+    /// on the bed there, not the distance from the source: where the water speeds up it carries the fines through and leaves
+    /// coarser material, which is correct sorting. So the running mean at a cell is compared with the lowest running mean among
+    /// the earlier cells of its reach whose water was no weaker (<paramref name="strength"/>, the speed the sediment walk's
+    /// competence law reads, <see cref="GrainLoads.Speed"/>): coarser under weaker or equal water is the fault. Cells without a
+    /// strength (NaN: not walked by the sediment budget) are left out. <paramref name="inflow"/> should also mark the cells
+    /// the walk itself hands a second load to (<see cref="GrainLoads.Donors"/> above 1), a new source the plan's tributaries miss.
+    /// Returns the worst such climb, or NaN when fewer than two cells are measured.
+    /// </summary>
+    public static float WorstCoarseningUnderWeakerWater(List<int> cellsDownstream, float[] grain, float[] deposit, bool[] inflow, float[] strength,
+        out int worstAt, float minShare, int gapCells)
+    {
+        float sum = 0f, worst = 0f, thickest = 0f;
+        int skipped = 0, seen = 0, reach = 0, at = -1, i = -1;
+        bool pendingReset = false;
+        // The reach so far: each measured cell's running mean and the strength of its water.
+        var means = new List<float>();
+        var pulls = new List<float>();
+        if (minShare > 0f)
+            foreach (int cell in cellsDownstream)
+                thickest = Mathf.Max(thickest, deposit[cell]);
+        foreach (int c in cellsDownstream)
+        {
+            i++;
+            if (inflow != null && inflow[c])
+            {
+                if (reach > 0)
+                    pendingReset = true;
+                continue;
+            }
+            if (deposit[c] <= 0f || deposit[c] < minShare * thickest)
+            {
+                skipped++;
+                continue;
+            }
+            if (float.IsNaN(strength[c]))
+                continue;
+            if (gapCells > 0 && skipped >= gapCells && reach > 0)
+                pendingReset = true;
+            skipped = 0;
+            if (pendingReset)
+            {
+                sum = 0f;
+                reach = 0;
+                means.Clear();
+                pulls.Clear();
+                pendingReset = false;
+            }
+            sum += grain[c];
+            seen++;
+            reach++;
+            float mean = sum / reach;
+            for (int j = 0; j < means.Count; j++)
+            {
+                if (pulls[j] >= strength[c] && mean - means[j] > worst)
+                {
+                    worst = mean - means[j];
+                    at = i;
+                }
+            }
+            means.Add(mean);
+            pulls.Add(strength[c]);
         }
         worstAt = at;
         return seen < 2 ? float.NaN : worst;
@@ -569,8 +668,18 @@ public static partial class Sediment
         grains.DropStill = new bool[n];
         grains.DropThreshold = new bool[n];
         grains.DropLoad = new float[k][];
+        // Measurement only (issue 379): each cell's books per class, for the sediment checks.
+        grains.Added = new float[k][];
+        grains.Onward = new float[k][];
+        grains.OnwardSecond = new float[k][];
+        grains.WalkReceiver = receiver;
         for (int i = 0; i < k; i++)
+        {
             grains.DropLoad[i] = new float[n];
+            grains.Added[i] = new float[n];
+            grains.Onward[i] = new float[n];
+            grains.OnwardSecond[i] = new float[n];
+        }
         grains.WalkSecondary = secondary;
         grains.WalkSecondaryShare = secondaryShare;
         deposit = new float[n];
@@ -694,6 +803,7 @@ public static partial class Sediment
                     : entryByCompetence ? (supply - entry) * mix[i] + entry * entryMix[i] : supply * mix[i];
                 avail[i] = load[i][c] + added;
                 grains.Supplied[i] += added;
+                grains.Added[i][c] = added;
             }
             float u = grains.Speed[c], d = grains.Depth[c];
             int r = receiver[c];
@@ -783,7 +893,9 @@ public static partial class Sediment
                     float split = carried * secondaryShare[c];
                     load[i][second] += split;
                     carried -= split;
+                    grains.OnwardSecond[i][c] = split;
                 }
+                grains.Onward[i][c] = carried;
                 if (r >= 0)
                     load[i][r] += carried;
                 else

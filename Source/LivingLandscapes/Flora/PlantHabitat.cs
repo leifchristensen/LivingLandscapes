@@ -171,14 +171,95 @@ public class PlantHabitat : DefModExtension
     private static PlantHabitat Derive(ThingDef plant)
     {
         PlantProperties p = plant.plant;
-        bool tree = p != null && ShadeRadiusRules.IsCanopy(p.IsTree, p.growDays);
+        bool tree = p != null && DerivedHabitatRules.IsCanopy(p.IsTree, p.growDays, plant.blockWind, p.harvestAfterGrowth > 0f, p.cavePlant || p.diesToLight);
         bool bush = !tree && p != null && p.visualSizeRange.max > 1.2f;
-        return new PlantHabitat
+        var habitat = new PlantHabitat
         {
             stratum = tree ? PlantStratum.Canopy : bush ? PlantStratum.Shrub : PlantStratum.Ground,
             shadeCast = tree ? 0.5f : 0f,
-            derivedFromVanilla = true,
         };
+        // #163: site preferences from the signals the plant states itself. Vanilla's own cave rules keep cave plants out.
+        bool read = p != null && !p.cavePlant && habitat.ReadSignals(plant);
+        habitat.derivedFromVanilla = !read;
+        return habitat;
+    }
+
+    /// <summary>The habitats we wrote for vanilla and DLC plants: the reference the signals of other plants are read against.</summary>
+    private static List<(ThingDef def, PlantHabitat habitat)> described;
+
+    private static List<(ThingDef def, PlantHabitat habitat)> Described()
+    {
+        if (described != null)
+            return described;
+        described = new List<(ThingDef, PlantHabitat)>();
+        foreach (ThingDef def in DefDatabase<ThingDef>.AllDefsListForReading)
+        {
+            PlantHabitat h = def.plant == null ? null : def.GetModExtension<PlantHabitat>();
+            if (h != null)
+                described.Add((def, h));
+        }
+        return described;
+    }
+
+    private static CurveSpec? AveragePeers(System.Func<ThingDef, PlantHabitat, bool> shares, System.Func<PlantHabitat, HabitatCurve> curve)
+    {
+        var specs = new List<CurveSpec>();
+        foreach ((ThingDef def, PlantHabitat habitat) in Described())
+        {
+            HabitatCurve c = curve(habitat);
+            if (c != null && shares(def, habitat))
+                specs.Add(new CurveSpec(c.optimum, c.tolerance, c.saturating));
+        }
+        return DerivedHabitatRules.Average(specs);
+    }
+
+    private static HabitatCurve ToCurve(CurveSpec s) => new HabitatCurve { optimum = s.optimum, tolerance = s.tolerance, saturating = s.saturating };
+
+    private static bool HasClass(ThingDef def, string name)
+    {
+        for (System.Type t = def.thingClass; t != null; t = t.BaseType)
+            if (t.Name == name)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Light and water curves for an undescribed plant from fields it already sets (#163): its own glow limits (a law,
+    /// <see cref="Principles.PlantLightResponse"/>); dies-to-light (the light curve of the described plants that die in light); the
+    /// terrain it is confined to, shore-distance use and Vanilla Expanded's wet-ground class (the water curve of the described
+    /// plants that share it). Returns whether any signal was found: only then the plant counts as described for vitality and
+    /// layer scaling. Nothing is read from other mods except their class name, at runtime.
+    /// </summary>
+    private bool ReadSignals(ThingDef plant)
+    {
+        PlantProperties p = plant.plant;
+        bool read = false;
+        if (p.diesToLight)
+        {
+            CurveSpec? shade = AveragePeers((d, h) => d.plant.diesToLight, h => h.light);
+            if (shade.HasValue)
+            {
+                light = ToCurve(shade.Value);
+                read = true;
+            }
+        }
+        else if (DerivedHabitatRules.SetsGlowLimits(p.growMinGlow, p.growOptimalGlow))
+        {
+            light = ToCurve(DerivedHabitatRules.LightFromGlow(p.growMinGlow, p.growOptimalGlow));
+            read = true;
+        }
+        var tags = p.WildTerrainTags;
+        bool wet = tags.Count > 0 || p.wildPlantUseDistanceToShore || HasClass(plant, "Plant_WaterNearby");
+        if (wet)
+        {
+            CurveSpec? w = AveragePeers((d, h) => tags.Count > 0 ? d.plant.WildTerrainTags.Overlaps(tags) : d.plant.wildPlantUseDistanceToShore || d.plant.WildTerrainTags.Count > 0, h => h.water);
+            if (w.HasValue)
+            {
+                water = ToCurve(w.Value);
+                read = true;
+            }
+        }
+        return read;
     }
 
     /// <summary>Fills what the XML left out from the stratum and vanilla's fields (Docs/HABITAT-XML.md, defaults).</summary>

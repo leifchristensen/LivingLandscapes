@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace LivingLandscapes.Principles;
 
@@ -178,6 +179,30 @@ internal static class HydraulicGeometry
     }
 
     /// <summary>
+    /// A real river's width for its discharge, in SI units: w = 7.2 x Q^0.5 (m, Q in m^3 / s), the general downstream relation of
+    /// Moody and Troutman (2002) over five orders of magnitude of discharge. With <see cref="RealDepthCoefficient"/> it turns a
+    /// river's width into the real discharge and depth Manning's law needs, since the model's own discharge is relative.
+    /// </summary>
+    public const double RealWidthCoefficient = 7.2;
+
+    /// <summary>A real river's mean depth for its discharge, in SI units: d = 0.27 x Q^0.39 (Moody and Troutman 2002).</summary>
+    public const double RealDepthCoefficient = 0.27;
+
+    /// <summary>
+    /// Exponent of <see cref="RealDepthCoefficient"/>'s relation: 0.39 as Moody and Troutman fitted it (Leopold and Maddock's rounded
+    /// value is 0.4). Used only for a real river's depth; the map's channels keep their own depth law (<see cref="Depth"/>, exponent 0.3).
+    /// </summary>
+    public const double RealDepthExponent = 0.39;
+
+    /// <summary>The real discharge (m^3 / s) of a river of this width (m): the inverse of w = <see cref="RealWidthCoefficient"/> x Q^0.5.</summary>
+    public static double RealDischargeForWidth(double width) =>
+        width <= 0 ? 0 : DischargeForWidth(width, RealWidthCoefficient);
+
+    /// <summary>The mean depth (m) of a real river carrying this discharge (m^3 / s): d = <see cref="RealDepthCoefficient"/> x Q^<see cref="RealDepthExponent"/>.</summary>
+    public static double RealDepthForDischarge(double realDischarge) =>
+        Depth(realDischarge, RealDepthCoefficient, RealDepthExponent);
+
+    /// <summary>
     /// Mean speed from continuity, u = Q / (w d). The model's Q is relative, so this is only meaningful when Q is in real units.
     /// </summary>
     /// <param name="realDischarge">Q in m^3 / s.</param>
@@ -226,6 +251,53 @@ internal static class FlowResistance
     /// <param name="manningN">Roughness n.</param>
     public static double Speed(double depth, double slope, double manningN) =>
         Math.Min(ManningSpeed(depth, slope, manningN), CriticalSpeed(depth));
+
+    /// <summary>
+    /// The surface slope a wide channel needs to carry a discharge: Manning's equation read from flow to slope,
+    /// S = (n Q / (w d^(5/3)))^2, the inverse of <see cref="ManningSpeed"/> with u = Q / (w d). A lake (no discharge) needs none.
+    /// </summary>
+    /// <param name="realDischarge">Q in m^3 / s.</param>
+    /// <param name="width">Channel width w (m).</param>
+    /// <param name="depth">Flow depth d (m).</param>
+    /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
+    /// <returns>Slope S (m / m); 0 where there is no flow, width or depth.</returns>
+    public static double SlopeForDischarge(double realDischarge, double width, double depth, double manningN)
+    {
+        if (realDischarge <= 0 || width <= 0 || depth <= 0) return 0;
+        double r = manningN * realDischarge / (width * Math.Pow(depth, 5.0 / 3.0));
+        return r * r;
+    }
+
+    /// <summary>
+    /// The slope a graded river of this width runs at: its real discharge and depth from its width
+    /// (<see cref="HydraulicGeometry.RealDischargeForWidth"/>, <see cref="HydraulicGeometry.RealDepthForDischarge"/>) put through
+    /// <see cref="SlopeForDischarge"/>. A wide river needs a gentler slope than a narrow one (S falls about as Q^-0.3).
+    /// </summary>
+    /// <param name="width">The river's width (m).</param>
+    /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
+    /// <returns>Slope S (m / m); 0 for no river.</returns>
+    public static double GradedSlopeForWidth(double width, double manningN)
+    {
+        double q = HydraulicGeometry.RealDischargeForWidth(width);
+        return SlopeForDischarge(q, width, HydraulicGeometry.RealDepthForDischarge(q), manningN);
+    }
+
+    /// <summary>Float result of <see cref="GradedSlopeForWidth"/> for the terrain core (the slope is rounded once, then used in single precision).</summary>
+    public static float GradedSlopeForWidthFloat(float width, double manningN) => (float)GradedSlopeForWidth(width, manningN);
+
+    /// <summary>
+    /// The height of a graded alluvial plain at a distance along its river from the river's outlet (Mackin's graded stream): the
+    /// river deposits until its valley floor climbs at the river's own slope, outlet level + S x distance.
+    /// </summary>
+    /// <param name="outletLevel">Height of the water where the river leaves (m).</param>
+    /// <param name="slope">The river's slope S (m / m), from <see cref="SlopeForDischarge"/>.</param>
+    /// <param name="distanceAlong">Distance along the river from its outlet (m).</param>
+    public static double GradedPlainHeight(double outletLevel, double slope, double distanceAlong) =>
+        outletLevel + Math.Max(slope, 0) * Math.Max(distanceAlong, 0);
+
+    /// <summary>Float twin of <see cref="GradedPlainHeight"/> for the terrain core, which compares heights in single precision (#262).</summary>
+    public static float GradedPlainHeightFloat(float outletLevel, float slope, float distanceAlong) =>
+        outletLevel + Math.Max(slope, 0f) * Math.Max(distanceAlong, 0f);
 
     /// <summary>Froude number u / sqrt(g d): below 1 the flow is tranquil, above 1 it is rapid.</summary>
     /// <param name="speed">Mean speed u (m / s).</param>
@@ -374,6 +446,23 @@ internal static class FlowMomentum
     /// <summary>Speed where flows join, conserving momentum along the joined way: sum(Q u) / sum(Q).</summary>
     public static double JoinedSpeed(double momentumFluxSum, double dischargeSum) =>
         dischargeSum <= 0 ? 0 : momentumFluxSum / dischargeSum;
+
+    /// <summary>
+    /// Direction of the joined flow below a confluence: momentum is a vector and is conserved, so the water leaves along the sum of
+    /// the inflows' momentum fluxes, sum(Q u d) (a unit vector). Each inflow is a flux Q u (discharge times speed) along a unit
+    /// direction; the result is the unit vector of their sum, or the first inflow's direction where they cancel.
+    /// </summary>
+    public static (double X, double Z) JoinedDirection(IReadOnlyList<double> flux, IReadOnlyList<double> dirX, IReadOnlyList<double> dirZ)
+    {
+        double sx = 0, sz = 0;
+        for (int i = 0; i < flux.Count; i++)
+        {
+            sx += flux[i] * dirX[i];
+            sz += flux[i] * dirZ[i];
+        }
+        double length = Math.Sqrt(sx * sx + sz * sz);
+        return length < 1e-12 ? (dirX[0], dirZ[0]) : (sx / length, sz / length);
+    }
 }
 
 /// <summary>
@@ -751,6 +840,61 @@ internal static class ChannelPlanform
         wavelength / Math.PI * Math.Sqrt(Math.Max(0, sinuosity - 1));
 
     /// <summary>
+    /// How the excess speed along the outer bank, e = u'/U, changes along a river (1 / m), from the momentum balance of shallow water
+    /// in a bend (Ikeda, Parker and Sawai 1981, linear bend theory):
+    /// de/ds = -e / L + (w / 2) (-dk/ds + k (F^2 + A) / (2 L)).
+    /// The terms in order: friction makes the flow forget the bend over the length L; where the curvature k rises, at the entrance of a
+    /// bend, the water's momentum carries it straight on and the fast water runs along the INNER bank; in the bend the tilted water
+    /// surface (F^2) and the bed scoured deeper at the outer bank (A) move the fast water to the outer bank. The second term damps short
+    /// bends, so bends grow at a length of their own (<see cref="AdaptationLength"/>).
+    /// </summary>
+    /// <param name="excess">e here, positive where the fast water is on the outer side of positive curvature.</param>
+    /// <param name="curvature">Signed curvature k of the centre line (1 / m).</param>
+    /// <param name="curvatureGradient">dk/ds, its change downstream (1 / m^2).</param>
+    /// <param name="width">Channel width w (m).</param>
+    /// <param name="adaptationLength">L (m), how far the flow remembers a bend.</param>
+    /// <param name="froudeSquared">F^2 = U^2 / (g d).</param>
+    /// <param name="scourFactor">A, how much deeper the bed is scoured along the outer bank (2.89 in natural bends, Suga 1963).</param>
+    public static double BendExcessGradient(double excess, double curvature, double curvatureGradient, double width, double adaptationLength,
+        double froudeSquared, double scourFactor) =>
+        -excess / adaptationLength
+        + 0.5 * width * (-curvatureGradient + curvature * (froudeSquared + scourFactor) / (2.0 * adaptationLength));
+
+    /// <summary>
+    /// The flow's adaptation length L (m) at which bends of a given wavelength grow fastest. In <see cref="BendExcessGradient"/> a bend of
+    /// wave number K grows as K^2 (a / L^2 - K^2) / (K^2 + 1 / L^2) with a = (F^2 + A) / 2, which is largest at (K L)^2 = sqrt(1 + a) - 1.
+    /// So L = wavelength / (2 pi) sqrt(sqrt(1 + a) - 1). Used with <see cref="MeanderWavelength"/>: at map scale, where widths and
+    /// depths are compressed differently, the observed bend length fixes the memory that depth and friction would give in the field.
+    /// </summary>
+    /// <param name="wavelength">Meander wavelength (m).</param>
+    /// <param name="froudeSquared">F^2.</param>
+    /// <param name="scourFactor">A.</param>
+    public static double AdaptationLength(double wavelength, double froudeSquared, double scourFactor) =>
+        wavelength / (2.0 * Math.PI) * Math.Sqrt(Math.Sqrt(1.0 + 0.5 * (froudeSquared + scourFactor)) - 1.0);
+
+    /// <summary>
+    /// Speed at which a bank retreats, in m / s: the bank's erodibility E (a dimensionless share of the flow speed that becomes bank
+    /// retreat) times the near-bank excess speed, E U (u'/U) (Ikeda, Parker and Sawai 1981; Hasegawa 1989). The outer bank erodes
+    /// where it is positive; the point bar builds on the inner side at the same speed, so the channel moves with its width kept.
+    /// </summary>
+    /// <param name="erodibility">E, the bank's erodibility (strong rock near 0; loose soil near 1e-7 to 1e-6).</param>
+    /// <param name="meanSpeed">Mean flow speed U (m / s), from <see cref="FlowResistance"/>.</param>
+    /// <param name="relativeExcess">u'/U from <see cref="BendExcessGradient"/>.</param>
+    public static double BankMigrationSpeed(double erodibility, double meanSpeed, double relativeExcess) =>
+        erodibility * meanSpeed * relativeExcess;
+
+    /// <summary>
+    /// Weight of the bend upstream on the speed excess here: the flow keeps its distorted velocity profile for a while after a
+    /// curve (the lag that makes bends migrate downstream and fixes their wavelength). w(s) = exp(-s / L) for a distance s
+    /// upstream, with L the adaptation length of the flow: d / (2 Cf) at true scale
+    /// (Johannesson and Parker 1989), <see cref="AdaptationLength"/> at map scale.
+    /// </summary>
+    /// <param name="distanceUpstream">Distance s upstream (m), not negative.</param>
+    /// <param name="adaptationLength">L (m).</param>
+    public static double UpstreamMemory(double distanceUpstream, double adaptationLength) =>
+        adaptationLength <= 0 ? (distanceUpstream <= 0 ? 1 : 0) : Math.Exp(-Math.Max(0, distanceUpstream) / adaptationLength);
+
+    /// <summary>
     /// Leopold and Wolman's slope threshold between meandering and braiding: S = 0.012 Q^-0.44 (Q in cubic feet per second).
     /// A river steeper than this for its discharge braids; flatter, it meanders.
     /// </summary>
@@ -779,11 +923,25 @@ internal static class ChannelPlanform
     /// <param name="minCount">Smallest valley width in channel widths (3).</param>
     /// <param name="maxCount">Largest valley width in channel widths (24).</param>
     public static double ValleyWidthInChannelWidths(double relief, double hillWavelength, double referenceCount,
-        double referenceGradient, double exponent, double minCount, double maxCount)
+        double referenceGradient, double exponent, double minCount, double maxCount) =>
+        ValleyWidthInChannelWidthsAtGradient(HillslopeGradient(relief, hillWavelength), referenceCount, referenceGradient, exponent,
+            minCount, maxCount);
+
+    /// <summary>
+    /// <see cref="ValleyWidthInChannelWidths"/> for a hillslope gradient G already known (where the land differs from the
+    /// tile's, G comes from the steady-state law, not from relief and wavelength): n = clamp(nRef (Gref / G)^beta, min, max).
+    /// </summary>
+    public static double ValleyWidthInChannelWidthsAtGradient(double gradient, double referenceCount, double referenceGradient,
+        double exponent, double minCount, double maxCount)
     {
-        double g = Math.Max(relief / Math.Max(hillWavelength / 2, 1e-6), 1e-6);
+        double g = Math.Max(gradient, 1e-6);
         return Math.Max(minCount, Math.Min(maxCount, referenceCount * Math.Pow(referenceGradient / g, exponent)));
     }
+
+    /// <summary>A hillslope's gradient: its relief over half the hill wavelength, G = relief / (lambda / 2) (metres per metre).</summary>
+    /// <param name="relief">Relief of the land (m).</param>
+    /// <param name="hillWavelength">Wavelength of the hills (m).</param>
+    public static double HillslopeGradient(double relief, double hillWavelength) => relief / Math.Max(hillWavelength / 2, 1e-6);
 }
 
 /// <summary>
@@ -919,6 +1077,24 @@ internal static class StreamPowerErosion
         double slopeExponent) =>
         Math.Pow(Math.Max(uplift, 0) / Math.Max(erodibility * Math.Pow(Math.Max(drainageArea, 1e-9), areaExponent), 1e-12),
             1.0 / slopeExponent);
+
+    /// <summary>
+    /// How much steeper the land stands at steady state in one place than in another at the same drainage area:
+    /// S1 / S2 = ((U1 / K1) / (U2 / K2))^(1/n), from <see cref="SteadyStateSlope"/>. Hard or rising land stands steeper.
+    /// 1 when either place has no uplift or no erodibility.
+    /// </summary>
+    /// <param name="uplift">U1, the place's uplift.</param>
+    /// <param name="erodibility">K1, the place's erodibility.</param>
+    /// <param name="referenceUplift">U2, the reference's uplift.</param>
+    /// <param name="referenceErodibility">K2, the reference's erodibility.</param>
+    /// <param name="slopeExponent">n.</param>
+    public static double SteadyStateSlopeRatio(double uplift, double erodibility, double referenceUplift, double referenceErodibility,
+        double slopeExponent)
+    {
+        if (uplift <= 0 || erodibility <= 0 || referenceUplift <= 0 || referenceErodibility <= 0)
+            return 1;
+        return SteadyStateSlope(uplift, erodibility, 1, 0, slopeExponent) / SteadyStateSlope(referenceUplift, referenceErodibility, 1, 0, slopeExponent);
+    }
 
     /// <summary>
     /// Largest uplift a river can keep cutting through (the antecedent river): U_max = K A^m S_max^n. Where uplift exceeds
@@ -1395,6 +1571,18 @@ internal static class SedimentTransport
     }
 
     /// <summary>
+    /// Selective deposition where the ground has not room for all that is due (owner decision 2026-12-22, "coarse first"): a
+    /// coarser grain is harder to move and falls faster, so the bed takes at least as large a share of it as of any finer grain.
+    /// A finer size is therefore laid at no larger share of what is due than the coarser sizes before it were; the rest stays in
+    /// the water with the coarse load it would have settled among. Returns the largest share the next finer size may be laid
+    /// at: the smaller of the share so far and laid / due of this size (unchanged where nothing of this size was due).
+    /// Derived from the law the sediment checks test (the load left after the bed takes its share is never coarser than the
+    /// load that arrived); not checked against a paper.
+    /// </summary>
+    public static float CoarseFirstShareFloat(float shareSoFar, float laid, float due) =>
+        due > 0f ? Math.Min(shareSoFar, Math.Max(laid, 0f) / due) : shareSoFar;
+
+    /// <summary>
     /// How much farther (or less far) one grain is carried sideways over a floodplain than a reference grain. Mixing carries it
     /// sideways while it falls (D c'' = w c / d), so the length is sqrt(D d / w) and the ratio of two grains is sqrt(w_ref / w).
     /// Derived; not checked against a paper.
@@ -1646,9 +1834,22 @@ internal static class SedimentBudget
         return 0f > d ? 0f : d;
     }
 
+    /// <summary>
+    /// A graded bed never rises downstream (Mackin 1948, the graded river): the most a channel cell's water surface may rise is up to
+    /// the lowest raised surface among the cells whose water runs into it, so a deposit cannot stand higher than the bed upstream of
+    /// it and dam it into a lake (#217). max(0, lowestDonorTop - surface), in single precision (heights are compared, #262).
+    /// </summary>
+    /// <param name="lowestDonorTop">The lowest water surface, after its own rise, of the cells running into this one (m).</param>
+    /// <param name="surface">This cell's water surface before it rises (m).</param>
+    public static float GradedRiseFloat(float lowestDonorTop, float surface)
+    {
+        float d = lowestDonorTop - surface;
+        return 0f > d ? 0f : d;
+    }
+
     /// <summary>Rise of the bed in a step: the smaller of the share of the alluvium that settles and the room available.</summary>
     /// <param name="alluvium">Thickness of deposit supplied (m).</param>
-    /// <param name="aggradationShare">Share of the supplied deposit that raises the bed in one pass (0.6).</param>
+    /// <param name="aggradationShare">Share of the supplied deposit that raises the bed in one pass.</param>
     /// <param name="room">Room from <see cref="Room"/> (m).</param>
     public static double Aggradation(double alluvium, double aggradationShare, double room) =>
         Math.Min(aggradationShare * alluvium, room);
@@ -1772,6 +1973,41 @@ internal static class MouthAndShore
     /// <param name="barDepthRatio">rho: ratio of basin depth to channel depth below which a bar forms (1 to 1.5).</param>
     public static bool MouthBarForms(double basinDepth, double channelDepth, double barDepthRatio) =>
         basinDepth < barDepthRatio * channelDepth;
+
+    /// <summary>
+    /// Depth of water left over a river-mouth bar when the bar stops building basinward (stagnates): h = 0.4 h0, h0 the depth of the
+    /// channel at its mouth. Below it the water pressure on the bar's upstream face forces the flow round the bar instead of over it;
+    /// the flow over the crest slows, the bar aggrades in place (runaway aggradation, the start of an island) and the channel splits
+    /// round it. Edmonds and Slingerland (2007), Mechanics of river mouth bar formation, J. Geophys. Res. 112, F02034, section 5.4 and
+    /// paragraph 59: 75% of the modelled bars stagnate at h/h0 below 0.40.
+    /// </summary>
+    /// <param name="inletDepth">h0: depth of the channel at its mouth (m).</param>
+    public static double BarStagnationDepth(double inletDepth) => BarStagnationDepthRatio * inletDepth;
+
+    /// <summary><see cref="BarStagnationDepth"/> in single precision, for levels that heights are compared with (issue #262).</summary>
+    public static float BarStagnationDepthFloat(float inletDepth) => (float)BarStagnationDepthRatio * inletDepth;
+
+    /// <summary>h/h0 at which a river-mouth bar stagnates (Edmonds and Slingerland 2007, see <see cref="BarStagnationDepth"/>).</summary>
+    public const double BarStagnationDepthRatio = 0.4;
+
+    /// <summary>
+    /// How far a delta front advances (progradation): sediment that finds no room on the delta's top (already at the bar's stall depth)
+    /// is carried across it and laid down the front's slope (the clinoform) into the deeper water ahead. Conservation of sediment (the
+    /// Exner equation integrated over the front) gives the advance dx = V / (W (h_ahead - h_top)): the volume V spread over the front's
+    /// width W and the water it has to fill, from the depth ahead h_ahead up to the depth left over the top h_top. Deep water slows
+    /// the front, shallow water lets it run. Swenson, Voller, Paola, Parker and Marr (2000), Fluvio-deltaic sedimentation: a generalized
+    /// Stefan problem, Eur. J. Appl. Math. 11, 433-452 (the shoreline/front as a moving boundary fixed by mass balance).
+    /// </summary>
+    /// <param name="volume">V: sediment carried past the delta top (m^3, or metres of floor summed over cells with W in cells).</param>
+    /// <param name="frontWidth">W: width of the front (same length unit as the advance).</param>
+    /// <param name="depthAhead">h_ahead: water depth in front of the delta (m, positive).</param>
+    /// <param name="depthOverTop">h_top: water depth left over the delta top (m, positive; the bar's stall depth).</param>
+    /// <returns>The advance, in the unit of the front's width; 0 where the water ahead is no deeper than over the top (nothing to fill).</returns>
+    public static double FrontAdvance(double volume, double frontWidth, double depthAhead, double depthOverTop)
+    {
+        double fill = frontWidth * (depthAhead - depthOverTop);
+        return volume > 0.0 && fill > 0.0 ? volume / fill : 0.0;
+    }
 
     /// <summary>
     /// Wave energy reaching a shore: exposure x exp(-shelfWidth / damping). A wide shelf takes the energy out of waves before they land.
@@ -2074,6 +2310,18 @@ internal static class TerrainWetness
         Math.Exp(-Math.Max(heightAboveDrainage, 0) / Math.Max(floodScale, 1e-9));
 
     /// <summary>
+    /// Depth of the water table under a seep (#315; Darcy 1856). A seep is water moving through saturated ground: at a given
+    /// slope and conductivity the flow is proportional to the saturated thickness, so the share of its capacity a seep
+    /// carries is the share of the soil that is saturated, from the bottom up. The water table lies
+    /// (1 - share) x soil depth below the surface: at the surface where the seep is full (it is about to run), at the base
+    /// of the soil where it carries nothing.
+    /// </summary>
+    /// <param name="capacityShare">Water the seep carries as a share of what it can hold, 0..1.</param>
+    /// <param name="soilDepth">Depth of the soil that conducts the water (m).</param>
+    public static double SeepTableDepth(double capacityShare, double soilDepth) =>
+        (1 - PrincipleMath.Clamp01(capacityShare)) * Math.Max(soilDepth, 0);
+
+    /// <summary>
     /// Flood scale growing with the size of the stream: scale x (1 + growth x decades of area above the channel threshold).
     /// </summary>
     /// <param name="baseScale">Scale beside a stream at the channel threshold (m).</param>
@@ -2145,6 +2393,46 @@ internal static class SolarGeometry
     /// <param name="sunAzimuth">Direction of the sun (radians).</param>
     public static double SlopeInsolationRatio(double slopeAngle, double zenithAngle, double aspect, double sunAzimuth) =>
         Math.Max(0, CosIncidence(slopeAngle, zenithAngle, aspect, sunAzimuth)) / Math.Max(Math.Cos(zenithAngle), 1e-3);
+
+    /// <summary>
+    /// Latitude where the sun is overhead through the year: -tilt x cos(2 pi day / year length). Day 0 is the winter solstice of
+    /// the northern hemisphere (the sign vanilla's own sun offset uses).
+    /// </summary>
+    /// <param name="dayOfYear">Day of the year (0 to year length).</param>
+    /// <param name="daysPerYear">Length of the year in days (60 in RimWorld).</param>
+    /// <param name="axialTiltDegrees">Tilt of the planet's axis (23.44 for Earth), the largest declination.</param>
+    public static double DeclinationDegrees(double dayOfYear, double daysPerYear, double axialTiltDegrees) =>
+        -axialTiltDegrees * Math.Cos(2.0 * Math.PI * dayOfYear / daysPerYear);
+
+    /// <summary>
+    /// Sine of the sun's elevation: sin h = sin(lat) sin(decl) + cos(lat) cos(decl) cos(H). Zero at the horizon, 1 overhead,
+    /// negative at night.
+    /// </summary>
+    /// <param name="latitudeDegrees">Latitude of the place (degrees, north positive).</param>
+    /// <param name="declinationDegrees">Latitude where the sun is overhead (degrees).</param>
+    /// <param name="hourAngle">H: sun's angle from the meridian (radians, 0 at solar noon, negative in the morning).</param>
+    public static double SinElevation(double latitudeDegrees, double declinationDegrees, double hourAngle)
+    {
+        double lat = latitudeDegrees * Math.PI / 180.0, decl = declinationDegrees * Math.PI / 180.0;
+        return Math.Sin(lat) * Math.Sin(decl) + Math.Cos(lat) * Math.Cos(decl) * Math.Cos(hourAngle);
+    }
+
+    /// <summary>
+    /// Compass direction of the sun on the ground as (east, north), unit length (zero when the sun is overhead):
+    /// east is proportional to -cos(decl) sin(H), north to sin(decl) cos(lat) - cos(decl) sin(lat) cos(H). A shadow falls the
+    /// opposite way.
+    /// </summary>
+    /// <param name="latitudeDegrees">Latitude of the place (degrees).</param>
+    /// <param name="declinationDegrees">Declination of the sun (degrees).</param>
+    /// <param name="hourAngle">H (radians, negative in the morning).</param>
+    public static (double east, double north) SunGroundDirection(double latitudeDegrees, double declinationDegrees, double hourAngle)
+    {
+        double lat = latitudeDegrees * Math.PI / 180.0, decl = declinationDegrees * Math.PI / 180.0;
+        double east = -Math.Cos(decl) * Math.Sin(hourAngle);
+        double north = Math.Sin(decl) * Math.Cos(lat) - Math.Cos(decl) * Math.Sin(lat) * Math.Cos(hourAngle);
+        double length = Math.Sqrt(east * east + north * north);
+        return length < 1e-9 ? (0.0, 0.0) : (east / length, north / length);
+    }
 
     /// <summary>Length of the shadow of an object: height / tan(sun elevation).</summary>
     /// <param name="objectHeight">Height of the object (m).</param>
@@ -2224,6 +2512,26 @@ internal static class LocalClimate
 }
 
 /// <summary>
+/// Cold death of plants that cannot overwinter (P23; Woodward 1987: chilling and frost set where tender species range). The
+/// game's own rule is used: a plant drops its leaves when the air is colder than its minimum growth temperature plus an offset
+/// drawn per plant between <c>lowOffset</c> and <c>highOffset</c> (RimWorld: -18 to -10 K), and a plant that dies when leafless
+/// then dies. So the share of such plants that live through a winter is the share whose threshold lies below the coldest month.
+/// </summary>
+internal static class ColdDeath
+{
+    /// <summary>
+    /// Share 0..1 of plants of a species that survive the coldest month: 1 at or above minimum growth + highOffset, 0 at or below
+    /// minimum growth + lowOffset, linear between (thresholds are uniform in the offset range).
+    /// </summary>
+    /// <param name="coldestMonth">Mean temperature of the coldest month (C).</param>
+    /// <param name="minGrowthTemperature">The species' minimum growth temperature (C).</param>
+    /// <param name="lowOffset">Lowest leaf-drop offset from the minimum growth temperature (K, negative).</param>
+    /// <param name="highOffset">Highest leaf-drop offset (K, negative, above lowOffset).</param>
+    public static double Survival(double coldestMonth, double minGrowthTemperature, double lowOffset, double highOffset) =>
+        PrincipleMath.InverseLerp(minGrowthTemperature + lowOffset, minGrowthTemperature + highOffset, coldestMonth);
+}
+
+/// <summary>
 /// Growing season and site productivity (P21; thermal time with Liebig's minimum). Plants grow only in months warm enough, so the
 /// length of the growing season limits how much they produce. Production is the product of three limits: season G, water W and
 /// nutrients N, so the scarcest sets the yield.
@@ -2286,11 +2594,64 @@ internal static class LightTransmission
         directShare * Math.Exp(-directLogAttenuation) + (1 - directShare) * Math.Exp(-skyLogAttenuation);
 
     /// <summary>
+    /// Direct share of the daylight reaching level ground under an open sky (clear-sky air-mass law, Meinel and Meinel 1976;
+    /// diffuse part from Liu and Jordan 1960). The beam is weakened by the air it crosses, tau_b = 0.7^(1 / sin h) (air mass 1 / sin h);
+    /// the diffuse sky light on level ground is tau_d = 0.271 - 0.294 tau_b of the same top-of-air light; cloud removes the beam in
+    /// proportion to its cover. Direct share = tau_b (1 - cloud) / (tau_b (1 - cloud) + tau_d).
+    /// </summary>
+    /// <param name="sinElevation">sin h of the sun, kept above a numerical floor by the caller.</param>
+    /// <param name="cloudCover">Share of the sky covered by cloud, 0..1.</param>
+    /// <param name="clearSkyTransmittance">Beam transmittance of a clear sky with the sun overhead (0.7).</param>
+    public static double OpenSkyDirectShare(double sinElevation, double cloudCover, double clearSkyTransmittance = 0.7)
+    {
+        double beam = Math.Pow(clearSkyTransmittance, 1.0 / Math.Max(sinElevation, 1e-3));
+        double diffuse = 0.271 - 0.294 * beam;
+        double direct = beam * (1.0 - Math.Min(Math.Max(cloudCover, 0.0), 1.0));
+        return direct / Math.Max(direct + diffuse, 1e-9);
+    }
+
+    /// <summary>
+    /// Direct share under canopy at a given sun height and cloud, calibrated so the noon of a clear day keeps its authored share:
+    /// noonShare x OpenSkyDirectShare(now) / OpenSkyDirectShare(sun overhead, clear). The share falls as the sun gets low or cloud
+    /// covers it, so light under trees turns soft and even.
+    /// </summary>
+    /// <param name="noonShare">d at a clear noon (0.75, PlantEcologyDef.directShare).</param>
+    /// <param name="sinElevation">sin h of the sun now.</param>
+    /// <param name="cloudCover">Share of the sky under cloud, 0..1.</param>
+    public static double DirectShareNow(double noonShare, double sinElevation, double cloudCover) =>
+        noonShare * OpenSkyDirectShare(sinElevation, cloudCover) / OpenSkyDirectShare(1.0, 0.0);
+
+    /// <summary>
+    /// How much longer the beam's path through a crown is than at solar noon: sin(h noon) / sin(h now) (a slanted path through a
+    /// layer of leaves is 1 / sin h times its thickness, Beer-Lambert). 1 at noon, above 1 in the morning and evening.
+    /// </summary>
+    /// <param name="sinElevationNoon">sin h at solar noon of this day.</param>
+    /// <param name="sinElevationNow">sin h now (above a numerical floor).</param>
+    public static double PathLengthRatio(double sinElevationNoon, double sinElevationNow) =>
+        Math.Max(sinElevationNoon, 1e-3) / Math.Max(sinElevationNow, 1e-3);
+
+    /// <summary>
     /// Light at a cell: the sun's strength there (slope, aspect, latitude) times the canopy's transmittance.
     /// </summary>
     /// <param name="sun">Insolation 0..1 (see <see cref="SolarGeometry"/>).</param>
     /// <param name="transmittance">Canopy transmittance 0..1.</param>
     public static double AtCell(double sun, double transmittance) => sun * transmittance;
+}
+
+/// <summary>
+/// A plant's light response read from vanilla's own limits (P12). Vanilla grows a plant by (glow - min) / (optimal - min):
+/// none at <c>growMinGlow</c>, full at <c>growOptimalGlow</c>. Our niche is a saturating Gaussian (full above its optimum, and
+/// down to 14% at two standard deviations below it), so a plant that sets those limits gets the optimum at vanilla's optimal glow
+/// and a tolerance that puts its minimum glow two standard deviations below it.
+/// </summary>
+internal static class PlantLightResponse
+{
+    /// <summary>One standard deviation of the light niche: (optimal - min) / 2. The 2 is the convention that vanilla's zero lies two sigma out (exp(-2) = 0.14).</summary>
+    /// <param name="growMinGlow">Glow below which vanilla stops growth (0.51 by default).</param>
+    /// <param name="growOptimalGlow">Glow at which vanilla's light factor reaches 1 (1 by default).</param>
+    /// <param name="sigmasToMinimum">How many standard deviations below the optimum vanilla's minimum lies (2).</param>
+    public static double Tolerance(double growMinGlow, double growOptimalGlow, double sigmasToMinimum = 2) =>
+        Math.Max(growOptimalGlow - growMinGlow, 0.0) / sigmasToMinimum;
 }
 
 // =====================================================================================================================
@@ -2397,6 +2758,43 @@ internal static class DispersalKernel
 }
 
 /// <summary>
+/// The climate across a map from the tiles around it (#315). Temperature is a continuous field: where two tiles' climates
+/// differ, it changes between their centres, and over a map the change is well described by a plane through this tile's
+/// own value, the least-squares fit to its neighbours' differences (Taylor's first term). A map is one tile wide, so its
+/// neighbours' centres stand one map width away in the directions the world grid gives, and a cell p map widths from the
+/// centre differs from the tile's temperature by gradient . p.
+/// </summary>
+internal static class ClimateField
+{
+    /// <summary>
+    /// Gradient (value change per map width, along x and z) of the plane through the origin that best fits the
+    /// neighbours' differences from this tile (least squares: A g = b, A = sum u u^T, b = sum u dv).
+    /// </summary>
+    /// <param name="neighbours">Each neighbour's direction as a unit step (x, z) from this tile, and its value minus this tile's.</param>
+    public static (double x, double z) Gradient(System.Collections.Generic.IReadOnlyList<(double x, double z, double difference)> neighbours)
+    {
+        double axx = 0, axz = 0, azz = 0, bx = 0, bz = 0;
+        foreach ((double x, double z, double d) in neighbours)
+        {
+            axx += x * x;
+            axz += x * z;
+            azz += z * z;
+            bx += x * d;
+            bz += z * d;
+        }
+        // A tiny ridge keeps one or two neighbours (a line of tiles) solvable: the fit then runs along them.
+        const double ridge = 1e-6;
+        axx += ridge;
+        azz += ridge;
+        double det = axx * azz - axz * axz;
+        return ((azz * bx - axz * bz) / det, (axx * bz - axz * bx) / det);
+    }
+
+    /// <summary>Change from the tile's value at a position p (map widths from the centre): gradient . p.</summary>
+    public static double Change((double x, double z) gradient, double px, double pz) => gradient.x * px + gradient.z * pz;
+}
+
+/// <summary>
 /// Competition and self-thinning (P14, P18; Yoda et al. 1963, Nepf 1999). Plants in a stand compete; as individuals grow, the
 /// stand thins: the mean plant weight w of a crowded stand grows as density N^(-3/2) (the -3/2 power law). A newcomer's chance
 /// falls with the crowding of larger neighbours, and stems resist the passage of water and of pawns in proportion to the area they
@@ -2495,6 +2893,27 @@ internal static class ResourceLimitation
     /// <param name="exponent">k (2): how sharply capacity falls on poor ground.</param>
     public static double CarryingShare(double capacity, double referenceCapacity, double floorShare, double exponent) =>
         PrincipleMath.Lerp(floorShare, 1, Math.Min(1, Math.Pow(capacity / Math.Max(referenceCapacity, 1e-9), exponent)));
+
+    /// <summary>
+    /// What a place can carry, from the plants that take it (P15, #310): the mean carrying fitness of the candidate species,
+    /// each counted by its chance to win the place (its selection weight, see <see cref="NicheResponse.ChoiceWeight"/> and
+    /// how common it is). A species that cannot compete there does not lower what the place carries; where no species
+    /// has any weight the place carries nothing.
+    /// </summary>
+    /// <param name="candidates">Each species' selection weight at the place and the fitness it would carry there.</param>
+    public static double WinnersCapacity(System.Collections.Generic.IReadOnlyList<(double weight, double carrying)> candidates)
+    {
+        double weights = 0, sum = 0;
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            (double weight, double carrying) = candidates[i];
+            if (weight <= 0)
+                continue;
+            weights += weight;
+            sum += weight * carrying;
+        }
+        return weights > 0 ? sum / weights : 0;
+    }
 
     /// <summary>
     /// Occupancy of ground in equilibrium: births equal deaths, O = aL / (1 + aL), where a is the attempts per day to establish
@@ -2646,6 +3065,18 @@ internal static class FireSpread
     /// <param name="moistureOfExtinction">Moisture above which fire will not spread (about 0.3 for grass, higher for litter).</param>
     public static double SpreadRate(double fuelLoad, double continuity, double fuelMoisture, double moistureOfExtinction) =>
         fuelLoad * continuity * Math.Max(0, 1 - fuelMoisture / Math.Max(moistureOfExtinction, 1e-9));
+
+    /// <summary>
+    /// Stand-in (rule tracked in #363): moisture of the dead fuel on the ground (mass of water per dry mass) from how wet the
+    /// ground is, a straight line between two published end values: fuelMoisture = dry + (saturated - dry) x groundMoisture.
+    /// Dead fuel really follows the air's humidity and the dry season, and a canopy shelters it; until those are modelled
+    /// the yearly ground moisture stands for them.
+    /// </summary>
+    /// <param name="groundMoisture">Water in the ground, 0 (dry) to 1 (saturated).</param>
+    /// <param name="dryFuelMoisture">Fuel moisture on bone-dry ground (about 0.03, air-dry fine fuel).</param>
+    /// <param name="saturatedFuelMoisture">Fuel moisture on saturated ground (about 0.35, fibre saturation).</param>
+    public static double FuelMoisture(double groundMoisture, double dryFuelMoisture, double saturatedFuelMoisture) =>
+        dryFuelMoisture + (saturatedFuelMoisture - dryFuelMoisture) * PrincipleMath.Clamp01(groundMoisture);
 }
 
 // =====================================================================================================================
