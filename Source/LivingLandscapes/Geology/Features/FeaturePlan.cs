@@ -305,17 +305,25 @@ public class FeaturePlan
         float edge = type.shape.edge;
         float[] rays = DeltaRegionMath.SeaAlongRays(apex, sizeX, DeltaRegionMath.NodeFractionMax * apexToShore + edge,
             f => Offshore(f) > 0f);
-        float Lobe(Vector2 at) => DeltaRegionMath.LobeReach(rays, apex, at, apexToShore, edge);
+        // Read with the region's share of the domain warp, as every region's outline is, so its sides are not ruled lines.
+        float Lobe(Vector2 at, Vector2 warp) => DeltaRegionMath.LobeReach(rays, apex, at + warp * type.shape.warp, apexToShore, edge);
+        // The fan's reach round its apex (the longest lobe), so its back is the lobes' own end, not a line across the land; the
+        // map's edges are kept out by the margin and faded in over the region's soft edge.
+        float InsideEdges(Vector2 at, Vector2 warp)
+        {
+            Vector2 w = at + warp * type.shape.warp;
+            return Mathf.Clamp01(((0.5f - margin) - Mathf.Abs(w.x)) / edge) * Mathf.Clamp01(((halfZ - margin) - Mathf.Abs(w.y)) / edge)
+                * (OnMap(at) ? 1f : 0f);
+        }
         var delta = new FeatureRegion
         {
-            type = type, kind = ShapeKind.Band, side = BandSide.Inside, origin = apex, direction = seaward,
-            size = type.shape.size, edge = edge, warp = type.shape.warp, contributions = type.contributions,
-            mask = (at, warp) => Lobe(at) * (1f - HighGround(at, warp)) * (Offshore(at) > 0f ? 0f : 1f)
-                * (Mathf.Abs(at.x) <= 0.5f - margin && Mathf.Abs(at.y) <= halfZ - margin ? 1f : 0f),
+            type = type, kind = ShapeKind.Area, origin = apex, direction = seaward,
+            size = DeltaRegionMath.NodeFractionMax * apexToShore, edge = edge, warp = type.shape.warp, contributions = type.contributions,
+            mask = (at, warp) => Lobe(at, warp) * (1f - HighGround(at, warp)) * (Offshore(at) > 0f ? 0f : 1f) * InsideEdges(at, warp),
         };
         // Below the apex the river no longer runs in its valley between bluffs: it spreads over the delta's low ground (and the
         // sea in front of it). The regions laid along the world rivers give way there; the high ground beside them stays.
-        float Below(Vector2 at, Vector2 warp) => delta.WeightAt(at + warp * delta.warp - delta.origin) * Lobe(at) * (1f - HighGround(at, warp));
+        float Below(Vector2 at, Vector2 warp) => delta.WeightAt(at + warp * delta.warp - delta.origin) * Lobe(at, warp) * (1f - HighGround(at, warp));
         foreach (FeatureRegion along in regions.Where(r => r.type.shape.placement == Placement.AlongWorldRivers))
             along.reach = (at, warp) => 1f - Below(at, warp);
         regions.Add(delta);

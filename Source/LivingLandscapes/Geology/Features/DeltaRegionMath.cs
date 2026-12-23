@@ -201,7 +201,8 @@ public static class DeltaRegionMath
     /// Whether a lobe from the apex reaches the sea through <paramref name="at"/>, 0..1: a delta is built by lobes the river
     /// lays from its apex, each running to the shore, and they are no longer than the longest the backwater law allows
     /// (<see cref="NodeFractionMax"/> times the apex's own distance to the shore, <paramref name="apexToShore"/>). 1 where the
-    /// sea lies within that length straight on from the apex, fading over <paramref name="edge"/> beyond it.
+    /// sea lies within that length straight on from the apex, fading over <paramref name="edge"/> beyond it. The sea's distance
+    /// is read between the two nearest directions, so the fan's sides change smoothly round the apex instead of in steps.
     /// </summary>
     public static float LobeReach(float[] rays, Vector2 apex, Vector2 at, float apexToShore, float edge)
     {
@@ -211,8 +212,10 @@ public static class DeltaRegionMath
         float angle = Mathf.Atan2(d.y, d.x);
         if (angle < 0f)
             angle += 2f * Mathf.PI;
-        int k = Mathf.RoundToInt(angle / (2f * Mathf.PI) * RayCount) % RayCount;
+        float index = angle / (2f * Mathf.PI) * RayCount;
+        int k = Mathf.FloorToInt(index) % RayCount;
+        float sea = Mathf.Lerp(rays[k], rays[(k + 1) % RayCount], index - Mathf.Floor(index));
         float longest = NodeFractionMax * apexToShore;
-        return 1f - Mathf.Clamp01((rays[k] - longest) / Mathf.Max(edge, 1e-6f));
+        return 1f - Mathf.Clamp01((sea - longest) / Mathf.Max(edge, 1e-6f));
     }
 }

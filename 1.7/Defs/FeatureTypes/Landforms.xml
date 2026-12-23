@@ -135,8 +135,9 @@
 
   <!--
     A delta where the world river meets the sea (issue #274; Docs DELTA-REGION-DESIGN.md): the low ground the river opens onto.
-    A front across the river at its apex, where it leaves the high ground that holds it in (or enters the map), facing the sea;
-    kept on low ground, on land and 15 cells inside the map (DeltaRegionMath), so the high ground and the coast are its sides.
+    A fan from its apex, where the river leaves the high ground that holds it in (or enters the map), as far as its lobes reach
+    the sea; kept on low ground, on land and 15 cells inside the map, faded in over its soft edge (DeltaRegionMath), so the high
+    ground and the coast are its sides. Size and edge here are placeholders: the code sizes the fan from the apex's distance to the shore.
     The river's sediment decides how much of it becomes delta. Position only for now: it adds no uplift, so it changes no map.
   -->
   <LivingLandscapes.Geology.FeatureTypeDef>
@@ -145,8 +146,7 @@
     <debugColor>(1.0, 0.55, 0.0)</debugColor>
     <anchor><kind>RiverMouth</kind></anchor>
     <shape>
-      <kind>Band</kind>
-      <side>Inside</side>
+      <kind>Area</kind>
       <placement>RiverMouth</placement>
       <size>0.01</size>
       <edge>0.03</edge>
