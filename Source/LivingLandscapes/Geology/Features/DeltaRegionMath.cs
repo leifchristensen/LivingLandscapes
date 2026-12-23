@@ -214,8 +214,9 @@ public static class DeltaRegionMath
             angle += 2f * Mathf.PI;
         float index = angle / (2f * Mathf.PI) * RayCount;
         int k = Mathf.FloorToInt(index) % RayCount;
-        float sea = Mathf.Lerp(rays[k], rays[(k + 1) % RayCount], index - Mathf.Floor(index));
         float longest = NodeFractionMax * apexToShore;
-        return 1f - Mathf.Clamp01((sea - longest) / Mathf.Max(edge, 1e-6f));
+        // Each direction's reach first, then between them: a direction with no sea at all (infinite distance) reaches nothing.
+        float Reach(float sea) => float.IsInfinity(sea) ? 0f : 1f - Mathf.Clamp01((sea - longest) / Mathf.Max(edge, 1e-6f));
+        return Mathf.Lerp(Reach(rays[k]), Reach(rays[(k + 1) % RayCount]), index - Mathf.Floor(index));
     }
 }

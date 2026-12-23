@@ -70,6 +70,24 @@ public class DeltaRegionMathTests
     }
 
     [Fact]
+    public void LobeReachIsFiniteBesideADirectionWithNoSea()
+    {
+        // Sea only to the south, 0.3 away; every other direction has none (infinite distance).
+        var rays = new float[DeltaRegionMath.RayCount];
+        for (int k = 0; k < rays.Length; k++)
+            rays[k] = float.PositiveInfinity;
+        int south = DeltaRegionMath.RayCount * 3 / 4;
+        rays[south] = 0.3f;
+        float straight = DeltaRegionMath.LobeReach(rays, Vector2.zero, new Vector2(0f, -0.1f), 0.3f, 0.03f);
+        Assert.Equal(1f, straight, 4);
+        float beside = DeltaRegionMath.LobeReach(rays, Vector2.zero, new Vector2(0.001f, -0.1f), 0.3f, 0.03f);
+        Assert.False(float.IsNaN(beside));
+        Assert.InRange(beside, 0f, 1f);
+        float north = DeltaRegionMath.LobeReach(rays, Vector2.zero, new Vector2(0f, 0.1f), 0.3f, 0.03f);
+        Assert.Equal(0f, north, 4);
+    }
+
+    [Fact]
     public void NoCourseGivesNoWay()
     {
         Assert.Null(DeltaRegionMath.UpTheCourse(Vector2.zero, null));
