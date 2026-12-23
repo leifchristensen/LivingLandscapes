@@ -19,10 +19,13 @@ public static partial class TerrainChannels
     /// (<see cref="TerrainChannelSettings.riverInfillDepths"/>). Returns the number of cells raised.
     /// </summary>
     private static int InfillRiverHollows(float[] height, float[] filled, List<int> cells, bool[] world, float[] depth, int sizeX, int sizeZ,
-        TerrainChannelSettings p)
+        TerrainChannelSettings p, bool[] sea = null)
     {
         int n = height.Length;
-        GridMath.LabelRegions(i => filled[i] - height[i] > 1e-4f, sizeX, sizeZ, out int[] labels);
+        // The sea is no closed hollow: it is the base level the river ends in, and its floor is the coast's and the rivers' deposits'. Before,
+        // a world river whose course reached into the sea made the whole sea one "hollow" and raised its entire floor to one level a
+        // few channel depths below the surface, so no deep water and no delta fan was left on the map.
+        GridMath.LabelRegions(i => (sea == null || !sea[i]) && filled[i] - height[i] > 1e-4f, sizeX, sizeZ, out int[] labels);
         var riverDepth = new Dictionary<int, float>();
         foreach (int c in cells)
         {

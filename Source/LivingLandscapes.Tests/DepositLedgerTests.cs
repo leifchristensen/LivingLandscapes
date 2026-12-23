@@ -379,7 +379,9 @@ public class DepositLedgerTests
         // the rest goes on down the channel to the still water at x = 12 (whose own flood surface, 1 m up, reaches back to x = 4).
         var p = new SedimentSettings { minThickness = 0f };
         int a = Row * SizeX + 2;
-        LayTotals t = FlatSpread(12, 12, 0f, 2f, new Dictionary<int, float> { [a] = 1f }, null, p, out _, out float[] natural, out _,
+        // The still water is 2 m deep (P29: a floor at its surface would have no room under the depth at which a mouth bar stalls), and
+        // the channel carries water (discharge), so it enters the sea as a jet: the open sea is no floodplain.
+        LayTotals t = FlatSpread(12, 12, 2f, 2f, new Dictionary<int, float> { [a] = 1f }, RowDischarge(), p, out _, out float[] natural, out _,
             out float[] onGround, new Dictionary<int, float> { [a] = 0.02f });
         Assert.Equal(0.02f, onGround[a], 5);
         Assert.Equal(0f, natural[a] + onGround[a], 5); // no higher than the flood surface that laid it
@@ -393,7 +395,7 @@ public class DepositLedgerTests
             }
         }
         Assert.True(t.RoomCells > 0);
-        Assert.True(t.Laid > 0.5f * t.Offered, "the rest settled downstream");
+        Assert.True(t.Laid > 0.5f * t.Offered, $"the rest settled downstream: laid {t.Laid} of {t.Offered}, sea {t.Sea}, washload {t.Washload}, exit {t.Exit}, lake {t.Lake}, unplaced {t.Unplaced}");
         Assert.Equal(t.Offered, Booked(t), 2); // float sums of about 16 m3
         Assert.Equal(t.Laid, Sum(onGround), 2);
     }
@@ -443,9 +445,11 @@ public class DepositLedgerTests
         // where everything settles), and the result is exactly what B lays when the same load is B's own deposit.
         var p = new SedimentSettings { minThickness = 0f };
         int a = Row * SizeX + 5, b = a + 1;
-        LayTotals passed = FlatSpread(6, 6, 0f, 2f, new Dictionary<int, float> { [a] = 0.01f }, null, p, out float[] fromA, out _, out _);
-        LayTotals direct = FlatSpread(6, 6, 0f, 2f, new Dictionary<int, float> { [b] = 0.01f }, null, p, out float[] atB, out _, out _);
-        Assert.True(passed.RoomCells > 0, "A's ground had no room");
+        // B's still water is 2 m deep (P29: a floor at its surface would have no room under the depth at which a mouth bar stalls), and
+        // the channel carries water (discharge), so it enters the sea as a jet: the open sea is no floodplain.
+        LayTotals passed = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [a] = 0.01f }, RowDischarge(), p, out float[] fromA, out _, out _);
+        LayTotals direct = FlatSpread(6, 6, 2f, 2f, new Dictionary<int, float> { [b] = 0.01f }, RowDischarge(), p, out float[] atB, out _, out _);
+        Assert.True(passed.RoomCells > 0, $"A's ground had no room (room cells {passed.RoomCells}, direct {direct.RoomCells})");
         Assert.True(Sum(atB) > 0f, "B has room under its flood surface");
         for (int i = 0; i < fromA.Length; i++)
             Assert.Equal(atB[i], fromA[i], 6);
@@ -454,15 +458,25 @@ public class DepositLedgerTests
         Assert.Equal(0f, passed.Exit + passed.Unplaced + passed.Sea + passed.Lake, 6);
     }
 
+    /// <summary>Discharge 10 along <see cref="Row"/>: the fixture channel carries water, so its mouth in still water is a jet.</summary>
+    private static float[] RowDischarge()
+    {
+        var discharge = new float[SizeX * SizeZ];
+        for (int x = 0; x < SizeX; x++)
+            discharge[Row * SizeX + x] = 10f;
+        return discharge;
+    }
+
     private const int PondFromX = 10, PondToX = 14, PondFromZ = 3, PondToZ = 7;
     private const float PondBed = 0.05f;
 
     /// <summary>
     /// L14c (#302): a channel along <see cref="Row"/> from x = 0 runs into still water enclosed inside the map (x 10..14, z 3..7, its
-    /// bed <see cref="PondBed"/> under the water, not touching the map's edge). With <paramref name="outlet"/> the channel leaves the
+    /// bed under the water, not touching the map's edge). With <paramref name="outlet"/> the channel leaves the
     /// pond at x = 15 and runs on to the map's edge (x = 23); without it the channel ends in the pond (x = 14 has no receiver: a sink).
     /// The land has no flood room (bankfull depth 0). A large sand deposit at x = 9 overfills the pond. <paramref name="level"/> is
-    /// the jet's flood surface over the pond. With <paramref name="deepCentre"/> the bed is uneven (L14c review): the pond's outer
+    /// the level the jet fills the pond to (a mouth bar's stall depth under its water); the pond's even bed lies as far under it as it
+    /// lay under the old flood surface. With <paramref name="deepCentre"/> the bed is uneven (L14c review): the pond's outer
     /// ring lies <paramref name="shoreRoom"/> metres under the flood surface and its centre <paramref name="deepCentre"/> metres under
     /// it; <paramref name="load"/> is the deposit in budget units.
     /// </summary>
@@ -470,7 +484,10 @@ public class DepositLedgerTests
         float deepCentre = 0f, float shoreRoom = 0f, float load = 10f)
     {
         var p = new SedimentSettings { minThickness = 0f };
-        level = Sediment.FloodStage(Mathf.Max(1f, p.dMin), p);
+        // The level the jet fills still water to: the depth at which a mouth bar stalls, below the water (P29; in a lake as in the sea,
+        // owner 2026-12-17). It was one flood depth above the water; the beds below keep the room under it they had then.
+        float roomBefore = Sediment.FloodStage(Mathf.Max(1f, p.dMin), p) + PondBed;
+        level = -Principles.MouthAndShore.BarStagnationDepthFloat(Mathf.Max(1f, p.dMin));
         int n = SizeX * SizeZ, lastCell = outlet ? SizeX - 1 : PondToX;
         var cells = new List<int>();
         var receiver = new int[n];
@@ -493,7 +510,7 @@ public class DepositLedgerTests
             {
                 still[z * SizeX + x] = true;
                 bool shore = x == PondFromX || x == PondToX || z == PondFromZ || z == PondToZ;
-                natural[z * SizeX + x] = deepCentre <= 0f ? -PondBed : shore ? level - shoreRoom : level - deepCentre;
+                natural[z * SizeX + x] = deepCentre <= 0f ? level - roomBefore : shore ? level - shoreRoom : level - deepCentre;
                 depth[z * SizeX + x] = 1f;
             }
         }
@@ -836,5 +853,201 @@ public class DepositLedgerTests
         // So the room cap of the accommodation pass has something to cap: the budget already delivers to standing water, and no
         // separate delivery step is needed (the map probe of step W1 says the same thing on real maps, with real numbers).
         Assert.True(Sum(alluvium) > onStanding, "nothing is laid outside standing water: the profile is all lake");
+    }
+
+    [Fact]
+    public void TheAggradationPassesTogetherLayTheLoadOnce()
+    {
+        // Each pass stands for an even share of the accumulation time, so the passes lay one load between them, however many there are.
+        var p = new SedimentSettings();
+        float whole = new DepositLedger(p).Metres(2f);
+        foreach (int passes in new[] { 1, 3, 7 })
+        {
+            float sum = 0f, share = new FeedbackSettings { passes = passes }.PassShare;
+            for (int i = 0; i < passes; i++)
+                sum += new DepositLedger(p, share).Metres(2f);
+            Assert.Equal(whole, sum, 3);
+        }
+        Assert.Equal(0f, new FeedbackSettings { passes = 0 }.PassShare);
+    }
+
+    /// <summary>One pass laid on three cells: 4, 2 and 1 budget units of grain 0.8, 0.4 and 0.15; the first cell's own channel laid half of it.</summary>
+    private static ChannelDeposit ThreeCells() => new ChannelDeposit
+    {
+        Raw = new[] { 4f, 2f, 1f }, GrainSum = new[] { 3.2f, 0.8f, 0.15f },
+        OwnRaw = new[] { 2f, 2f, 0f }, OwnGrainSum = new[] { 0.8f, 0.8f, 0f },
+    };
+
+    [Fact]
+    public void TheRecordKeepsWhatThePassesLaidWithItsGrain_AndTheLayersAreReadFromIt()
+    {
+        // One laying, one record (owner 2026-12-17): the ground rises by what a pass lays, and the alluvium and grain layers are that
+        // record. Two equal passes of half the time each lay the whole load between them.
+        var p = new SedimentSettings();
+        var ledger = new DepositLedger(p);
+        var pass = new DepositLedger(p, 0.5f);
+        for (int round = 0; round < 2; round++)
+        {
+            ChannelDeposit laid = ThreeCells();
+            var rises = new float[3];
+            for (int i = 0; i < 3; i++)
+                rises[i] = laid.Raw[i] * pass.Kappa;
+            ledger.Keep(rises, laid, pass, new LayTotals { Offered = 7f * pass.Kappa, Laid = 7f * pass.Kappa });
+        }
+        ledger.Layers(3, p, out float[] alluvium, out float[] grain, out float[] own, out float[] ownGrain);
+        Assert.Equal(4f * ledger.Kappa, alluvium[0], 3);
+        Assert.Equal(0.8f, grain[0], 4);
+        Assert.Equal(0.4f, grain[1], 4);
+        Assert.Equal(0.15f, grain[2], 4);
+        Assert.Equal(alluvium, ledger.Aggraded);
+        // The first cell's own channel laid half of it, of grain 0.4; the third cell's laid none.
+        Assert.Equal(alluvium[0] / 2f, own[0], 3);
+        Assert.Equal(0.4f, ownGrain[0], 4);
+        Assert.Equal(0f, own[2]);
+        Assert.Equal(7f * ledger.Kappa, ledger.Totals.Laid, 2);
+        Assert.Equal(0f, ledger.Totals.HeldBack, 3);
+        Assert.Equal(2, ledger.Passes);
+    }
+
+    [Fact]
+    public void WhatAPassesCapsHoldBackIsBookedNotLost_AndTheRiseKeepsTheDepositsGrain()
+    {
+        var p = new SedimentSettings();
+        var ledger = new DepositLedger(p);
+        ChannelDeposit laid = ThreeCells();
+        float k = ledger.Kappa;
+        // The first cell may rise by only a quarter of what was laid on it; the third by nothing.
+        var rises = new[] { 1f * k, 2f * k, 0f };
+        float risen = ledger.Keep(rises, laid, ledger, new LayTotals { Offered = 7f * k, Laid = 7f * k });
+        Assert.Equal(3f * k, risen, 3);
+        LayTotals t = ledger.Totals;
+        Assert.Equal(3f * k, t.Laid, 3);
+        Assert.Equal(4f * k, t.HeldBack, 3);
+        Assert.Equal(t.Offered, t.Laid + t.HeldBack, 3);
+        ledger.Layers(3, p, out float[] alluvium, out float[] grain, out float[] own, out _);
+        Assert.Equal(1f * k, alluvium[0], 3);
+        Assert.Equal(0.8f, grain[0], 4);     // a quarter of the deposit, the same mix
+        Assert.Equal(0.5f * k, own[0], 3);   // and the same own share
+        Assert.Equal(0f, alluvium[2]);
+        Assert.Equal(0f, grain[2]);
+    }
+
+    [Fact]
+    public void TheAlluviumLayerLeavesOutTracesButTheRecordKeepsThem()
+    {
+        var p = new SedimentSettings();
+        var ledger = new DepositLedger(p);
+        var laid = new ChannelDeposit { Raw = new[] { 1f, 1f }, GrainSum = new[] { 0.4f, 0.4f } };
+        ledger.Keep(new[] { p.minThickness * 0.5f, p.minThickness * 2f }, laid, ledger, default);
+        ledger.Layers(2, p, out float[] alluvium, out float[] grain, out float[] own, out _);
+        Assert.Equal(0f, alluvium[0]);
+        Assert.Equal(p.minThickness * 0.5f, ledger.Aggraded[0], 5);
+        Assert.Equal(p.minThickness * 2f, alluvium[1], 5);
+        Assert.Equal(0.4f, grain[1], 4);
+        Assert.Null(own); // no channels recorded
+    }
+
+    [Fact]
+    public void ADepositThatWouldStandAboveTheBedUpstreamTravelsOnInsteadOfBeingCutOff()
+    {
+        // A level channel: the cell at x = 2 drops sand, and so much of its kernel falls on the cells below it that they would stand
+        // higher than x = 2 itself. With the graded-bed limit on, no channel cell ends above the cell that runs into it, and what did
+        // not fit is in the ledger (laid farther on, or carried to the sea): nothing is cut off afterwards.
+        var p = new SedimentSettings { minThickness = 0f, accommodation = false };
+        int n = SizeX * SizeZ, classes = p.grains.Count;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        var filled = new float[n];
+        var width = new float[n];
+        var speed = new float[n];
+        var depth = new float[n];
+        var deposit = new float[n];
+        var still = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = -1;
+            width[i] = 1f;
+            speed[i] = 1f;
+            depth[i] = 1f;
+            filled[i] = i / SizeX == Row ? 0f : 100f; // only the channel's own row can take deposit
+        }
+        for (int x = 0; x < SizeX; x++)
+        {
+            cells.Add(Row * SizeX + x);
+            receiver[Row * SizeX + x] = x < SizeX - 1 ? Row * SizeX + x + 1 : -1;
+        }
+        var grains = new GrainLoads(p, speed, depth) { Deposit = new float[classes][] };
+        for (int k = 0; k < classes; k++)
+            grains.Deposit[k] = new float[n];
+        int a = Row * SizeX + 2;
+        grains.Deposit[1][a] = 1f;
+        deposit[a] = 1f;
+        var ledger = new DepositLedger(p);
+        LayTotals free = Sediment.Spread(cells, receiver, null, deposit, new float[n], width, filled, (float[])filled.Clone(), SizeX, SizeZ, p, ledger,
+            out _, out _, out float[] loose, grains: grains);
+        LayTotals graded = Sediment.Spread(cells, receiver, null, deposit, new float[n], width, filled, (float[])filled.Clone(), SizeX, SizeZ, p, ledger,
+            out _, out _, out float[] onGround, grains: grains, gradeBedsNotUnder: still);
+        bool looseClimbs = false;
+        for (int x = 1; x < SizeX; x++)
+        {
+            int c = Row * SizeX + x;
+            looseClimbs |= loose[c] > loose[c - 1] + 1e-5f;
+            Assert.True(onGround[c] <= onGround[c - 1] + 1e-4f, $"the bed at x = {x} stands above the bed upstream: {onGround[c]} over {onGround[c - 1]}");
+        }
+        Assert.True(looseClimbs, "without the limit the deposit stands above the bed upstream, or the fixture proves nothing");
+        Assert.Equal(graded.Offered, Booked(graded), 2);
+        Assert.Equal(free.Offered, graded.Offered, 3);
+        Assert.Equal(graded.Laid, Sum(onGround), 2);
+    }
+
+    [Fact]
+    public void WhatALakeBedHasNoRoomForTravelsOnWithTheWater()
+    {
+        // The channel along the row drops sand at x = 2; the cells at x = 3 and 4 may rise by only 1 cm (a lake bed's room). With the
+        // cap given to the spread they take exactly that, and the rest is in the ledger's other terms: nothing is cut off afterwards.
+        var p = new SedimentSettings { minThickness = 0f, accommodation = false };
+        int n = SizeX * SizeZ, classes = p.grains.Count;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        var filled = new float[n];
+        var width = new float[n];
+        var speed = new float[n];
+        var depth = new float[n];
+        var deposit = new float[n];
+        var cap = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            receiver[i] = -1;
+            width[i] = 1f;
+            speed[i] = 1f;
+            depth[i] = 1f;
+            filled[i] = i / SizeX == Row ? 0f : 100f;
+            cap[i] = float.PositiveInfinity;
+        }
+        for (int x = 0; x < SizeX; x++)
+        {
+            cells.Add(Row * SizeX + x);
+            receiver[Row * SizeX + x] = x < SizeX - 1 ? Row * SizeX + x + 1 : -1;
+        }
+        cap[Row * SizeX + 3] = cap[Row * SizeX + 4] = 0.01f;
+        var grains = new GrainLoads(p, speed, depth) { Deposit = new float[classes][] };
+        for (int k = 0; k < classes; k++)
+            grains.Deposit[k] = new float[n];
+        int a = Row * SizeX + 2;
+        grains.Deposit[1][a] = 1f;
+        deposit[a] = 1f;
+        var ledger = new DepositLedger(p);
+        Sediment.Spread(cells, receiver, null, deposit, new float[n], width, filled, (float[])filled.Clone(), SizeX, SizeZ, p, ledger,
+            out _, out _, out float[] free, grains: grains);
+        LayTotals t = Sediment.Spread(cells, receiver, null, deposit, new float[n], width, filled, (float[])filled.Clone(), SizeX, SizeZ, p, ledger,
+            out _, out _, out float[] onGround, grains: grains, riseCap: cap);
+        Assert.True(free[Row * SizeX + 3] > 0.01f, "without the cap the cell takes more than its room, or the fixture proves nothing");
+        Assert.Equal(0.01f, onGround[Row * SizeX + 3], 4);
+        Assert.True(onGround[Row * SizeX + 4] <= 0.01f + 1e-5f);
+        Assert.Equal(t.Offered, Booked(t), 2);
+        Assert.Equal(t.Laid, Sum(onGround), 2);
+        // The rises a pass would now compute from this laying trim nothing.
+        float[] rises = DepositLedger.Rises(onGround, 1f, cap);
+        Assert.Equal(Sum(onGround), Sum(rises), 3);
     }
 }

@@ -128,7 +128,8 @@ public class GroundAlluviumRulesTests
         XElement shallows = scatter.Single(r => (string)r.Element("label") == "chunks in gravel shallows");
         Assert.Equal("true", (string)shallows.Element("inShallowWater"));
         Assert.Equal("LocalRockChunk", (string)shallows.Element("thing"));
-        Assert.True(float.Parse((string)shallows.Element("chance"), CultureInfo.InvariantCulture) <= 0.05f, "shallows chunks should stay sparse");
+        // Owner tuning 2026-12-18 (#374): chunk frequency on gravel doubled, so the shallows value is 0.06; the limit follows it.
+        Assert.True(float.Parse((string)shallows.Element("chance"), CultureInfo.InvariantCulture) <= 0.06f, "shallows chunks should stay sparse");
     }
 
     private static IEnumerable<XElement> Rules() =>

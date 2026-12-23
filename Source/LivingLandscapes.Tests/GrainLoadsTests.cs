@@ -854,14 +854,23 @@ public class GrainLoadsTests
 
         // The fixture river on the grain path: deposits/grain at channel cells x = 6, 12, 18, 23; alluvium/grainSize beside the
         // channel (in the channel at x=6, one row over, four rows over) and at the mouth x = 23.
+        // Re-pinned 2026-12-22 (owner decision "coarse first"): where the ground has not room for all that is due, a finer size
+        // is laid at no larger share of its due than the coarser sizes got, so a little sand and fines that used to settle beside
+        // a full bed now travels on. The walk is unchanged (deposits, grain, kappa). Before: grain at the mouth 0.7820 / 0.7565,
+        // alluvium at the still-water mouth 0.8656, laid 63.55 / 63.49, trace 0.30 / 0.33, washload 0 / 3.4440.
         PinFixture(baseLevel: false, total: 4.0211f, atBase: 0f, eroded: 4.2230f, exits: 0.2019f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.0450f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.7473f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2317f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7820f },
-            offered: 63.74f, laid: 63.55f, trace: 0.30f, sea: 0f, lake: 0f, exit: 0.18f, unplaced: 0f, washload: 0f);
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2317f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7816f },
+            offered: 63.74f, laid: 63.56f, trace: 0.30f, sea: 0f, lake: 0f, exit: 0.18f, unplaced: 0f, washload: 0f);
+        // Re-pinned 2026-12-17 (P29, owner approved): the jet now fills still water only to the depth at which a mouth bar stalls
+        // (0.4 of the mouth's depth below the surface), not a flood depth above it, and the share of a flood spread that falls on the open sea stays in the water; the fixture's sea
+        // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
+        // Coarse first applies in still water too, but only a bed with no room lowers the share: this mouth has room (sea 0), so
+        // what stays in suspension past the jet's reach is washload as before and nothing is held back.
         PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2469f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
             dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.2469f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.5323f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.4503f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7593f },
-            offered: 66.94f, laid: 63.56f, trace: 0.26f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.3788f);
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.8653f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7563f },
+            offered: 66.94f, laid: 63.49f, trace: 0.32f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.4496f);
     }
 
 
@@ -874,7 +883,16 @@ public class GrainLoadsTests
         Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
             SizeX, p, out float[] deposit, out float[] grain, out float gotTotal, out float gotAtBase, out float gotEroded, out float gotExits, grains: grains);
         var ledger = new DepositLedger();
-        LayTotals t = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, channel.Filled,
+        // The still water's floor lies 2 m under its surface (P29: a floor at the surface has no room under the depth at which a
+        // mouth bar stalls, and the jet would lay nothing).
+        var natural = (float[])channel.Filled.Clone();
+        if (channel.BaseLevel != null)
+        {
+            for (int i = 0; i < natural.Length; i++)
+                if (channel.BaseLevel[i])
+                    natural[i] -= 2f;
+        }
+        LayTotals t = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, natural,
             SizeX, SizeZ, p, ledger, out float[] alluvium, out float[] grainSize, channel.Discharge, channel.BaseLevel, grains: grains);
         Assert.Equal(total, gotTotal, 2);
         Assert.Equal(atBase, gotAtBase, 2);

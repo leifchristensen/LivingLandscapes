@@ -94,7 +94,69 @@ public sealed class LaidBooks
 
     internal void Leaves(int k, float units) => Out[k][source] += units;
 
+    /// <summary>The source cell, class and flood-mud mark the books stood at (<see cref="EntersStill"/>, <see cref="Back"/>).</summary>
+    internal readonly struct Source
+    {
+        public readonly int Cell, Class;
+        public readonly bool Mud;
+        public Source(int cell, int cls, bool mud) { Cell = cell; Class = cls; Mud = mud; }
+    }
+
+    /// <summary>
+    /// Load of class <paramref name="k"/> that left the source cell runs into still water at <paramref name="cell"/>, which no
+    /// channel crosses (a pond or the sea beside the channel): that cell becomes the source, as a still-water cell that was
+    /// carried <paramref name="units"/> and is due to lay all of it. Returns where the books stood, for <see cref="Back"/>.
+    /// </summary>
+    internal Source EntersStill(int cell, int k, float units)
+    {
+        var from = new Source(source, cls, mud);
+        source = cell;
+        cls = k;
+        mud = false;
+        Carried[k][cell] += units;
+        Due[k][cell] += units;
+        Kind[cell] = StillWater;
+        return from;
+    }
+
+    /// <summary>
+    /// Load of class <paramref name="k"/> still in the walk's water runs out of the network into still water at
+    /// <paramref name="cell"/>, which the walk never visits (issue 381): the laying step takes it over there. That cell becomes the
+    /// source, as a still-water cell offered <paramref name="units"/> and due to lay all of it. Returns where the books stood,
+    /// for <see cref="Back"/>.
+    /// </summary>
+    internal Source TakesFromWalk(int cell, int k, float units)
+    {
+        var from = new Source(source, cls, mud);
+        source = cell;
+        cls = k;
+        mud = false;
+        Offered[k][cell] += units;
+        Due[k][cell] += units;
+        Kind[cell] = StillWater;
+        return from;
+    }
+
+    /// <summary>Back to the source cell the books stood at before <see cref="EntersStill"/> or <see cref="TakesFromWalk"/>.</summary>
+    internal void Back(Source from)
+    {
+        source = from.Cell;
+        cls = from.Class;
+        mud = from.Mud;
+    }
+
     internal void Ends(float[] end, int k, float units) => end[k] += units;
+}
+
+/// <summary>
+/// Measurement only (issue 379): one pass that laid sediment, as the walk that settled it (<see cref="Grains"/>) and the books of
+/// its laying step (<see cref="Books"/>). The ground is built by several such passes, each on the routing the water had then;
+/// the sediment checks judge the last one.
+/// </summary>
+public sealed class LaidPass
+{
+    public GrainLoads Grains;
+    public LaidBooks Books;
 }
 
 /// <summary>One sediment check's result: how many cells were measured, how many break the law, and the worst break.</summary>
@@ -203,9 +265,11 @@ public static class SedimentChecks
     /// Check 1 on the walk, between cells: what a cell's donors handed to it (main and second way) is what arrived there
     /// (<see cref="GrainLoads.DropLoad"/> minus <see cref="GrainLoads.Added"/>), per class. <c>Cells</c> counts the cells handed
     /// anything; <c>ByClass</c> is the units handed on that never arrived (a cell handed load after the walk had passed it, or a
-    /// cell the walk never visits).
+    /// cell the walk never visits). With the books of the laying step (<paramref name="b"/>): where the walk's water runs out of
+    /// the network into still water it never visits, what arrived there is what the laying step took over from the walk
+    /// (<see cref="LaidBooks.Offered"/> at that cell, issue 381), so a handover that loses or adds load still breaks the check.
     /// </summary>
-    public static SedimentCheck HandedOn(GrainLoads g)
+    public static SedimentCheck HandedOn(GrainLoads g, LaidBooks b = null)
     {
         int k = g.Count, n = g.Walked.Length;
         var result = new SedimentCheck { ByClass = new float[k] };
@@ -241,7 +305,7 @@ public static class SedimentChecks
             bool broke = false;
             for (int i = 0; i < k; i++)
             {
-                float arrived = g.Walked[c] ? g.DropLoad[i][c] - g.Added[i][c] : 0f;
+                float arrived = g.Walked[c] ? g.DropLoad[i][c] - g.Added[i][c] : b != null ? b.Offered[i][c] : 0f;
                 float gap = handed[i][c] - arrived;
                 lost[i] += gap;
                 if (Math.Abs(gap) > RoundingGuard(Math.Max(handed[i][c], arrived)))

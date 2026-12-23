@@ -107,13 +107,20 @@ public class WorldRiverCheckTests
     }
 
     [Fact]
-    public void ADistributaryCountsOnlyInsideTheBackwater()
+    public void WaterEndingInTheExitSeaHasArrivedWhereverItLeftTheCourse()
     {
+        // Owner decision 2026-12-22: a river that reaches the sea its mouth lies in has arrived, whether the water left the
+        // course as a delta's distributary (inside the backwater) or farther upstream. Until then the second case was missing.
         (int[] secondary, float[] share) = Division(1, 6, 0.25f);
         var sea = new bool[10];
         sea[5] = sea[7] = true;
         Assert.Equal(1.0, Trace(Line(), secondary, share, true)[0].ShareReaching(c => c == 5, sea), 9);
-        Assert.Equal(0.75, Trace(Line(), secondary, share, false)[0].ShareReaching(c => c == 5, sea), 9);
+        Assert.Equal(1.0, Trace(Line(), secondary, share, false)[0].ShareReaching(c => c == 5, sea), 9);
+        // Water that ends on land or in an inland pool is still missing, with the sea known.
+        var seaAtTheMouthOnly = new bool[10];
+        seaAtTheMouthOnly[5] = true;
+        Assert.Equal(0.75, Trace(Line(), secondary, share, false)[0].ShareReaching(c => c == 5, seaAtTheMouthOnly), 9);
+        Assert.Equal(0.75, Trace(Line(), secondary, share, true)[0].ShareReaching(c => c == 5, seaAtTheMouthOnly), 9);
     }
 
     [Fact]

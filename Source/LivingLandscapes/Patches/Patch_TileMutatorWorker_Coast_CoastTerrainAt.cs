@@ -36,6 +36,12 @@ public static class Patch_TileMutatorWorker_Coast_CoastTerrainAt
             __result = null;
             return;
         }
+        // A pocket of the coast pattern cut off from the open sea is not sea (#376): the terrain the geology laid stays.
+        if (__result.IsWater && !float.IsNaN(environment.PlannedSeaLevel) && !Geology.Coastline.IsOpenSea(map, i))
+        {
+            __result = null;
+            return;
+        }
         // Shallow or deep by the sea floor's own depth: bars, delta fronts and channels show in the water; ground the rivers built
         // above the sea is land.
         if ((__result == TerrainDefOf.WaterOceanShallow || __result == TerrainDefOf.WaterOceanDeep) && !float.IsNaN(environment.PlannedSeaLevel)

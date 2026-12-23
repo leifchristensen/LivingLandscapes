@@ -7,7 +7,7 @@ using Xunit;
 namespace LivingLandscapes.Tests;
 
 /// <summary>
-/// L15 round 3 (#305): a river exit the sea fill walls in with new land is a pit, not open sea. The erosion model's own routing then
+/// L15 round 3 (#305): a river exit walled in by new land is a pit, not open sea. The erosion model's own routing then
 /// fills it to its spill level and sends the river over the lowest gap of its rim, and the same stream-power step that cuts every
 /// channel (<see cref="ErosionStep.Incise"/>) incises that gap with the river's whole drainage area until the water leaves graded
 /// to the sea. With the exit still treated as sea level (the old base level), the river ends in the pit and the gap is barely cut.
@@ -19,30 +19,26 @@ public class ErosionStepTests
     private static readonly int Exit = 15 * GX + 12;
 
     /// <summary>
-    /// Land west of column 12 (height 3, the river entering at its west edge along row 15), sea east of it. The sea fill has made
+    /// Land west of column 12 (height 3, the river entering at its west edge along row 15), sea east of it, with
     /// new land (height 0.6) over x 12..18, z 8..22 around the exit, leaving a lower gap (0.2) north along the old shore to the open
     /// sea at z 7. The exit itself stays sea at 0.
     /// </summary>
-    private static (SeaState sea, float[] h, float[] inflow) PitBehindNewLand()
+    private static (bool[] sea, float[] h, float[] inflow) PitBehindNewLand()
     {
-        var depths = new float[GX * GZ];
-        for (int z = 0; z < GZ; z++)
-        {
-            for (int x = 12; x < GX; x++)
-                depths[z * GX + x] = 1f;
-        }
-        var sea = new SeaState(GX, GZ, depths);
+        var sea = new bool[GX * GZ];
+        for (int i = 0; i < sea.Length; i++)
+            sea[i] = i % GX >= 12;
         for (int z = 8; z <= 22; z++)
         {
             for (int x = 12; x <= 18; x++)
             {
                 if (z * GX + x != Exit)
-                    sea.Promote(z * GX + x, keep: Exit);
+                    sea[z * GX + x] = false;
             }
         }
         var h = new float[GX * GZ];
         for (int i = 0; i < h.Length; i++)
-            h[i] = sea.Sea[i] ? 0f : (i % GX < 12 ? 3f : 0.6f);
+            h[i] = sea[i] ? 0f : (i % GX < 12 ? 3f : 0.6f);
         for (int z = 8; z <= 14; z++)
             h[z * GX + 12] = 0.2f;
         var inflow = new float[GX * GZ];
@@ -57,7 +53,7 @@ public class ErosionStepTests
     /// (<see cref="ErosionStep.BreakLoops"/>, unless <paramref name="openLoops"/> is false), drainage area, then the stream-power step.
     /// Returns the receivers of the last routing, the area, and how many routings had a loop before it was opened.
     /// </summary>
-    private static (int[] receiver, float[] area, int routingsWithLoop) Run(SeaState sea, float[] h, float[] inflow, int iterations,
+    private static (int[] receiver, float[] area, int routingsWithLoop) Run(bool[] sea, float[] h, float[] inflow, int iterations,
         bool exitFollowsOpenSea, int[] courseReceiver = null, bool openLoops = true)
     {
         int n = GX * GZ;
@@ -74,13 +70,13 @@ public class ErosionStepTests
         var rockK = Enumerable.Repeat(1f, n).ToArray();
         var eroded = new float[n];
         var deposited = new float[n];
-        bool[] open = SeaExit.OpenSea(sea);
+        bool[] open = OpenSea(sea);
         int routingsWithLoop = 0;
         for (int it = 0; it < iterations; it++)
         {
             for (int i = 0; i < n; i++)
-                baseLevel[i] = sea.Sea[i] ? 0f : float.NaN;
-            if (exitFollowsOpenSea && SeaExit.WalledIn(sea, Exit, open))
+                baseLevel[i] = sea[i] ? 0f : float.NaN;
+            if (exitFollowsOpenSea && !open[Exit])
                 baseLevel[Exit] = float.NaN;
             for (int i = 0; i < n; i++)
             {
@@ -132,6 +128,20 @@ public class ErosionStepTests
         return (receiver, area, routingsWithLoop);
     }
 
+    /// <summary>The sea joined side by side to the grid's border: the open sea.</summary>
+    private static bool[] OpenSea(bool[] sea)
+    {
+        GridMath.LabelRegions(i => sea[i], GX, GZ, out int[] labels);
+        var edge = new HashSet<int>();
+        for (int i = 0; i < sea.Length; i++)
+        {
+            int x = i % GX, z = i / GX;
+            if (sea[i] && (x == 0 || z == 0 || x == GX - 1 || z == GZ - 1))
+                edge.Add(labels[i]);
+        }
+        return labels.Select((l, i) => sea[i] && edge.Contains(l)).ToArray();
+    }
+
     private static List<int> Chain(int[] receiver, int from)
     {
         var chain = new List<int>();
@@ -149,8 +159,8 @@ public class ErosionStepTests
     public void WalledInExit_IsAPitWhoseWaterLeavesOverTheLowestGap_AndTheGapIsIncised()
     {
         var (sea, h, inflow) = PitBehindNewLand();
-        bool[] open = SeaExit.OpenSea(sea);
-        Assert.True(SeaExit.WalledIn(sea, Exit, open));
+        bool[] open = OpenSea(sea);
+        Assert.True(!open[Exit]);
         var (receiver, area, _) = Run(sea, h, inflow, 300, exitFollowsOpenSea: true);
         List<int> chain = Chain(receiver, Exit);
         int mouth = chain[chain.Count - 1];
@@ -195,12 +205,12 @@ public class ErosionStepTests
     /// open sea at (12,7), all at 0.2. So on the filled surface the exit's lowest neighbour is the course cell (11,15) that the course
     /// forces back into the exit: without opening that loop the river would circle there and never reach the gap.
     /// </summary>
-    private static (SeaState sea, float[] h, float[] inflow, int[] course) PitWithTheGapBesideTheCourse()
+    private static (bool[] sea, float[] h, float[] inflow, int[] course) PitWithTheGapBesideTheCourse()
     {
         var (sea, h, _) = PitBehindNewLand();
         for (int i = 0; i < h.Length; i++)
         {
-            if (!sea.Sea[i] && i % GX < 12)
+            if (!sea[i] && i % GX < 12)
                 h[i] = 3f;
         }
         for (int z = 8; z <= 14; z++)
@@ -235,7 +245,7 @@ public class ErosionStepTests
     public void WalledInExit_LoopWithItsCourse_IsOpenedOverTheLowestWayOut_AndTheGapIsIncised()
     {
         var (sea, h, inflow, course) = PitWithTheGapBesideTheCourse();
-        bool[] open = SeaExit.OpenSea(sea);
+        bool[] open = OpenSea(sea);
         var (receiver, area, loops) = Run(sea, h, inflow, 300, exitFollowsOpenSea: true, courseReceiver: course);
         Assert.True(loops > 0, "the fixture should close the loop at least once");
         // The river, from where it enters, reaches the open sea, carrying its whole inflow.
@@ -252,19 +262,5 @@ public class ErosionStepTests
         // The exit drains too (into the river), and the new land off the route keeps its height.
         Assert.True(open[Chain(receiver, Exit).Last()], "the walled-in exit does not drain to the open sea");
         Assert.True(h[15 * GX + 15] > 0.5f, $"new land off the route was cut down to {h[15 * GX + 15]}");
-    }
-
-    [Fact]
-    public void ExitInTheOpenSea_StaysAnOutlet()
-    {
-        var depths = new float[GX * GZ];
-        for (int i = 0; i < depths.Length; i++)
-            depths[i] = i % GX >= 12 ? 1f : 0f;
-        var sea = new SeaState(GX, GZ, depths);
-        Assert.False(SeaExit.WalledIn(sea, Exit, SeaExit.OpenSea(sea))); // no new land
-        sea.Promote(15 * GX + 20);
-        Assert.False(SeaExit.WalledIn(sea, Exit, SeaExit.OpenSea(sea))); // new land, but the open sea still reaches the exit
-        Assert.False(SeaExit.WalledIn(sea, 15 * GX + 5, SeaExit.OpenSea(sea))); // an exit on land keeps its world-map exit
-        Assert.False(SeaExit.WalledIn(sea, -1, SeaExit.OpenSea(sea)));
     }
 }
