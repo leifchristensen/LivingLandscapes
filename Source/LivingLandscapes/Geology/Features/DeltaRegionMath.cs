@@ -113,6 +113,34 @@ public static class DeltaRegionMath
     }
 
     /// <summary>
+    /// How far up the river from the shore the first point lies where <paramref name="reached"/> holds (for a delta, the inner
+    /// edge of the coastal plain), walking a cell at a time from where the way first lies on the map. False, with the distance to
+    /// where the way leaves the map, if no such point lies on the map. Shares of the map width.
+    /// </summary>
+    public static bool FirstAlong(System.Func<float, Vector2> backAlong, int sizeX, System.Func<Vector2, bool> onMap,
+        System.Func<Vector2, bool> reached, out float distance)
+    {
+        float step = 1f / Mathf.Max(1, sizeX);
+        bool onTheMap = false;
+        distance = 0f;
+        for (float s = 0f; s <= 3f; s += step)
+        {
+            Vector2 at = backAlong(s);
+            if (!onMap(at))
+            {
+                if (onTheMap)
+                    break;
+                continue;
+            }
+            onTheMap = true;
+            distance = s;
+            if (reached(at))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// The way up the world river from the shore along its bent course (the world river band's pieces, map-width fractions,
     /// entries first and each run downstream, the exit last): from the shore to the exit course's nearest point, up the exit
     /// course to the meeting, then up the first entry course (the main river, as the straight way takes it) to where it comes

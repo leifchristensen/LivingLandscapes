@@ -88,6 +88,25 @@ public class DeltaRegionMathTests
     }
 
     [Fact]
+    public void FirstAlongFindsTheCoastalPlainsInnerEdgeUpTheRiver()
+    {
+        // Shore at the south edge; the plain is 0.3 of the map width deep; the river runs straight north.
+        List<Vector2> way = DeltaRegionMath.UpTheCourse(new Vector2(0f, -0.5f), BentCourse);
+        bool found = DeltaRegionMath.FirstAlong(d => DeltaRegionMath.Along(way, d), Size, OnMap, f => f.y + 0.5f >= 0.3f, out float s);
+        Assert.True(found);
+        Assert.InRange(s, 0.29f, 0.31f);
+    }
+
+    [Fact]
+    public void FirstAlongReportsTheMapsEdgeWhenThePlainReachesIt()
+    {
+        List<Vector2> way = DeltaRegionMath.UpTheCourse(new Vector2(0f, -0.5f), BentCourse);
+        bool found = DeltaRegionMath.FirstAlong(d => DeltaRegionMath.Along(way, d), Size, OnMap, f => false, out float s);
+        Assert.False(found);
+        Assert.InRange(s, 1.29f, 1.31f); // 0.8 up the exit, then 0.5 east along the entry to the east edge
+    }
+
+    [Fact]
     public void NoCourseGivesNoWay()
     {
         Assert.Null(DeltaRegionMath.UpTheCourse(Vector2.zero, null));
