@@ -1,0 +1,78 @@
+using System.Collections.Generic;
+using LivingLandscapes.Geology;
+using UnityEngine;
+using Xunit;
+
+namespace LivingLandscapes.Tests;
+
+/// <summary>
+/// The delta region's apex (issue #274): it is where the world river leaves the high ground that holds it in, found by walking
+/// up the river from the shore. With a bent course the walk follows the bends, so bluffs laid along them are found.
+/// </summary>
+public class DeltaRegionMathTests
+{
+    private const int Size = 100;
+    private static bool OnMap(Vector2 f) => Mathf.Abs(f.x) <= 0.5f && Mathf.Abs(f.y) <= 0.5f;
+
+    // Exit course runs down from the meeting at (0, 0.3) to the shore at (0, -0.5); one entry comes in from the east.
+    private static readonly List<List<Vector2>> BentCourse = new List<List<Vector2>>
+    {
+        new List<Vector2> { new Vector2(0.6f, 0.3f), new Vector2(0.3f, 0.3f), new Vector2(0f, 0.3f) },
+        new List<Vector2> { new Vector2(0f, 0.3f), new Vector2(0f, 0f), new Vector2(0f, -0.5f) },
+    };
+
+    [Fact]
+    public void UpTheCourseRunsFromTheShoreUpTheExitThenUpTheMainEntry()
+    {
+        List<Vector2> way = DeltaRegionMath.UpTheCourse(new Vector2(0f, -0.5f), BentCourse);
+        Assert.Equal(new Vector2(0f, -0.5f), way[0]);
+        Assert.Equal(new Vector2(0f, 0.3f), way[3]);
+        Assert.Equal(new Vector2(0.6f, 0.3f), way[way.Count - 1]);
+    }
+
+    [Fact]
+    public void AlongFollowsTheBendsAndCarriesOnPastTheEnd()
+    {
+        List<Vector2> way = DeltaRegionMath.UpTheCourse(new Vector2(0f, -0.5f), BentCourse);
+        Vector2 atBend = DeltaRegionMath.Along(way, 0.8f);
+        Assert.Equal(0f, atBend.x, 4);
+        Assert.Equal(0.3f, atBend.y, 4);
+        Vector2 east = DeltaRegionMath.Along(way, 1.1f);
+        Assert.Equal(0.3f, east.x, 4);
+        Assert.Equal(0.3f, east.y, 4);
+        Vector2 past = DeltaRegionMath.Along(way, 1.6f);
+        Assert.Equal(0.8f, past.x, 4);
+        Assert.Equal(0.3f, past.y, 4);
+    }
+
+    [Fact]
+    public void ApexIsWhereTheBentRiverLeavesItsBluffs()
+    {
+        // Bluffs either side of the east-west entry leg only (north and south of it, east of x = 0.2).
+        bool High(Vector2 f) => f.x > 0.2f && Mathf.Abs(f.y - 0.3f) > 0.05f;
+        List<Vector2> way = DeltaRegionMath.UpTheCourse(new Vector2(0f, -0.5f), BentCourse);
+        float s = DeltaRegionMath.ConfinementExit(d => DeltaRegionMath.Along(way, d), Size, OnMap, High,
+            out bool confined, out bool reachesMap);
+        Assert.True(reachesMap);
+        Assert.True(confined);
+        Assert.InRange(s, 0.99f, 1.03f); // 0.8 up the exit, then 0.2 east to where the bluffs begin
+    }
+
+    [Fact]
+    public void AStraightWalkUpTheMainRiverMissesBluffsAlongItsBends()
+    {
+        // The same bluffs; the straight way goes on north from the meeting instead of east along the entry.
+        bool High(Vector2 f) => f.x > 0.2f && Mathf.Abs(f.y - 0.3f) > 0.05f;
+        float s = DeltaRegionMath.ConfinementExit(new Vector2(0f, 0.3f), new Vector2(0f, 1f), new Vector2(0f, -0.5f), Size, OnMap, High,
+            out bool confined, out _);
+        Assert.False(confined);
+        Assert.InRange(s, 0.99f, 1.01f); // to the north edge
+    }
+
+    [Fact]
+    public void NoCourseGivesNoWay()
+    {
+        Assert.Null(DeltaRegionMath.UpTheCourse(Vector2.zero, null));
+        Assert.Null(DeltaRegionMath.UpTheCourse(Vector2.zero, new List<List<Vector2>>()));
+    }
+}

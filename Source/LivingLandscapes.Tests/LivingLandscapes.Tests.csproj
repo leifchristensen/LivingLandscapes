@@ -63,6 +63,7 @@
     <Compile Include="..\LivingLandscapes\Geology\Features\FeatureConditions.cs" Link="Linked\FeatureConditions.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\TimeWindow.cs" Link="Linked\TimeWindow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\FeatureShapeMath.cs" Link="Linked\FeatureShapeMath.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\Features\DeltaRegionMath.cs" Link="Linked\DeltaRegionMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\ValleyWidth.cs" Link="Linked\ValleyWidth.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\WorldRiverCourse.cs" Link="Linked\WorldRiverCourse.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Features\RegionExpectationMath.cs" Link="Linked\RegionExpectationMath.cs" />

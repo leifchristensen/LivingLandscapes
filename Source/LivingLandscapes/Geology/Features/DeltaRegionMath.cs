@@ -67,29 +67,6 @@ public static class DeltaRegionMath
     }
 
     /// <summary>
-    /// How much the regions raise the ground at a map fraction (with the domain warp there): the sum of their uplift
-    /// contributions, each weighted as <see cref="ConditionFields"/> lays it (inside x weight + outside x (1 - weight)), before a
-    /// delta takes over from any of them (their reach is not applied: the delta is found from them). Below 0 where they lower it.
-    /// </summary>
-    public static float Raised(IReadOnlyList<FeatureRegion> regions, Vector2 at, Vector2 warp)
-    {
-        float raised = 0f;
-        foreach (FeatureRegion r in regions)
-        {
-            float w = -1f;
-            foreach (FeatureContribution c in r.contributions)
-            {
-                if (c.condition != Condition.Uplift)
-                    continue;
-                if (w < 0f)
-                    w = FeatureShapeMath.WarpedWeight(r, at, warp, withReach: false);
-                raised += c.inside * w + c.outside * (1f - w);
-            }
-        }
-        return raised;
-    }
-
-    /// <summary>
     /// How far up the river from the shore it leaves the high ground that holds it in: walking up the river a cell at a time
     /// (<see cref="BackAlong"/>), the first point with high ground (<paramref name="isHigh"/>) on both sides of it, looking
     /// straight across the river as far as the map goes. The walk starts where the river's way first lies on the map (the shore
@@ -97,6 +74,14 @@ public static class DeltaRegionMath
     /// <paramref name="confined"/> false; <paramref name="reachesMap"/> false if the way never crosses the map. Shares of the map width.
     /// </summary>
     public static float ConfinementExit(Vector2 centre, Vector2 upstream, Vector2 shore, int sizeX, System.Func<Vector2, bool> onMap,
+        System.Func<Vector2, bool> isHigh, out bool confined, out bool reachesMap) =>
+        ConfinementExit(s => BackAlong(centre, upstream, shore, s), sizeX, onMap, isHigh, out confined, out reachesMap);
+
+    /// <summary>
+    /// As the straight-way version, along any way up the river: <paramref name="backAlong"/> gives the point a distance (map-width
+    /// fractions) up the river from the shore, such as the world river's bent course (<see cref="UpTheCourse"/>).
+    /// </summary>
+    public static float ConfinementExit(System.Func<float, Vector2> backAlong, int sizeX, System.Func<Vector2, bool> onMap,
         System.Func<Vector2, bool> isHigh, out bool confined, out bool reachesMap)
     {
         float step = 1f / Mathf.Max(1, sizeX);
@@ -104,7 +89,7 @@ public static class DeltaRegionMath
         reachesMap = false;
         for (float s = 0f; s <= 3f; s += step)
         {
-            Vector2 at = BackAlong(centre, upstream, shore, s);
+            Vector2 at = backAlong(s);
             if (!onMap(at))
             {
                 if (reachesMap)
@@ -113,7 +98,7 @@ public static class DeltaRegionMath
             }
             reachesMap = true;
             last = s;
-            Vector2 along = BackAlong(centre, upstream, shore, s + step) - at;
+            Vector2 along = backAlong(s + step) - at;
             if (along.sqrMagnitude < 1e-12f)
                 continue;
             Vector2 across = new Vector2(-along.y, along.x).normalized * step;
@@ -125,6 +110,53 @@ public static class DeltaRegionMath
         }
         confined = false;
         return last;
+    }
+
+    /// <summary>
+    /// The way up the world river from the shore along its bent course (the world river band's pieces, map-width fractions,
+    /// entries first and each run downstream, the exit last): from the shore to the exit course's nearest point, up the exit
+    /// course to the meeting, then up the first entry course (the main river, as the straight way takes it) to where it comes
+    /// in, and on in that piece's last direction past it. Null if there is no course.
+    /// </summary>
+    public static List<Vector2> UpTheCourse(Vector2 shore, IReadOnlyList<List<Vector2>> course)
+    {
+        if (course == null || course.Count == 0 || course[course.Count - 1].Count == 0)
+            return null;
+        List<Vector2> exitPiece = course[course.Count - 1];
+        int nearest = 0;
+        for (int i = 1; i < exitPiece.Count; i++)
+        {
+            if ((exitPiece[i] - shore).sqrMagnitude < (exitPiece[nearest] - shore).sqrMagnitude)
+                nearest = i;
+        }
+        var way = new List<Vector2> { shore };
+        for (int i = nearest; i >= 0; i--)
+            way.Add(exitPiece[i]);
+        if (course.Count > 1)
+        {
+            List<Vector2> main = course[0];
+            for (int i = main.Count - 1; i >= 0; i--)
+                way.Add(main[i]);
+        }
+        return way;
+    }
+
+    /// <summary>The point <paramref name="distance"/> along a way (<see cref="UpTheCourse"/>), on past its end in its last direction.</summary>
+    public static Vector2 Along(IReadOnlyList<Vector2> way, float distance)
+    {
+        Vector2 last = way[0];
+        for (int i = 1; i < way.Count; i++)
+        {
+            float leg = (way[i] - way[i - 1]).magnitude;
+            if (leg <= 0f)
+                continue;
+            if (distance <= leg)
+                return way[i - 1] + (way[i] - way[i - 1]) / leg * distance;
+            distance -= leg;
+            last = way[i] - way[i - 1];
+        }
+        Vector2 end = way[way.Count - 1];
+        return last.sqrMagnitude > 0f ? end + last.normalized * distance : end;
     }
 
     private static bool HighOnSide(Vector2 at, Vector2 step, System.Func<Vector2, bool> onMap, System.Func<Vector2, bool> isHigh)
