@@ -57,7 +57,8 @@ If the diff is empty, say `NOT ASSESSED - no diff against origin/main` (an empty
    code or game assets may be added. Never present a quote or file path from those as content.
 9. **Owner decisions made by an agent (BLOCKING).** A new principle, a conflict between two principles, or an authorized
    break of a rule or check appearing as if decided. These are the owner's. Name the decision and say it needs the owner.
-10. **The master architecture document no longer matches the code (BLOCKING until updated).** `Docs/architecture/` holds
+10. **The master architecture document no longer matches the code (BLOCKING until updated; owner decision
+    2026-12-24: an out-of-date document fails the review).** `Docs/architecture/` holds
     the map of the whole codebase: pages of stages (columns) by what is acted on (rows), one box per cell, and `files.md`
     placing every source file in one box. You are its keeper: you decide what it must say, the session types the edits.
     - Run `node Docs/architecture/render.mjs --check`. A file that is "not placed", listed but gone, or a page that fails
