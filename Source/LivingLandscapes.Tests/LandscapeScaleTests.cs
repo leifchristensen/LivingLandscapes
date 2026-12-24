@@ -79,7 +79,11 @@ public class LandscapeScaleTests
         Assert.True(Map(400, 10) < Map(400, 1));
     }
 
-    /// <summary>The world river classes' real widths (4, 15, 80, 400 m) at 1 : 120: the widths the target maps show.</summary>
+    /// <summary>
+    /// The world river classes' real widths (4, 15, 80, 400 m) at 1 : 120 with an 8 m true-scale length: the widths the
+    /// target maps show. These numbers are the tracked rules of issue 391 (set in EnvironmentLayers.xml), repeated here to
+    /// show what the law makes of them; when a rule is replaced, this table changes with it.
+    /// </summary>
     [Theory]
     [InlineData(4, 4.0)]
     [InlineData(15, 10.4)]

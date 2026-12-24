@@ -3151,8 +3151,11 @@ internal static class FeatureProcesses
 /// </summary>
 internal static class LandscapeScale
 {
+    /// <summary>R of the scale 1 : R at which nothing is shortened: true scale.</summary>
+    public const double TrueScaleRatio = 1;
+
     /// <summary>
-    /// The exponent p of the curve: 1 at true scale (ratio 1 or less), falling toward 0 as the ratio grows; 0 when the
+    /// The exponent p of the curve: 1 at true scale (<see cref="TrueScaleRatio"/> or less), falling toward 0 as the ratio grows; 0 when the
     /// ratio would draw a whole tile no longer than the true-scale length.
     /// </summary>
     /// <param name="tileMetres">T, the real distance between neighbouring world tile centres (m).</param>
@@ -3160,7 +3163,7 @@ internal static class LandscapeScale
     /// <param name="trueScaleMetres">L0, the longest real length drawn at its real size (m).</param>
     public static double Exponent(double tileMetres, double ratio, double trueScaleMetres)
     {
-        if (ratio <= 1 || trueScaleMetres <= 0 || tileMetres <= trueScaleMetres)
+        if (ratio <= TrueScaleRatio || trueScaleMetres <= 0 || tileMetres <= trueScaleMetres)
             return 1;
         return PrincipleMath.Clamp01(Math.Log(tileMetres / ratio / trueScaleMetres) / Math.Log(tileMetres / trueScaleMetres));
     }

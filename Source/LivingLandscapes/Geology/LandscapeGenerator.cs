@@ -15,34 +15,19 @@ public class GeologyGenerationExtension : DefModExtension
     /// <summary>Metres per map cell. A twin bed is 2 x 1 cells, so a cell is about 1 m.</summary>
     public float cellSize = 1f;
 
-    /// <summary>
-    /// The longest real length (metres) drawn at its real size; longer features are shortened by the landscape scale
-    /// (<see cref="Principles.LandscapeScale"/>). A rule, tracked in issue 391: with the vanilla river classes' real widths it
-    /// is set so that the target maps' river widths come out at 1 : 120.
-    /// </summary>
-    public float trueScaleMetres = 8f;
+    /// <summary>The landscape scale's values: the true-scale length and the slider's range and default (issue 388).</summary>
+    public LandscapeScaleSettings scale = new LandscapeScaleSettings();
 
     /// <summary>
-    /// R of the landscape scale 1 : R: the player's setting (1 = true scale; 120 draws a whole world tile 250 cells long).
-    /// Dev: -ll-scale=&lt;R&gt; overrides it for a test run.
+    /// Cells on the map of a feature whose real length is <paramref name="realMetres"/>, at the scale the player chose
+    /// (<see cref="LandscapeScaleSettings.MapMetres"/> over <see cref="cellSize"/>). Meant to become the one place a real
+    /// length becomes map cells: world river width reads it; valley and region sizes, the coastal shelf and the erosion
+    /// step's world-river catchment still convert on their own (later changes of issue 388).
     /// </summary>
-    public static float LandscapeRatio
-    {
-        get
-        {
-            if (GenCommandLine.TryGetCommandLineArg("ll-scale", out string text)
-                && float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float forced))
-                return forced;
-            return LivingLandscapesMod.Settings?.landscapeScale ?? Settings.LivingLandscapesSettings.DefaultLandscapeScale;
-        }
-    }
+    public float MapCells(float realMetres) => MapCells(realMetres, scale.Ratio);
 
-    /// <summary>
-    /// Cells on the map of a feature whose real length is <paramref name="realMetres"/>: the one place a real length becomes
-    /// map cells (<see cref="Principles.LandscapeScale.MapLength"/> over <see cref="cellSize"/>).
-    /// </summary>
-    public float MapCells(float realMetres) =>
-        Principles.LandscapeScale.MapLengthFloat(realMetres, tileSpacingMetres, LandscapeRatio, trueScaleMetres) / cellSize;
+    /// <summary>Cells on the map of a real length at the scale 1 : <paramref name="ratio"/>.</summary>
+    public float MapCells(float realMetres, float ratio) => scale.MapMetres(realMetres, tileSpacingMetres, ratio) / cellSize;
 
     /// <summary>Width of a world river on the map (cells) by vanilla's width for its class, at the landscape scale.</summary>
     public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(MapCells);

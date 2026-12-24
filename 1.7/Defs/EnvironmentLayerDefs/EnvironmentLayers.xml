@@ -90,9 +90,15 @@
           </sediment>
         </terrainChannels>
         <cellSize>1</cellSize>
-        <!-- Landscape scale (issue 388): real lengths up to this many metres are drawn at their real size; longer ones are
-             shortened by the scale the player chose (Principles.LandscapeScale). A rule, tracked in issue 391. -->
-        <trueScaleMetres>8</trueScaleMetres>
+        <!-- Landscape scale (issue 388, Principles.LandscapeScale): the one place its values are set. Real lengths up to
+             trueScaleMetres are drawn at their real size and longer ones are shortened (a rule, authorized 2026-12-24,
+             tracked in issue 391). The mod-options slider runs from true scale (1:1) to 1:strongestRatio; defaultRatio
+             applies until the player moves it. -->
+        <scale>
+          <trueScaleMetres>8</trueScaleMetres>
+          <strongestRatio>120</strongestRatio>
+          <defaultRatio>120</defaultRatio>
+        </scale>
         <strata>
           <bedThickness>8~30</bedThickness>
           <dip>5~35</dip>
@@ -147,7 +153,7 @@
           <sourceShare>0.02</sourceShare>
           <minLengthInside>20</minLengthInside>
           <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to the river's real width in metres; the
-               landscape scale turns it into cells (4, 10, 21 and 41 at 1:120). A rule, tracked in issue 391. -->
+               landscape scale turns it into cells (4, 10, 21 and 41 at 1:120). A rule, authorized 2026-12-24, tracked in issue 391. -->
           <worldRiverMetres>
             <points>
               <li>(4, 4)</li>
