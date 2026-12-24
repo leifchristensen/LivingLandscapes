@@ -203,11 +203,12 @@
    "sublabel": "Z1 Z4",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. Z1 Mod loads: The player's options in one static property; every patch of the mod applied; saved tuning laid over the XML values. Z4 Mod terrain or not: Nothing on the map: a yes or no that decides whether stages 4 to 16 run for this map. It is not stored.",
+   "detail": "Boxes on the detail page:\n- Z1 Mod loads: The player's options in one static property; every patch of the mod applied; saved tuning laid over the XML values.\n- Z4 Mod terrain or not: Nothing on the map: a yes or no that decides whether stages 4 to 16 run for this map. It is not stored.",
    "width": 165,
    "drilldowns": [
     {
      "href": "1-world-and-plan.html",
-     "label": "Open the page: Living Landscapes: World and plan"
+     "label": "Open the page: World and plan"
     },
     {
      "href": "1-world-and-plan.html#focus=Z1",
@@ -224,11 +225,12 @@
    "sublabel": "H2 H3 H4 H5",
    "tag": "4 boxes",
    "explanation": "4 box(es) on the detail page write this thing in these stages: worked out more than once within this group. H2 Game's tile heights: Per world tile: the game's elevation, ruggedness class, sea or land, and landform traits such as Mountain or Valley. H3 World altitude: One smooth altitude per surface tile, in a static array tagged with its world. The game's own elevation is untouched. H4 Tile in its world: Tile facts record: altitude in metres, ruggedness, neighbours' headings, sea direction, tilt direction and steepness. H5 Uplift plan: Start array of uplift on the coarse grid, extra relief in metres, the list of regions; a region table for people.",
+   "detail": "Boxes on the detail page:\n- H2 Game's tile heights: Per world tile: the game's elevation, ruggedness class, sea or land, and landform traits such as Mountain or Valley.\n- H3 World altitude: One smooth altitude per surface tile, in a static array tagged with its world. The game's own elevation is untouched.\n- H4 Tile in its world: Tile facts record: altitude in metres, ruggedness, neighbours' headings, sea direction, tilt direction and steepness.\n- H5 Uplift plan: Start array of uplift on the coarse grid, extra relief in metres, the list of regions; a region table for people.",
    "width": 165,
    "drilldowns": [
     {
      "href": "1-world-and-plan.html",
-     "label": "Open the page: Living Landscapes: World and plan"
+     "label": "Open the page: World and plan"
     },
     {
      "href": "1-world-and-plan.html#focus=H2",
@@ -245,11 +247,12 @@
    "sublabel": "K5 K6",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. K5 Rock softness plan: Start array on the coarse grid: a factor on how easily the rock erodes, from the regions alone, before any rock bed. K6 Rock beds: An object that answers, for a position and a height: the rock's strength, softness, type and the hard beds below.",
+   "detail": "Boxes on the detail page:\n- K5 Rock softness plan: Start array on the coarse grid: a factor on how easily the rock erodes, from the regions alone, before any rock bed.\n- K6 Rock beds: An object that answers, for a position and a height: the rock's strength, softness, type and the hard beds below.",
    "width": 165,
    "drilldowns": [
     {
      "href": "1-world-and-plan.html",
-     "label": "Open the page: Living Landscapes: World and plan"
+     "label": "Open the page: World and plan"
     },
     {
      "href": "1-world-and-plan.html#focus=K5",
@@ -266,11 +269,12 @@
    "sublabel": "RW2 RW4 RW5",
    "tag": "3 boxes",
    "explanation": "3 box(es) on the detail page write this thing in these stages: worked out more than once within this group. RW2 World rivers drawn: River links between world tiles, each with a size class, and the River, Confluence and River delta tile traits. RW4 World river facts: In the tile facts record: each entry's side, width and flow; exit direction and width; mouth record; meeting point. RW5 World-river corridor: Bent centre lines with channel widths, a valley width per vertex, entry and exit cells, a count of rivers lost at sea",
+   "detail": "Boxes on the detail page:\n- RW2 World rivers drawn: River links between world tiles, each with a size class, and the River, Confluence and River delta tile traits.\n- RW4 World river facts: In the tile facts record: each entry's side, width and flow; exit direction and width; mouth record; meeting point.\n- RW5 World-river corridor: Bent centre lines with channel widths, a valley width per vertex, entry and exit cells, a count of rivers lost at sea",
    "width": 165,
    "drilldowns": [
     {
      "href": "1-world-and-plan.html",
-     "label": "Open the page: Living Landscapes: World and plan"
+     "label": "Open the page: World and plan"
     },
     {
      "href": "1-world-and-plan.html#focus=RW2",
@@ -287,11 +291,12 @@
    "sublabel": "R3 R4",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. R3 World river flow: One flow figure per world tile, in the units of the river types' thresholds, in a static array for one world layer. R4 Water regime chosen: The map's water regime, or none: a returned settings object. It reaches the map later, inside the stored river result.",
+   "detail": "Boxes on the detail page:\n- R3 World river flow: One flow figure per world tile, in the units of the river types' thresholds, in a static array for one world layer.\n- R4 Water regime chosen: The map's water regime, or none: a returned settings object. It reaches the map later, inside the stored river result.",
    "width": 165,
    "drilldowns": [
     {
      "href": "1-world-and-plan.html",
-     "label": "Open the page: Living Landscapes: World and plan"
+     "label": "Open the page: World and plan"
     },
     {
      "href": "1-world-and-plan.html#focus=R3",
@@ -308,11 +313,12 @@
    "sublabel": "L4 L5",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. L4 Lake share, hollows: One number per call: lake area per unit of catchment for a closed hollow on this tile. Nothing is stored. L5 Sea on coarse grid: On the model's coarse grid: which cells are sea, the sea's depth there, and a 0 to 1 fade of uplift toward the sea.",
+   "detail": "Boxes on the detail page:\n- L4 Lake share, hollows: One number per call: lake area per unit of catchment for a closed hollow on this tile. Nothing is stored.\n- L5 Sea on coarse grid: On the model's coarse grid: which cells are sea, the sea's depth there, and a 0 to 1 fade of uplift toward the sea.",
    "width": 165,
    "drilldowns": [
     {
      "href": "1-world-and-plan.html",
-     "label": "Open the page: Living Landscapes: World and plan"
+     "label": "Open the page: World and plan"
     },
     {
      "href": "1-world-and-plan.html#focus=L4",
@@ -329,11 +335,12 @@
    "sublabel": "C2 C3",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. C2 Game's tile climate: Per world tile: a yearly mean temperature with the cooling of the game's own elevation already in it, and rainfall. C3 Temperature, height: A correction in degrees per tile, worked out on every call; the game's and the mod's temperature readers both carry it.",
+   "detail": "Boxes on the detail page:\n- C2 Game's tile climate: Per world tile: a yearly mean temperature with the cooling of the game's own elevation already in it, and rainfall.\n- C3 Temperature, height: A correction in degrees per tile, worked out on every call; the game's and the mod's temperature readers both carry it.",
    "width": 165,
    "drilldowns": [
     {
      "href": "1-world-and-plan.html",
-     "label": "Open the page: Living Landscapes: World and plan"
+     "label": "Open the page: World and plan"
     },
     {
      "href": "1-world-and-plan.html#focus=C2",
@@ -350,11 +357,12 @@
    "sublabel": "Z7",
    "tag": "Z7",
    "explanation": "1 box(es) on the detail page write this thing in these stages. Z7 Landform layer runs: Nothing on the map. Three timings of the last map in static fields, and one long log line.",
+   "detail": "Boxes on the detail page:\n- Z7 Landform layer runs: Nothing on the map. Three timings of the last map in static fields, and one long log line.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=Z7",
@@ -371,11 +379,12 @@
    "sublabel": "H7 H8 H9",
    "tag": "3 boxes",
    "explanation": "3 box(es) on the detail page write this thing in these stages: worked out more than once within this group. H7 Erosion on the grid: Relative ground heights (not metres) on the coarse grid of a region larger than the map, and their top value. H8 Heights to metres: The ground height array in metres, one value per map cell, that stages 9 and 10 change in place. H9 Sea floor written: The same height array with open-sea cells lowered to a sea-floor profile and sea stacks left standing; land unchanged.",
+   "detail": "Boxes on the detail page:\n- H7 Erosion on the grid: Relative ground heights (not metres) on the coarse grid of a region larger than the map, and their top value.\n- H8 Heights to metres: The ground height array in metres, one value per map cell, that stages 9 and 10 change in place.\n- H9 Sea floor written: The same height array with open-sea cells lowered to a sea-floor profile and sea stacks left standing; land unchanged.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=H7",
@@ -392,11 +401,12 @@
    "sublabel": "K7 K8",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. K7 Rock hardness, grid: Ease of erosion and a creep limit per model cell, used only inside the erosion loop. K8 Rock per map cell: Per map cell: rock type, rock strength, count of hard beds below, exported ease of erosion, and a hard-rock-body mask.",
+   "detail": "Boxes on the detail page:\n- K7 Rock hardness, grid: Ease of erosion and a creep limit per model cell, used only inside the erosion loop.\n- K8 Rock per map cell: Per map cell: rock type, rock strength, count of hard beds below, exported ease of erosion, and a hard-rock-body mask.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=K7",
@@ -413,11 +423,12 @@
    "sublabel": "RW7",
    "tag": "RW7",
    "explanation": "1 box(es) on the detail page write this thing in these stages. RW7 World river held: Fixed chain, bed and size on model cells (model only); each world river's path as map points in a static field.",
+   "detail": "Boxes on the detail page:\n- RW7 World river held: Fixed chain, bed and size on model cells (model only); each world river's path as map points in a static field.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=RW7",
@@ -434,11 +445,12 @@
    "sublabel": "R7",
    "tag": "R7",
    "explanation": "1 box(es) on the detail page write this thing in these stages. R7 Model drainage: Open map-edge mask and upstream-edge mask in static fields; the model's channel list as an output of the model call.",
+   "detail": "Boxes on the detail page:\n- R7 Model drainage: Open map-edge mask and upstream-edge mask in static fields; the model's channel list as an output of the model call.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=R7",
@@ -455,11 +467,12 @@
    "sublabel": "L7 L9",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. L7 Model sea and lakes: Closed-hollow mask, judged anew each round; the sea cells from stage 5 held as the level-zero exit. Model only. L9 Sea facts: Sea level, shallow-water depth and sea-stack mask in unsaved map fields; original open-sea mask in a static field.",
+   "detail": "Boxes on the detail page:\n- L7 Model sea and lakes: Closed-hollow mask, judged anew each round; the sea cells from stage 5 held as the level-zero exit. Model only.\n- L9 Sea facts: Sea level, shallow-water depth and sea-stack mask in unsaved map fields; original open-sea mask in a static field.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=L7",
@@ -476,11 +489,12 @@
    "sublabel": "S7 S8",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. S7 Model sediment: What each model cell kept, in relative height units (loop output); the model's sediment account in a static field. S8 Deposits to metres: Model deposit depth in metres per map cell, optional grain size and sea supply (model grid), in one small object.",
+   "detail": "Boxes on the detail page:\n- S7 Model sediment: What each model cell kept, in relative height units (loop output); the model's sediment account in a static field.\n- S8 Deposits to metres: Model deposit depth in metres per map cell, optional grain size and sea supply (model grid), in one small object.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=S7",
@@ -497,11 +511,12 @@
    "sublabel": "H10 H11",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. H10 Ground cut and built: The same height array, now with river beds, cut banks, grown bends, river-laid deposits and bars. H11 Landform layer: The landform layer: ground height in metres per cell, saved with the map; the height every later page starts from.",
+   "detail": "Boxes on the detail page:\n- H10 Ground cut and built: The same height array, now with river beds, cut banks, grown bends, river-laid deposits and bars.\n- H11 Landform layer: The landform layer: ground height in metres per cell, saved with the map; the height every later page starts from.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=H10",
@@ -518,11 +533,12 @@
    "sublabel": "RW10 RW11",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. RW10 World river on map: World water on entry cells; a held chain of map cells; a world-water flag per cell; a record of where the water ends. RW11 World river marks: World-river marks in the river result (size stamp, the one 'world river' channel, records); planned paths on the map.",
+   "detail": "Boxes on the detail page:\n- RW10 World river on map: World water on entry cells; a held chain of map cells; a world-water flag per cell; a record of where the water ends.\n- RW11 World river marks: World-river marks in the river result (size stamp, the one 'world river' channel, records); planned paths on the map.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=RW10",
@@ -539,11 +555,12 @@
    "sublabel": "R10 R11",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. R10 Route and shape: Per water cell: flow direction and channel number; the list of channel centre lines with widths; one flow-scale factor. R11 River result: The river result and its companion fields parked in unsaved fields of the map's environment component.",
+   "detail": "Boxes on the detail page:\n- R10 Route and shape: Per water cell: flow direction and channel number; the list of channel centre lines with widths; one flow-scale factor.\n- R11 River result: The river result and its companion fields parked in unsaved fields of the map's environment component.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=R10",
@@ -560,11 +577,12 @@
    "sublabel": "L10",
    "tag": "L10",
    "explanation": "1 box(es) on the detail page write this thing in these stages. L10 Still water on map: Per cell: exit levels, closed-hollow mask, water level, still flag, left-to-lake flag; all inside the river result.",
+   "detail": "Boxes on the detail page:\n- L10 Still water on map: Per cell: exit levels, closed-hollow mask, water level, still flag, left-to-lake flag; all inside the river result.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=L10",
@@ -581,11 +599,12 @@
    "sublabel": "S10",
    "tag": "S10",
    "explanation": "1 box(es) on the detail page write this thing in these stages. S10 Sediment laid once: River-laid sediment thickness and grain size per cell in the river result; the ground raised by the same amounts (H10).",
+   "detail": "Boxes on the detail page:\n- S10 Sediment laid once: River-laid sediment thickness and grain size per cell in the river result; the ground raised by the same amounts (H10).",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=S10",
@@ -602,11 +621,12 @@
    "sublabel": "W10",
    "tag": "W10",
    "explanation": "1 box(es) on the detail page write this thing in these stages. W10 Wetness and seeps: One climate wetness figure (argument only, not kept); per cell a seep mark and how close the seep comes to running.",
+   "detail": "Boxes on the detail page:\n- W10 Wetness and seeps: One climate wetness figure (argument only, not kept); per cell a seep mark and how close the seep comes to running.",
    "width": 165,
    "drilldowns": [
     {
      "href": "2-model-and-rivers.html",
-     "label": "Open the page: Living Landscapes: Landscape model and rivers"
+     "label": "Open the page: Landscape model and rivers"
     },
     {
      "href": "2-model-and-rivers.html#focus=W10",
@@ -623,11 +643,12 @@
    "sublabel": "Z12",
    "tag": "Z12",
    "explanation": "1 box(es) on the detail page write this thing in these stages. Z12 Hooks and layer run: Nothing on the map: a shortened list of game steps, and the order in which stages 12 to 14 run.",
+   "detail": "Boxes on the detail page:\n- Z12 Hooks and layer run: Nothing on the map: a shortened list of game steps, and the order in which stages 12 to 14 run.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=Z12",
@@ -644,11 +665,12 @@
    "sublabel": "H12",
    "tag": "H12",
    "explanation": "1 box(es) on the detail page write this thing in these stages. H12 Slope and benches: Saved layers: slope, downhill direction, benched walkable height. Unsaved: the bench plan (stage per cell, steepness).",
+   "detail": "Boxes on the detail page:\n- H12 Slope and benches: Saved layers: slope, downhill direction, benched walkable height. Unsaved: the bench plan (stage per cell, steepness).",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=H12",
@@ -665,11 +687,12 @@
    "sublabel": "K12 K13 K14 K15",
    "tag": "4 boxes",
    "explanation": "4 box(es) on the detail page write this thing in these stages: worked out more than once within this group. K12 Rock layers, debris: Saved layers: hard-bed count, rock strength, ease of erosion, and loose rock debris below steep bare rock. K13 Bare rock, passes: Two fields for the ground rules: metres into bare rock (thinned along opened passes), metres to the nearest bare rock. K14 Rock type and cliffs: The game's rock-type noises answer from the mod's rock beds; rock knobs; a cliff plan kept in an unsaved field. K15 Rock placed, cliffs: Rock walls and roofs; one cliff building per planned cell, saved with the map; an unsaved list of loose rock to place.",
+   "detail": "Boxes on the detail page:\n- K12 Rock layers, debris: Saved layers: hard-bed count, rock strength, ease of erosion, and loose rock debris below steep bare rock.\n- K13 Bare rock, passes: Two fields for the ground rules: metres into bare rock (thinned along opened passes), metres to the nearest bare rock.\n- K14 Rock type and cliffs: The game's rock-type noises answer from the mod's rock beds; rock knobs; a cliff plan kept in an unsaved field.\n- K15 Rock placed, cliffs: Rock walls and roofs; one cliff building per planned cell, saved with the map; an unsaved list of loose rock to place.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=K12",
@@ -686,11 +709,12 @@
    "sublabel": "RW16",
    "tag": "RW16",
    "explanation": "1 box(es) on the detail page write this thing in these stages. RW16 World river graph: The game's river graph follows the carved world-river channels; no vanilla river water, banks or headwater lake painted.",
+   "detail": "Boxes on the detail page:\n- RW16 World river graph: The game's river graph follows the carved world-river channels; no vanilla river water, banks or headwater lake painted.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=RW16",
@@ -707,11 +731,12 @@
    "sublabel": "R12",
    "tag": "R12",
    "explanation": "1 box(es) on the detail page write this thing in these stages. R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and flow speed on river cells.",
+   "detail": "Boxes on the detail page:\n- R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and flow speed on river cells.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=R12",
@@ -728,11 +753,12 @@
    "sublabel": "L12 L13 L16",
    "tag": "3 boxes",
    "explanation": "3 box(es) on the detail page write this thing in these stages: worked out more than once within this group. L12 Hollows and lakes: Saved layers: spill depth of hollows; lake depth in the surface water layer (flow 0). Unsaved: water level per hollow. L13 Distance to water: Three fields for the ground rules: cells to the nearest water, depth of the hollow a cell lies in, size of that hollow. L16 Sea, feature water: Sea terrain, shallow or deep, only on open sea below sea level; no feature water where the water layout replaces it.",
+   "detail": "Boxes on the detail page:\n- L12 Hollows and lakes: Saved layers: spill depth of hollows; lake depth in the surface water layer (flow 0). Unsaved: water level per hollow.\n- L13 Distance to water: Three fields for the ground rules: cells to the nearest water, depth of the hollow a cell lies in, size of that hollow.\n- L16 Sea, feature water: Sea terrain, shallow or deep, only on open sea below sea level; no feature water where the water layout replaces it.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=L12",
@@ -749,11 +775,12 @@
    "sublabel": "S12",
    "tag": "S12",
    "explanation": "1 box(es) on the detail page write this thing in these stages. S12 Sediment published: Saved layers: model deposit, sediment rivers laid on the sea floor, river-laid sediment thickness and its grain size.",
+   "detail": "Boxes on the detail page:\n- S12 Sediment published: Saved layers: model deposit, sediment rivers laid on the sea floor, river-laid sediment thickness and its grain size.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=S12",
@@ -770,11 +797,12 @@
    "sublabel": "O12 O13 O14",
    "tag": "3 boxes",
    "explanation": "3 box(es) on the detail page write this thing in these stages: worked out more than once within this group. O12 Soil depth: Saved layer: soil depth in metres; cells thinner than the bare-rock depth will stand as rock. O13 Rich soil cap: The same rule array changed in place: rich river-laid soil on at most a set share of the map; cells moved are logged. O14 Fertility re-ranked: The game's fertility grid re-ranked, and the biome's wet or rich patch makers given ranked noise instead of their own.",
+   "detail": "Boxes on the detail page:\n- O12 Soil depth: Saved layer: soil depth in metres; cells thinner than the bare-rock depth will stand as rock.\n- O13 Rich soil cap: The same rule array changed in place: rich river-laid soil on at most a set share of the map; cells moved are logged.\n- O14 Fertility re-ranked: The game's fertility grid re-ranked, and the biome's wet or rich patch makers given ranked noise instead of their own.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=O12",
@@ -791,11 +819,12 @@
    "sublabel": "W12 W13",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. W12 Wetness: Saved layers: height above the nearest drainage line, and wetness of the ground from 0 to 1. W13 Wetness for rules: Two fields for the ground rules: the wetness terrain readers get, and stagnation (wetness where water does not move).",
+   "detail": "Boxes on the detail page:\n- W12 Wetness: Saved layers: height above the nearest drainage line, and wetness of the ground from 0 to 1.\n- W13 Wetness for rules: Two fields for the ground rules: the wetness terrain readers get, and stagnation (wetness where water does not move).",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=W12",
@@ -812,11 +841,12 @@
    "sublabel": "T13 T14 T16",
    "tag": "3 boxes",
    "explanation": "3 box(es) on the detail page write this thing in these stages: worked out more than once within this group. T13 Ground classified: A rule number per cell (a local array); each rule carries a class code and, for some, a ground cover the mod places. T14 Class codes written: The game's elevation grid holds a class code per cell; the planned ground cover per cell sits in an unsaved field. T16 Terrain placed: The game's terrain grid: the mod's water, marsh, mud, gravel, sand and soils where planned, the game's choice elsewhere.",
+   "detail": "Boxes on the detail page:\n- T13 Ground classified: A rule number per cell (a local array); each rule carries a class code and, for some, a ground cover the mod places.\n- T14 Class codes written: The game's elevation grid holds a class code per cell; the planned ground cover per cell sits in an unsaved field.\n- T16 Terrain placed: The game's terrain grid: the mod's water, marsh, mud, gravel, sand and soils where planned, the game's choice elsewhere.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=T13",
@@ -833,11 +863,12 @@
    "sublabel": "P14",
    "tag": "P14",
    "explanation": "1 box(es) on the detail page write this thing in these stages. P14 Biome border: The game's yes-or-no grid of which of the two biomes each cell belongs to, replaced on mixed-biome maps.",
+   "detail": "Boxes on the detail page:\n- P14 Biome border: The game's yes-or-no grid of which of the two biomes each cell belongs to, replaced on mixed-biome maps.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=P14",
@@ -854,11 +885,12 @@
    "sublabel": "C12 C14",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. C12 Climate wetness: A 0 to 1 climate wetness figure (not stored); on mixed-biome maps a cached plane of temperature and rainfall per cell. C14 Climate for border: A temperature and a rainfall per cell, used once for the biome border of this stage and then dropped.",
+   "detail": "Boxes on the detail page:\n- C12 Climate wetness: A 0 to 1 climate wetness figure (not stored); on mixed-biome maps a cached plane of temperature and rainfall per cell.\n- C14 Climate for border: A temperature and a rainfall per cell, used once for the biome border of this stage and then dropped.",
    "width": 165,
    "drilldowns": [
     {
      "href": "3-layers-ground-terrain.html",
-     "label": "Open the page: Living Landscapes: Layers, ground and terrain"
+     "label": "Open the page: Layers, ground and terrain"
     },
     {
      "href": "3-layers-ground-terrain.html#focus=C12",
@@ -875,11 +907,12 @@
    "sublabel": "Z21 Z22",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. Z21 The mod's own clock: One saved counter of mod time for the whole game; nothing on the map. Z22 Saved versus dropped: In the save: every environment layer, the stand-age resets and generation tick, the mod clock. Nothing else of the mod.",
+   "detail": "Boxes on the detail page:\n- Z21 The mod's own clock: One saved counter of mod time for the whole game; nothing on the map.\n- Z22 Saved versus dropped: In the save: every environment layer, the stand-age resets and generation tick, the mod clock. Nothing else of the mod.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=Z21",
@@ -896,11 +929,12 @@
    "sublabel": "H17",
    "tag": "H17",
    "explanation": "1 box(es) on the detail page write this thing in these stages. H17 Game grid copy: A saved copy of the game's elevation grid; without the mod's terrain also a guessed ground height and its slope layers.",
+   "detail": "Boxes on the detail page:\n- H17 Game grid copy: A saved copy of the game's elevation grid; without the mod's terrain also a guessed ground height and its slope layers.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=H17",
@@ -917,11 +951,12 @@
    "sublabel": "K17 K19",
    "tag": "2 boxes",
    "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. K17 Rock debris, mod off: Without the mod's terrain: a saved layer of rock debris below steep bare rock. No rock strength or rock bed layers. K19 Cliffs, loose rock: No cliff stands in water; rock chunks lie below cliffs; loose stones and chunks lie where the XML rules place them.",
+   "detail": "Boxes on the detail page:\n- K17 Rock debris, mod off: Without the mod's terrain: a saved layer of rock debris below steep bare rock. No rock strength or rock bed layers.\n- K19 Cliffs, loose rock: No cliff stands in water; rock chunks lie below cliffs; loose stones and chunks lie where the XML rules place them.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=K17",
@@ -938,11 +973,12 @@
    "sublabel": "R17 R20 R21",
    "tag": "3 boxes",
    "explanation": "3 box(es) on the detail page write this thing in these stages: worked out more than once within this group. R17 Flow direction set: A direction for every moving-water cell in the game's flow map; the mod's channels in the river graph if it was empty. R20 Flow written again: On river tiles: every moving-water cell again has the mod's direction in the game's flow map, after the game's rebuild. R21 Flow on stacked maps: On stacked-level maps only: a folded flow picture, kept in a static field. The game's flow map is unchanged.",
+   "detail": "Boxes on the detail page:\n- R17 Flow direction set: A direction for every moving-water cell in the game's flow map; the mod's channels in the river graph if it was empty.\n- R20 Flow written again: On river tiles: every moving-water cell again has the mod's direction in the game's flow map, after the game's rebuild.\n- R21 Flow on stacked maps: On stacked-level maps only: a folded flow picture, kept in a static field. The game's flow map is unchanged.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=R17",
@@ -959,11 +995,12 @@
    "sublabel": "L17",
    "tag": "L17",
    "explanation": "1 box(es) on the detail page write this thing in these stages. L17 Hollows, mod off: Without the mod's terrain: a saved layer of how deep each cell lies below its hollow's spill level. No lake layers.",
+   "detail": "Boxes on the detail page:\n- L17 Hollows, mod off: Without the mod's terrain: a saved layer of how deep each cell lies below its hollow's spill level. No lake layers.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=L17",
@@ -980,11 +1017,12 @@
    "sublabel": "O17",
    "tag": "O17",
    "explanation": "1 box(es) on the detail page write this thing in these stages. O17 Soil depth, mod off: Without the mod's terrain: a saved soil depth layer, 0 where the game's rock stands. No river-laid sediment layers.",
+   "detail": "Boxes on the detail page:\n- O17 Soil depth, mod off: Without the mod's terrain: a saved soil depth layer, 0 where the game's rock stands. No river-laid sediment layers.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=O17",
@@ -1001,11 +1039,12 @@
    "sublabel": "W17",
    "tag": "W17",
    "explanation": "1 box(es) on the detail page write this thing in these stages. W17 Water distance, damp: Saved layers of distance to water and of moisture (0 to 1); without the mod's terrain also the wetness layers.",
+   "detail": "Boxes on the detail page:\n- W17 Water distance, damp: Saved layers of distance to water and of moisture (0 to 1); without the mod's terrain also the wetness layers.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=W17",
@@ -1022,11 +1061,12 @@
    "sublabel": "T17 T21 T22",
    "tag": "3 boxes",
    "explanation": "3 box(es) on the detail page write this thing in these stages: worked out more than once within this group. T17 Planned cover gone: The unsaved plan of ground cover per cell is gone; the game's terrain grid is the only record of water and marsh. T21 Walking on slopes: An unsaved smoothed ground height; longer step times uphill and higher route costs on steep or thicket cells. T22 Walk height again: The unsaved smoothed ground height for walking exists again; path costs are refreshed where shrubs stand.",
+   "detail": "Boxes on the detail page:\n- T17 Planned cover gone: The unsaved plan of ground cover per cell is gone; the game's terrain grid is the only record of water and marsh.\n- T21 Walking on slopes: An unsaved smoothed ground height; longer step times uphill and higher route costs on steep or thicket cells.\n- T22 Walk height again: The unsaved smoothed ground height for walking exists again; path costs are refreshed where shrubs stand.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=T17",
@@ -1043,11 +1083,12 @@
    "sublabel": "P17 P18 P19 P21 P22",
    "tag": "5 boxes",
    "explanation": "5 box(es) on the detail page write this thing in these stages: worked out more than once within this group. P17 Stand age: A saved layer of stand age: years since the last fire or storm blow-down on each cell. P18 Ecology build, seeds: Unsaved grids of density, crowding, shrub stems and per-species fitness; clumps of clumping species stand on the map. P19 Plant pass, steered: The map's wild plants, part-grown, placed by the game with the mod's answers; every new plant is in the unsaved grids. P21 Plants in play: Plants regrow, grow, thin and die by the ground they stand on; the unsaved grids stay current; saved stand-age resets. P22 Ecology built again: The unsaved plant grids and stand-age arrays exist again, built from saved layers and the plants standing.",
+   "detail": "Boxes on the detail page:\n- P17 Stand age: A saved layer of stand age: years since the last fire or storm blow-down on each cell.\n- P18 Ecology build, seeds: Unsaved grids of density, crowding, shrub stems and per-species fitness; clumps of clumping species stand on the map.\n- P19 Plant pass, steered: The map's wild plants, part-grown, placed by the game with the mod's answers; every new plant is in the unsaved grids.\n- P21 Plants in play: Plants regrow, grow, thin and die by the ground they stand on; the unsaved grids stay current; saved stand-age resets.\n- P22 Ecology built again: The unsaved plant grids and stand-age arrays exist again, built from saved layers and the plants standing.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=P17",
@@ -1064,11 +1105,12 @@
    "sublabel": "C17 C18 C21 C22",
    "tag": "4 boxes",
    "explanation": "4 box(es) on the detail page write this thing in these stages: worked out more than once within this group. C17 Sun and climate: A saved layer of sun exposure (0 to 1); on a mixed-biome map an unsaved per-map plane of temperature and rainfall. C18 Shade, light, warmth: Unsaved grids of canopy shade, ground light and local temperature parts (height, sun-facing slope, cold-air hollows). C21 Light and warmth: Ground light dimmed under crowns and a per-cell outdoor temperature, both read by the game; unsaved grids kept current. C22 Light, warmth again: The unsaved shade, ground light and local temperature grids exist again; on a mixed-biome map also the climate plane.",
+   "detail": "Boxes on the detail page:\n- C17 Sun and climate: A saved layer of sun exposure (0 to 1); on a mixed-biome map an unsaved per-map plane of temperature and rainfall.\n- C18 Shade, light, warmth: Unsaved grids of canopy shade, ground light and local temperature parts (height, sun-facing slope, cold-air hollows).\n- C21 Light and warmth: Ground light dimmed under crowns and a per-cell outdoor temperature, both read by the game; unsaved grids kept current.\n- C22 Light, warmth again: The unsaved shade, ground light and local temperature grids exist again; on a mixed-biome map also the climate plane.",
    "width": 165,
    "drilldowns": [
     {
      "href": "4-plants-and-colony.html",
-     "label": "Open the page: Living Landscapes: Plants and the running colony"
+     "label": "Open the page: Plants and the running colony"
     },
     {
      "href": "4-plants-and-colony.html#focus=C17",
@@ -1085,6 +1127,7 @@
    "sublabel": "X1 X2 X3 X4 X5 X6",
    "tag": "6 boxes",
    "explanation": "6 box(es) on the detail page write this thing in these stages. X1 Options and tuning: Six saved player options, a saved table of tuning overrides, the live tuning object, and 27 of the 29 map layers. X2 The equations: Nothing on the map by itself: each law returns a number to the stage that called it. X3 Grid toolbox: Nothing on the map by itself: each tool returns a new grid, or changes the grid it was handed, for the caller. X4 Overlays, dev menu: Nothing on the map: coloured fills, contour lines, arrows and a legend on screen, and replay arguments on the clipboard. X5 Test-run driver: A folder of files outside the save: one picture per layer, a terrain picture, a summary, river metrics and a log. X6 Build, texts, tests: Nothing on the map: the mod's one library in its assembly folder, and a test program that runs without the game.",
+   "detail": "Boxes on the detail page:\n- X1 Options and tuning: Six saved player options, a saved table of tuning overrides, the live tuning object, and 27 of the 29 map layers.\n- X2 The equations: Nothing on the map by itself: each law returns a number to the stage that called it.\n- X3 Grid toolbox: Nothing on the map by itself: each tool returns a new grid, or changes the grid it was handed, for the caller.\n- X4 Overlays, dev menu: Nothing on the map: coloured fills, contour lines, arrows and a legend on screen, and replay arguments on the clipboard.\n- X5 Test-run driver: A folder of files outside the save: one picture per layer, a terrain picture, a summary, river metrics and a log.\n- X6 Build, texts, tests: Nothing on the map: the mod's one library in its assembly folder, and a test program that runs without the game.",
    "width": 165,
    "drilldowns": [
     {
