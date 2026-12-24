@@ -190,8 +190,12 @@ internal static class HydraulicGeometry
     public const double RealDepthCoefficient = 0.27;
 
     /// <summary>
-    /// Exponent of <see cref="RealDepthCoefficient"/>'s relation: 0.39 as Moody and Troutman fitted it (Leopold and Maddock's rounded
-    /// value is 0.4). The depth of every channel on the map (<see cref="RealDepthForWidth"/>).
+    /// Exponent of <see cref="RealDepthCoefficient"/>'s relation. Not verified (issue 398): the value was written from memory as
+    /// Moody and Troutman's, but two sources that quote their relation print 0.30 (Andreadis, Schumann and Pavelsky 2013, Water
+    /// Resources Research, equation 2b: d = 0.27 Q^(0.30 +/- 0.01)); 0.39 is close to Leopold and Maddock's (1953) average of 0.4.
+    /// The original paper has not been read. It matters: with Manning's law at one roughness, 0.39 makes large rivers fall more
+    /// gently than small ones, and 0.30 gives every river the same fall. The depth of every channel on the map
+    /// (<see cref="RealDepthForWidth"/>) and a world river's graded slope use it. Changing it is the owner's decision.
     /// </summary>
     public const double RealDepthExponent = 0.39;
 
