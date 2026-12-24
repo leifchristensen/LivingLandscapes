@@ -31,6 +31,7 @@ Options → Mod options → Living Landscapes:
 | Plant ecology | On | Wild plants follow the ground, cluster and shade each other. Off: vanilla's wild plant placement. |
 | Habitat strength | 100% | How strongly the plant ecology applies (0% is vanilla). |
 | Slope movement | On | Pawns walk more slowly uphill than across or downhill, and plan routes over gentle ground. |
+| Landscape scale | 1:120 | How much large features such as rivers are shortened so one map holds several distinct areas. 1:1 is true scale; 1:120 draws a whole world tile about 250 cells long. Small features keep their real size and slopes are never changed. Applies to maps generated afterwards. |
 | World rivers: tributaries | With Realistic Planets 2 | When a world is made, every tile whose runoff reaches half of the river threshold becomes a river joining the one it drains to (Realistic Planets 2's rivers are sparse; it scales the threshold by its river density). Off, or Always (also vanilla's rivers). Saved worlds keep their rivers. |
 | Scattered ruins and ancient debris | Off | Vanilla's ruins and debris, off while the terrain is in development. |
 

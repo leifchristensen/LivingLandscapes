@@ -63,6 +63,10 @@ public class LivingLandscapesMod : Mod
         listing.CheckboxLabeled("LL_SlopeMovement".Translate(), ref Settings.slopeMovement, "LL_SlopeMovementTip".Translate());
         listing.Gap();
 
+        listing.Label("LL_LandscapeScale".Translate(Settings.landscapeScale.ToString("0")), tooltip: "LL_LandscapeScaleTip".Translate());
+        Settings.landscapeScale = UnityEngine.Mathf.Round(listing.Slider(Settings.landscapeScale, 1f, LivingLandscapesSettings.MaxLandscapeScale));
+        listing.Gap();
+
         if (listing.ButtonTextLabeled("LL_WatershedRivers".Translate(), ("LL_WatershedRivers_" + Settings.watershedRivers).Translate()))
             Settings.watershedRivers = (WatershedMode)(((int)Settings.watershedRivers + 1) % 3);
         listing.Label("LL_WatershedRiversTip".Translate());

@@ -15,6 +15,38 @@ public class GeologyGenerationExtension : DefModExtension
     /// <summary>Metres per map cell. A twin bed is 2 x 1 cells, so a cell is about 1 m.</summary>
     public float cellSize = 1f;
 
+    /// <summary>
+    /// The longest real length (metres) drawn at its real size; longer features are shortened by the landscape scale
+    /// (<see cref="Principles.LandscapeScale"/>). A rule, tracked in issue 388: with the vanilla river classes' real widths it
+    /// is set so that the target maps' river widths come out at 1 : 120.
+    /// </summary>
+    public float trueScaleMetres = 8f;
+
+    /// <summary>
+    /// R of the landscape scale 1 : R: the player's setting (1 = true scale; 120 draws a whole world tile 250 cells long).
+    /// Dev: -ll-scale=&lt;R&gt; overrides it for a test run.
+    /// </summary>
+    public static float LandscapeRatio
+    {
+        get
+        {
+            if (GenCommandLine.TryGetCommandLineArg("ll-scale", out string text)
+                && float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float forced))
+                return forced;
+            return LivingLandscapesMod.Settings?.landscapeScale ?? Settings.LivingLandscapesSettings.DefaultLandscapeScale;
+        }
+    }
+
+    /// <summary>
+    /// Cells on the map of a feature whose real length is <paramref name="realMetres"/>: the one place a real length becomes
+    /// map cells (<see cref="Principles.LandscapeScale.MapLength"/> over <see cref="cellSize"/>).
+    /// </summary>
+    public float MapCells(float realMetres) =>
+        Principles.LandscapeScale.MapLengthFloat(realMetres, tileSpacingMetres, LandscapeRatio, trueScaleMetres) / cellSize;
+
+    /// <summary>Width of a world river on the map (cells) by vanilla's width for its class, at the landscape scale.</summary>
+    public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(MapCells);
+
     /// <summary>Height difference between the lowest and highest ground on a map, by tile hilliness.</summary>
     public float reliefFlat = 4f;
     public float reliefSmallHills = 20f;
@@ -271,7 +303,7 @@ public static class LandscapeGenerator
             SeaOnModel();
             Ends();
             band = WorldRiverBand.Draw(map, world, entries, entryInflows, riverCentre, exitOnWindow, riverExit, seaDepth, modelGrid,
-                p.network.worldRiverWidth);
+                p.WorldRiverWidth());
         }
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
@@ -354,14 +386,14 @@ public static class LandscapeGenerator
                 reach["Discharge"] = Mathf.Log10(Mathf.Max(1f, Principles.HydraulicGeometry.DischargeForWidthFloat(channel, p.terrainChannels.widthPerSqrtDischarge)));
                 reach["Slope"] = 0f;
                 reach["BankStrength"] = StrengthAt(m);
-                reach["Confinement"] = band.TileValleyInChannelWidths(p, tile.Hilliness, p.network.worldRiverWidth, modelGrid, channel);
+                reach["Confinement"] = band.TileValleyInChannelWidths(p, tile.Hilliness, p.WorldRiverWidth(), modelGrid, channel);
                 return WaterRegimes.Nudges(reach, regime, out _).sinuosity;
             }
             bool centreFeature = regime != null && (regime.basinUpliftDrop > 0f || regime.knobErodibility < 1f);
             band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK, SinuosityAt);
             foreach (FeatureRegion along in plan.Regions.Where(r => r.kind == ShapeKind.Polyline))
                 FeaturePlan.LayBand(along, band.FractionPieces);
-            string widths = band.SetValleyWidths(valley, others, land, modelGrid, p, world.Hilliness, p.network.worldRiverWidth);
+            string widths = band.SetValleyWidths(valley, others, land, modelGrid, p, world.Hilliness, p.WorldRiverWidth());
             // The water regime's basin or knob at the river centre is sized from the valley's width there (design 5.1).
             if (valley != null)
                 plan.ResizeRegimeCentre(map, water, WorldRiverBand.OuterExtentNear(valley, modelGrid, riverCentre) * mapCellsPerModelCell
@@ -493,8 +525,8 @@ public static class LandscapeGenerator
         // Each course's river width on the map (cells): its entry's world width; a river that rises on the map has no entry and takes
         // the width the world gives it where it leaves.
         List<float> courseStartWidths = entries.Count > 0
-            ? entries.Select(e => p.network.worldRiverWidth.Evaluate(e.width)).ToList()
-            : Enumerable.Repeat(p.network.worldRiverWidth.Evaluate(world.RiverExitWidth), courseStarts.Count).ToList();
+            ? entries.Select(e => p.WorldRiverWidth().Evaluate(e.width)).ToList()
+            : Enumerable.Repeat(p.WorldRiverWidth().Evaluate(world.RiverExitWidth), courseStarts.Count).ToList();
         WorldCourses = WorldCoursesOnMap(courseStarts, courseReceiver, ToMap, sizeX, sizeZ, courseStartWidths, out List<float> courseWidths);
         if (entries.Count > 0)
             Log.Message($"[LivingLandscapes] World rivers enter the erosion model at {entries.Count} edge cell(s); " +

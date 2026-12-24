@@ -90,6 +90,9 @@
           </sediment>
         </terrainChannels>
         <cellSize>1</cellSize>
+        <!-- Landscape scale (issue 388): real lengths up to this many metres are drawn at their real size; longer ones are
+             shortened by the scale the player chose (Principles.LandscapeScale). -->
+        <trueScaleMetres>8</trueScaleMetres>
         <strata>
           <bedThickness>8~30</bedThickness>
           <dip>5~35</dip>
@@ -139,19 +142,20 @@
         <areaExponent>0.5</areaExponent>
         <hillslopeDiffusion>0.12</hillslopeDiffusion>
         <regionalUpliftBias>0.5</regionalUpliftBias>
-        <!-- Channel network (rules V1-V3): channels first, valleys follow; widths compressed to map scale. -->
+        <!-- Channel network (rules V1-V3): channels first, valleys follow; widths drawn at the landscape scale. -->
         <network>
           <sourceShare>0.02</sourceShare>
           <minLengthInside>20</minLengthInside>
-          <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to map width. -->
-          <worldRiverWidth>
+          <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to the river's real width in metres; the
+               landscape scale turns it into cells (4, 10, 21 and 41 at 1:120). A rule, tracked in issue 388. -->
+          <worldRiverMetres>
             <points>
-              <li>(4, 3)</li>
-              <li>(6, 6)</li>
-              <li>(14, 12)</li>
-              <li>(30, 24)</li>
+              <li>(4, 4)</li>
+              <li>(6, 15)</li>
+              <li>(14, 80)</li>
+              <li>(30, 400)</li>
             </points>
-          </worldRiverWidth>
+          </worldRiverMetres>
         </network>
         <microRelief>0.3</microRelief>
         <microWavelength>6</microWavelength>

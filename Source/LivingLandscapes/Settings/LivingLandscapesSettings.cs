@@ -50,6 +50,15 @@ public class LivingLandscapesSettings : ModSettings
     /// </summary>
     public WatershedMode watershedRivers = WatershedMode.WithRealisticPlanets2;
 
+    /// <summary>
+    /// Landscape scale 1 : this (issue 388): how much large features are shortened so one map holds several distinct areas
+    /// (<see cref="Principles.LandscapeScale"/>). 1 is true scale; <see cref="MaxLandscapeScale"/> draws a whole world tile
+    /// about 250 cells long. Applies to maps generated afterwards.
+    /// </summary>
+    public float landscapeScale = DefaultLandscapeScale;
+
+    public const float DefaultLandscapeScale = 120f, MaxLandscapeScale = 120f;
+
     public Dictionary<string, string> tuning = new();
 
     public override void ExposeData()
@@ -61,6 +70,7 @@ public class LivingLandscapesSettings : ModSettings
         Scribe_Values.Look(ref slopeMovement, "slopeMovement", true);
         Scribe_Values.Look(ref fireRainDelayHours, "fireRainDelayHours", 0f);
         Scribe_Values.Look(ref watershedRivers, "watershedRivers", WatershedMode.WithRealisticPlanets2);
+        Scribe_Values.Look(ref landscapeScale, "landscapeScale", DefaultLandscapeScale);
         Scribe_Collections.Look(ref tuning, "tuning", LookMode.Value, LookMode.Value);
         tuning ??= new Dictionary<string, string>();
     }

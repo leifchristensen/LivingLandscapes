@@ -37,6 +37,9 @@ Click to show or hide; several overlays can be shown at once.</LL_OverlayToggleT
   <LL_TuningReset>Reset</LL_TuningReset>
   <LL_SlopeMovementTip>Pawns walk more slowly uphill than on level ground or downhill, by the steepness of the ground, and plan routes over gentle ground, passes and steps. Applies to maps made with Living Landscapes.</LL_SlopeMovementTip>
 
+  <LL_LandscapeScale>Landscape scale: 1:{0}</LL_LandscapeScale>
+  <LL_LandscapeScaleTip>How much large features such as rivers are shortened so one map holds several distinct areas. 1:1 is true scale: nothing is shortened, and a large river can be wider than the map. 1:120 draws a whole world tile about 250 cells long. Features up to about 8 metres always keep their real size, and slopes are never changed. Applies to maps generated afterwards.</LL_LandscapeScaleTip>
+
   <LL_WatershedRivers>World rivers: tributaries</LL_WatershedRivers>
   <LL_WatershedRivers_Off>Off</LL_WatershedRivers_Off>
   <LL_WatershedRivers_WithRealisticPlanets2>With Realistic Planets 2</LL_WatershedRivers_WithRealisticPlanets2>
