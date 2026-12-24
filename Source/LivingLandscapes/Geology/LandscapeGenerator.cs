@@ -297,7 +297,7 @@ public static class LandscapeGenerator
             SeaOnModel();
             Ends();
             band = WorldRiverBand.Draw(map, world, entries, entryInflows, riverCentre, exitOnWindow, riverExit, seaDepth, modelGrid,
-                p.WorldRiverWidth(), p.terrainChannels.Geometry);
+                p.WorldRiverWidth());
         }
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
@@ -633,10 +633,9 @@ public static class LandscapeGenerator
                 return seaWater != null && cx >= 0 && cz >= 0 && cx < sizeX && cz < sizeZ && seaWater[cz * sizeX + cx];
             }
             List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths,
-                w => p.terrainChannels.Geometry.GradedSlopeOfMapWidth(w, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea,
-                widths => p.terrainChannels.Geometry.JoinedMapWidth(widths));
+                w => p.terrainChannels.Geometry.GradedSlopeOfMapWidth(w, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
             riverRise = GridMath.Blur(GradedPlain.RiseField(coursePoints, rises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
-            Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {Principles.FlowResistance.GradedSlopeForWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
+            Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {p.terrainChannels.Geometry.GradedSlopeOfMapWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
         }
         for (int z = 0; z < sizeZ; z++)
         {

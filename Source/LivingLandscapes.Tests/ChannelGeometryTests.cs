@@ -1,4 +1,3 @@
-using System;
 using LivingLandscapes.Geology;
 using LivingLandscapes.Principles;
 using Xunit;
@@ -7,8 +6,8 @@ namespace LivingLandscapes.Tests;
 
 /// <summary>
 /// A river at the landscape scale (issue 388, owner 2026-12-24): it keeps its real depth, speed and bed slope, and only its
-/// width is shortened. So the same real river has the same depth, the same slope and the same water through each metre of
-/// its width at every setting of the scale.
+/// width is shortened. So the same real river has the same depth and the same bed slope at every setting of the scale, and
+/// the width it is drawn is the only thing that changes.
 /// </summary>
 public class ChannelGeometryTests
 {
@@ -18,33 +17,23 @@ public class ChannelGeometryTests
 
     private static ChannelGeometry At(double ratio) => new ChannelGeometry(K, 1f, Tile, ratio, TrueScale);
 
-    [Theory]
-    [InlineData(4)]
-    [InlineData(15)]
-    [InlineData(80)]
-    [InlineData(400)]
-    public void TheWaterThroughEachMetreOfWidthIsTheSameAtEveryScale(float realWidth)
-    {
-        double trueScalePerMetre = At(1).DischargeForRealWidth(realWidth) / realWidth;
-        foreach (double ratio in Ratios)
-        {
-            ChannelGeometry g = At(ratio);
-            float q = g.DischargeForRealWidth(realWidth);
-            Assert.Equal(trueScalePerMetre, q / g.MapWidth(q), trueScalePerMetre * 1e-4);
-        }
-    }
+    /// <summary>The width (cells) a real river of this width is drawn at the scale 1 : ratio.</summary>
+    private static float Drawn(double realWidth, double ratio) => (float)LandscapeScale.MapLength(realWidth, Tile, ratio, TrueScale);
 
     [Theory]
     [InlineData(4, 0.17)]
     [InlineData(15, 0.48)]
     [InlineData(80, 1.77)]
     [InlineData(400, 6.20)]
-    public void ARiverHasItsRealDepthAtEveryScale(float realWidth, double realDepth)
+    public void ARiverHasItsRealDepthAtEveryScale(double realWidth, double realDepth)
     {
         foreach (double ratio in Ratios)
         {
             ChannelGeometry g = At(ratio);
-            Assert.Equal(realDepth, g.Depth(g.DischargeForRealWidth(realWidth)), 2);
+            float drawn = Drawn(realWidth, ratio);
+            Assert.Equal(realDepth, g.DepthOfMapWidth(drawn), 2);
+            // The same through the water that draws the channel that wide.
+            Assert.Equal(realDepth, g.Depth(HydraulicGeometry.DischargeForWidthFloat(drawn, K)), 2);
         }
     }
 
@@ -52,15 +41,11 @@ public class ChannelGeometryTests
     [InlineData(15)]
     [InlineData(80)]
     [InlineData(400)]
-    public void ARiversBedSlopeDoesNotChangeWithTheScale(float realWidth)
+    public void ARiversBedSlopeDoesNotChangeWithTheScale(double realWidth)
     {
-        float trueScale = FlowResistance.GradedSlopeForWidthFloat(realWidth, FlowResistance.DefaultManningN);
+        float real = FlowResistance.GradedSlopeForWidthFloat((float)realWidth, FlowResistance.DefaultManningN);
         foreach (double ratio in Ratios)
-        {
-            ChannelGeometry g = At(ratio);
-            float drawn = g.MapWidth(g.DischargeForRealWidth(realWidth));
-            Assert.Equal(trueScale, g.GradedSlopeOfMapWidth(drawn, FlowResistance.DefaultManningN), trueScale * 1e-3);
-        }
+            Assert.Equal(real, At(ratio).GradedSlopeOfMapWidth(Drawn(realWidth, ratio), FlowResistance.DefaultManningN), real * 1e-3f);
     }
 
     [Theory]
@@ -68,74 +53,73 @@ public class ChannelGeometryTests
     [InlineData(15, 10.4)]
     [InlineData(80, 21.0)]
     [InlineData(400, 41.1)]
-    public void TheWaterOfARealRiverDrawsItAtTheScalesWidth(float realWidth, double cells)
+    public void ADrawnRiverStandsForTheRealRiverItWasDrawnFrom(float realWidth, float cells)
     {
-        ChannelGeometry g = At(120);
-        float q = g.DischargeForRealWidth(realWidth);
-        Assert.Equal(cells, g.MapWidth(q), 1);
-        Assert.Equal(realWidth, g.RealWidth(q), 2);
+        Assert.Equal(realWidth, At(120).RealWidthOfMapWidth(cells), realWidth * 0.02f);
     }
 
     [Fact]
-    public void AStreamAtTrueScaleIsThePlainHydraulicGeometryToTheLastDigit()
+    public void TheWidthAChannelIsDrawnIsThePlainHydraulicGeometryToTheLastDigit()
     {
-        // Streams up to the true-scale length must keep the float arithmetic the terrain code always used (#262).
-        ChannelGeometry g = At(120);
-        foreach (float q in new[] { 1f, 37f, 1500f, 2500f, 9999f, 22500f, 39000f })
+        // Water is routed and joined in the model's unit, so drawn widths must keep the float arithmetic the terrain code
+        // always used (#262), at every scale.
+        foreach (double ratio in Ratios)
         {
-            float before = K * (float)HydraulicGeometry.Width(q, seepLoss: 0.0, widthPerSqrtDischarge: 1.0);
-            Assert.Equal(before, g.MapWidth(q));
-            Assert.Equal(q, g.DischargeOfDrawnWidth(q));
+            ChannelGeometry g = At(ratio);
+            foreach (float q in new[] { 1f, 37f, 1500f, 2500f, 22500f, 39000f, 250000f, 1050000f })
+                Assert.Equal(K * (float)HydraulicGeometry.Width(q, seepLoss: 0.0, widthPerSqrtDischarge: 1.0), g.MapWidth(q));
         }
-        Assert.Equal(HydraulicGeometry.DischargeForWidthFloat(2f, K), g.DischargeForMapWidth(2f));
-        Assert.Equal(HydraulicGeometry.DischargeForWidthFloat(2.5f, K), g.DischargeForMapWidth(2.5f));
     }
 
     [Fact]
-    public void AtTrueScaleNothingIsShortened()
+    public void AStreamAtTrueScaleSizeIsItsOwnRealSize()
+    {
+        ChannelGeometry g = At(120);
+        foreach (float cells in new[] { 1f, 2.5f, 4f, 8f })
+        {
+            Assert.Equal(cells, g.RealWidthOfMapWidth(cells), 4);
+            Assert.Equal(HydraulicGeometry.RealDepthForWidth(cells), g.DepthOfMapWidth(cells), 4);
+        }
+    }
+
+    [Fact]
+    public void AtTrueScaleEveryChannelIsItsRealSize()
     {
         ChannelGeometry g = At(1);
-        float q = g.DischargeForRealWidth(400f);
-        Assert.Equal(400f, g.MapWidth(q), 2);
-        float plain = HydraulicGeometry.DischargeForWidthFloat(400f, K);
-        Assert.Equal(plain, q, plain * 1e-5f);
+        Assert.Equal(400f, g.RealWidthOfMapWidth(400f), 2);
+        Assert.Equal(HydraulicGeometry.RealDepthForWidth(400), g.DepthOfMapWidth(400f), 3);
     }
 
     [Fact]
-    public void WidthNeverFallsWhenWaterIsAdded()
+    public void DepthNeverFallsWhenWaterIsAdded()
     {
         foreach (double ratio in Ratios)
         {
             ChannelGeometry g = At(ratio);
-            float lastWidth = 0f, lastDepth = 0f;
-            for (float q = 1f; q < 5e8f; q *= 1.5f)
+            float last = 0f;
+            for (float q = 1f; q < 5e7f; q *= 1.5f)
             {
-                Assert.True(g.MapWidth(q) >= lastWidth, $"1:{ratio}: width falls at discharge {q}");
-                Assert.True(g.Depth(q) >= lastDepth, $"1:{ratio}: depth falls at discharge {q}");
-                lastWidth = g.MapWidth(q);
-                lastDepth = g.Depth(q);
+                Assert.True(g.Depth(q) >= last, $"1:{ratio}: depth falls at discharge {q}");
+                last = g.Depth(q);
             }
         }
     }
 
     [Fact]
-    public void WidthAndWaterHaveNoStepWhereShorteningBegins()
+    public void DepthHasNoStepWhereShorteningBegins()
     {
         ChannelGeometry g = At(120);
-        float atKnee = HydraulicGeometry.DischargeForWidthFloat((float)TrueScale, K);
-        Assert.Equal(g.MapWidth(atKnee * 0.999f), g.MapWidth(atKnee * 1.001f), 1);
-        Assert.Equal(g.DischargeForMapWidth(7.99f), g.DischargeForMapWidth(8.01f), g.DischargeForMapWidth(8f) * 0.01f);
+        Assert.Equal(g.DepthOfMapWidth(7.99f), g.DepthOfMapWidth(8.01f), 2);
     }
 
     [Fact]
-    public void RiversThatJoinMakeAWiderRiverThanEitherAndNoWiderThanBothSideBySide()
+    public void AWiderDrawnRiverIsDeeperAndFallsMoreGently()
     {
         foreach (double ratio in Ratios)
         {
             ChannelGeometry g = At(ratio);
-            float a = g.MapWidth(g.DischargeForRealWidth(80f)), b = g.MapWidth(g.DischargeForRealWidth(400f));
-            float joined = g.JoinedMapWidth(new[] { a, b });
-            Assert.True(joined > b && joined < a + b, $"1:{ratio}: {a} and {b} join to {joined}");
+            Assert.True(g.DepthOfMapWidth(21f) > g.DepthOfMapWidth(10f));
+            Assert.True(g.GradedSlopeOfMapWidth(21f, FlowResistance.DefaultManningN) < g.GradedSlopeOfMapWidth(10f, FlowResistance.DefaultManningN));
         }
     }
 
@@ -154,7 +138,7 @@ public class ChannelGeometryTests
     }
 
     [Fact]
-    public void WithoutAScaleTheGeometryIsThePlainHydraulicGeometry()
+    public void WithoutAScaleEveryChannelIsItsRealSize()
     {
         ChannelGeometry g = ChannelGeometry.TrueScale(K);
         float q = HydraulicGeometry.DischargeForWidthFloat(30f, K);

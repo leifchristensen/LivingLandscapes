@@ -137,13 +137,13 @@ public static partial class TerrainChannels
         TerrainChannelSettings p, out float share)
     {
         share = 0f;
-        // P3 depth: the real depth of the real river that carries this water (issue 388).
+        // P3 depth: the real depth of the real river this channel is drawn from (issue 388).
         float depth = p.Geometry.Depth(Mathf.Max(q, 0f));
         // Upstream of the backwater the river runs in its channel.
         if (aboveBase > p.backwaterDepths * depth)
             return -1;
-        // P3 width as drawn at the landscape scale; a channel at true scale keeps its float arithmetic (#262 rounding).
-        float width = Mathf.Max(p.minWidth, p.Geometry.MapWidth(Mathf.Max(q, 0f)));
+        // P3 width; coefficient applied in float as before (#262 rounding).
+        float width = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(q, 0f), seepLoss: 0.0, widthPerSqrtDischarge: 1.0));
         float tolerance = p.depthTolerance * depth;
         Vector2 heading = momentum == Vector2.zero ? Hydraulics.Step(c, primary, sizeX) : momentum.normalized;
         // Momentum cone; the float twin keeps the old float sum (#262 rounding).

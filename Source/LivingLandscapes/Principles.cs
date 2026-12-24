@@ -3149,9 +3149,8 @@ internal static class FeatureProcesses
 /// but the map's one law of generalisation, as on a printed map: small things keep their real size and large things are
 /// shortened, more the larger they are, so one map holds several distinct areas. It shortens lengths only: it rescales no
 /// physical magnitude and scales no slope itself, and a feature's heights follow its own shortened lengths. A river keeps
-/// its real depth, speed and bed slope and only its width is shortened (owner, 2026-12-24): the water through each metre of
-/// its width is the real river's at every scale, so a river drawn narrower carries less in all, in proportion
-/// (<see cref="MapDischargeForRealWidth"/>).
+/// its real depth, speed and bed slope and only its width is shortened (owner, 2026-12-24): a channel's depth and bed slope
+/// are those of the real river whose width it is drawn from (<see cref="RealLength"/>), the same at every scale.
 /// <para>
 /// One curve for every feature that is given a real size: a length up to the true-scale length L0 is drawn as it is, and a
 /// longer one as L0 (L / L0)^p. The exponent p follows from the scale the player chose, 1 : R, by asking that a whole world
@@ -3223,50 +3222,6 @@ internal static class LandscapeScale
             return mapMetres;
         double p = Exponent(tileMetres, ratio, trueScaleMetres);
         return p <= 0 ? mapMetres : trueScaleMetres * Math.Pow(mapMetres / trueScaleMetres, 1.0 / p);
-    }
-
-    /// <summary>
-    /// The water a river carries on the map (model discharge units), for its real width: a river keeps its real depth and
-    /// speed and only its width is shortened, so the water through each metre of width is the real river's and the whole is
-    /// the real river's discharge times drawn width over real width. With the real discharge (width / coefficient)^2 of the
-    /// hydraulic geometry (<see cref="HydraulicGeometry.DischargeForWidth"/>) that is
-    /// Q_map = real width x drawn width / coefficient^2. For a river no wider than the true-scale length it is the real
-    /// discharge itself.
-    /// </summary>
-    /// <param name="realWidth">The river's real width (m).</param>
-    /// <param name="widthPerSqrtDischarge">Calibration of the hydraulic geometry: width in metres for a discharge of 1.</param>
-    /// <param name="tileMetres">T, the real distance between neighbouring world tile centres (m).</param>
-    /// <param name="ratio">R of the landscape scale 1 : R the player chose (1 = true scale).</param>
-    /// <param name="trueScaleMetres">L0, the longest real length drawn at its real size (m).</param>
-    public static double MapDischargeForRealWidth(double realWidth, double widthPerSqrtDischarge, double tileMetres, double ratio,
-        double trueScaleMetres)
-    {
-        if (realWidth <= 0 || widthPerSqrtDischarge <= 0)
-            return 0;
-        return realWidth * MapLength(realWidth, tileMetres, ratio, trueScaleMetres) / (widthPerSqrtDischarge * widthPerSqrtDischarge);
-    }
-
-    /// <summary>
-    /// The real width (metres) of the river that carries <paramref name="mapDischarge"/> on the map: the inverse of
-    /// <see cref="MapDischargeForRealWidth"/>. Up to the true-scale length it is the hydraulic geometry's own width,
-    /// coefficient x sqrt(Q); beyond it, with the scale's exponent p,
-    /// real width = (Q x coefficient^2 / L0^(1 - p))^(1 / (1 + p)).
-    /// </summary>
-    /// <param name="mapDischarge">The water the channel carries on the map (model discharge units).</param>
-    /// <param name="widthPerSqrtDischarge">Calibration of the hydraulic geometry: width in metres for a discharge of 1.</param>
-    /// <param name="tileMetres">T, the real distance between neighbouring world tile centres (m).</param>
-    /// <param name="ratio">R of the landscape scale 1 : R the player chose (1 = true scale).</param>
-    /// <param name="trueScaleMetres">L0, the longest real length drawn at its real size (m).</param>
-    public static double RealWidthForMapDischarge(double mapDischarge, double widthPerSqrtDischarge, double tileMetres, double ratio,
-        double trueScaleMetres)
-    {
-        if (mapDischarge <= 0 || widthPerSqrtDischarge <= 0)
-            return 0;
-        double unshortened = widthPerSqrtDischarge * Math.Sqrt(mapDischarge);
-        if (unshortened <= trueScaleMetres || trueScaleMetres <= 0)
-            return unshortened;
-        double p = Exponent(tileMetres, ratio, trueScaleMetres);
-        return Math.Pow(mapDischarge * widthPerSqrtDischarge * widthPerSqrtDischarge / Math.Pow(trueScaleMetres, 1 - p), 1.0 / (1 + p));
     }
 
     /// <summary>Float twin of <see cref="MapLength"/> for the terrain core, which works in single precision (#262).</summary>
