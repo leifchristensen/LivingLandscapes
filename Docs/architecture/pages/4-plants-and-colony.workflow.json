@@ -1,0 +1,549 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Living Landscapes: Plants and the running colony",
+  "subtitle": "Stages 17 to 22 of the pipeline, left to right. Rows are what is acted on. Click a box for what happens there and the files that prove it.",
+  "output": "Docs/architecture/out/4-plants-and-colony.html",
+  "quality_profile": "standard",
+  "parentHref": "index.html",
+  "legend": {
+   "entries": {
+    "external": {
+     "label": "The game's own step"
+    },
+    "backend": {
+     "label": "A step of the mod"
+    },
+    "security": {
+     "label": "World rivers only"
+    },
+    "database": {
+     "label": "Saved or stored data"
+    },
+    "messagebus": {
+     "label": "Unsaved hand-over (static, field, out value)"
+    },
+    "cloud": {
+     "label": "XML data or settings"
+    },
+    "frontend": {
+     "label": "Something a person looks at"
+    }
+   }
+  }
+ },
+ "lanes": [
+  {
+   "id": "game",
+   "label": "The game and the mod's hooks"
+  },
+  {
+   "id": "ground",
+   "label": "Ground and rock"
+  },
+  {
+   "id": "water",
+   "label": "Water"
+  },
+  {
+   "id": "life",
+   "label": "Plants, light and climate"
+  },
+  {
+   "id": "pass",
+   "label": "What is handed on, and how"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "17 Plants-stage layers",
+   "fromCol": 0,
+   "toCol": 0
+  },
+  {
+   "id": "p1",
+   "label": "18 Ecology build, seeding",
+   "fromCol": 1,
+   "toCol": 1
+  },
+  {
+   "id": "p2",
+   "label": "19 Vanilla plant pass",
+   "fromCol": 2,
+   "toCol": 2
+  },
+  {
+   "id": "p3",
+   "label": "20 After fog",
+   "fromCol": 3,
+   "toCol": 3
+  },
+  {
+   "id": "p4",
+   "label": "21 Running colony",
+   "fromCol": 4,
+   "toCol": 4
+  },
+  {
+   "id": "p5",
+   "label": "22 Save and load",
+   "fromCol": 5,
+   "toCol": 5
+  }
+ ],
+ "mainPath": [
+  "d_game_0",
+  "d_life_1"
+ ],
+ "nodes": [
+  {
+   "id": "d_game_0",
+   "lane": "game",
+   "col": 0,
+   "type": "backend",
+   "label": "Hook before plants",
+   "sublabel": "Start of plant step",
+   "explanation": "The mod wraps the game's own plant-placing step (it never skips it, so other mods' hooks on the same step keep working). The part that runs BEFORE the game's step does, in order: 1) throws away the planned ground cover (water, marsh, mud per cell) that the terrain stage no longer needs; 2) on maps where the mod's geology applies, writes water flow directions into the game's flow map, and if the game laid no river graph (no world river on this tile) lays the mod's own channels into it so the flow debug view works; 3) computes every environment layer whose stage is 'plants'; 4) asks the plant ecology whether it is ready, which builds it on first ask, and if so runs the clump seeder. If anything here throws an error it is logged and plants generate as in the unmodded game. The part that runs AFTER the game's step is described in the 'Vanilla plant pass' column.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_Plants.cs",
+     "label": "Prefix: order of the four steps"
+    }
+   ]
+  },
+  {
+   "id": "d_ground_0",
+   "lane": "ground",
+   "col": 0,
+   "type": "backend",
+   "label": "Vanilla grid copied",
+   "sublabel": "and geology-off heights",
+   "explanation": "Two things. 1) A layer named 'elevation' stores a copy of the game's generator elevation grid (ElevationWorker). The grid exists only while the map is generated; afterwards the stored copy is kept. On maps with the mod's terrain it no longer holds the game's noise: page C overwrote it with class codes (soil, gravel, rough stone, rock), so the saved layer holds codes, not heights. The stand-age layer in the plants row still reads it as a height to find exposed ground for blow-downs. 2) On maps without the mod's terrain (underground and sea tiles, tiles whose features replace the natural ground, or a test switch), the chain of page C's layers runs here instead: the natural height is inferred from the terrain the game placed (smoothed game elevation, pulled down near water, rock held above the game's rock threshold) and turned into metres around the tile's altitude; slope, drainage, soil depth and wetness follow from it, with soil depth set to 0 where the game's rock stands. Surface water, flow speed, river-laid sediment and rock strength are not computed on such maps.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/ElevationWorker.cs",
+     "label": "Copy of the game's elevation grid"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Geology-off branch: inferred height"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/StandAgeWorker.cs",
+     "label": "Reads the copy as a height"
+    }
+   ]
+  },
+  {
+   "id": "d_water_0",
+   "lane": "water",
+   "col": 0,
+   "type": "backend",
+   "label": "Flow, distance, damp",
+   "sublabel": "3 results for plants",
+   "explanation": "Three things, in this order. 1) Flow: every cell whose terrain is moving water gets a direction in the game's river flow map (this drives the water animation, watermills and floating items). Cells on a planned channel take the channel's downstream direction from the unsaved river result of page B; all other moving water takes the downhill direction of the ground height smoothed over 3 cells, and level water stays still. 2) Distance to water: for each cell, the distance to the nearest cell whose final terrain is water (read from the game's terrain grid, nothing is placed). 3) Moisture, 0 to 1: three sources combined so each wets what the others leave dry: what rain alone keeps in drained ground (from the tile's rainfall and temperature; cell by cell on a mixed-biome map), the wetness layer from page C, and nearness to water. With the mod's geology switched off, the wetness and all other layers are also computed here instead of at the elevation stage.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/FlowWriter.cs",
+     "label": "Flow direction per moving-water cell"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/MoistureWorker.cs",
+     "label": "Moisture from rain, wetness, nearness"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/WaterDistanceWorker.cs",
+     "label": "Distance to water from final terrain"
+    }
+   ]
+  },
+  {
+   "id": "d_life_0",
+   "lane": "life",
+   "col": 0,
+   "type": "backend",
+   "label": "Sun, climate, age",
+   "sublabel": "Layers plants read",
+   "explanation": "1) Climate across a mixed-biome map: temperature and rainfall are tilted across the map along a plane fitted to the neighbouring world tiles; the map's mean stays the tile's own. Worked out on first request, cached unsaved per map, already used on page C for wetness and the biome border; nothing on a single-biome map. 2) Sun exposure, 0 to 1: how much direct sun each slope gets compared with level ground, for a fixed sun (noon at the equinox, at the tile's latitude), from the slope and slope-direction layers. 3) Stand age: years since the last fire or storm blow-down per cell. A history of fires and blow-downs is simulated over three rotation periods; fires start and spread where the plants that would grow there burn well and the ground is dry, blow-downs strike ground standing above its surroundings, read from the stored copy of the game's elevation grid, which on the mod's terrain holds class codes (page C), not heights. It estimates plant cover per cell itself from moisture, soil depth and sun, as no plants exist yet. The rotation period is taken from the map's main biome only.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/StandAgeWorker.cs",
+     "label": "Simulated fire and blow-down history"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/SunWorker.cs",
+     "label": "Fixed equinox-noon sun on slopes"
+    },
+    {
+     "path": "Source/LivingLandscapes/Climate/ClimateSlide.cs",
+     "label": "Climate plane from neighbouring tiles"
+    }
+   ]
+  },
+  {
+   "id": "d_pass_0",
+   "lane": "pass",
+   "col": 0,
+   "type": "database",
+   "label": "Layers kept for play",
+   "sublabel": "Saved with the map",
+   "explanation": "Each layer computed in this stage (and the ones from the elevation stage) is stored as one compact grid: values are squeezed into one or two bytes per cell between that layer's own lowest and highest value on this map, so a reader gets back a slightly rounded number. These grids are saved with the map. This is the only way the plant, light, climate and walking code learns about the ground and the water: it asks for a layer by name and copies it into an ordinary array once. Read downstream: moisture, soil depth and sun (required by the plant ecology), slope and slope direction (optional, for seeds carried downhill by water), ground height (local temperature, walking effort, flow direction), stand age. The rivers themselves are NOT handed on this way: the river result of page B is an unsaved field that only the flow writer reads here.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Environment/EnvironmentGrid.cs",
+     "label": "Compact stored grid of one layer"
+    },
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "Holds layers and unsaved hand-overs"
+    }
+   ]
+  },
+  {
+   "id": "d_life_1",
+   "lane": "life",
+   "col": 1,
+   "type": "backend",
+   "label": "Ecology build, seeds",
+   "sublabel": "First plants in clumps",
+   "explanation": "Build (on the first 'are you ready' ask; skipped when the plant ecology setting is off): copies moisture, soil depth and sun, reads the sun's position now (from the Celestial Lighting mod if present, else from latitude, day and hour), then registers every plant already standing into grids of own-kind density, same-layer crowding, shade and shrub stems, and works out ground light per cell. If a required layer is missing it gives up and will not try again for 2000 game ticks. Species without habitat data get curves derived from fields every plant sets; shade radius never uses the drawn size. Seeding: species that grow in clumps, taken from the main biome only, tallest layer first. For each, a share of its target count is planted as a parent on suitable ground plus offspring around it. 'Suitable' is site fitness (water, root room, light now, warmth through the year) times the stand-age factor. Warmth reads the local temperature grids, built on first use (see 'Running colony'). Each planting goes through the game's spawn call, so shade and crowding update between plantings.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Flora/MapComponent_Ecology.cs",
+     "label": "Build() and the fitness questions"
+    },
+    {
+     "path": "Source/LivingLandscapes/Flora/PlantSeeder.cs",
+     "label": "Parent-and-offspring clump planting"
+    },
+    {
+     "path": "Source/LivingLandscapes/Flora/HabitatSampler.cs",
+     "label": "Water and root room from layers"
+    }
+   ]
+  },
+  {
+   "id": "d_pass_1",
+   "lane": "pass",
+   "col": 1,
+   "type": "messagebus",
+   "label": "Live ecology grids",
+   "sublabel": "Unsaved, rebuilt",
+   "explanation": "The plant ecology's working state lives in one per-map object and is never saved: the copied layer arrays, per-species grids of site fitness and warmth (filled the first time a species is asked about and never refreshed afterwards, so later terrain changes are not seen), density and crowding grids, the two shade grids, shrub stem counts, and ground light per cell. Everything else reaches it by direct question (how fit is this species here, is this place full, how likely is an attempt to go ahead, what is the thicket cost). Three places keep a 'last map asked about' shortcut in a static field to avoid looking the object up on every call: ground light for the game's lighting, thicket cost for path costs, and the local temperature. One-off tuning is read from a static XML-backed settings object and from the player's settings (ecology on/off and strength).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Flora/MapComponent_Ecology.cs",
+     "label": "Fields, TransmittanceAt static cache"
+    }
+   ]
+  },
+  {
+   "id": "d_game_2",
+   "lane": "game",
+   "col": 2,
+   "type": "external",
+   "label": "Game's plant pass",
+   "sublabel": "One random pass",
+   "explanation": "The game's own step visits the map's cells once in random order and, for each, runs its wild-plant routine with 'random growth' switched on (plants appear part-grown). The routine's steps are: decide whether to try this cell at all, check whether the surroundings are already full, list the species that can grow on the cell, weigh them against each other, and spawn the winner. The mod does not replace the routine; it changes the answer of each step (see the row below). Cave plants under natural rock roofs are left entirely to the game. When the step has finished, the mod logs the plant count and then runs its after-part (ground row of this column), and finally the automated-test hook.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_Plants.cs",
+     "label": "Wraps the game's plant step"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_WildPlantSpawner_CheckSpawnWildPlantAt.cs",
+     "label": "Notes on the single generation pass"
+    }
+   ]
+  },
+  {
+   "id": "d_ground_2",
+   "lane": "ground",
+   "col": 2,
+   "type": "backend",
+   "label": "Cliffs, loose rock",
+   "sublabel": "After plants are placed",
+   "explanation": "Runs after the game's plant pass, in this order. 1) Any cliff piece now standing in water is removed: the mod's own water was planned before cliffs, but water the game painted later (world river, coast, lake features) can cover one. 2) Fallen rock below cliffs: the list of cells and rock types planned when cliffs were placed (page C) is taken from an unsaved field, the field is cleared, and a rock chunk is spawned on each listed cell that is still dry, standable and empty. 3) On maps where the mod's geology applies, the loose-stone rules from XML are applied once: every saved layer is copied into arrays, and for each rule a thing (a named item, or a chunk of the nearest natural rock) is laid by chance on cells where the rule's layer conditions, terrain, biome and optional patch-noise all hold. A cell must be standable and on the rule's side of the water line (dry by default, shallow water if the rule says so), hold no item and no tree. That side-of-water test is a small game-free function so it can be unit tested.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_Plants.cs",
+     "label": "Postfix: cliffs in water, fallen rock"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/GroundScatter.cs",
+     "label": "Loose-stone rules applied per cell"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/ScatterPlacement.cs",
+     "label": "Side-of-water test, game-free"
+    }
+   ]
+  },
+  {
+   "id": "d_life_2",
+   "lane": "life",
+   "col": 2,
+   "type": "backend",
+   "label": "Plant choice changed",
+   "sublabel": "7 hooks on the spawner",
+   "explanation": "Each step of the game's wild-plant routine is adjusted, in the routine's order. Try this cell?: goes ahead with a chance equal to the share of cells the ground here should carry, so one pass fills good ground and leaves poor ground open. Is the place full?: the game's even-density rule is replaced by the same target share counted over nearby fertile cells. Which species can grow?: species whose fitness times stand-age factor is under a minimum are removed. How common is a species?: scaled by vegetation layer for the map's main biome and season. Weighing: the game's share balancing is re-aimed at shares the ground can host; then times fitness and the stand-age factor, down for crowding in the same layer, up near its own kind; the game's costly scan for nearby clusters is skipped. After spawning: a tree is made no bigger than its stand's age allows, and every new plant is added to the density, crowding and shade grids, so later choices in the same pass already see it. The seeder (previous column) uses the same fitness but its own versions of the minimum, crowding and chance steps.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_WildPlantSpawner_PlantChoiceWeight.cs",
+     "label": "Species weighing: fitness, crowding"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_WildPlantSpawner_CheckSpawnWildPlantAt.cs",
+     "label": "Chance an attempt goes ahead"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_WildPlantSpawner_SaturatedAt.cs",
+     "label": "When a place counts as full"
+    }
+   ]
+  },
+  {
+   "id": "d_water_3",
+   "lane": "water",
+   "col": 3,
+   "type": "backend",
+   "label": "Flow written again",
+   "sublabel": "River tiles, after fog",
+   "explanation": "The hook sits on the game's river tile feature, so it runs only on tiles that have one (a world river or a river variant). After the map is fogged, the game rebuilds its river flow map for every moving-water cell but only fills in cells near its own river. The mod's creeks and streams are left with no flow or with invalid numbers, so they would not animate, turn watermills or carry items. Straight after that game step, on maps where the mod's geology applies, the mod runs exactly the same flow writer as at the start of the plant step and overwrites every moving-water cell again: channel direction on planned channels, smoothed downhill direction elsewhere. It still needs the unsaved river result of page B, which exists because the map is still being generated. So on a river tile the flow direction is written twice by one function, and the second write is the one that lasts; on a tile without a river feature this hook never runs and the write before the plant step is the only one.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_River_GeneratePostFog.cs",
+     "label": "Runs the flow writer after fog"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/FlowWriter.cs",
+     "label": "The one flow writer, called twice"
+    }
+   ]
+  },
+  {
+   "id": "d_ground_4",
+   "lane": "ground",
+   "col": 4,
+   "type": "backend",
+   "label": "Walking on slopes",
+   "sublabel": "Step time, route cost",
+   "explanation": "Two effects, both read one array: the ground height layer smoothed over 2 cells, built on first use from the saved layer and kept unsaved on the map's layer holder (the natural ground, not the terraced one, because cliffs carry their own cost). 1) Each step a walking pawn takes costs more time by the grade it climbs and a little more on steep descents, from hand-set curves in XML tuning, capped at the game's limit of 450 ticks a cell. Flying pawns are exempt. 2) Route planning: the game's static path-cost grid gets an extra cost by a cell's steepest grade to any neighbour, so pawns choose gentle ground and passes. The same hook also raises a cell's cost where shrubs stand thick (stem density of the 3 by 3 around it, from the plant ecology's stem grid), which applies to planning and to each actual move. Slope effects obey a player setting; thicket cost needs the plant ecology to be built.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Gameplay/SlopeMovement.cs",
+     "label": "Grade to step time and route cost"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_PathGrid_CalculatedCostAt.cs",
+     "label": "Thicket and slope cost on path grid"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_Pawn_PathFollower_CostToMoveIntoCell.cs",
+     "label": "Per-step time by grade climbed"
+    }
+   ]
+  },
+  {
+   "id": "d_water_4",
+   "lane": "water",
+   "col": 4,
+   "type": "backend",
+   "label": "Flow on stacked maps",
+   "sublabel": "Mod compatibility only",
+   "explanation": "A compatibility fix for mods that stack several map levels as bands inside one tall map. Such a mod tells the water drawing code the map is only one band tall; the drawing code then looks up each cell's flow in the game's flow picture using that shorter size and misses on every band above the first, so moving water there stops animating. Whenever the game sets its water pictures, and only when the published map height is shorter than the real map, the mod folds the flow values into a picture one band tall that repeats, and hands that to the drawing code instead. It does nothing on ordinary maps and changes no game data: the flow map written during generation is only read.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_WaterInfo_SetTextures.cs",
+     "label": "Folds flow picture into one band"
+    }
+   ]
+  },
+  {
+   "id": "d_life_4",
+   "lane": "life",
+   "col": 4,
+   "type": "backend",
+   "label": "Living map each tick",
+   "sublabel": "Plants, light, warmth",
+   "explanation": "Regrowth: the game's wild-plant routine runs on with the same hooks, except the 'try this cell' chance is scaled by a tuning value and the 'is the place full' test does the capping; after each game tick the mod runs extra rounds so births match deaths (rate redone each game day). Each plant: wild plants grow faster on ground that suits them (sown crops are untouched); a tree reaching a new size has its shade and crowding redone and may die if crowded; a plant that goes is taken out of the grids. Stand age: fire on the ground or felling a tree sets that cell's age to zero; age otherwise advances with the mod clock. Light: every 500 ticks the sun is re-read; shadows are redone when a typical one has moved a cell. The game's ground light is multiplied by the canopy's see-through share, a dark layer is drawn under crowns, and listed fungi survive dim light. Temperature: outdoor air per cell gets an offset from height, sun-facing slope by day and cold-air pooling on calm clear nights; rooms and the on-screen readout use it. A setting can delay the game's fire-triggered rain.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Flora/MapComponent_Ecology.cs",
+     "label": "Grids kept current; sun every 500 ticks"
+    },
+    {
+     "path": "Source/LivingLandscapes/Climate/MapComponent_LocalClimate.cs",
+     "label": "Per-cell temperature offset"
+    },
+    {
+     "path": "Source/LivingLandscapes/Flora/MapComponent_StandAge.cs",
+     "label": "Stand age in play, resets"
+    }
+   ]
+  },
+  {
+   "id": "d_pass_4",
+   "lane": "pass",
+   "col": 4,
+   "type": "database",
+   "label": "The mod's own clock",
+   "sublabel": "Saved tick counter",
+   "explanation": "One counter for the whole game, saved with it. It normally advances one step per game tick and starts at the game's own tick count, so times saved before the clock existed keep their meaning. A developer toggle can make it run faster (ten times); while it does, the mod also runs the game's wild-plant routine that many extra times per tick on every map, so regrowth keeps pace with the faster stand ageing. Those extra runs pass through the regrowth hook too, so the two speed-ups multiply. The speed factor itself is a static value that is not saved and is reset to 1 on every new or loaded game. Only stand age reads this clock today (age since generation, and the tick of each reset). The plant ecology's own timers (sun update every 500 ticks, daily regrowth rate, the 2000-tick retry) read the game's tick count instead. During the generation of a brand new game the clock object does not exist yet and callers get the game's tick count.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/GameComponent_LivingTime.cs",
+     "label": "Clock, speed factor, extra plant rounds"
+    },
+    {
+     "path": "Source/LivingLandscapes/Flora/MapComponent_StandAge.cs",
+     "label": "The clock's one reader in play"
+    }
+   ]
+  },
+  {
+   "id": "d_pass_5",
+   "lane": "pass",
+   "col": 5,
+   "type": "database",
+   "label": "Saved versus rebuilt",
+   "sublabel": "What survives a reload",
+   "explanation": "Saved: every environment layer (the compact grids; developer-only views are left out); for stand age, the tick the map was generated and the list of cells reset by fire or felling with their ticks; the mod clock's counter. On load, layers whose definition is gone or whose size does not match the map are dropped. NOT saved, and gone after a reload: the river result, drainage, sea level, cliff and terrace plans and the feature regions from pages A to C; nothing in this page's running code reads them after generation (the flow writer runs only during generation). Rebuilt on first use after load: the plant ecology (re-registers every standing plant, then forces a redraw of ground light and a refresh of path costs where shrubs stand), the local temperature grids and the stand-age arrays (these three retry at most every 2000 ticks until the layers are there), the smoothed ground height for walking, and the cross-map climate plane. Until the ecology is rebuilt, the game's own plant rules and unshaded light apply.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "Saves layers; unsaved planned fields"
+    },
+    {
+     "path": "Source/LivingLandscapes/Flora/MapComponent_StandAge.cs",
+     "label": "Saves generation tick and resets"
+    },
+    {
+     "path": "Source/LivingLandscapes/Flora/MapComponent_Ecology.cs",
+     "label": "Nothing saved; lazy rebuild"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "d_game_0",
+   "to": "d_water_0",
+   "detail": "Runs first. The hook before the game's plant step calls the flow writer directly, then asks the layer holder to compute all plants-stage layers in dependency order (direct method calls)."
+  },
+  {
+   "from": "d_water_0",
+   "to": "d_life_0",
+   "detail": "Moisture. Moisture is passed to the stand-age layer as an array through the layer context of the same computing run; the climate plane's rain-only moisture goes the other way, from a static per-map cache into the moisture layer.",
+   "fromSide": "bottom",
+   "toSide": "top"
+  },
+  {
+   "from": "d_ground_0",
+   "to": "d_life_0",
+   "detail": "Elevation copy. The stand-age worker asks the layer context of the same computing run for the elevation layer (declared as a dependency in the layer XML) and takes each cell's value minus the blurred value around it as exposure to blow-downs."
+  },
+  {
+   "from": "d_ground_0",
+   "to": "d_pass_0",
+   "detail": "Layers stored. The elevation copy is returned as an array by its worker and stored as a saved compact layer (16 bits per cell) on the map's layer holder; outside generation the worker returns nothing and the stored copy stays."
+  },
+  {
+   "from": "d_water_0",
+   "to": "d_pass_0",
+   "detail": "Layers stored. Distance to water and moisture are returned as arrays by their workers and stored as saved compact layers on the map's layer holder."
+  },
+  {
+   "from": "d_life_0",
+   "to": "d_pass_0",
+   "detail": "Layers stored. Sun exposure and stand age are returned as arrays by their workers and stored as saved compact layers on the map's layer holder.",
+   "fromSide": "bottom",
+   "toSide": "top"
+  },
+  {
+   "from": "d_pass_0",
+   "to": "d_life_1",
+   "label": "3 layers read",
+   "detail": "The ecology build asks the layer holder for moisture, soil depth and sun by name (required) and slope and slope direction (optional) and copies each saved layer into an array once."
+  },
+  {
+   "from": "d_game_0",
+   "to": "d_life_1",
+   "label": "build, seed",
+   "detail": "The same hook asks the ecology's 'ready' property, which triggers the build, and then calls the seeder with the map and the ecology object as arguments.",
+   "role": "main"
+  },
+  {
+   "from": "d_life_1",
+   "to": "d_pass_1",
+   "detail": "Grids filled. The build and every planting write the density, crowding, shade, stem and ground-light arrays held as unsaved fields of the per-map ecology object.",
+   "fromSide": "bottom",
+   "toSide": "top"
+  },
+  {
+   "from": "d_pass_1",
+   "to": "d_life_2",
+   "label": "answers",
+   "detail": "Each spawner hook fetches the per-map ecology object and reads fitness, target share, crowding and cluster pull as return values of its methods."
+  },
+  {
+   "from": "d_game_2",
+   "to": "d_life_2",
+   "detail": "Each attempt. The game's wild-plant routine calls its own methods for every cell, and the mod's hooks change their arguments' results in place (return value or candidate list)."
+  },
+  {
+   "from": "d_life_2",
+   "to": "d_ground_2",
+   "detail": "Plants placed. Plants now stand on the game's map; the loose-stone step reads them from the map so it lays nothing on a cell that holds a tree."
+  },
+  {
+   "from": "d_water_0",
+   "to": "d_water_3",
+   "label": "same writer",
+   "detail": "Nothing is passed: the same flow-writing function is called a second time and reads the unsaved river result and the saved ground-height layer afresh, writing into the game's flow map."
+  },
+  {
+   "from": "d_pass_1",
+   "to": "d_life_4",
+   "label": "live grids",
+   "detail": "In play the same unsaved arrays are kept current by the plant spawn, growth and removal hooks, and ground light reaches the game's lighting through a static accessor with a last-map cache."
+  },
+  {
+   "from": "d_pass_4",
+   "to": "d_life_4",
+   "detail": "Mod ticks. Stand age reads the mod clock through a static property, and the clock calls each map's wild-plant routine extra times when it runs fast.",
+   "fromSide": "top",
+   "toSide": "bottom"
+  },
+  {
+   "from": "d_pass_1",
+   "to": "d_ground_4",
+   "label": "stem density",
+   "detail": "The path-cost hook reads the thicket cost from the ecology object's stem array through a method call, using a static last-map cache."
+  },
+  {
+   "from": "d_pass_5",
+   "to": "d_life_4",
+   "label": "lazy rebuild",
+   "detail": "After a reload the ecology, local temperature and stand-age arrays are rebuilt from the saved layers on their first use, by reading the layer holder."
+  }
+ ]
+}

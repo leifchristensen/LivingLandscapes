@@ -1,0 +1,629 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Living Landscapes: Layers, ground and terrain",
+  "subtitle": "Stages 12 to 16 of the pipeline, left to right. Rows are what is acted on. Click a box for what happens there and the files that prove it.",
+  "output": "Docs/architecture/out/3-layers-ground-terrain.html",
+  "quality_profile": "standard",
+  "parentHref": "index.html",
+  "legend": {
+   "entries": {
+    "external": {
+     "label": "The game's own step"
+    },
+    "backend": {
+     "label": "A step of the mod"
+    },
+    "security": {
+     "label": "World rivers only"
+    },
+    "database": {
+     "label": "Saved or stored data"
+    },
+    "messagebus": {
+     "label": "Unsaved hand-over (static, field, out value)"
+    },
+    "cloud": {
+     "label": "XML data or settings"
+    },
+    "frontend": {
+     "label": "Something a person looks at"
+    }
+   }
+  }
+ },
+ "lanes": [
+  {
+   "id": "game",
+   "label": "The game and the mod's hooks"
+  },
+  {
+   "id": "ground",
+   "label": "Ground and rock"
+  },
+  {
+   "id": "water",
+   "label": "Water"
+  },
+  {
+   "id": "soil",
+   "label": "Sediment and soil"
+  },
+  {
+   "id": "life",
+   "label": "Plants, light and climate"
+  },
+  {
+   "id": "pass",
+   "label": "What is handed on, and how"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "12 Elevation-stage layers",
+   "fromCol": 0,
+   "toCol": 0
+  },
+  {
+   "id": "p1",
+   "label": "13 Ground classification",
+   "fromCol": 1,
+   "toCol": 1
+  },
+  {
+   "id": "p2",
+   "label": "14 Vanilla grids written",
+   "fromCol": 2,
+   "toCol": 2
+  },
+  {
+   "id": "p3",
+   "label": "15 Rock and cliffs",
+   "fromCol": 3,
+   "toCol": 3
+  },
+  {
+   "id": "p4",
+   "label": "16 Terrain, coast, rivers",
+   "fromCol": 4,
+   "toCol": 4
+  }
+ ],
+ "mainPath": [
+  "c_ground_0",
+  "c_ground_2",
+  "c_game_3"
+ ],
+ "nodes": [
+  {
+   "id": "c_game_0",
+   "lane": "game",
+   "col": 0,
+   "type": "backend",
+   "label": "Step list and hook",
+   "sublabel": "mod patches, in order",
+   "explanation": "Two hooks of the mod start this page. First, before any map step runs, the mod edits the game's list of generation steps (Patch_MapGenerator_GenerateContentsIntoMap): scattered ruins are removed while that setting is off, and on maps that get the mod's terrain the steps listed in XML as drawn stand-ins (cenotes; StandIns.cs) are removed too. Second, right after the game's own elevation and fertility step, one patch (Patch_GenStep_ElevationFertility_Generate) runs the first three columns of this page in a fixed order: compute every elevation-stage layer (the first of them, the landform, runs the landscape model and the river step of pages A and B), install the rock types, redraw the biome border, build the fields the ground rules test, classify the ground and overwrite the game's elevation grid, then overwrite its fertility grid. If anything throws, the error is logged and the map keeps the game's terrain. On maps without the mod's terrain the patch returns at once. A compatibility file adds the mod's map component to the Map Preview mod's allow list so its previews run the same hook.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_ElevationFertility_Generate.cs",
+     "label": "The hook that orders columns 1 to 3"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_MapGenerator_GenerateContentsIntoMap.cs",
+     "label": "Step list filter"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/StandIns.cs",
+     "label": "Which drawn stand-ins are left out"
+    }
+   ]
+  },
+  {
+   "id": "c_ground_0",
+   "lane": "ground",
+   "col": 0,
+   "type": "backend",
+   "label": "Height, slope, rock",
+   "sublabel": "derived from landform",
+   "explanation": "Input: the finished natural ground in metres (the landform layer, produced on page B) and the rock results the landscape model left in unsaved fields. In dependency order the layer workers then produce: the count of hard rock beds under each cell (copied from an unsaved field); the slope of the landform; the walkable height, where steep ground is stepped into level benches (Terraces.Plan and Terraces.Apply) with stage edges following the hard beds when at least one crops out (so the map shows two or more stages), otherwise equal stages; rock strength (copied from an unsaved field); and the downhill direction (aspect). The terrace plan (stage per cell and steepness) is kept in an unsaved field because the cliffs are planned from it two columns later. The walkable height is stored but no later generation step on this page reads it as a height; soil, drainage and wetness all read the natural landform. Slope is also worked out separately, with other smoothing, by the wetness layer, the river step (page B) and the flow writer (page D).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/HeightWorker.cs",
+     "label": "Walkable height and the terrace plan"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Terraces.cs",
+     "label": "How stages and steepness are chosen"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/DrainageWorkers.cs",
+     "label": "Slope layer (SlopeWorker)"
+    }
+   ]
+  },
+  {
+   "id": "c_water_0",
+   "lane": "water",
+   "col": 0,
+   "type": "backend",
+   "label": "Drainage and wetness",
+   "sublabel": "one routing, six layers",
+   "explanation": "Input: the landform, the river result of page B (water surface, channel ids, still-water mask, seep cells, base levels and sinks, all in unsaved fields) and the soil layers of the row below. The first worker that asks builds the map's one drainage object (Drainage.Of): hollows are filled up to their spill level toward the map's outlets, and the area draining through every cell is accumulated again from scratch, taking from the river step only the upstream area of channels that enter the map. It is kept in an unsaved field and shared. Layers made from it: upslope area (as log10 of cells), spill depth of hollows, height above the nearest drainage line (after each cell's lake-floor class and seepage are read from alluvium, grain size, soil and rock type), wetness (a wetness index and closeness to the water table, sharpened on dry tiles, with seeps wetting their banks), surface water depth (river cells from the river step's water surface, lakes worked out here from a water balance per hollow) and flow speed. The whole surface-water model runs twice: once for depth, once for flow.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Drainage.cs",
+     "label": "The one drainage of the finished ground"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/SurfaceWaterWorkers.cs",
+     "label": "Lakes and river water; run twice"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/WetnessWorker.cs",
+     "label": "Wetness from area, slope, water table"
+    }
+   ]
+  },
+  {
+   "id": "c_soil_0",
+   "lane": "soil",
+   "col": 0,
+   "type": "backend",
+   "label": "Sediment and soil",
+   "sublabel": "published, then modelled",
+   "explanation": "Five layers are only published here, from arrays that pages A and B left in unsaved fields. These are how easily the rock erodes, the deposit the landscape model left, the sediment the rivers laid on the sea floor (the river step's rise of the ground, kept only on cells the coast paints as water), and the river-laid sediment (alluvium) thickness and grain size from the river step. Soil depth is then modelled on this page (SoilModel.SoilDepth): thinner on steep ground, thicker where flow converges, scaled by rock strength. It is adjusted so the share of the map that stands as mountain rock falls inside the range set in XML for the tile's hilliness: if too rocky, the slope at which rock is bare is raised by a 12-step search; if not rocky enough, soil is thinned where hard beds cut slopes. The alluvium thickness is then added on top as soil. Last, the debris layer follows fragments from steep bare rock downhill until the slope eases and spreads them into aprons. The test for bare rock (soil thinner than a set depth) is written out separately in four files on this page.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/SoilDepthWorker.cs",
+     "label": "Soil depth and the rock-share adjustment"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/SoilModel.cs",
+     "label": "Soil model and its XML tuning class"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/ErosionWorkers.cs",
+     "label": "Layers copied from unsaved fields"
+    }
+   ]
+  },
+  {
+   "id": "c_pass_0",
+   "lane": "pass",
+   "col": 0,
+   "type": "database",
+   "label": "Layer store",
+   "sublabel": "saved with the map",
+   "explanation": "The map component that holds everything this page passes along (MapComponent_Environment). It has two kinds of content. Layers: one value per cell per layer, kept in a compressed form (8 bits per cell unless the layer's XML asks for 16) and saved with the map. Unsaved fields: plans that exist only while the map is generated (river result, rock arrays, drainage, terrace plan, planned ground cover, planned cliffs, talus list, sea level). ComputeLayers sorts all layers so each comes after the ones it depends on, then runs every worker whose stage is \"elevation\" on this map; a worker that fails or returns nothing keeps the stored values. While the stage runs, a worker gets the full-precision arrays of layers computed earlier in the same run (EnvironmentContext); everything that reads later, including the ground classification in the next column, gets the compressed copies. On maps without the mod's terrain the same workers run at the plants stage instead (page D).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "Layers, unsaved fields, ComputeLayers"
+    },
+    {
+     "path": "Source/LivingLandscapes/Environment/EnvironmentContext.cs",
+     "label": "Full-precision values during a run"
+    },
+    {
+     "path": "Source/LivingLandscapes/Environment/EnvironmentLayerOrder.cs",
+     "label": "Dependency ordering of layers"
+    }
+   ]
+  },
+  {
+   "id": "c_ground_1",
+   "lane": "ground",
+   "col": 1,
+   "type": "backend",
+   "label": "Ground classified",
+   "sublabel": "first matching XML rule",
+   "explanation": "Input: every stored layer, plus fields worked out here for the rules (VanillaTerrainWriter.BuildFields): metres into bare rock and metres to the nearest bare rock (two distance searches on \"soil thinner than the bare-rock depth\"), depth and size of the hollow a cell lies in, the tile's climate wetness and the water regime's marsh setting as constants, and the water fields of the row below. One step in this field building changes the result rather than measuring it: where mountain rock cuts a sizeable walkable area off from the largest one, a pass is opened by thinning the rock along the cheapest route, up to 12 times. Each cell then takes the first rule in the ordered XML table whose conditions all hold; the last rule (plain soil) has none. A rule gives two things: a class code for the game's elevation grid and, for some rules, a ground cover the mod places itself (water kinds, marsh, mud, gravel, sand, rich soil, marshy soil, dry lake bed). Output: a rule number per cell, handed to the rich soil cap.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/GroundRules.cs",
+     "label": "Rule table, fields and first-match"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/VanillaTerrainWriter.cs",
+     "label": "BuildFields: derived fields and passes"
+    },
+    {
+     "path": "1.7/Defs/GroundRules/GroundRules.xml",
+     "label": "The ordered rules themselves"
+    }
+   ]
+  },
+  {
+   "id": "c_water_1",
+   "lane": "water",
+   "col": 1,
+   "type": "backend",
+   "label": "Water the rules read",
+   "sublabel": "wetness, stagnation",
+   "explanation": "Three water fields are prepared for the ground rules. Wetness for terrain (WaterField.TerrainWater): the stored wetness layer unchanged while an XML switch is off (the default), or that wetness combined with the rain the climate keeps in the ground when it is on. The rule for combining water sources is written once (WaterFieldMath) and is the same one the plant moisture layer on page D uses. Stagnation: wetness where the ground is too level for water to move, which is what the marsh and mud rules test. Distance to water: cells to the nearest cell with at least 0.01 m of surface water (WaterDefinition). That file also defines the same distance from planned cover and from placed terrain; page D uses the placed-terrain form for plants, and nothing in the mod calls the planned-cover form. The surface water depth and flow speed layers go to the rules directly, where XML thresholds turn depth into shallow, deep, still or moving water.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/WaterField.cs",
+     "label": "The wetness that terrain readers get"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/WaterFieldMath.cs",
+     "label": "How water sources combine, once"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WaterDefinition.cs",
+     "label": "What counts as water; three distances"
+    }
+   ]
+  },
+  {
+   "id": "c_soil_1",
+   "lane": "soil",
+   "col": 1,
+   "type": "backend",
+   "label": "Rich soil cap",
+   "sublabel": "tenth of the map at most",
+   "explanation": "After classification, a cap is applied to the cells the rules made rich river-laid soil. If they are more than a share of the map (one tenth by default, an owner decision recorded in the code), the cells with the thickest river-laid sediment keep it; ties are ordered by a scrambled cell number so no side of the map is favoured. Every other rich-soil cell moves to the next later rule that holds for it and is not rich soil, or to plain soil. The code describes this as a stand-in for a soil model. Input: the rule number per cell and the alluvium thickness field. Output: the same array changed in place, plus the number of cells moved, which is logged. This cap only counts rich soil placed by the ground rules; the fertility re-ranking in the next column creates rich soil by a second, separate route that the cap does not see.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/RichSoilCap.cs",
+     "label": "The cap and its tie order"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/GroundRules.cs",
+     "label": "CapRichSoil and the share setting"
+    }
+   ]
+  },
+  {
+   "id": "c_ground_2",
+   "lane": "ground",
+   "col": 2,
+   "type": "backend",
+   "label": "Elevation grid coded",
+   "sublabel": "class codes, cliff plan",
+   "explanation": "The game's elevation grid is not used by the game as a height: each later step compares it with fixed thresholds (above 0.70 rock wall, higher still roofed, 0.61 to 0.70 rough stone, 0.55 to 0.61 gravel, below that soil). VanillaTerrainWriter.Write therefore fills it with each cell's rule code. In order: codes and planned cover are taken from the rules; small steep summits become rock knobs; cliff bands are marked on the higher side of every terrace stage edge that is not rock or water, using the terrace plan from the first column, and only whole lines that are long and steep enough are kept; band cells are raised to the rough-stone code and lose their planned cover; walkable areas are counted for the log; the grid is written. Output: the game grid, the planned cover array and the cliff plan. Straight afterwards the game runs each tile feature's own elevation shaping; a patch stops it for features the mod models, for river features when rivers were planned, and for listed stand-ins. A layer named \"elevation\" later stores a copy of this coded grid (page D).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/VanillaTerrainWriter.cs",
+     "label": "Write: codes, knobs, cliffs, grid"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/CliffPlan.cs",
+     "label": "Cliff bands and which lines are kept"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_GeneratePostElevationFertility.cs",
+     "label": "Stops tile features reshaping the grid"
+    }
+   ]
+  },
+  {
+   "id": "c_soil_2",
+   "lane": "soil",
+   "col": 2,
+   "type": "backend",
+   "label": "Fertility re-ranked",
+   "sublabel": "wet, deep soil ranks top",
+   "explanation": "The game picks soil types from its fertility grid and from each biome's patch noise. This step keeps the game's own distribution of values and only moves where they lie. A score per cell is built from terrain wetness, soil depth, enrichment by water moving through the soil along drainage lines (Throughflow, from upslope area, slope and height above the drainage line) and a little noise. Only cells that will stay soil take part: those whose freshly written class code is below 0.55 and that hold no surface water. The cell with the highest score gets the game's highest fertility value, and so on down (RankMath.Map); the richest soil class is stretched to 1.5 times its vanilla share (set in XML). The biome's wet or rich patch makers then get their noise replaced by a ranked grid of the same kind, so their patches fall on wet ground. Output: the game's fertility grid and patch noise objects, both read when terrain is picked. The rich-soil threshold and the patch makers are the main biome's only, also on a mixed-biome map. The thresholds 0.55 and 0.61 are repeated here as literals.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/GroundWriter.cs",
+     "label": "Score, ranking, patch makers"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RankMath.cs",
+     "label": "Rank mapping onto vanilla's values"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Throughflow.cs",
+     "label": "Enrichment along drainage lines"
+    }
+   ]
+  },
+  {
+   "id": "c_life_2",
+   "lane": "life",
+   "col": 2,
+   "type": "backend",
+   "label": "Biome border",
+   "sublabel": "mixed-biome tiles only",
+   "explanation": "Only on a tile that mixes two biomes. In the hook's order this runs before the ground is classified, straight after the layers, because the biome of a cell is first read when terrain is laid. The game splits such a map along a wobbly line through the centre and keeps the result as a true or false grid in its own map component. The mod replaces that grid (Ecotone.Decide): for each cell it asks the game's own biome scoring which of the two biomes fits better at the cell's climate, where temperature is the tile's value shifted by the cell's height above the map mean and by a slide toward the neighbouring tiles, and rainfall slides the same way. The yes or no answer is blurred by how far the two biomes' plants spread seed, and a noise field of that size decides each cell. If the scores do not change from cell to cell (some world mods score per tile), the game's line stays. The temperature used here has only the height and slide parts; sun and cold-air pooling are not in it.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Gameplay/Ecotone.cs",
+     "label": "Biome per cell from climate scores"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_ElevationFertility_Generate.cs",
+     "label": "Where in the hook it is called"
+    }
+   ]
+  },
+  {
+   "id": "c_pass_2",
+   "lane": "pass",
+   "col": 2,
+   "type": "messagebus",
+   "label": "Plans for later",
+   "sublabel": "unsaved fields, statics",
+   "explanation": "What the first three columns leave behind for the game's next steps, none of it saved. In unsaved fields of the map component: the planned ground cover per cell and the cliff plan (set by the hook from the writer's out parameter and return value), and the terrace plan and hard-bed count from the first column. In the game's own generator state: the rewritten elevation grid, the rewritten fertility grid, the replaced noise inside the biome's patch makers (set through reflection on private fields), and the game's static list of rock-type noises, each replaced by a lookup into the mod's rock-type array. The rock-type array itself is cleared from the map component as soon as the lookups are installed, so later code can only learn a cell's rock type by asking the game. The river result, drainage object, sea level and sea-stack mask from pages A and B stay in their unsaved fields throughout.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "The unsaved plan fields"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_ElevationFertility_Generate.cs",
+     "label": "Where the fields are set and cleared"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/StrataRockNoise.cs",
+     "label": "Rock-type noise swapped in a game static"
+    }
+   ]
+  },
+  {
+   "id": "c_game_3",
+   "lane": "game",
+   "col": 3,
+   "type": "external",
+   "label": "Vanilla rock step",
+   "sublabel": "reads the class codes",
+   "explanation": "The game's own rock step. It reads the elevation grid by thresholds: codes above 0.70 become rock walls and higher codes also get a thin or thick roof. Which rock type a wall is made of comes from the game's rock-type noises, which now answer from the mod's rock beds. So this step is unchanged code driven entirely by the two things the mod overwrote. The mod's patch runs after it finishes (next row).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/VanillaTerrainWriter.cs",
+     "label": "Header lists the game's thresholds"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_RocksFromGrid_Generate.cs",
+     "label": "The patch attached after this step"
+    }
+   ]
+  },
+  {
+   "id": "c_ground_3",
+   "lane": "ground",
+   "col": 3,
+   "type": "backend",
+   "label": "Rock type and cliffs",
+   "sublabel": "beds steer, cliffs spawn",
+   "explanation": "Two things happen to rock here. Rock type: each of the game's rock-type noises was replaced by a lookup that answers 1 where the mod's rock beds put that rock and 0 elsewhere (StrataRockNoise), so walls, rough stone floors and anything else that asks the game for the rock at a cell follow the beds. Cliffs: after the game has placed its rock, the patch walks the cliff plan and spawns one cliff building on every planned cell that has no other structure, facing the main drop, coloured by the rock type the game reports there, with a mask of which of its eight neighbours are lower (this picks its texture). For about 6 in 100 cliff cells a loose rock chunk is planned one or two cells below; these two numbers are literals in the patch. The cliff plan, terrace plan and hard-bed count are cleared at the start of the patch, before the first cliff is spawned. Cliffs are ordinary buildings, so they are saved with the map along with their rock type and neighbour mask.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_RocksFromGrid_Generate.cs",
+     "label": "Spawns cliffs, plans talus"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/StrataRockNoise.cs",
+     "label": "Rock type follows the beds"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Building_Cliff.cs",
+     "label": "The cliff building and what it saves"
+    }
+   ]
+  },
+  {
+   "id": "c_pass_3",
+   "lane": "pass",
+   "col": 3,
+   "type": "messagebus",
+   "label": "Talus list",
+   "sublabel": "unsaved, used on page D",
+   "explanation": "A list of (cell, rock chunk type) pairs for loose rock below cliff faces, kept in an unsaved field of the map component. It is filled when the cliffs are spawned and is not used on this page: the chunks are placed after the game's plant pass on page D, once terrain and water are final, and the field is cleared there.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_RocksFromGrid_Generate.cs",
+     "label": "Fills the list"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_Plants.cs",
+     "label": "Reads and clears it (page D)"
+    }
+   ]
+  },
+  {
+   "id": "c_game_4",
+   "lane": "game",
+   "col": 4,
+   "type": "backend",
+   "label": "Terrain steps gated",
+   "sublabel": "vanilla picks, mod gates",
+   "explanation": "Two of the game's steps run here. First its terrain step asks, cell by cell, for the natural terrain: rock floor or gravel from the class code, otherwise a soil type from the fertility grid, with biome patches on top; the mod then corrects the answer (next row). Second, the game runs each tile feature's terrain painting: the coast paints sea and beach, the river feature builds its river graph and paints water and banks, others paint lakes, lava, cave water or dunes. The mod puts a gate in front of this second step (Patch_TileMutatorWorker_GeneratePostTerrain): a feature is skipped when it is a listed stand-in on a map with the mod's terrain, or when the map's water regime says it replaces that feature's water. River features are always let through, because they build the river graph here; their painting is stopped by the separate patches in the water row. A coast that is let through is corrected cell by cell in the ground row.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_GeneratePostTerrain.cs",
+     "label": "Gate on tile features' painting"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_MapGenUtility_GetNaturalTerrainAt.cs",
+     "label": "Hook on the game's terrain choice"
+    }
+   ]
+  },
+  {
+   "id": "c_ground_4",
+   "lane": "ground",
+   "col": 4,
+   "type": "backend",
+   "label": "Ground cover placed",
+   "sublabel": "water, marsh, coast",
+   "explanation": "For every cell the game picks a terrain and the mod's patch may replace it (Patch_MapGenUtility_GetNaturalTerrainAt). Cells under a solid structure such as rock keep the game's choice. Where the planned cover array holds a cover, it is turned into the biome's own terrain for that cover (GroundCovers.TerrainFor: fresh water shallow or deep, still or moving; marsh; mud; gravel; lake-beach sand; the biome's richest soil; marshy soil; dry lake bed). Where no cover is planned but the game's noise chose water, marsh or mud, the patch substitutes the dry ground the game would otherwise pick, repeating the game's thresholds 0.61 and 0.55. On coasts, a second patch edits what the game's coast feature paints: nothing over sea stacks; no beach sand where the mod shaped the coast; no sea in pockets cut off from the open sea; and shallow or deep sea decided from the planned sea level minus the stored landform height, with ground above sea level left as land. This shallow, deep or land test is separate from the sea masks used on page B.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_MapGenUtility_GetNaturalTerrainAt.cs",
+     "label": "Planned cover replaces vanilla's choice"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/GroundRules.cs",
+     "label": "GroundCovers.TerrainFor mapping"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_Coast_CoastTerrainAt.cs",
+     "label": "Coast: stacks, beach, sea depth"
+    }
+   ]
+  },
+  {
+   "id": "c_water_4",
+   "lane": "water",
+   "col": 4,
+   "type": "security",
+   "label": "World river graph",
+   "sublabel": "world rivers only",
+   "explanation": "These six patches act only when the tile has a world river and the river step carved one; creeks and streams that rise on the map never enter the game's river graph at this stage. The river water itself is already in the ground as planned cover. Graph: instead of the game's single straight line, each world-river channel (main river, joining rivers, side branches, delta arms) is laid as a chain of straight segments along the carved course, split wherever its width changes, overlapping by half a width at joints and running 25 cells past the map edge; if a tile has several river features only the first lays them. The game's added meander is switched off for these segments. Painting: the game's river water and bank terrain return nothing, and the headwater feature's noise lake is not painted. Clearing: the game removes buildings and roofs where its own depth map says river; that depth is replaced by \"is this cell water terrain now\", so only real water cells are cleared. The facts about the world river are rebuilt here from the tile rather than passed from page A.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_River_GenerateRiverGraph.cs",
+     "label": "Lays carved channels as river segments"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_River_GetDepth.cs",
+     "label": "Clearing follows real water cells"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_River_RiverTerrainAt.cs",
+     "label": "Stops repainting; carved-river test"
+    }
+   ]
+  },
+  {
+   "id": "c_pass_4",
+   "lane": "pass",
+   "col": 4,
+   "type": "messagebus",
+   "label": "Handed to plants",
+   "sublabel": "grids, graph, plans",
+   "explanation": "What page D starts from. In the game's own data: the terrain grid, rock and roofs, the cliff buildings, the river graph with the mod's segments, and the generator's working grids (elevation codes and fertility), which are still alive. In the mod's map component: all elevation-stage layers in compressed form (these are saved), and still in unsaved fields the river result, the drainage object, the sea level, the talus list and the planned cover. The first thing the plants hook on page D does is clear the planned cover, write water flow directions, and, on a tile without a world river, lay every channel into the empty river graph using the same segment-laying function as this page. The plants-stage layers then read placed terrain, not the water model: distance to water on page D is measured to water terrain cells.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_Plants.cs",
+     "label": "First lines of the plants hook (page D)"
+    },
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "Which fields are still set"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "c_game_0",
+   "to": "c_pass_0",
+   "detail": "Run layers. The hook calls ComputeLayers for the elevation stage on the map component, which sorts the layers by dependency and runs each worker (method call)."
+  },
+  {
+   "from": "c_water_0",
+   "to": "c_soil_0",
+   "detail": "Upslope area. The soil depth worker takes the area draining through each cell from the shared drainage object, which is built on first request and kept in an unsaved field of the map component. And back the other way (floor material): Alluvium thickness, grain size and soil depth are read as full-precision arrays from the run's context to give each hollow floor its seepage class and to place seep water tables.",
+   "fromSide": "bottom",
+   "toSide": "top"
+  },
+  {
+   "from": "c_ground_0",
+   "to": "c_ground_2",
+   "label": "terrace plan",
+   "detail": "Stage per cell and steepness are kept in an unsaved field of the map component when the walkable height is computed and read when cliffs are planned.",
+   "role": "main"
+  },
+  {
+   "from": "c_pass_0",
+   "to": "c_ground_1",
+   "label": "stored layers",
+   "detail": "Every stored layer is unpacked from its compressed form into an array and added to the rule fields by layer name (argument to the classifier)."
+  },
+  {
+   "from": "c_water_1",
+   "to": "c_ground_1",
+   "detail": "Water fields. Terrain wetness, stagnation and distance to water are added to the same field set under fixed names that the XML rules refer to.",
+   "fromSide": "top",
+   "toSide": "bottom"
+  },
+  {
+   "from": "c_ground_1",
+   "to": "c_soil_1",
+   "detail": "Rule per cell. The array of rule numbers is passed to the cap, which changes it in place."
+  },
+  {
+   "from": "c_soil_1",
+   "to": "c_ground_2",
+   "label": "capped rules",
+   "detail": "The capped rule array is read back to give each cell its class code and planned cover (local variable in the same function)."
+  },
+  {
+   "from": "c_ground_2",
+   "to": "c_pass_2",
+   "detail": "Cover, cliffs. The planned cover comes back as an out parameter and the cliff plan as the return value; the hook stores both in unsaved fields."
+  },
+  {
+   "from": "c_ground_2",
+   "to": "c_soil_2",
+   "detail": "Class codes. The fertility step reads the game's elevation grid that was just written to decide which cells stay soil and where patches may fall."
+  },
+  {
+   "from": "c_water_1",
+   "to": "c_soil_2",
+   "label": "wetness again",
+   "detail": "The same terrain wetness array is asked for a second time by the hook and passed as an argument to the fertility writer."
+  },
+  {
+   "from": "c_ground_2",
+   "to": "c_game_3",
+   "label": "elevation grid",
+   "detail": "The game's rock step reads the overwritten elevation grid (a vanilla generator grid) against its fixed thresholds.",
+   "role": "main"
+  },
+  {
+   "from": "c_pass_2",
+   "to": "c_ground_3",
+   "label": "cliff plan",
+   "detail": "The cliff patch reads the cliff plan from the unsaved field and clears it, with the terrace plan and hard-bed count."
+  },
+  {
+   "from": "c_ground_3",
+   "to": "c_pass_3",
+   "detail": "Talus cells. Planned rock chunks are appended to a list in an unsaved field of the map component."
+  },
+  {
+   "from": "c_pass_2",
+   "to": "c_ground_4",
+   "label": "planned cover",
+   "detail": "The terrain patch reads the planned cover array from the unsaved field for every cell the game asks about."
+  },
+  {
+   "from": "c_soil_2",
+   "to": "c_game_4",
+   "label": "fertility grid",
+   "detail": "The game's terrain step reads the re-ranked fertility grid and the patch makers' replaced noise (vanilla generator state)."
+  },
+  {
+   "from": "c_water_4",
+   "to": "c_pass_4",
+   "detail": "River graph. River segments are added to the game's river graph on the map's water info object, and are marked as the mod's in a static weak table."
+  }
+ ]
+}

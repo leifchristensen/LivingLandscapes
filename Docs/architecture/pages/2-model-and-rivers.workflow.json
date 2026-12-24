@@ -1,0 +1,597 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Living Landscapes: Landscape model and rivers",
+  "subtitle": "Stages 7 to 11 of the pipeline, left to right. Rows are what is acted on. Click a box for what happens there and the files that prove it.",
+  "output": "Docs/architecture/out/2-model-and-rivers.html",
+  "quality_profile": "standard",
+  "parentHref": "index.html",
+  "legend": {
+   "entries": {
+    "external": {
+     "label": "The game's own step"
+    },
+    "backend": {
+     "label": "A step of the mod"
+    },
+    "security": {
+     "label": "World rivers only"
+    },
+    "database": {
+     "label": "Saved or stored data"
+    },
+    "messagebus": {
+     "label": "Unsaved hand-over (static, field, out value)"
+    },
+    "cloud": {
+     "label": "XML data or settings"
+    },
+    "frontend": {
+     "label": "Something a person looks at"
+    }
+   }
+  }
+ },
+ "lanes": [
+  {
+   "id": "game",
+   "label": "The game and the mod's hooks"
+  },
+  {
+   "id": "ground",
+   "label": "Ground and rock"
+  },
+  {
+   "id": "waterworld",
+   "label": "Water: world rivers only"
+  },
+  {
+   "id": "water",
+   "label": "Water: all rivers and streams"
+  },
+  {
+   "id": "soil",
+   "label": "Sediment and soil"
+  },
+  {
+   "id": "pass",
+   "label": "What is handed on, and how"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "7 Landscape model",
+   "fromCol": 0,
+   "toCol": 0
+  },
+  {
+   "id": "p1",
+   "label": "8 Heights to metres",
+   "fromCol": 1,
+   "toCol": 1
+  },
+  {
+   "id": "p2",
+   "label": "9 Coast and sea floor",
+   "fromCol": 2,
+   "toCol": 2
+  },
+  {
+   "id": "p3",
+   "label": "10 Map river step",
+   "fromCol": 3,
+   "toCol": 3
+  },
+  {
+   "id": "p4",
+   "label": "11 River result published",
+   "fromCol": 4,
+   "toCol": 4
+  }
+ ],
+ "mainPath": [
+  "b_ground_0",
+  "b_ground_1",
+  "b_ground_2",
+  "b_ground_3",
+  "b_ground_4"
+ ],
+ "nodes": [
+  {
+   "id": "b_game_0",
+   "lane": "game",
+   "col": 0,
+   "type": "backend",
+   "label": "Landform layer",
+   "sublabel": "Starts model and rivers",
+   "explanation": "The mod's 'landform' layer (natural ground height in metres) is the one caller of everything on this page. On a map where the mod's own terrain applies, the layer is computed right after the game's elevation step (the trigger is on page C). Its worker calls the landscape model (LandscapeGenerator.Generate), works out a climate wetness figure, calls the map river step once (TerrainChannels.Build, 23 arguments), stores the results on the map and writes one long log line. Because the river result is not on the map yet, the worker adds the water layout's climate offset to the wetness figure by hand here; later layers get the same figure through the stored river result. On a map where the mod's terrain does not apply, none of this page runs: just before plants (page D timing) the same worker instead guesses a height from the terrain the game already placed (HeightInference, reading each cell's game terrain through TerrainFeatures) and converts it to metres. The terrain reader is also used by the soil depth layer on page C.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Layer worker: the only caller"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/HeightInference.cs",
+     "label": "Height guessed from game terrain"
+    }
+   ]
+  },
+  {
+   "id": "b_ground_0",
+   "lane": "ground",
+   "col": 0,
+   "type": "backend",
+   "label": "Erosion on the grid",
+   "sublabel": "Uplift, cutting, creep",
+   "explanation": "The landscape model shapes a region larger than the map on a coarse grid. Inputs from page A: tile facts, water layout, the uplift and rock-softness arrays, the river corridor and the rock beds. It repeats a fixed number of rounds. In each round: uplift is combined again if a feature is time-limited; every tenth round each cell's rock hardness is read again from the beds at its present height; land is pushed up (the sea floor is not); the world river's bed is pushed back down; exit levels are worked out; hollows whose lake would evaporate all they collect are marked closed; every exit is cut down to its level; water directions and stream sizes are found; each cell is cut down by an amount that grows with stream size and slope and shrinks with rock hardness (the stream-power law, in single precision on purpose, ErosionStep.Incise); sediment is carried and dropped; the ground is smoothed as soil creep; the river's bed is pushed down again. Out come relative heights (not metres), the final drainage directions and stream sizes, exit levels, deposits and a sediment account.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Generate and the Erode loop"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/ErosionStep.cs",
+     "label": "Routing and cutting step"
+    }
+   ]
+  },
+  {
+   "id": "b_waterworld_0",
+   "lane": "waterworld",
+   "col": 0,
+   "type": "security",
+   "label": "World river held",
+   "sublabel": "Fixed path, bed, size",
+   "explanation": "Runs only on a tile the world map gives a river (an XML switch, on by default, can turn the held course off). Each entering river is given a catchment size: the world flow it brings divided by the tile's rainfall, scaled to model cells, added at its entry cell. The bent river line from page A becomes a fixed chain of model cells from entry to meeting point to exit with loops cut out (PrescribedCourse in RiverBed.cs). A bed that only ever falls toward the exit is pre-cut along the chain (RiverBed.Grade), and the river's size is written along it once. In every model round the bed is pushed back down after uplift and after creep, cells on the chain are forced to drain to the next chain cell, the stream size there is never below the planned amount, and a closed hollow that turns out to hold more catchment than the whole region is reopened (FedBasinRules, up to 60 tries). The region edge and map edge facing a tile a river comes from are closed as exits. Afterwards, model channels holding an entry or reaching the exit get the world size class. The map river step reuses RiverBed.cs.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverBed.cs",
+     "label": "Fixed course, bed, loop erasing"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/FedBasinRules.cs",
+     "label": "Reopening hollows a river feeds"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "AntecedentCourses, CapAtBed"
+    }
+   ]
+  },
+  {
+   "id": "b_water_0",
+   "lane": "water",
+   "col": 0,
+   "type": "backend",
+   "label": "Model drainage",
+   "sublabel": "Exits, hollows, streams",
+   "explanation": "For all water in the model, every round: the places where water may leave the region and at what height are worked out again (the sea at level zero, downhill region edges, at least one exit per piece of land; Outlets.cs). A hollow whose lake would evaporate all its catchment collects is kept closed, using the lake share from the tile's climate (page A). Hollows are filled to their spill level and each cell drains to its steepest lower neighbour; a routing loop is opened over the lowest way out (SpillPaths, used only here). Stream size is a count: every cell is one unit of catchment, added up downstream; rainfall is not used. After the last round two things are produced: a yes/no mask of which map-edge cells let water out (Outlets.MapEdgesFromModel) and a list of channels cut from the drainage tree where the catchment passes a share of the map's area (drawn at random from the water layout's range; RiverNetwork.Extract; kept if 20 cells long inside the map, a world river, or joined by a kept one). Outlets.cs is shared with the map river step and the map drainage on page C.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Outlets.cs",
+     "label": "Exit levels, closed hollows, edge mask"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverNetwork.cs",
+     "label": "Channel list from the model"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/SpillPaths.cs",
+     "label": "Lowest way out of a hollow"
+    }
+   ]
+  },
+  {
+   "id": "b_soil_0",
+   "lane": "soil",
+   "col": 0,
+   "type": "backend",
+   "label": "Model sediment",
+   "sublabel": "Carried, kept, counted",
+   "explanation": "In each model round the material the streams cut away is passed downstream along the drainage tree (ErosionDeposit). Each cell keeps a share of what passes; a closed hollow's lake keeps what reaches it; a world river also brings in sediment from beyond the region in proportion to the catchment it brings. Whatever reaches the sea or the region's edge leaves the model. The model builds no land in the sea: the amount reaching the sea is only added up. A running account (ErosionLedger) records what was eroded, brought in, kept on land, kept in lakes, lost, sent out over a land edge and sent to the sea, plus what was written off when exits and the world river's bed were pushed down. The account of the last generated map is kept in a static field; the map river step's own river-mouth log line reads it (column 4). Output to the next stage: one array of what each model cell kept, in the model's relative height units. This is a separate sediment calculation from the map river step's (column 4): the two are not reconciled, and only the map river step's deposits become soil.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/ErosionDeposit.cs",
+     "label": "Deposition down the drainage tree"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/ErosionLedger.cs",
+     "label": "Sediment account of the model run"
+    }
+   ]
+  },
+  {
+   "id": "b_pass_0",
+   "lane": "pass",
+   "col": 0,
+   "type": "messagebus",
+   "label": "Model statics",
+   "sublabel": "Unsaved, last map only",
+   "explanation": "Besides its return value the landscape model leaves results in static fields on LandscapeGenerator, which hold only the map generated last and are never saved: MapEdgeOpen (which map-edge cells let water out), MapEdgeUpstream (edge cells facing a tile a world river comes from), WorldCourses (each world river's planned path as map points, entry to exit, empty without a world river), Regions (where the planned feature regions lie, for overlays and reports), LastLedger (the model's sediment account), Relief and PlainsFeature (for the log) and InflowsAtSea (world river entries that fall in the sea: reset and counted by the model, added to again by the map river step). The layer worker reads the first three straight back and passes them into the map river step as arguments, and copies Regions and WorldCourses onto the map. Being process-wide statics, they would be overwritten if a second map were generated before the first one's river step ran; today the worker calls the model and the river step back to back, so that does not happen.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Static fields set by Generate"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Reads the statics back"
+    }
+   ]
+  },
+  {
+   "id": "b_ground_1",
+   "lane": "ground",
+   "col": 1,
+   "type": "backend",
+   "label": "Heights to metres",
+   "sublabel": "Cut, stretch, tilt",
+   "explanation": "Still inside the landscape model's Generate call. The map window is cut from the middle of the modelled region, enlarged to map cells and blurred to remove the coarse grid pattern. The relative heights are stretched so the map's lowest-to-highest range equals the relief the tile's hilliness allows (plus what a plains feature adds), around the tile's elevation; this stretch is per map. Then three things are added: a regional tilt along the tile's downhill direction (next to a sea, a rise with distance from the sea instead); on a world-river tile, a rise along each world river from its outlet upstream at the slope a river of that width needs (GradedPlain; every map cell takes the rise of its nearest path point, so ground under side streams is lifted too); and fine roughness, after which any small closed hollow the roughness alone made is filled to its rim. In the same pass, for each map cell the rock type, rock strength and count of hard beds below are read from the rock beds (page A) at that height. Output: the height array in metres that the next two stages change in place.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Window cut, relief, tilt, roughness"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/GradedPlain.cs",
+     "label": "Rise along the world river"
+    }
+   ]
+  },
+  {
+   "id": "b_soil_1",
+   "lane": "soil",
+   "col": 1,
+   "type": "backend",
+   "label": "Deposits to metres",
+   "sublabel": "Model deposit, softness",
+   "explanation": "In the same per-cell pass, what the model's streams deposited is read off the coarse grid for each map cell and converted to metres with the same per-map stretch factor as the heights. Each cell's ease of erosion is also exported: the region's factor times the exposed rock bed's. An optional setting (off by default, switchable by a test launch argument) blends that exported value toward loose sediment where deposits lie (LooseGround); the model's own cutting is not affected. Two further optional keeps exist: the grain size of the deposit, and the sediment handed to the sea on the model grid. These fields travel in one small object (ErosionFields, next row) and become layers on page C. They are not the river-laid sediment the ground rules and soil use: that comes from the map river step in column 4.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/LooseGround.cs",
+     "label": "Blend toward loose sediment"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Per-cell export loop"
+    }
+   ]
+  },
+  {
+   "id": "b_pass_1",
+   "lane": "pass",
+   "col": 1,
+   "type": "messagebus",
+   "label": "Model hand-over",
+   "sublabel": "Return value, 8 outputs",
+   "explanation": "The landscape model hands its results back to the layer worker as a return value plus eight output parameters, none saved: the height array in metres (returned); the tile facts; the chosen water layout; the list of model channels (points, catchment along them, catchment at the map edge, world-river flag and world size class); the rock beds; rock strength per cell; rock type per cell; hard-bed count per cell; and the erosion fields object (ErosionFields: exported ease of erosion, model deposit in metres, optional grain and sea supply). The worker passes the heights, channels, rock strength and water layout into the map river step, and later parks rock strength, rock type, hard-bed count and the erosion fields on the map for page C. Note that tile facts and the water layout are worked out inside the model call (page A code) and only reach the river step by this route.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/ErosionFields.cs",
+     "label": "Model fields handed to layers"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Generate signature"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Receives the outputs"
+    }
+   ]
+  },
+  {
+   "id": "b_ground_2",
+   "lane": "ground",
+   "col": 2,
+   "type": "backend",
+   "label": "Sea floor written",
+   "sublabel": "Coast, shelf, stacks",
+   "explanation": "Last step inside the landscape model's call, only on tiles with a coast feature. The mod reads the game's own coast noise pattern (by reflection, cached per map) so its sea is exactly where the game will later paint ocean. 'Open sea' is the pattern's water that connects to the map edge; a pocket cut off by dry land stays ordinary ground. For open-sea cells the height array is lowered to a sea-floor profile below sea level: a gentle shelf, then a steeper slope, wider on flat tiles (CoastMath.ShapeSeaFloor). Hard rock bodies near the shore are left standing as sea stacks. Land is not touched. Sea level is the model's zero level expressed in metres. The same coast pattern and the same formulas file (CoastMath) were already used earlier in this call: to mark the sea on the coarse grid as the fixed level all water drains to, to make uplift fade toward the shore (coastal plain), and for the rise-from-the-sea tilt in the previous column. Since the river-mouth rework, nothing from the model is laid on the sea floor here; the map river step does that.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Coastline.cs",
+     "label": "Sea floor writer and sea masks"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/CoastMath.cs",
+     "label": "Coast formulas, game-free"
+    }
+   ]
+  },
+  {
+   "id": "b_pass_2",
+   "lane": "pass",
+   "col": 2,
+   "type": "messagebus",
+   "label": "Sea facts",
+   "sublabel": "Level, masks, unsaved",
+   "explanation": "The coast step leaves four things for later stages, none saved. On the map's unsaved fields: the sea level in metres, the depth below which sea is drawn shallow, and the sea-stack mask. In a static field: the open-sea mask before any land is built into it (reset at the start of each model run; read by the river-mouth report). Three masks are not stored but rebuilt on every request from the cached coast pattern: open sea; open sea plus its beach; and the beach alone. The layer worker requests 'sea plus beach' and 'beach' and passes them, with the sea level, into the map river step, which immediately removes the beach again so that for water the sea is only the water. All three subtract the sea stacks, which exist only after the coast step, so they answer differently before and after this stage. The coast terrain patch on page C decides sea from the stored sea level minus the finished ground instead.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Coastline.cs",
+     "label": "SeaCells, BeachCells, OriginalWater"
+    },
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "Unsaved sea level field"
+    }
+   ]
+  },
+  {
+   "id": "b_ground_3",
+   "lane": "ground",
+   "col": 3,
+   "type": "backend",
+   "label": "Ground cut and built",
+   "sublabel": "Beds, bends, bars",
+   "explanation": "The map river step changes the height array from the earlier columns in place; there is no separate 'river height'. During the rounds the ground is raised by sediment (rounds 2 to 4), cut where water strikes a bank (rounds 1 to 3), raised under hollows a world river crosses and trenched along grown bends (round 1). After the rounds the carving step (TerrainChannels.Paint.cs) goes over every channel cell: a cell in a hollow much deeper than the channel is left for the later lake step; a seep gets no water and is recorded as wet ground; around a running cell a disc of the channel's width becomes water with a noisy bank and the ground is lowered to the bed, except ground standing above the bank height; wide channels get shallow patches. A hollow that a world river's springs rise in is flooded as still water. Last, where a wide channel dropped sediment, teardrop bars are raised from the bed, becoming dry islands where they top the water. A copy of the heights from before carving is used for the standing-water and sediment decisions.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs",
+     "label": "Carving, spring lake, bars"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.cs",
+     "label": "Order of the ground changes"
+    }
+   ]
+  },
+  {
+   "id": "b_waterworld_3",
+   "lane": "waterworld",
+   "col": 3,
+   "type": "security",
+   "label": "World river on map",
+   "sublabel": "Entry, forced course",
+   "explanation": "Only for a world river. Its water is put on the map-edge cell where its model channel crosses the edge, sized from its world size class (not from the model's catchment); entries are matched to the world map's inflow sides (RiverEntryRules), with a fallback edge entry, or springs round the meeting point when the river rises on the map. A shallow trench is cut in the routing surface along its model channel. The planned path from column 1 becomes a chain of map cells (loops erased); the routing surface is cut so the chain always falls, and after every hollow fill the chain's cells are forced to drain to the next chain cell. Water downstream of an entry is flagged as world water: flagged water loses nothing to lakes or the bed, a closed hollow it runs into is reopened, and in the first round a hollow it crosses is silted up to just below its water. After bends grow, the chain is re-laid along them. On the chain the full channel width is cut even through rising ground. Finally a read-only trace records where each world river's water ends (WorldDischarge), for a check on page E.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Drain.cs",
+     "label": "Entries, trench, bound course"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverEntryRules.cs",
+     "label": "Entry side and claim rules"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldDischarge.cs",
+     "label": "Where world river water ends"
+    }
+   ]
+  },
+  {
+   "id": "b_water_3",
+   "lane": "water",
+   "col": 3,
+   "type": "backend",
+   "label": "Route and shape",
+   "sublabel": "Five rounds, all water",
+   "explanation": "The map river step (TerrainChannels.Build), on map cells. Setup: rain runoff per cell comes from climate, biome, rock strength and slope (GroundRunoff); outside streams enter at the model channels' edge points; exits are the sea and the open edge cells from the model; hollows are filled to spill level, each cell drains to its steepest lower neighbour, closed hollows keep their water. On a tile with no world river all flow is scaled down by one factor: the largest channel stays under a width cap and the tile's world flow (BoundaryMath). Then five rounds by default: gather water downstream with losses and second-way splits (Route); cells above a flow threshold are channel (none: it ends, no rivers); width, depth, running-or-seep (Shape; Hydraulics); width kept below junctions (Confluences); lay sediment (rounds 2 to 4, next row); cut banks the water strikes (rounds 1 to 3, Impact); re-route if ground changed; in round 1 grow bends (Meanders, MeanderGrowth). After the rounds: junction scour, then channels traced into lines (Trace). One test decides standing water (Standing).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.cs",
+     "label": "Build: the rounds in order"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Drain.cs",
+     "label": "Where water enters and leaves"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Route.cs",
+     "label": "How much water each cell carries"
+    }
+   ]
+  },
+  {
+   "id": "b_soil_3",
+   "lane": "soil",
+   "col": 3,
+   "type": "backend",
+   "label": "Sediment laid once",
+   "sublabel": "Three laying rounds",
+   "explanation": "With the default of three laying rounds (FeedbackSettings), rounds 2, 3 and 4 of the five each lay one third of the rivers' sediment as real ground, on the routing of that round (TerrainChannels.Feedback.cs, Aggrade). The load is carried as separate gravel, sand and fines (Sediment.Grains.cs); water entering from beyond the map arrives already loaded; ground cut by bank impacts joins the next round's load. Deposits spread onto bed, banks and floodplain, and where running water meets still water (sea, lake, hollow) it slows as a spreading jet and drops its load along it (JetProfile, JetKernel; used only by Sediment.cs). A deposit may not stand higher than the bed upstream, and a lake bed rises only up to its water surface. One record for the map (DepositLedger) books where every volume went. After the rounds, the thickness and grain-size fields are written from that record (SedimentLayers); a last sediment walk over the finished network lays nothing and only feeds bars, the junction audit and reports. The settings sit in Sediment.cs beside the code and are filled from XML (page E).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Feedback.cs",
+     "label": "Deposits raise the ground per round"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Sediment.cs",
+     "label": "Sediment budget and spreading"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/DepositLedger.cs",
+     "label": "Record of what was laid where"
+    }
+   ]
+  },
+  {
+   "id": "b_ground_4",
+   "lane": "ground",
+   "col": 4,
+   "type": "database",
+   "label": "Landform layer",
+   "sublabel": "Saved heights, metres",
+   "explanation": "The height array, now holding the model's ground, the sea floor, the carved river beds and the river-laid deposits, is returned by the layer worker and stored by the map's environment component as the 'landform' layer. Layers are the only part of this page saved with the map. The stored copy is packed at the layer's own precision; layer workers computed in the same run read the full-precision array through the shared context, while patches and play-time code read the stored copy. What pages C and D need as a height starts from this layer, for example the terraced walkable height, the second drainage calculation, soil depth, surface water and lakes, the coast terrain patch and the smoothed copy used for walking speed. In the mode without the mod's terrain the same layer holds the guessed height instead, computed just before plants.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "Stores and saves each layer"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Returns the finished heights"
+    }
+   ]
+  },
+  {
+   "id": "b_waterworld_4",
+   "lane": "waterworld",
+   "col": 4,
+   "type": "security",
+   "label": "World river marks",
+   "sublabel": "Which channel, how wide",
+   "explanation": "Inside the river result, a few items exist only for world rivers, and later stages use them as switches. Every traced channel that carries world water is stamped with the tile's largest world size class; at most one channel is marked as 'the world river' (the last channel met when following the water down from the start of the bound course; with no bound course, the largest channel with world water that leaves the map). Page C uses that single mark as a map-wide yes/no to switch off the game's own river painting, bank strip and headwater lake and to lay the game's river graph along the stamped channels; if no channel has the mark, the game's straight river is used instead. Also recorded: the planned width along the course, where each world river's water ended, where the course ends and whether that is sea, and how many world entries sit on the map edge; the checks on page E read these. Separately, the planned world river paths from the landscape model are copied onto the map for the river measurements file.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Trace.cs",
+     "label": "Size stamp and world river mark"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverSystem.cs",
+     "label": "World-river fields of the result"
+    }
+   ]
+  },
+  {
+   "id": "b_pass_4",
+   "lane": "pass",
+   "col": 4,
+   "type": "messagebus",
+   "label": "River result",
+   "sublabel": "Unsaved map fields",
+   "explanation": "The map river step returns one object (RiverSystem) and the layer worker parks it, with other results, in unsaved fields of the map's environment component. Set here: the river result itself (set to nothing when no channel formed, so later stages see a map with no rivers); the exit levels and the closed-hollow mask of the river step's routing; the flow scale used on tiles without a world river; rock strength, rock type and hard-bed count per cell; the model's erosion fields; the feature regions; the world river paths. The river result carries per-cell water level, flow direction, channel number, still, seep and handed-to-lake flags, river-laid sediment thickness and grain size, the channel list and many measurement-only records. Readers are on pages C, D and E: sediment, surface water, wetness and drainage layers, the river and coast patches, the flow writer and the map checks. None of this is saved: after loading a game only the saved layers remain, so anything needing these fields must run during generation.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverSystem.cs",
+     "label": "The river step's result object"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Parks results on the map"
+    },
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "The unsaved hand-over fields"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "b_waterworld_0",
+   "to": "b_ground_0",
+   "detail": "Fixed course. The world river's planned size, next-cell chain and bed height along its path are passed into the erosion loop as three array arguments, plus the entry catchment array.",
+   "fromSide": "top",
+   "toSide": "bottom"
+  },
+  {
+   "from": "b_ground_0",
+   "to": "b_ground_1",
+   "label": "model heights",
+   "detail": "The erosion loop returns the coarse-grid relative heights and their top value as a return value and output parameter inside the same function.",
+   "role": "main"
+  },
+  {
+   "from": "b_soil_0",
+   "to": "b_soil_1",
+   "label": "kept deposit",
+   "detail": "The erosion loop hands the per-cell kept deposit back as an output parameter, in relative height units."
+  },
+  {
+   "from": "b_water_0",
+   "to": "b_pass_0",
+   "detail": "Edge mask. The open map-edge mask and the upstream-edge mask are written to static fields on the landscape model class."
+  },
+  {
+   "from": "b_waterworld_0",
+   "to": "b_pass_0",
+   "detail": "River paths. Each world river's planned path, converted to map points, is written to a static field on the landscape model class."
+  },
+  {
+   "from": "b_water_0",
+   "to": "b_pass_1",
+   "label": "channel list",
+   "detail": "The list of model channels is returned to the layer worker as an output parameter of the model call."
+  },
+  {
+   "from": "b_ground_1",
+   "to": "b_ground_2",
+   "label": "heights, level",
+   "detail": "The metre height array, the sea level and the hard-rock mask are passed as arguments to the coast step, which lowers sea cells in the same array.",
+   "role": "main"
+  },
+  {
+   "from": "b_ground_2",
+   "to": "b_pass_2",
+   "detail": "Sea level. The coast step stores sea level, shallow depth and the sea-stack mask in unsaved fields of the map component and the original sea mask in a static field."
+  },
+  {
+   "from": "b_ground_2",
+   "to": "b_ground_3",
+   "label": "height array",
+   "detail": "The model call's return value is passed as the first argument of the map river step, which changes the same array in place.",
+   "role": "main"
+  },
+  {
+   "from": "b_pass_1",
+   "to": "b_water_3",
+   "label": "channels, rock",
+   "detail": "The layer worker passes the model channels, rock strength per cell and the water layout as arguments into the map river step."
+  },
+  {
+   "from": "b_pass_0",
+   "to": "b_waterworld_3",
+   "label": "paths, edges",
+   "detail": "The layer worker reads the three static fields back and passes them as arguments: world river paths, open edge mask and upstream edge mask."
+  },
+  {
+   "from": "b_pass_2",
+   "to": "b_water_3",
+   "label": "sea, beach",
+   "detail": "The layer worker rebuilds the sea-plus-beach and beach masks from the cached coast pattern and passes them with the stored sea level as arguments."
+  },
+  {
+   "from": "b_water_3",
+   "to": "b_soil_3",
+   "detail": "Round routing. Each laying round receives that round's channel cells, flow directions, flow amounts, widths and depths as array arguments.",
+   "fromSide": "bottom",
+   "toSide": "top"
+  },
+  {
+   "from": "b_water_3",
+   "to": "b_pass_4",
+   "label": "river result",
+   "detail": "The map river step returns the river result object, with sediment thickness and grain size written onto it from the deposit record, and the layer worker stores it in an unsaved map-component field."
+  },
+  {
+   "from": "b_ground_3",
+   "to": "b_ground_4",
+   "label": "final heights",
+   "detail": "The layer worker returns the changed height array and the map component stores it as the saved landform layer.",
+   "role": "main"
+  },
+  {
+   "from": "b_soil_3",
+   "to": "b_ground_3",
+   "detail": "Raises ground. Each laying round adds its deposit thickness to the shared height array in place (and to the routing surface, except under standing water)."
+  },
+  {
+   "from": "b_pass_0",
+   "to": "b_water_3",
+   "label": "model account",
+   "detail": "The river step's river-mouth log line reads the model's sediment account and the coast's original sea mask from static fields."
+  }
+ ]
+}

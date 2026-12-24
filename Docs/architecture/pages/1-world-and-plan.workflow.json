@@ -1,0 +1,646 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Living Landscapes: World and plan",
+  "subtitle": "Stages 1 to 6 of the pipeline, left to right. Rows are what is acted on. Click a box for what happens there and the files that prove it.",
+  "output": "Docs/architecture/out/1-world-and-plan.html",
+  "quality_profile": "standard",
+  "parentHref": "index.html",
+  "legend": {
+   "entries": {
+    "external": {
+     "label": "The game's own step"
+    },
+    "backend": {
+     "label": "A step of the mod"
+    },
+    "security": {
+     "label": "World rivers only"
+    },
+    "database": {
+     "label": "Saved or stored data"
+    },
+    "messagebus": {
+     "label": "Unsaved hand-over (static, field, out value)"
+    },
+    "cloud": {
+     "label": "XML data or settings"
+    },
+    "frontend": {
+     "label": "Something a person looks at"
+    }
+   }
+  }
+ },
+ "lanes": [
+  {
+   "id": "game",
+   "label": "The game and the mod's hooks"
+  },
+  {
+   "id": "ground",
+   "label": "Ground and rock"
+  },
+  {
+   "id": "water",
+   "label": "Water"
+  },
+  {
+   "id": "life",
+   "label": "Plants, light and climate"
+  },
+  {
+   "id": "pass",
+   "label": "What is handed on, and how"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "1 Game start",
+   "fromCol": 0,
+   "toCol": 0
+  },
+  {
+   "id": "p1",
+   "label": "2 World creation",
+   "fromCol": 1,
+   "toCol": 1
+  },
+  {
+   "id": "p2",
+   "label": "3 World services",
+   "fromCol": 2,
+   "toCol": 2
+  },
+  {
+   "id": "p3",
+   "label": "4 Tile facts and regime",
+   "fromCol": 3,
+   "toCol": 3
+  },
+  {
+   "id": "p4",
+   "label": "5 Feature plan, corridor",
+   "fromCol": 4,
+   "toCol": 4
+  },
+  {
+   "id": "p5",
+   "label": "6 Rock beds",
+   "fromCol": 5,
+   "toCol": 5
+  }
+ ],
+ "mainPath": [
+  "a_pass_3",
+  "a_ground_4",
+  "a_ground_5"
+ ],
+ "nodes": [
+  {
+   "id": "a_game_0",
+   "lane": "game",
+   "col": 0,
+   "type": "backend",
+   "label": "Mod loads",
+   "sublabel": "Patches, options, tuning",
+   "explanation": "When RimWorld starts it constructs the mod once (LivingLandscapesMod). In order: (1) the player's saved options are loaded into one static property that every later stage reads; (2) every Harmony patch in the mod is applied in one call (Harmony lets a mod run code before, after or instead of a game method; 50 source files carry one today); (3) the log gets a version line and a build stamp. Later, once the game has loaded all XML, three start-up classes run by themselves: TuningStartup writes the player's saved tuning values (and a test launch switch) over the XML values in memory; TerrainGenerationMods lists every other mod that patches the game's elevation, rock or terrain step, by Harmony name, with no exception for Realistic Planets 2 (the one mod on the separate 'supported' list); MapPreviewCompat puts the mod's map component on the Map Preview mod's allow list. The same file draws the options window: the 'watershed rivers' choice, the tuning page button, the foreign list in amber. Nothing here touches a world or a map.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/LivingLandscapesMod.cs",
+     "label": "Constructor: settings, PatchAll, log"
+    },
+    {
+     "path": "Source/LivingLandscapes/Compatibility/TerrainGenerationMods.cs",
+     "label": "Start-up list of foreign terrain patches"
+    },
+    {
+     "path": "Source/LivingLandscapes/Settings/Tuning.cs",
+     "label": "TuningStartup: saved tuning over XML values"
+    }
+   ]
+  },
+  {
+   "id": "a_game_1",
+   "lane": "game",
+   "col": 1,
+   "type": "external",
+   "label": "Game makes the world",
+   "sublabel": "Rivers, then tile traits",
+   "explanation": "This is the game's own step, run once when a new world is made. Two parts of it matter here. The river step (WorldGenStep_Rivers.GenerateRivers; Realistic Planets 2 patches the same method when it is loaded) decides which neighbouring tiles are joined by a river and how big that river is. The tile-traits step (WorldGenStep_Mutators.AddMutatorsFromTile; the game calls a trait a 'mutator') marks tiles as River, Confluence, River delta, Mountain and so on. The mod hooks both: a patch that runs first before the river step, a patch after it, and a patch after the traits step (see the Water row). Each hook after a step is wrapped so that an error only writes a warning to the log and leaves the world as the game made it. Launch switches that set a test world's seed, settings and start tile are separate patches on page E.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_WorldGenStep_Rivers_GenerateRivers.cs",
+     "label": "Hook before and after the river step"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_WorldGenStep_Mutators_AddMutatorsFromTile.cs",
+     "label": "Hook after the tile-traits step"
+    }
+   ]
+  },
+  {
+   "id": "a_water_1",
+   "lane": "water",
+   "col": 1,
+   "type": "security",
+   "label": "Extra rivers, deltas",
+   "sublabel": "Tributaries and deltas",
+   "explanation": "New worlds only. (1) before the river step, each river type's flow threshold is noted in a static list, before Realistic Planets 2 scales it. (2) After the river step the watershed rule runs (WorldWatershed.Apply). The player's option says off, only with Realistic Planets 2 (default) or always. With that mod its flow per tile and 'drains to' tile are read by reflection, and used only if at least 90% of existing river links follow its drainage; otherwise, when set to always, the game's own flow is worked out again. The game-free rule (WatershedMath) makes flow never fall downstream, sets the threshold (half the River type's threshold with Realistic Planets 2, the whole of it for the game's rivers, divided by river density) and picks land tiles at or above it whose chain reaches the sea, a lake, an existing river or a closed basin. Links are drawn from the sink upstream. (3) After the traits step, with the Odyssey expansion, a coastal river mouth becomes a delta when a tile with three or more river links lies within two river tiles upstream. Out: only river links and tile traits.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldWatershed.cs",
+     "label": "Watershed rule: inputs, threshold, draw"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WatershedMath.cs",
+     "label": "Game-free rule: which links to add"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_WorldGenStep_Mutators_AddMutatorsFromTile.cs",
+     "label": "Delta rule, reach of two tiles"
+    }
+   ]
+  },
+  {
+   "id": "a_pass_1",
+   "lane": "pass",
+   "col": 1,
+   "type": "database",
+   "label": "The saved world",
+   "sublabel": "River links, tile traits",
+   "explanation": "The only thing world creation hands on is the game's own world grid, which the game saves with the world. Per tile it holds the river links (each with a river type, so a width on the map), the 'river distance' that says which link is downstream, ruggedness (the game's 'hilliness'), the game's elevation, rainfall, temperature and the tile traits. The tributaries and deltas the mod added are ordinary game data in that grid: a saved world keeps the rivers it was made with, and the watershed rule does not run again when a save is loaded, because it hangs on the world-creation river step. The mod saves nothing of its own at this stage. The one piece of mod state used here, the static list of river thresholds, is filled again at the start of every river step. Every later stage on this page reads the world grid directly through the game's global accessors, from several places, not through one gateway.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldWatershed.cs",
+     "label": "Writes links with the game's own call"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldContext.cs",
+     "label": "Reads tile, neighbours, river links"
+    }
+   ]
+  },
+  {
+   "id": "a_ground_2",
+   "lane": "ground",
+   "col": 2,
+   "type": "backend",
+   "label": "World altitude",
+   "sublabel": "Smooth height per tile",
+   "explanation": "The game draws a tile's elevation and its ruggedness from two unrelated noise fields. The first time anything asks for a tile's altitude in a world, the mod works out its own for every surface tile (WorldAltitude.Field). In: each tile's ruggedness, whether it is ocean, the neighbour graph, the river links, and XML settings (a target height and a stiffness per ruggedness class, continental uplift, fall per river link). It solves the steady state of uplift against hillslope creep with the sea held at 0 (WorldAltitudeMath.Solve), then makes every river link descend downstream. Out: one number per tile, in a static cache. The game's own elevation is left untouched. The model is off when the XML says so or when Realistic Planets 2 is active; then the game's elevation is returned. Readers: the tile facts (next column), the temperature correction, the world-map altitude overlay (page E) and the world tile tab, where a patch swaps the elevation shown for this one. Ordering river links by distance to the mouth is written here and again in the tile facts and in the regime's river width.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldAltitude.cs",
+     "label": "Service: cache, switch, river links"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldAltitudeMath.cs",
+     "label": "The equation and its solver"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_WITab_Terrain_ListGeometricDetails.cs",
+     "label": "World tile tab shows this altitude"
+    }
+   ]
+  },
+  {
+   "id": "a_water_2",
+   "lane": "water",
+   "col": 2,
+   "type": "backend",
+   "label": "World river flow",
+   "sublabel": "Water through each tile",
+   "explanation": "The game works out how much water passes through every tile to draw its rivers, then drops the numbers. On the first request in a world the mod gets them back (WorldFlow). With Realistic Planets 2 it takes that mod's own flow field by reflection (RealisticPlanets2Rivers.Flow). Otherwise it repeats the game's river step: the coastal water tiles, the tile-height rule, the step-cost curve and the adding-up downstream are the game's private members, called by reflection; the downhill tree is flooded from the coast with the game's pathfinder under a step-cost rule that is the mod's own copy of the game's. Out: one number per tile in a static cache, in the units of the river types' thresholds. If it cannot be worked out a warning is logged; a tile with no figure gets its own rainfall. Readers: the tile facts only (flow through the tile and each upstream river tile), which carry it to page B. The same flow is worked out again, uncached, for the watershed rule and a dev report. The class also says what a creek is, from the river types (watershed rule, page B).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldFlow.cs",
+     "label": "Flow per tile, cache and fallback"
+    },
+    {
+     "path": "Source/LivingLandscapes/Compatibility/RealisticPlanets2Rivers.cs",
+     "label": "Reads the other mod's flow by reflection"
+    }
+   ]
+  },
+  {
+   "id": "a_life_2",
+   "lane": "life",
+   "col": 2,
+   "type": "backend",
+   "label": "Temperature, height",
+   "sublabel": "Cooler on high ground",
+   "explanation": "The game stores each tile's temperature with the cooling of its own elevation already in it. Because the mod reads a different altitude, it adds a correction per tile (WorldAltitude.TemperatureOffset): put the game's cooling back, then cool by the lapse rate (air cools with height) at the mod's altitude. It is zero when the altitude model is off, when Realistic Planets 2 is active or when the XML switch for it is off. It reaches the game through a patch on the one seasonal-offset function that the game's temperature readers share, so a map's outdoor temperature and the world's seasonal temperatures both carry it. A second patch rewrites the 'average temperature' line of the world tile tab so it agrees with the range shown beside it. Mod code that reads a tile's temperature directly must call the mod's own function instead (WorldAltitude.TemperatureAt): the water regime choice and the lake water balance on this page, the plant moisture layer and the mixed-biome climate slide on later pages. Nothing is stored: the correction is worked out on every call from the cached altitude.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenTemperature_OffsetFromSeasonCycle.cs",
+     "label": "Adds the cooling for the game's readers"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenTemperature_GetAverageTemperatureLabel.cs",
+     "label": "World tile tab label"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldAltitude.cs",
+     "label": "TemperatureOffset and TemperatureAt"
+    }
+   ]
+  },
+  {
+   "id": "a_pass_2",
+   "lane": "pass",
+   "col": 2,
+   "type": "messagebus",
+   "label": "Two per-world caches",
+   "sublabel": "Static, never saved",
+   "explanation": "Both world services hand their result on through static fields: one array of altitudes and one array of flows, each remembered together with the world object it was worked out for. Each is filled on first use under a lock, because the Map Preview mod reads from a worker thread. Nothing is written to the save: after loading a game the arrays are worked out again from the saved world, with the XML values and the mods that are loaded at that moment, not those in force when the colony's map was generated. A computation that fails is not remembered as failed: the cache stays empty and the next request tries again (and logs the warning again). The flow cache holds one world layer at a time. A third static is the world altitude settings object, fetched once per game session; if it is missing a switched-off stand-in is kept for the session.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldAltitude.cs",
+     "label": "Static altitude cache and its lock"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldFlow.cs",
+     "label": "Static flow cache and its lock"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldAltitudeDef.cs",
+     "label": "Settings object kept for the session"
+    }
+   ]
+  },
+  {
+   "id": "a_game_3",
+   "lane": "game",
+   "col": 3,
+   "type": "backend",
+   "label": "Mod terrain or not",
+   "sublabel": "On or Off for this map",
+   "explanation": "Map generation begins with the game's own elevation step. A patch that runs after it (page C) asks one question first (GeologicalTerrain.AppliesTo): does this map get the mod's terrain ('On') or the game's terrain with a height inferred from it ('Off')? It is On when the map is on the surface, the tile is not sea, the launch switch for vanilla terrain is not given, and every tile trait that replaces natural elevation is either modelled by one of the mod's feature types or on the list of features the mod deliberately leaves out. It is not a player option. When On, the landform layer runs at once, and the rest of this page (tile facts, water regime, feature plan, corridor, rock beds) is the first part of that one call (LandscapeGenerator.Generate, whose later parts are page B). When Off, none of the remaining columns run; a height is inferred later, at the plants stage. The answer is not stored: later steps ask the same question again and it is evaluated afresh each time.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/GeologicalTerrain.cs",
+     "label": "The On/Off test"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_GenStep_ElevationFertility_Generate.cs",
+     "label": "Asks it, then runs the stage's layers"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Landform layer: stage chosen by the test"
+    }
+   ]
+  },
+  {
+   "id": "a_ground_3",
+   "lane": "ground",
+   "col": 3,
+   "type": "backend",
+   "label": "Tile in its world",
+   "sublabel": "Height, ruggedness, tilt",
+   "explanation": "First step of the landscape call: read what the world says about the map's tile (WorldContext.For). In: the tile, its neighbours, the altitude service and the generation settings. Out, for the ground: the tile's altitude in metres; its ruggedness (the tile's own class, unless a tile trait forces another and no feature type models that trait); for each neighbour its heading and whether it is water; the direction of the sea; and the direction and steepness of the regional tilt. The tilt adds up every neighbour's heading times the fall to it, each weighted by how different the two tiles' ruggedness is (RegionalSlopeMath: no weight between like tiles unless a configured share is kept), plus a pull toward the sea that grows with the tile's altitude. On a river tile the tilt direction and steepness are then replaced by the river's (Water row). The tile's ruggedness exists in three versions in the code: this one, the tile's raw class read by the coast step (Coastline), and the game's 'for elevation' class read by the soil depth layer; they differ on tiles whose trait forces a class.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldContext.cs",
+     "label": "WorldContext.For: altitude, tilt, sea"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RegionalSlopeMath.cs",
+     "label": "Weight of a neighbour's fall"
+    }
+   ]
+  },
+  {
+   "id": "a_water_3",
+   "lane": "water",
+   "col": 3,
+   "type": "backend",
+   "label": "River facts, regime",
+   "sublabel": "Entries, exit, regime",
+   "explanation": "On a tile with river links and a river trait, links are ordered by river distance; a link to a water tile is the mouth, the others flow in. Recorded: each entry's side, width and upstream tile's world flow; the exit direction and width (the widest link); a mouth record; and a meeting point drawn within 0.2 of the map's width from the centre, seeded from world seed and tile number. The map's tilt becomes the river's direction, least fall 0.0005. Next the water regime is chosen: the first XML regime, in order, whose required traits and conditions fit (rainfall, corrected temperature, ruggedness, altitude, river width, coast), or none. It later decides whether rivers enter or rise on the map, a basin or knob at the meeting point, and channel nudges (page B too). 'River width' here is the upstream-most link's (RiverCourse), not the widest as for the exit. WaterBalance reads the tile's climate for a hollow's lake share; the model and river step call it before the river result is stored, later layers after, so shares can differ.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldContext.cs",
+     "label": "River entries, exit, mouth, meeting"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WaterRegimes.cs",
+     "label": "Regime choice and channel nudges"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WaterBalance.cs",
+     "label": "Lake share from the tile's climate"
+    }
+   ]
+  },
+  {
+   "id": "a_pass_3",
+   "lane": "pass",
+   "col": 3,
+   "type": "messagebus",
+   "label": "Tile facts record",
+   "sublabel": "Returned, never stored",
+   "explanation": "The tile facts are one object (WorldContext) with the ground and river facts together. It is handed on as a return value, then as an 'out' result of the landscape call to the landform layer, which passes pieces of it as arguments to the map river step (river entries, tile flow, mouth record, ruggedness, meeting point). It is not kept on the map. So three later readers build it again, with a tile spacing of 1 and no settings: the patch that replaces the game's river graph (page C) and two map checks (page E). Their copies agree on river entries, exit and meeting point, but not on the tilt weights or the steepness. A source comment on the mouth record still says only a log line reads it; it is passed to the map river step. The water regime is a second 'out' result; it reaches the map only later, inside the stored river result (page B). The game-free check of where the river should leave (RiverExitRule, page E) is a separate, deliberate second answer to the exit question.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldContext.cs",
+     "label": "The record and its builder"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Receives it, passes parts to river step"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_River_GenerateRiverGraph.cs",
+     "label": "One of three rebuilds"
+    }
+   ]
+  },
+  {
+   "id": "a_game_4",
+   "lane": "game",
+   "col": 4,
+   "type": "cloud",
+   "label": "Feature type rules",
+   "sublabel": "What calls a feature",
+   "explanation": "The vocabulary the feature plan works from, loaded by the game from XML (the XML files are on page E; FeatureTypeDef is the class they fill). A feature type says: what calls it (its anchor: a tile trait such as Mountain or Valley, the world river, the water regime's centre, or 'one plains feature per map'); what must exist (requirements: a river, a coast, a regional tilt, a ruggedness class, a rock type, a soluble rock); its shape and placement; and its contributions. A contribution may only change two inputs of the erosion model, uplift and rock arrangement: nine conditions are declared, but using one of the seven that no process reads is a configuration error. Each contribution has a time window, a share of the erosion run with smooth ends (TimeWindow). Requirements are checked on plain values (FeatureRequirements.Unmet); an unmet one means the feature is not formed and the log says why. A static lookup from tile trait to feature types is built on first use, without a lock; the On/Off test and the tile's ruggedness in the previous column read it too.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/FeatureTypeDef.cs",
+     "label": "Anchor, shape, contributions, lookup"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/FeatureRequirements.cs",
+     "label": "Requirement check on plain values"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/FeatureConditions.cs",
+     "label": "Which conditions a process reads"
+    }
+   ]
+  },
+  {
+   "id": "a_ground_4",
+   "lane": "ground",
+   "col": 4,
+   "type": "backend",
+   "label": "Feature plan",
+   "sublabel": "Regions set the causes",
+   "explanation": "A feature region is a fuzzy patch of the map (path, area, band, point, ring, scatter, bent band) with a weight from 0 to 1. It never writes height: it only changes how fast the ground rises (uplift) and how easily the rock erodes; erosion (page B) then makes the landform. Order: two noise seeds from the shared random stream; one region per tile trait a type is anchored on; the world-river types if the tile has a river; the regime's basin or knob at the meeting point; one plains feature drawn by weight. Next the background uplift is built from three more noise seeds, tilted along the tile's downhill direction, and the regions are laid on the coarse grid (weights from FeatureShapeMath). On a river tile they are laid a second time once the corridor has its bends and widths; keeping the first background. Combining (ConditionCombine): uplift adds, then floor, fade toward the sea, caps; rock changes apply oldest first. Out: start arrays of uplift and erodibility for the erosion model, and extra relief in metres. Plan and rock beds share one random stream: reordering them changes every map.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/FeaturePlan.cs",
+     "label": "Placement order and laying on the grid"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/ConditionCombine.cs",
+     "label": "How contributions combine"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Call order and background uplift"
+    }
+   ]
+  },
+  {
+   "id": "a_water_4",
+   "lane": "water",
+   "col": 4,
+   "type": "security",
+   "label": "World-river corridor",
+   "sublabel": "Course before any ground",
+   "explanation": "River tiles only; the centre line is fixed before any ground exists. In order: (1) the sea and the river's entry and exit cells are found (the regime decides whether rivers enter or rise on the map). (2) Straight lines are drawn entry to meeting point to exit, with channel widths from the world river's width through an XML curve (WorldRiverBand.Draw). (3) After the plan's first lay and the rock beds: uplift and erodibility are averaged without the river's regions, and the lines grow bends by the river's meander law, reading bank strength from the rock beds and sinuosity from the channel regimes (WorldRiverCourse.Grow). (4) Regions along the river are laid on the bent lines and the valley gets a width at every vertex (ValleyWidth: wider on flat, soft land and for a big river; half-width held between 5% and 20% of the map by owner decision). (5) The regime's basin or knob is resized from that width (WaterFeatureMath). Out: bent lines and widths into the plan; bent legs and valley half-width to the erosion model (page B). Discharge here comes from width; page B's inflow from world flow.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/WorldRiverBand.cs",
+     "label": "Draw, grow, valley widths"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/WorldRiverCourse.cs",
+     "label": "Bends grown before ground exists"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/ValleyWidth.cs",
+     "label": "Valley width law and its limits"
+    }
+   ]
+  },
+  {
+   "id": "a_pass_4",
+   "lane": "pass",
+   "col": 4,
+   "type": "messagebus",
+   "label": "Region table",
+   "sublabel": "Static, then map field",
+   "explanation": "Two different hand-overs leave the plan. The working one is direct: the combined conditions (uplift and erodibility on the coarse grid) are local variables of the landscape call and go to the erosion model as arguments. The second is a picture for people (PlannedRegions): per map cell, which region is on top and how strongly, built once after the final lay. While building it, it checks that a region's weight worked out per map cell equals the weight the generator used on the coarse grid, to within one part in a million. It travels by a static property that means 'the map generated last' (LandscapeGenerator.Regions), which the landform layer copies into an unsaved field of the map's environment component. Readers are all on page E: two dev view layers, the overlay, the feature region report, river metrics and the image export. The generator never reads it back and it is never saved: a loaded map has no region table. Region weights are therefore worked out up to three times: first lay, second lay on river tiles, and this table.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/PlannedRegions.cs",
+     "label": "The table and its self-check"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Static 'map generated last' property"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Copy into the map component field"
+    }
+   ]
+  },
+  {
+   "id": "a_ground_5",
+   "lane": "ground",
+   "col": 5,
+   "type": "backend",
+   "label": "Rock beds",
+   "sublabel": "Tilted layers of rock",
+   "explanation": "The map's bedrock is modelled as a stack of tilted, gently bent beds, each of one of the tile's rock types, cut by two sets of cracks and, on rugged tiles, by harder plugs and dikes (RockStrata). It is built right after the plan's first lay and before the corridor grows its bends, which read it. In: XML bed settings per ruggedness class, the tile's rock types from the world (a test switch can replace them), the map's centre and extent, the tile's ruggedness, and the relief including the extra relief the planned features asked for. It draws from the shared random stream: dip direction and angle, bend and crack noise, crack directions, each bed's rock type and strength. A rock type's strength and solubility come from XML on the rock itself (RockProperties; a rock without them gets middle values). Out: an object that answers, for a position and a height, the rock's strength, erodibility, type and how many hard beds lie below. It is sampled once per coarse cell for the erosion model, and after erosion once per map cell for the rock strength, rock type and bed-step arrays (page B).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/RockStrata.cs",
+     "label": "Beds, cracks, intrusions, lookups"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RockProperties.cs",
+     "label": "Strength and solubility per rock type"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Where the beds are built and sampled"
+    }
+   ]
+  },
+  {
+   "id": "a_pass_5",
+   "lane": "pass",
+   "col": 5,
+   "type": "messagebus",
+   "label": "Hand-over to page B",
+   "sublabel": "Arguments, out, statics",
+   "explanation": "The last three columns are one method call (LandscapeGenerator.Generate), so the hand-over to the landscape model is mostly local variables passed as arguments: the uplift and erodibility start arrays (and the whole set of conditions when some contribution has a time window, so the model can re-read them during the run); the rock beds with one sample per coarse cell; the relief; the sea as a yes/no mask (the fade of uplift toward the sea is already in the uplift array); the river's entry and exit cells and the bent legs of its course. Three things leave the call as 'out' results: the tile facts, the water regime and the rock beds. Four statics that mean 'the map generated last' are set on the way: the region table, the relief and the plains feature (both only for the log line) and the count of world rivers that met the sea before entering (read by a map check). Two more statics are cleared at the start: the model's sediment account and the coast's sea mask (page B). Nothing on this page is saved with the map: a loaded colony has no tile facts, plan, corridor or rock beds.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Generate: locals, out results, statics"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Caller that receives the out results"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "a_game_0",
+   "to": "a_water_1",
+   "label": "river option",
+   "detail": "The player's 'watershed rivers' choice is read from the static settings property the mod constructor filled."
+  },
+  {
+   "from": "a_game_1",
+   "to": "a_water_1",
+   "detail": "Step hooks. Harmony patches before and after the game's river step and after its tile-traits step call the mod's rules with the world layer as argument."
+  },
+  {
+   "from": "a_water_1",
+   "to": "a_pass_1",
+   "detail": "Links, deltas. Added river links and delta traits are written into the game's world grid with the game's own calls, and saved with the world by the game."
+  },
+  {
+   "from": "a_pass_1",
+   "to": "a_ground_2",
+   "label": "tiles, rivers",
+   "detail": "The altitude model reads ruggedness, ocean, neighbours and river links of every tile from the game's world grid through the game's global accessors."
+  },
+  {
+   "from": "a_ground_2",
+   "to": "a_life_2",
+   "detail": "Altitude. The temperature correction calls the altitude service's static function for the tile."
+  },
+  {
+   "from": "a_ground_2",
+   "to": "a_pass_2",
+   "detail": "Altitude array. The solved altitudes are kept in a static array tagged with the world they belong to."
+  },
+  {
+   "from": "a_water_2",
+   "to": "a_pass_2",
+   "detail": "Flow array. The flow per tile is kept in a static array tagged with the world and layer it belongs to."
+  },
+  {
+   "from": "a_pass_2",
+   "to": "a_ground_3",
+   "label": "altitude",
+   "detail": "The tile facts read the tile's and each neighbour's altitude from the static cache through a static function call."
+  },
+  {
+   "from": "a_pass_2",
+   "to": "a_water_3",
+   "label": "flow",
+   "detail": "The tile facts read the flow of the tile and of each upstream river tile from the static cache through a static function call."
+  },
+  {
+   "from": "a_life_2",
+   "to": "a_water_3",
+   "label": "temperature",
+   "detail": "The regime choice and the lake balance call the corrected-temperature function directly, because they do not go through the game's patched temperature readers."
+  },
+  {
+   "from": "a_water_3",
+   "to": "a_pass_3",
+   "detail": "River facts. Ground and river facts are fields of one object returned by the builder; the water regime is a separate return value."
+  },
+  {
+   "from": "a_pass_3",
+   "to": "a_ground_4",
+   "label": "tile facts",
+   "detail": "The record and the water regime are constructor arguments of the feature plan.",
+   "role": "main"
+  },
+  {
+   "from": "a_pass_3",
+   "to": "a_water_4",
+   "label": "entries, exit",
+   "detail": "The record is an argument of the corridor's draw call, together with entry and exit cells worked out from it."
+  },
+  {
+   "from": "a_water_4",
+   "to": "a_ground_4",
+   "detail": "Bends, widths. The plan's constructor receives the corridor's list of centre lines while they are still straight; growing the bends refills that same list, the regions along the river are laid on it again by a static call, and valley widths are written straight into the plan's region objects before the second lay.",
+   "fromSide": "top",
+   "toSide": "bottom"
+  },
+  {
+   "from": "a_ground_4",
+   "to": "a_ground_5",
+   "label": "extra relief",
+   "detail": "The plan's planned extra relief is a property read when the rock beds are constructed.",
+   "role": "main"
+  },
+  {
+   "from": "a_ground_5",
+   "to": "a_water_4",
+   "label": "bank strength",
+   "detail": "The corridor's bend growth reads rock strength from the rock beds object through callbacks built in the landscape call."
+  },
+  {
+   "from": "a_ground_4",
+   "to": "a_pass_4",
+   "detail": "Regions. The region table is constructed from the plan and the laid conditions and put in a static property."
+  },
+  {
+   "from": "a_ground_5",
+   "to": "a_pass_5",
+   "detail": "Beds, samples. The rock beds object is a local variable and an 'out' result of the landscape call, passed to the erosion model as an argument."
+  },
+  {
+   "from": "a_game_3",
+   "to": "a_ground_3",
+   "detail": "On: runs. When the test says On, the elevation-step patch computes the stage's layers; the landform layer's worker calls the landscape call, whose first line builds the tile facts.",
+   "fromSide": "bottom",
+   "toSide": "top"
+  },
+  {
+   "from": "a_game_4",
+   "to": "a_ground_4",
+   "detail": "Type rules. The plan reads every feature type from the game's XML database and from the static trait-to-type lookup.",
+   "fromSide": "bottom",
+   "toSide": "top"
+  },
+  {
+   "from": "a_ground_4",
+   "to": "a_pass_5",
+   "label": "uplift, rock",
+   "detail": "The combined uplift and erodibility arrays (and the conditions object, when a contribution has a time window) are local variables passed to the erosion model as arguments."
+  },
+  {
+   "from": "a_water_4",
+   "to": "a_pass_5",
+   "label": "course, widths",
+   "detail": "The corridor's bent entry and exit legs and a valley half-width function are passed as arguments to the code that fixes the world river's course and the model's edge levels (page B)."
+  }
+ ]
+}

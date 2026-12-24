@@ -1,0 +1,509 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Living Landscapes: the whole codebase, stage by stage",
+  "subtitle": "Columns are stages in the order they run; rows are what is acted on. Double-click a box to open its detail page.",
+  "output": "Docs/architecture/out/index.html",
+  "quality_profile": "standard",
+  "legend": {
+   "mode": "hidden"
+  }
+ },
+ "lanes": [
+  {
+   "id": "game",
+   "label": "The game and the mod's hooks"
+  },
+  {
+   "id": "ground",
+   "label": "Ground and rock"
+  },
+  {
+   "id": "water",
+   "label": "Water"
+  },
+  {
+   "id": "soil",
+   "label": "Sediment and soil"
+  },
+  {
+   "id": "life",
+   "label": "Plants, light and climate"
+  },
+  {
+   "id": "pass",
+   "label": "What is handed on, and how"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "World and plan (1 to 6)",
+   "fromCol": 0,
+   "toCol": 0
+  },
+  {
+   "id": "p1",
+   "label": "Landscape model (7 to 9)",
+   "fromCol": 1,
+   "toCol": 1
+  },
+  {
+   "id": "p2",
+   "label": "Map river step (10 to 11)",
+   "fromCol": 2,
+   "toCol": 2
+  },
+  {
+   "id": "p3",
+   "label": "Layers, ground, terrain (12 to 16)",
+   "fromCol": 3,
+   "toCol": 3
+  },
+  {
+   "id": "p4",
+   "label": "Plants and colony (17 to 22)",
+   "fromCol": 4,
+   "toCol": 4
+  },
+  {
+   "id": "p5",
+   "label": "Support",
+   "fromCol": 5,
+   "toCol": 5
+  }
+ ],
+ "mainPath": [
+  "o_ground_0",
+  "o_ground_1",
+  "o_ground_2",
+  "o_ground_3",
+  "o_ground_4"
+ ],
+ "nodes": [
+  {
+   "id": "o_game_0",
+   "lane": "game",
+   "col": 0,
+   "type": "backend",
+   "label": "Start-up and world",
+   "sublabel": "mod loads, world made",
+   "explanation": "Boxes on the detail page, in order. Stage 1: Mod loads (patches, options, tuning); Stage 2: Game makes the world (rivers, then tile traits); Stage 4: Mod terrain or not (on or off for this map); Stage 5: Feature type rules (what calls a feature). Double-click to open the page.",
+   "width": 130,
+   "href": "1-world-and-plan.html"
+  },
+  {
+   "id": "o_ground_0",
+   "lane": "ground",
+   "col": 0,
+   "type": "backend",
+   "label": "Tile, plan, rock",
+   "sublabel": "altitude, regions, rock",
+   "explanation": "Boxes on the detail page, in order. Stage 3: World altitude (smooth height per tile); Stage 4: Tile in its world (height, ruggedness, tilt); Stage 5: Feature plan (regions set the causes); Stage 6: Rock beds (tilted layers of rock). Double-click to open the page.",
+   "width": 130,
+   "href": "1-world-and-plan.html"
+  },
+  {
+   "id": "o_water_0",
+   "lane": "water",
+   "col": 0,
+   "type": "backend",
+   "label": "World rivers planned",
+   "sublabel": "flow, regime, corridor",
+   "explanation": "Boxes on the detail page, in order. Stage 2: Extra rivers, deltas (tributaries and deltas) [world rivers only]; Stage 3: World river flow (water through each tile); Stage 4: River facts, regime (entries, exit, regime); Stage 5: World-river corridor (course before any ground) [world rivers only]. Double-click to open the page.",
+   "width": 130,
+   "href": "1-world-and-plan.html"
+  },
+  {
+   "id": "o_life_0",
+   "lane": "life",
+   "col": 0,
+   "type": "backend",
+   "label": "World temperature",
+   "sublabel": "cooler on high ground",
+   "explanation": "Boxes on the detail page, in order. Stage 3: Temperature, height (cooler on high ground). Double-click to open the page.",
+   "width": 130,
+   "href": "1-world-and-plan.html"
+  },
+  {
+   "id": "o_pass_0",
+   "lane": "pass",
+   "col": 0,
+   "type": "messagebus",
+   "label": "World and tile facts",
+   "sublabel": "saved world, statics",
+   "explanation": "Boxes on the detail page, in order. Stage 2: The saved world (river links, tile traits); Stage 3: Two per-world caches (static, never saved); Stage 4: Tile facts record (returned, never stored); Stage 5: Region table (static, then map field); Stage 6: Hand-over to page B (arguments, out, statics). Double-click to open the page.",
+   "width": 130,
+   "href": "1-world-and-plan.html"
+  },
+  {
+   "id": "o_game_1",
+   "lane": "game",
+   "col": 1,
+   "type": "backend",
+   "label": "Landform layer",
+   "sublabel": "one worker runs it all",
+   "explanation": "Boxes on the detail page, in order. Stage 7: Landform layer (starts model and rivers). Double-click to open the page.",
+   "width": 130,
+   "href": "2-model-and-rivers.html"
+  },
+  {
+   "id": "o_ground_1",
+   "lane": "ground",
+   "col": 1,
+   "type": "backend",
+   "label": "Erosion to sea floor",
+   "sublabel": "model, metres, coast",
+   "explanation": "Boxes on the detail page, in order. Stage 7: Erosion on the grid (uplift, cutting, creep); Stage 8: Heights to metres (cut, stretch, tilt); Stage 9: Sea floor written (coast, shelf, stacks). Double-click to open the page.",
+   "width": 130,
+   "href": "2-model-and-rivers.html"
+  },
+  {
+   "id": "o_water_1",
+   "lane": "water",
+   "col": 1,
+   "type": "backend",
+   "label": "Model rivers",
+   "sublabel": "world river held",
+   "explanation": "Boxes on the detail page, in order. Stage 7: World river held (fixed path, bed, size) [world rivers only]; Stage 7: Model drainage (exits, hollows, streams). Double-click to open the page.",
+   "width": 130,
+   "href": "2-model-and-rivers.html"
+  },
+  {
+   "id": "o_soil_1",
+   "lane": "soil",
+   "col": 1,
+   "type": "backend",
+   "label": "Model sediment",
+   "sublabel": "carried, kept, to metres",
+   "explanation": "Boxes on the detail page, in order. Stage 7: Model sediment (carried, kept, counted); Stage 8: Deposits to metres (model deposit, softness). Double-click to open the page.",
+   "width": 130,
+   "href": "2-model-and-rivers.html"
+  },
+  {
+   "id": "o_pass_1",
+   "lane": "pass",
+   "col": 1,
+   "type": "messagebus",
+   "label": "Model results",
+   "sublabel": "statics, outputs, sea",
+   "explanation": "Boxes on the detail page, in order. Stage 7: Model statics (unsaved, last map only); Stage 8: Model hand-over (return value, 8 outputs); Stage 9: Sea facts (level, masks, unsaved). Double-click to open the page.",
+   "width": 130,
+   "href": "2-model-and-rivers.html"
+  },
+  {
+   "id": "o_ground_2",
+   "lane": "ground",
+   "col": 2,
+   "type": "backend",
+   "label": "Ground cut and built",
+   "sublabel": "beds, bends, landform",
+   "explanation": "Boxes on the detail page, in order. Stage 10: Ground cut and built (beds, bends, bars); Stage 11: Landform layer (saved heights, metres). Double-click to open the page.",
+   "width": 130,
+   "href": "2-model-and-rivers.html"
+  },
+  {
+   "id": "o_water_2",
+   "lane": "water",
+   "col": 2,
+   "type": "backend",
+   "label": "Rivers on the map",
+   "sublabel": "route, shape, 5 rounds",
+   "explanation": "Boxes on the detail page, in order. Stage 10: World river on map (entry, forced course) [world rivers only]; Stage 10: Route and shape (five rounds, all water); Stage 11: World river marks (which channel, how wide) [world rivers only]. Double-click to open the page.",
+   "width": 130,
+   "href": "2-model-and-rivers.html"
+  },
+  {
+   "id": "o_soil_2",
+   "lane": "soil",
+   "col": 2,
+   "type": "backend",
+   "label": "Sediment laid",
+   "sublabel": "three laying rounds",
+   "explanation": "Boxes on the detail page, in order. Stage 10: Sediment laid once (three laying rounds). Double-click to open the page.",
+   "width": 130,
+   "href": "2-model-and-rivers.html"
+  },
+  {
+   "id": "o_pass_2",
+   "lane": "pass",
+   "col": 2,
+   "type": "messagebus",
+   "label": "River result",
+   "sublabel": "unsaved map fields",
+   "explanation": "Boxes on the detail page, in order. Stage 11: River result (unsaved map fields). Double-click to open the page.",
+   "width": 130,
+   "href": "2-model-and-rivers.html"
+  },
+  {
+   "id": "o_game_3",
+   "lane": "game",
+   "col": 3,
+   "type": "backend",
+   "label": "Hooks on game steps",
+   "sublabel": "step list, rock, terrain",
+   "explanation": "Boxes on the detail page, in order. Stage 12: Step list and hook (mod patches, in order); Stage 15: Vanilla rock step (reads the class codes); Stage 16: Terrain steps gated (vanilla picks, mod gates). Double-click to open the page.",
+   "width": 130,
+   "href": "3-layers-ground-terrain.html"
+  },
+  {
+   "id": "o_ground_3",
+   "lane": "ground",
+   "col": 3,
+   "type": "backend",
+   "label": "Ground and terrain",
+   "sublabel": "layers, rules, cliffs",
+   "explanation": "Boxes on the detail page, in order. Stage 12: Height, slope, rock (derived from landform); Stage 13: Ground classified (first matching xml rule); Stage 14: Elevation grid coded (class codes, cliff plan); Stage 15: Rock type and cliffs (beds steer, cliffs spawn); Stage 16: Ground cover placed (water, marsh, coast). Double-click to open the page.",
+   "width": 130,
+   "href": "3-layers-ground-terrain.html"
+  },
+  {
+   "id": "o_water_3",
+   "lane": "water",
+   "col": 3,
+   "type": "backend",
+   "label": "Drainage, wetness",
+   "sublabel": "lakes, river graph",
+   "explanation": "Boxes on the detail page, in order. Stage 12: Drainage and wetness (one routing, six layers); Stage 13: Water the rules read (wetness, stagnation); Stage 16: World river graph (world rivers only) [world rivers only]. Double-click to open the page.",
+   "width": 130,
+   "href": "3-layers-ground-terrain.html"
+  },
+  {
+   "id": "o_soil_3",
+   "lane": "soil",
+   "col": 3,
+   "type": "backend",
+   "label": "Soil and fertility",
+   "sublabel": "depth, rich soil, rank",
+   "explanation": "Boxes on the detail page, in order. Stage 12: Sediment and soil (published, then modelled); Stage 13: Rich soil cap (tenth of the map at most); Stage 14: Fertility re-ranked (wet, deep soil ranks top). Double-click to open the page.",
+   "width": 130,
+   "href": "3-layers-ground-terrain.html"
+  },
+  {
+   "id": "o_life_3",
+   "lane": "life",
+   "col": 3,
+   "type": "backend",
+   "label": "Biome border",
+   "sublabel": "mixed-biome tiles",
+   "explanation": "Boxes on the detail page, in order. Stage 14: Biome border (mixed-biome tiles only). Double-click to open the page.",
+   "width": 130,
+   "href": "3-layers-ground-terrain.html"
+  },
+  {
+   "id": "o_pass_3",
+   "lane": "pass",
+   "col": 3,
+   "type": "messagebus",
+   "label": "Layer store, plans",
+   "sublabel": "saved and unsaved",
+   "explanation": "Boxes on the detail page, in order. Stage 12: Layer store (saved with the map); Stage 14: Plans for later (unsaved fields, statics); Stage 15: Talus list (unsaved, used on page d); Stage 16: Handed to plants (grids, graph, plans). Double-click to open the page.",
+   "width": 130,
+   "href": "3-layers-ground-terrain.html"
+  },
+  {
+   "id": "o_game_4",
+   "lane": "game",
+   "col": 4,
+   "type": "backend",
+   "label": "Plant step hooks",
+   "sublabel": "before and during",
+   "explanation": "Boxes on the detail page, in order. Stage 17: Hook before plants (start of plant step); Stage 19: Game's plant pass (one random pass). Double-click to open the page.",
+   "width": 130,
+   "href": "4-plants-and-colony.html"
+  },
+  {
+   "id": "o_ground_4",
+   "lane": "ground",
+   "col": 4,
+   "type": "backend",
+   "label": "Cliffs, walking",
+   "sublabel": "loose rock, slope cost",
+   "explanation": "Boxes on the detail page, in order. Stage 17: Vanilla grid copied (and geology-off heights); Stage 19: Cliffs, loose rock (after plants are placed); Stage 21: Walking on slopes (step time, route cost). Double-click to open the page.",
+   "width": 130,
+   "href": "4-plants-and-colony.html"
+  },
+  {
+   "id": "o_water_4",
+   "lane": "water",
+   "col": 4,
+   "type": "backend",
+   "label": "Flow for plants",
+   "sublabel": "direction, distance",
+   "explanation": "Boxes on the detail page, in order. Stage 17: Flow, distance, damp (3 results for plants); Stage 20: Flow written again (river tiles, after fog); Stage 21: Flow on stacked maps (mod compatibility only). Double-click to open the page.",
+   "width": 130,
+   "href": "4-plants-and-colony.html"
+  },
+  {
+   "id": "o_life_4",
+   "lane": "life",
+   "col": 4,
+   "type": "backend",
+   "label": "Plants and climate",
+   "sublabel": "seeding, every tick",
+   "explanation": "Boxes on the detail page, in order. Stage 17: Sun, climate, age (layers plants read); Stage 18: Ecology build, seeds (first plants in clumps); Stage 19: Plant choice changed (7 hooks on the spawner); Stage 21: Living map each tick (plants, light, warmth). Double-click to open the page.",
+   "width": 130,
+   "href": "4-plants-and-colony.html"
+  },
+  {
+   "id": "o_pass_4",
+   "lane": "pass",
+   "col": 4,
+   "type": "messagebus",
+   "label": "Saved or rebuilt",
+   "sublabel": "layers, clock, grids",
+   "explanation": "Boxes on the detail page, in order. Stage 17: Layers kept for play (saved with the map); Stage 18: Live ecology grids (unsaved, rebuilt); Stage 21: The mod's own clock (saved tick counter); Stage 22: Saved versus rebuilt (what survives a reload). Double-click to open the page.",
+   "width": 130,
+   "href": "4-plants-and-colony.html"
+  },
+  {
+   "id": "o_game_5",
+   "lane": "game",
+   "col": 5,
+   "type": "backend",
+   "label": "Options, equations",
+   "sublabel": "tools, tests, build",
+   "explanation": "Boxes on the detail page, in order. Settings and XML data: Player options (and the tuning editor); Equations: The equations (principles.cs, one file); Overlays and dev views: Overlays, dev menu (what the player toggles); Map checks and exports: Test-run driver (launch arguments); Unit tests and build: Build and test setup (projects, shims, texts). Double-click to open the page.",
+   "width": 130,
+   "href": "5-support.html"
+  },
+  {
+   "id": "o_ground_5",
+   "lane": "ground",
+   "col": 5,
+   "type": "cloud",
+   "label": "Ground data, checks",
+   "sublabel": "XML, toolbox, tests",
+   "explanation": "Boxes on the detail page, in order. Settings and XML data: Ground and rock data (xml read at game start); Shared toolboxes: Grid toolbox (gridmath, used widely); Overlays and dev views: Ground dev views (regions, walking effort); Map checks and exports: Ground reports (hollows, cliffs, regions); Unit tests and build: Ground tests and art (unit tests, cliff art). Double-click to open the page.",
+   "width": 130,
+   "href": "5-support.html"
+  },
+  {
+   "id": "o_water_5",
+   "lane": "water",
+   "col": 5,
+   "type": "cloud",
+   "label": "Water data, checks",
+   "sublabel": "XML, checks, tests",
+   "explanation": "Boxes on the detail page, in order. Settings and XML data: Water data (regimes and seepage); Overlays and dev views: Water flow tests (developer menu only); Map checks and exports: Water checks (numbered pass/fail lines); Unit tests and build: Water tests (unit tests, no game). Double-click to open the page.",
+   "width": 130,
+   "href": "5-support.html"
+  },
+  {
+   "id": "o_soil_5",
+   "lane": "soil",
+   "col": 5,
+   "type": "cloud",
+   "label": "Sediment data",
+   "sublabel": "XML, checks, tests",
+   "explanation": "Boxes on the detail page, in order. Settings and XML data: Sediment data (layers and loose stones); Map checks and exports: Sediment checks (books per grain class); Unit tests and build: Sediment tests (unit tests, no game). Double-click to open the page.",
+   "width": 130,
+   "href": "5-support.html"
+  },
+  {
+   "id": "o_life_5",
+   "lane": "life",
+   "col": 5,
+   "type": "cloud",
+   "label": "Plant data, checks",
+   "sublabel": "XML, views, tests",
+   "explanation": "Boxes on the detail page, in order. Settings and XML data: Plant, climate data (xml and its data classes); Overlays and dev views: Plant dev views (shade, fitness, glow); Map checks and exports: Plant measurements (benchmark and census); Unit tests and build: Plant, climate tests (unit tests, no game). Double-click to open the page.",
+   "width": 130,
+   "href": "5-support.html"
+  },
+  {
+   "id": "o_pass_5",
+   "lane": "pass",
+   "col": 5,
+   "type": "messagebus",
+   "label": "Layer list, exports",
+   "sublabel": "definitions, pictures",
+   "explanation": "Boxes on the detail page, in order. Settings and XML data: Layer definitions (the list of every layer); Map checks and exports: Export folder (pictures, summary, log). Double-click to open the page.",
+   "width": 130,
+   "href": "5-support.html"
+  }
+ ],
+ "edges": [
+  {
+   "from": "o_game_0",
+   "to": "o_game_1"
+  },
+  {
+   "from": "o_game_1",
+   "to": "o_game_3"
+  },
+  {
+   "from": "o_game_3",
+   "to": "o_game_4"
+  },
+  {
+   "from": "o_ground_0",
+   "to": "o_ground_1",
+   "role": "main"
+  },
+  {
+   "from": "o_ground_1",
+   "to": "o_ground_2",
+   "role": "main"
+  },
+  {
+   "from": "o_ground_2",
+   "to": "o_ground_3",
+   "role": "main"
+  },
+  {
+   "from": "o_ground_3",
+   "to": "o_ground_4",
+   "role": "main"
+  },
+  {
+   "from": "o_water_0",
+   "to": "o_water_1"
+  },
+  {
+   "from": "o_water_1",
+   "to": "o_water_2"
+  },
+  {
+   "from": "o_water_2",
+   "to": "o_water_3"
+  },
+  {
+   "from": "o_water_3",
+   "to": "o_water_4"
+  },
+  {
+   "from": "o_soil_1",
+   "to": "o_soil_2"
+  },
+  {
+   "from": "o_soil_2",
+   "to": "o_soil_3"
+  },
+  {
+   "from": "o_life_0",
+   "to": "o_life_3"
+  },
+  {
+   "from": "o_life_3",
+   "to": "o_life_4"
+  },
+  {
+   "from": "o_pass_0",
+   "to": "o_pass_1"
+  },
+  {
+   "from": "o_pass_1",
+   "to": "o_pass_2"
+  },
+  {
+   "from": "o_pass_2",
+   "to": "o_pass_3"
+  },
+  {
+   "from": "o_pass_3",
+   "to": "o_pass_4"
+  }
+ ]
+}

@@ -1,0 +1,693 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Living Landscapes: Support around the pipeline",
+  "subtitle": "Not a sequence: what stands around the pipeline. Rows are what is acted on. Click a box for what happens there and the files that prove it.",
+  "output": "Docs/architecture/out/5-support.html",
+  "quality_profile": "standard",
+  "parentHref": "index.html",
+  "legend": {
+   "entries": {
+    "external": {
+     "label": "The game's own step"
+    },
+    "backend": {
+     "label": "A step of the mod"
+    },
+    "security": {
+     "label": "World rivers only"
+    },
+    "database": {
+     "label": "Saved or stored data"
+    },
+    "messagebus": {
+     "label": "Unsaved hand-over (static, field, out value)"
+    },
+    "cloud": {
+     "label": "XML data or settings"
+    },
+    "frontend": {
+     "label": "Something a person looks at"
+    }
+   }
+  }
+ },
+ "lanes": [
+  {
+   "id": "game",
+   "label": "The game and the mod's hooks"
+  },
+  {
+   "id": "ground",
+   "label": "Ground and rock"
+  },
+  {
+   "id": "water",
+   "label": "Water"
+  },
+  {
+   "id": "soil",
+   "label": "Sediment and soil"
+  },
+  {
+   "id": "life",
+   "label": "Plants, light and climate"
+  },
+  {
+   "id": "pass",
+   "label": "What is handed on, and how"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "Settings and XML data",
+   "fromCol": 0,
+   "toCol": 0
+  },
+  {
+   "id": "p1",
+   "label": "Equations",
+   "fromCol": 1,
+   "toCol": 1
+  },
+  {
+   "id": "p2",
+   "label": "Shared toolboxes",
+   "fromCol": 2,
+   "toCol": 2
+  },
+  {
+   "id": "p3",
+   "label": "Overlays and dev views",
+   "fromCol": 3,
+   "toCol": 3
+  },
+  {
+   "id": "p4",
+   "label": "Map checks and exports",
+   "fromCol": 4,
+   "toCol": 4
+  },
+  {
+   "id": "p5",
+   "label": "Unit tests and build",
+   "fromCol": 5,
+   "toCol": 5
+  }
+ ],
+ "mainPath": [
+  "e_pass_0",
+  "e_game_3",
+  "e_game_4"
+ ],
+ "nodes": [
+  {
+   "id": "e_game_0",
+   "lane": "game",
+   "col": 0,
+   "type": "cloud",
+   "label": "Player options",
+   "sublabel": "and the tuning editor",
+   "explanation": "The player's saved options and the tuning editor. The options are six values kept in the mod's config file by the game: scattered ruins on or off, plant ecology on or off, how strongly the ecology applies (0 to 1), slower walking uphill, hours before a large fire brings rain, and when extra tributaries are added to a new world's rivers (LivingLandscapesSettings). A seventh item is a table of tuning overrides, kept as text by path. At game start, after the XML is loaded, the mod walks the geology tuning object that hangs on the natural-height layer's XML definition, finds every number, switch and range by reflection, remembers the XML value as the default, and then writes the saved overrides (and any from the launch argument -ll-tune) into the live object, so the next map uses them (Tuning.ApplyAll). The tuning page in mod settings lists the same entries with a reset each (TuningPanel). One more XML file lists the vanilla generation steps and tile-feature shaping the mod leaves out (GenStepFilters.xml, read on page C). Only the geology tuning can be edited in game.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Settings/LivingLandscapesSettings.cs",
+     "label": "The saved options"
+    },
+    {
+     "path": "Source/LivingLandscapes/Settings/Tuning.cs",
+     "label": "Overrides found by reflection, applied"
+    },
+    {
+     "path": "1.7/Defs/MapGeneration/GenStepFilters.xml",
+     "label": "Vanilla steps left out"
+    }
+   ]
+  },
+  {
+   "id": "e_ground_0",
+   "lane": "ground",
+   "col": 0,
+   "type": "cloud",
+   "label": "Ground and rock data",
+   "sublabel": "XML read at game start",
+   "explanation": "XML data about the ground, loaded by the game at start and read by the generator later. In the order the pipeline uses them: the world altitude tuning (one definition: how tile altitude is smoothed and how much colder high tiles are; used by the world services on page A); the feature types (seven landforms such as uplifted or folded country in Landforms.xml and four features of low, gentle country in PlainsFeatures.xml; each says where it may be placed and what it changes; used by the feature plan on page A); rock properties (a patch that gives five vanilla rock types their resistance to erosion and their solubility; used by the rock beds on page A); the ground rules (one ordered list that turns a cell's field values into a ground type; used on page C); and the cliff buildings (two definitions, cliff and cliff steps, on one shared abstract base; page C spawns only the first). The data classes that receive these values live with the code that uses them, on pages A and C, not here.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "1.7/Defs/GroundRules/GroundRules.xml",
+     "label": "Ordered ground rules"
+    },
+    {
+     "path": "1.7/Defs/FeatureTypes/Landforms.xml",
+     "label": "Feature types"
+    },
+    {
+     "path": "1.7/Patches/RockProperties.xml",
+     "label": "Rock resistance and solubility"
+    }
+   ]
+  },
+  {
+   "id": "e_water_0",
+   "lane": "water",
+   "col": 0,
+   "type": "cloud",
+   "label": "Water data",
+   "sublabel": "regimes and seepage",
+   "explanation": "XML data about water. WaterRegimes.xml holds thirteen map-scale water regimes; one is picked per map from the tile's facts and its tile features (page A, tile facts and water regime). ChannelRegimes.xml holds six channel regimes, which are soft nudges to a channel's shape under local conditions; the map river step on page B reads them. FloorSeepage.xml holds one table of how much water is lost through the floor of a closed hollow, by the kind of floor (river-laid sediment, soil or rock); the water balance of closed hollows on page C reads it, and so does the dry-hollow check in this page's checks column. Most other water tuning is not in these files: it sits on the natural-height layer's definition in the layer file (see the layer definitions node in this column), which is also the only part the in-game tuning page can change.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "1.7/Defs/WaterRegimes/WaterRegimes.xml",
+     "label": "Map-scale water regimes"
+    },
+    {
+     "path": "1.7/Defs/WaterRegimes/ChannelRegimes.xml",
+     "label": "Channel shape nudges"
+    },
+    {
+     "path": "1.7/Defs/Geology/FloorSeepage.xml",
+     "label": "Seepage through hollow floors"
+    }
+   ]
+  },
+  {
+   "id": "e_soil_0",
+   "lane": "soil",
+   "col": 0,
+   "type": "cloud",
+   "label": "Sediment data",
+   "sublabel": "layers and loose stones",
+   "explanation": "XML data about sediment. Sediment.xml declares two saved layers: the thickness of river-laid sediment (alluvium) and its grain size; the river step on page B fills them and the ground rules on page C read them. GroundScatter.xml holds one definition with the rules for loose stones and other material laid on the ground after the plants are placed (page D). The two sediment layers are declared in their own file, apart from the twenty-seven other layers in the main layer file, so a reader looking for every layer has to open both files.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "1.7/Defs/EnvironmentLayerDefs/Sediment.xml",
+     "label": "Alluvium and grain size layers"
+    },
+    {
+     "path": "1.7/Defs/GroundRules/GroundScatter.xml",
+     "label": "Loose stone rules"
+    }
+   ]
+  },
+  {
+   "id": "e_life_0",
+   "lane": "life",
+   "col": 0,
+   "type": "cloud",
+   "label": "Plant, climate data",
+   "sublabel": "XML and its data classes",
+   "explanation": "XML data about plants and local climate, with the three data classes that receive it. PlantEcology.xml is one definition holding the plant ecology's tuning (PlantEcologyDef); LocalClimate.xml is one definition for how much colder or warmer a cell is from its height, its slope to the sun and cold air pooling (LocalClimateDef). Six patch files change vanilla's own definitions when the game loads: PlantHabitats.xml attaches water, light and soil needs to vanilla wild plants (62 habitat entries, class PlantHabitat); PlantLight.xml and PlantTemperature.xml set light and temperature limits for growth; PlantFrostSensitivity.xml marks plants that cold kills; ForestFungi.xml adds three forest versions of cave fungi; and MixedBiomeEcotone.xml attaches the biome-border tuning to the mixed-biome tile feature. All of this is read on page D (ecology build, plant filter, running colony). Three of the patch files are also copied into the unit-test output and read there as text.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "1.7/Defs/Flora/PlantEcology.xml",
+     "label": "Plant ecology tuning"
+    },
+    {
+     "path": "1.7/Patches/PlantHabitats.xml",
+     "label": "Habitat needs per vanilla plant"
+    },
+    {
+     "path": "Source/LivingLandscapes/Flora/PlantEcologyDef.cs",
+     "label": "Data class for the ecology tuning"
+    }
+   ]
+  },
+  {
+   "id": "e_pass_0",
+   "lane": "pass",
+   "col": 0,
+   "type": "cloud",
+   "label": "Layer definitions",
+   "sublabel": "the list of every layer",
+   "explanation": "The list of the mod's per-cell layers and what each needs. EnvironmentLayers.xml declares twenty-seven layers (natural height, terraced height, rock strength, slope, wetness, surface water, moisture, sun and so on). For each it names the code that computes it, the layers it depends on, how many bits a cell is stored in, how it is drawn as an overlay, and, for several, a block of tuning values. Five layers are marked as computed on demand: they are developer views that are never saved. The largest tuning block is on the natural-height layer: it holds the whole geology and river tuning, which is why the in-game tuning editor starts from that layer's definition. EnvironmentLayerDef is the data class for one layer and EnvironmentLayerDefOf gives the code a named handle to each. The order of computing follows from the declared dependencies. The layer names are also file names and text in the test exports, so an outside checking tool depends on them.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "1.7/Defs/EnvironmentLayerDefs/EnvironmentLayers.xml",
+     "label": "27 layers and their tuning blocks"
+    },
+    {
+     "path": "Source/LivingLandscapes/Environment/EnvironmentLayerDef.cs",
+     "label": "Data class for one layer"
+    }
+   ]
+  },
+  {
+   "id": "e_game_1",
+   "lane": "game",
+   "col": 1,
+   "type": "backend",
+   "label": "The equations",
+   "sublabel": "Principles.cs, one file",
+   "explanation": "The single home of the natural-law equations: one file of about 3,100 lines holding 39 groups of pure functions (two helper groups and 37 groups of laws). In file order they cover: river size, water speed, momentum, bank stress, backwater, junctions, bends and the drainage network; then stream-power erosion, soil creep, rock strength, slope stability, soil production, sediment carrying and settling, the sediment budget, sea level and river mouths; then the water balance, ground wetness, sun angles, local climate, cold death and canopy light; then plant fitness, seed spread, competition, succession and fire; then walking on slopes. The functions take and return plain numbers: no game types, no stored state, no random numbers. Tuning values arrive as arguments from the XML data. Many laws exist twice on purpose, once in double precision and once in single precision (names ending in Float), because terrain code that compares heights must compute in single precision or maps change. Nothing here runs by itself: pages A to D call in, and the unit tests compile this file.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Principles.cs",
+     "label": "All natural-law equations"
+    }
+   ]
+  },
+  {
+   "id": "e_ground_2",
+   "lane": "ground",
+   "col": 2,
+   "type": "backend",
+   "label": "Grid toolbox",
+   "sublabel": "GridMath, used widely",
+   "explanation": "The shared toolbox for work on a grid of numbers, one value per cell (GridMath). It offers: blur and blur with weights; distance from each cell to the nearest source cell; filling closed hollows up to their spill level, and breaching them; how much upslope ground drains through each cell (flow spread over several downhill neighbours); each cell's steepest downhill neighbour; slope and facing direction; numbering connected groups of cells; visiting a cell's neighbours; and counting strips. Grids come in as plain arrays with their width and height and go out the same way; no game types are used, so the unit tests compile this file too. It calls the equations file for two things: the bell curve used by the blur and the weight each downhill neighbour gets. About thirty-five files of the mod call it, on every page. Hollow filling in particular is called from several stages and checks, each with its own choice of outlets, so the same spill level is worked out more than once (see the duplicates list).",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/GridMath.cs",
+     "label": "Blur, distance, hollow fill, flow, slope"
+    }
+   ]
+  },
+  {
+   "id": "e_game_3",
+   "lane": "game",
+   "col": 3,
+   "type": "frontend",
+   "label": "Overlays, dev menu",
+   "sublabel": "what the player toggles",
+   "explanation": "What a player or developer can switch on to see the mod's data. On a map, a patch on the game's row of view buttons (lower right) adds one button per layer that has overlay settings; developer-only layers show only in developer mode. Switching one on makes the overlay read that layer from the map's layer store and draw it as a colour fill with contour lines, or as arrows when the layer is a direction, with a legend; several can be on at once (EnvironmentOverlay and its helper files). On the world map, one button shows every land tile coloured by the altitude the mod reads, in the same fixed height bands (WorldDrawLayer_Topology, registered by the patch file WorldTopologyOverlay.xml). Display state is never saved. Developer menu actions export or recompute the layers, choose the species for the fitness view, show one feature region, and speed up the mod's clock. In developer mode the world map's tile tab shows the world seed; clicking it copies launch arguments that replay this world and tile.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Overlay/EnvironmentOverlay.cs",
+     "label": "Draws the toggled layers"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_PlaySettings_DoPlaySettingsGlobalControls.cs",
+     "label": "One button per overlay layer"
+    },
+    {
+     "path": "Source/LivingLandscapes/Overlay/WorldDrawLayer_Topology.cs",
+     "label": "World map altitude overlay"
+    }
+   ]
+  },
+  {
+   "id": "e_ground_3",
+   "lane": "ground",
+   "col": 3,
+   "type": "frontend",
+   "label": "Ground dev views",
+   "sublabel": "regions, walking effort",
+   "explanation": "Three developer views of the ground, each a layer computed only when someone asks for it and never saved. The first shows which kind of feature region is drawn on each cell (FeatureRegionWorker); the second shows how strongly that region acts there, from 0 to 1 of its peak (FeatureRegionWeightWorker). Both read the region table the feature plan left on the map's unsaved state, so they work only on a freshly generated map, not after loading a save. The region drawn is the narrowest of overlapping ones, or the one picked with the developer menu action. The third shows how many times longer than a level step the slowest step into each cell takes because of slope alone (WalkEffortWorker); it calls the same step-cost function the walking rules on page D use, so the view cannot drift from the rule.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/FeatureRegionWorker.cs",
+     "label": "Which region covers each cell"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/WalkEffortWorker.cs",
+     "label": "Extra walking effort from slope"
+    }
+   ]
+  },
+  {
+   "id": "e_water_3",
+   "lane": "water",
+   "col": 3,
+   "type": "frontend",
+   "label": "Water flow tests",
+   "sublabel": "developer menu only",
+   "explanation": "Two developer menu actions for judging the game's water animation by eye. The game animates moving water from a flow picture it builds once from its own flow map. One action also writes the flow at vertically mirrored cells; the other sets the flow to east everywhere; both then have the game rebuild its picture. They tell apart water that has no flow where the game looks for it from water that animates too weakly to see. They change the game's flow map on the open map and are not part of generation; the mod's own flow writing is on page D.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/DevTools/FlowDebugActions.cs",
+     "label": "Two flow test actions"
+    }
+   ]
+  },
+  {
+   "id": "e_life_3",
+   "lane": "life",
+   "col": 3,
+   "type": "frontend",
+   "label": "Plant dev views",
+   "sublabel": "shade, fitness, glow",
+   "explanation": "Developer views of the plant model. Two are layers computed on demand and never saved: the canopy shade cast by the plants standing now (ShadeWorker), and how well one species would do on each cell now, from 0 (cannot live) to 1 (ideal) (FitnessWorker). Both ask the live plant ecology on page D for its own numbers, so they show what the plant spawner actually uses; neither is computed when the ecology is switched off. The species is chosen with a developer menu action; with none chosen the view shows the best of the biome's wild plants. A separate pair of developer actions places a row of glowing fungi at the clicked cell and logs what the game's light grid holds there, to tell a missing picture from a missing light value.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/FitnessWorker.cs",
+     "label": "Fitness of one species per cell"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/ShadeWorker.cs",
+     "label": "Live canopy shade"
+    },
+    {
+     "path": "Source/LivingLandscapes/DevTools/GlowCheckDebugActions.cs",
+     "label": "Glow fungi check"
+    }
+   ]
+  },
+  {
+   "id": "e_game_4",
+   "lane": "game",
+   "col": 4,
+   "type": "backend",
+   "label": "Test-run driver",
+   "sublabel": "launch arguments",
+   "explanation": "What turns a game start into an automatic test run; idle unless launch arguments starting with -ll- are passed. In order: at start the mod logs which folder, branch and commit is running (BuildStamp). Patches on the game's quick-test start then replace its random choices: the seed (Patch_GenText_RandomSeedString), the world's settings (Patch_WorldGenerator_GenerateWorld), and the tile, biome, climate, coast, rivers, roads, tile features and map size (Patch_Root_Play_SetupForQuickTestPlay, which logs explanations from ForcedTileNotes); one more generates the start map as a caravan camp. Two switches change the generator's inputs: feature regions off, and a forced rock type (FeatureSwitches, read on pages A, B and D). After the game's plant step the driver (TestRun) queues, in order: world reports, the layer export, the plant benchmark, a cliff check, then either a save-and-reload check or a timed quit. A call from the map's per-frame update drives the reload, a whole-map picture (MapRenderExporter) and shutdown. GenerationTimes holds the last map's stage timings.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/DevTools/TestRun.cs",
+     "label": "Queues exports, benchmark, quit"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_Root_Play_SetupForQuickTestPlay.cs",
+     "label": "Forces tile and biome from arguments"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Features/FeatureSwitches.cs",
+     "label": "Test switches the generator reads"
+    }
+   ]
+  },
+  {
+   "id": "e_ground_4",
+   "lane": "ground",
+   "col": 4,
+   "type": "frontend",
+   "label": "Ground reports",
+   "sublabel": "hollows, cliffs, regions",
+   "explanation": "Measurements of the finished ground, as lines of the export summary. Terrain measurements (TerrainInvariants) fill closed hollows on a copy of the natural height (outlets: map edge and wet cells) and report how much dry land sits in closed hollows, how many hollows and the deepest; a second line judges each dry hollow by the lake water balance (DryHollowBalance, filed in the water row). The cliff report counts cliff cells, how they join into bands and what covers steep ground. The feature region report measures, per region, whether the ground shows what the region was meant to do (uplift, slope, rock contrast, rim), using game-free zone arithmetic (RegionExpectationMath) and the region table on the map's unsaved state. The erosion grid export is different: the landscape model on page B calls it directly during generation, and with one launch argument it writes the model's grids to files. The world altitude report compares the mod's smooth tile altitudes with vanilla's. These files only measure; most pass and fail limits are kept in a checking tool outside this repository.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/DevTools/TerrainInvariants.cs",
+     "label": "Dry hollows measured"
+    },
+    {
+     "path": "Source/LivingLandscapes/DevTools/FeatureRegionReport.cs",
+     "label": "Did each region do its job"
+    },
+    {
+     "path": "Source/LivingLandscapes/DevTools/ErosionGridExport.cs",
+     "label": "Model grids written to files"
+    }
+   ]
+  },
+  {
+   "id": "e_water_4",
+   "lane": "water",
+   "col": 4,
+   "type": "frontend",
+   "label": "Water checks",
+   "sublabel": "numbered pass/fail lines",
+   "explanation": "The water checks on a generated map, and the river numbers for comparing builds. The checks (Invariants) read the river result left on the map's unsaved state, the height and water layers and the game's terrain, and print one line each, in order: water never flows uphill and every channel ends at a base level; world rivers that enter join the river that leaves; world rivers pass through to the expected exit; moving water has a flow direction; one test decides standing water; grain size down a river (report only); six sediment checks; lakes lie in closed hollows; junctions hold; rivers split round hard rock; world rivers keep their width; world river water reaches its exit; a tally of raised beds; then the ground measurements. Two yardsticks are kept apart from the generator on purpose: where the world river should leave (RiverExitRule, from raw world facts) and how wide it really is (WorldWidthMath). RiverMetrics writes the metrics file. TerrainChannels.Report belongs to the river step: it builds log lines on the network, mouths and deltas. Two reports count the world's water.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/DevTools/Invariants.cs",
+     "label": "The numbered water checks"
+    },
+    {
+     "path": "Source/LivingLandscapes/DevTools/RiverMetrics.cs",
+     "label": "River numbers for comparing builds"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverExitRule.cs",
+     "label": "Independent expected exit"
+    }
+   ]
+  },
+  {
+   "id": "e_soil_4",
+   "lane": "soil",
+   "col": 4,
+   "type": "frontend",
+   "label": "Sediment checks",
+   "sublabel": "books per grain class",
+   "explanation": "Measurement of what the rivers did with their sediment; nothing here changes the map. SedimentChecks keeps books for the step that lays sediment on the ground, per grain class (gravel, sand, fines) and per channel cell: what was dropped there, what arrived with the water for want of room upstream, what the laws say should be laid, what the ground took, and what left. From those books it answers six questions that the water checks print as numbered lines: is each grain class conserved, does it settle or get laid only where the flow allows, and is the load that moves on never coarser than the load that arrived (each asked once for settling and once for laying). AggradationDiagnosis reports what the rounds that raise the river bed did to one patch of cells, for lakes and dry hollows that fail a check. The delta shape file is part of the river step: it measures the land the rivers built into the sea and puts the result in the delta log line. The river result object carries a number of fields that exist only to feed these measurements.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/SedimentChecks.cs",
+     "label": "Books and six sediment checks"
+    },
+    {
+     "path": "Source/LivingLandscapes/DevTools/AggradationDiagnosis.cs",
+     "label": "What bed-raising did to a patch"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.DeltaShape.cs",
+     "label": "Measures land built into the sea"
+    }
+   ]
+  },
+  {
+   "id": "e_life_4",
+   "lane": "life",
+   "col": 4,
+   "type": "frontend",
+   "label": "Plant measurements",
+   "sublabel": "benchmark and census",
+   "explanation": "Measurements of the plants, run only with the plant benchmark launch argument. The benchmark (PlantBenchmark) times the game's plant spawner on the full map, while the map regrows after plants are removed, and for the first fill of a cleared map; it can also run regrowth and succession trials and writes a plant census to the log. The census calls FloraMetrics, which logs gameplay measures as key and value pairs: how much land is covered and bare, how plants clump, how shrubs and ground plants sit at the edge of deep shade, how long walking takes with and without plants, and the largest connected patch of fuel for fire. SpawnerTrace is a set of counters for one watched area (attempts, rejected, saturated, spawned, deaths). The counters are filled by three of the mod's plant patches on page D whenever the benchmark has set a watched area, so those patches depend on this developer file. The benchmark runs the game's plant step itself, and a flag stops that from starting a second test run.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/DevTools/PlantBenchmark.cs",
+     "label": "Times the spawner, writes census"
+    },
+    {
+     "path": "Source/LivingLandscapes/DevTools/FloraMetrics.cs",
+     "label": "Cover, clumps, travel, fuel"
+    },
+    {
+     "path": "Source/LivingLandscapes/DevTools/SpawnerTrace.cs",
+     "label": "Counters fed by plant patches"
+    }
+   ]
+  },
+  {
+   "id": "e_pass_4",
+   "lane": "pass",
+   "col": 4,
+   "type": "frontend",
+   "label": "Export folder",
+   "sublabel": "pictures, summary, log",
+   "explanation": "The writer of a test run's results, and the place every report meets. Despite its name (LayerImageExporter) it runs the whole report. In order: it starts a summary with the build stamp and the test switches; for every layer, in computing order, it computes developer layers on demand, writes a picture in the layer's overlay colours (and the raw numbers with one launch argument) and adds the layer's lowest and highest value; it adds the height range of dry ground and a short hash of heights, water and terrain, so two runs can be compared; it writes one picture of the map's terrain; it calls the water checks, which end with the ground measurements; it adds the water energy lines the river step measured, then the terrain, cliff and feature region reports; it has the river metrics file written; it writes the summary file; last it copies the game's log lines into a log file. Everything goes to one export folder under the game's save data. A checking tool outside this repository reads these files by their exact wording and file names, so the wording is an interface.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/DevTools/LayerImageExporter.cs",
+     "label": "Runs and writes the whole report"
+    }
+   ]
+  },
+  {
+   "id": "e_game_5",
+   "lane": "game",
+   "col": 5,
+   "type": "backend",
+   "label": "Build and test setup",
+   "sublabel": "projects, shims, texts",
+   "explanation": "How the mod and its tests are built, plus the files the game reads that are not code. The mod's project compiles against the installed game's own libraries (found through a folder setting) and the Harmony patch library, and builds the one library straight into the mod's assembly folder. The test project does not reference the mod: it links 58 chosen source files one by one by path, all free of game types, so tests run without the game; two small stand-in files supply the few Unity and game types those files mention. Moving or renaming a linked file breaks the whole test build until the project file is updated. The tests placed here are the cross-cutting ones: the grid toolbox, ranking arithmetic, the overlay's height bands, the notes for forced test tiles, and old inline formulas held against the shared equations. About.xml names the mod, the game version, the Harmony dependency and load order. The English language file holds the text for settings, overlays and messages. A small picture-file helper serves the cliff art script. The repository has no continuous-integration workflow.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes.Tests/LivingLandscapes.Tests.csproj",
+     "label": "Test project: linked source files"
+    },
+    {
+     "path": "Source/LivingLandscapes/LivingLandscapes.csproj",
+     "label": "Mod project"
+    },
+    {
+     "path": "About/About.xml",
+     "label": "Mod identity and dependencies"
+    }
+   ]
+  },
+  {
+   "id": "e_ground_5",
+   "lane": "ground",
+   "col": 5,
+   "type": "backend",
+   "label": "Ground tests and art",
+   "sublabel": "unit tests, cliff art",
+   "explanation": "Unit tests for the ground arithmetic, run outside the game, plus the script that draws the cliff pictures. The tests cover: one step of the erosion model, the coast and sea-floor arithmetic, feature regions and their weights, the zone arithmetic the feature region report uses, the direction the region slopes, graded plains and graded rises along a world river, and the smooth world altitude. Each test compiles the real source file through the test project's link list, so it tests the code that ships. The art script (generate_cliff_art.py) is run by hand: it draws one cliff picture for each pattern of lower neighbours and writes them into the mod's texture folder, where the cliff building definitions in XML point. The pictures themselves are binary files in the repository and are not listed on any page.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes.Tests/ErosionStepTests.cs",
+     "label": "Tests one erosion step"
+    },
+    {
+     "path": "Source/ArtTools/generate_cliff_art.py",
+     "label": "Draws the cliff textures"
+    }
+   ]
+  },
+  {
+   "id": "e_water_5",
+   "lane": "water",
+   "col": 5,
+   "type": "backend",
+   "label": "Water tests",
+   "sublabel": "unit tests, no game",
+   "explanation": "Unit tests for the water arithmetic, the largest group on this page. They cover the channel shape laws, river hydraulics and momentum, junction laws, meander growth, river mouths and the jet a river makes entering still water, standing water, spill paths out of hollows, water passing through lakes, the closed-hollow water balance and floor seepage, runoff, where rivers enter and whether they reach the exit, river bed and band width, the world watershed rule, and the dry-hollow check. Three of them guard structure, not numbers, by reading source files as text: one demands that the formula for combining water sources is written in exactly one file, one that every reader uses the single definition of what counts as water, and one that a particular switch keeps its default. Those tests name source files by path, so moving a file breaks them even when behaviour is unchanged.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes.Tests/WaterFormulaOnceTests.cs",
+     "label": "Formula written once, by text scan"
+    },
+    {
+     "path": "Source/LivingLandscapes.Tests/HydraulicsTests.cs",
+     "label": "River hydraulics"
+    },
+    {
+     "path": "Source/LivingLandscapes.Tests/WorldRiverCheckTests.cs",
+     "label": "World river reaches its exit"
+    }
+   ]
+  },
+  {
+   "id": "e_soil_5",
+   "lane": "soil",
+   "col": 5,
+   "type": "backend",
+   "label": "Sediment tests",
+   "sublabel": "unit tests, no game",
+   "explanation": "Unit tests for sediment and soil arithmetic. They cover the grain size laws and the loads carried per grain class, the supply of sediment, room for sediment in the sea, coarsening where water weakens, beach sand, the ledger of what was deposited and where, deposition and its ledger inside the erosion model, the sediment checks themselves, the rule that a river's deposits are its own, the rule that nothing spreads upstream, physical plausibility of deposits, and loose ground. One test reads the ground rules XML as text to check how river-laid sediment is classed. One test file keeps a word-for-word copy of the erosion model's former deposit routine and compares the current one against it; that copy is deliberate and documented in the file, but it is a second home for that arithmetic.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes.Tests/GrainLoadsTests.cs",
+     "label": "Loads per grain class"
+    },
+    {
+     "path": "Source/LivingLandscapes.Tests/SedimentChecksTests.cs",
+     "label": "The sediment checks, tested"
+    },
+    {
+     "path": "Source/LivingLandscapes.Tests/ErosionDepositCaptureTests.cs",
+     "label": "Old deposit routine kept as a twin"
+    }
+   ]
+  },
+  {
+   "id": "e_life_5",
+   "lane": "life",
+   "col": 5,
+   "type": "backend",
+   "label": "Plant, climate tests",
+   "sublabel": "unit tests, no game",
+   "explanation": "Unit tests for the plant, light and climate arithmetic. They cover the canopy sun and shade laws, the shade radius of a plant, habitat curves derived for plants that have none of their own, the plant refill rate, growth across the year's temperatures, fuel moisture for fire, the climate plane fitted across neighbouring world tiles, and the cooling of a tile with altitude. Two of them read the mod's own patch XML (plant habitats, plant temperature, frost sensitivity), which the test project copies next to the test program, so a change to that data can fail a test. The live plant ecology itself is bound to the game and has no unit tests; it is measured in the game by the plant benchmark and the save-and-reload check in the neighbouring column.",
+   "width": 130,
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes.Tests/CanopySunLawsTests.cs",
+     "label": "Canopy sun and shade laws"
+    },
+    {
+     "path": "Source/LivingLandscapes.Tests/ThermalRangeTests.cs",
+     "label": "Reads the temperature patch XML"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "e_pass_0",
+   "to": "e_game_0",
+   "detail": "Tuning values. The tuning editor reads the geology tuning object attached to the natural-height layer's XML definition and finds its values by reflection. And back the other way (overrides): Saved overrides from the mod's config file are written back into that same live tuning object at game start, so the next map uses them."
+  },
+  {
+   "from": "e_game_1",
+   "to": "e_ground_2",
+   "label": "two laws",
+   "detail": "The grid toolbox calls the equations file directly for the bell curve of its blur and the weight of each downhill neighbour, as return values."
+  },
+  {
+   "from": "e_pass_0",
+   "to": "e_game_3",
+   "label": "overlay style",
+   "detail": "The overlay reads each layer definition's overlay settings (colours, contours, button) from the loaded XML definitions.",
+   "role": "main"
+  },
+  {
+   "from": "e_ground_3",
+   "to": "e_game_3",
+   "detail": "Dev layers. The overlay asks the map's layer store to compute a developer layer on demand and draws the returned grid; it is never saved.",
+   "fromSide": "top",
+   "toSide": "bottom"
+  },
+  {
+   "from": "e_life_3",
+   "to": "e_game_3",
+   "detail": "Dev layers. The shade and fitness views are computed on demand through the map's layer store and returned to the overlay as grids."
+  },
+  {
+   "from": "e_game_3",
+   "to": "e_game_4",
+   "label": "replay args",
+   "detail": "The world tile tab copies launch arguments to the clipboard; a person pastes them into a test launch, where the quick-test patches read them.",
+   "role": "main"
+  },
+  {
+   "from": "e_ground_2",
+   "to": "e_water_4",
+   "label": "hollow fill",
+   "detail": "The water and ground checks call the grid toolbox for hollow filling and for numbering connected cells, passing arrays and getting arrays back."
+  },
+  {
+   "from": "e_game_4",
+   "to": "e_pass_4",
+   "detail": "Start export. After the plant step the test-run driver calls the export directly, passing the map."
+  },
+  {
+   "from": "e_game_4",
+   "to": "e_water_4",
+   "detail": "Stage times. Stage timings sit in process-wide static fields that the river metrics read; they describe only the last map generated."
+  },
+  {
+   "from": "e_soil_4",
+   "to": "e_water_4",
+   "detail": "Check results. The sediment checks return a result per question, which the water checks format as numbered summary lines.",
+   "fromSide": "top",
+   "toSide": "bottom"
+  },
+  {
+   "from": "e_water_4",
+   "to": "e_pass_4",
+   "detail": "Summary lines. The checks append their lines to the text buffer the export passes in, and the export writes it as the summary file."
+  },
+  {
+   "from": "e_life_4",
+   "to": "e_pass_4",
+   "detail": "Log lines. Benchmark, census and flora measures are written to the game's log, which the export then copies into the log file.",
+   "fromSide": "bottom",
+   "toSide": "top"
+  },
+  {
+   "from": "e_game_1",
+   "to": "e_game_5",
+   "label": "linked source",
+   "detail": "The test project compiles the equations file and 57 other source files by path link, not through the built mod."
+  },
+  {
+   "from": "e_life_0",
+   "to": "e_life_5",
+   "label": "patch XML",
+   "detail": "Three plant patch files are copied beside the test program and read there as text."
+  }
+ ]
+}
