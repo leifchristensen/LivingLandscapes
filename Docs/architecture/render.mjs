@@ -89,6 +89,8 @@ const shim = path.join(here, 'fsdev-shim.cjs');
 const env = { ...process.env, ARCHIFY_UPDATE_NOTICE_DISABLED: '1' };
 if (process.platform === 'win32') env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} -r "${shim.split(path.sep).join('/')}"`.trim();
 
+// The drawn pages are ours alone (git-ignored), and Archify will not overwrite its own earlier receipts: start clean.
+if (!checkOnly) fs.rmSync(outDir, { recursive: true, force: true });
 const buildDir = checkOnly ? fs.mkdtempSync(path.join(os.tmpdir(), 'll-architecture-')) : path.join(outDir, '.build');
 fs.mkdirSync(buildDir, { recursive: true });
 
