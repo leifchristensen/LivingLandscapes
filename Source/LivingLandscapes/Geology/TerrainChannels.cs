@@ -426,7 +426,7 @@ public static partial class TerrainChannels
         system.WorldDischarge = WorldDischarge.Trace(receiver, secondary, secondaryShare, inflow, worldSource,
             i => RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ), worldCourse.Cells(n),
             c => Principles.Backwater.IsBackwater(filled[c] - level[c],
-                Principles.HydraulicGeometry.Depth(discharge[c] * dischargeScale, p.depthPerDischarge, p.depthExponent), p.backwaterDepths));
+                p.Geometry.Depth(discharge[c] * dischargeScale), p.backwaterDepths));
         if (worldCourse.Legs.Count == 0 || worldCourse.Legs[0].Count == 0)
             return;
         int end = worldCourse.Legs[0][0];

@@ -29,6 +29,13 @@ public class GeologyGenerationExtension : DefModExtension
     /// <summary>Cells on the map of a real length at the scale 1 : <paramref name="ratio"/>.</summary>
     public float MapCells(float realMetres, float ratio) => scale.MapMetres(realMetres, tileSpacingMetres, ratio) / cellSize;
 
+    /// <summary>
+    /// Binds the channel geometry to this map's landscape scale (<see cref="TerrainChannelSettings.Geometry"/>): called when a
+    /// map's generation starts, since the player's scale can differ from one map to the next.
+    /// </summary>
+    public void BindChannelGeometry() =>
+        terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres);
+
     /// <summary>Width of a world river on the map (cells) by vanilla's width for its class, at the landscape scale.</summary>
     public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(MapCells);
 
@@ -227,6 +234,8 @@ public static class LandscapeGenerator
         int sizeX = map.Size.x, sizeZ = map.Size.z;
         float metresPerModelCell = Mathf.Max(p.erosionCellSize, p.cellSize);
         float mapCellsPerModelCell = metresPerModelCell / p.cellSize;
+        // The landscape scale the player chose applies to this map's channels from here on.
+        p.BindChannelGeometry();
         float regionScale = Mathf.Max(1f, p.regionScale);
         int gx = Mathf.Max(8, Mathf.CeilToInt(sizeX * regionScale / mapCellsPerModelCell) + 1);
         int gz = Mathf.Max(8, Mathf.CeilToInt(sizeZ * regionScale / mapCellsPerModelCell) + 1);
@@ -288,7 +297,7 @@ public static class LandscapeGenerator
             SeaOnModel();
             Ends();
             band = WorldRiverBand.Draw(map, world, entries, entryInflows, riverCentre, exitOnWindow, riverExit, seaDepth, modelGrid,
-                p.WorldRiverWidth());
+                p.WorldRiverWidth(), p.terrainChannels.Geometry);
         }
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
@@ -624,7 +633,8 @@ public static class LandscapeGenerator
                 return seaWater != null && cx >= 0 && cz >= 0 && cx < sizeX && cz < sizeZ && seaWater[cz * sizeX + cx];
             }
             List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths,
-                w => Principles.FlowResistance.GradedSlopeForWidthFloat(w * p.cellSize, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
+                w => p.terrainChannels.Geometry.GradedSlopeOfMapWidth(w, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea,
+                widths => p.terrainChannels.Geometry.JoinedMapWidth(widths));
             riverRise = GridMath.Blur(GradedPlain.RiseField(coursePoints, rises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
             Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {Principles.FlowResistance.GradedSlopeForWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
         }

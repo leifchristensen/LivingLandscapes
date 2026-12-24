@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LivingLandscapes.Geology;
 
@@ -16,11 +17,13 @@ public static class GradedPlain
     /// Metres each course point lies above its river's outlet. <paramref name="courses"/> run from each river's entry to the exit
     /// and share their points below a meeting; <paramref name="widths"/> is each course's river width (cells). The outlet is the
     /// first point in the sea (<paramref name="isSea"/>), or the course's last point; from there the rise grows upstream by the
-    /// slope of the river at each point times the step's length. Where courses share a point the rivers have joined: their widths
-    /// add in quadrature (<see cref="Principles.HydraulicGeometry.JoinedWidth"/>), so the joined river is wider and its slope gentler.
+    /// slope of the river at each point times the step's length. Where courses share a point the rivers have joined: their water
+    /// adds and the joined river is wider and its slope gentler. <paramref name="joinedWidth"/> gives the joined river's width
+    /// from the widths that meet (the map's channel geometry at the landscape scale); without one the widths add in quadrature
+    /// (<see cref="Principles.HydraulicGeometry.JoinedWidth"/>, true scale).
     /// </summary>
     public static List<float[]> CourseRise(IReadOnlyList<IReadOnlyList<(float x, float z)>> courses, IReadOnlyList<float> widths,
-        Func<float, float> slopeForWidth, Func<float, float, bool> isSea)
+        Func<float, float> slopeForWidth, Func<float, float, bool> isSea, Func<IEnumerable<float>, float> joinedWidth = null)
     {
         var widthsAt = new Dictionary<(int, int), List<double>>();
         (int, int) Key((float x, float z) p) => ((int)Math.Round(p.x * 100f), (int)Math.Round(p.z * 100f));
@@ -52,7 +55,8 @@ public static class GradedPlain
             for (int k = outlet - 1; k >= 0; k--)
             {
                 float dx = course[k].x - course[k + 1].x, dz = course[k].z - course[k + 1].z;
-                float width = (float)Principles.HydraulicGeometry.JoinedWidth(widthsAt[Key(course[k])].ToArray());
+                List<double> meeting = widthsAt[Key(course[k])];
+                float width = joinedWidth != null ? joinedWidth(meeting.Select(w => (float)w)) : (float)Principles.HydraulicGeometry.JoinedWidth(meeting.ToArray());
                 rise[k] = Principles.FlowResistance.GradedPlainHeightFloat(rise[k + 1], slopeForWidth(width), (float)Math.Sqrt(dx * dx + dz * dz));
             }
             result.Add(rise);

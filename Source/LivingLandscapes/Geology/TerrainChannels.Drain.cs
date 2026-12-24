@@ -54,12 +54,12 @@ public static partial class TerrainChannels
         worldCourse = worldCourses != null && worldCourses.Count > 0
             ? new WorldCourse(worldCourses.ConvertAll(points => (IReadOnlyList<int>)CourseCells(points, !OnMap(points[0], sizeX, sizeZ), sizeX, sizeZ)), n)
             : new WorldCourse(trenched.OrderByDescending(c => c.WorldRiver).Select(c => (IReadOnlyList<int>)CourseCells(c, sizeX, sizeZ)).ToList(), n);
-        // A world river's course falls at the slope its own flow needs (#352): Manning's flow law read from flow to slope, for a
-        // river of its width (a map cell is one metre). The landform already climbs along the course at the slope of each reach
+        // A world river's course falls at the slope its own flow needs (#352): Manning's flow law read from flow to slope, for the
+        // real river (its real width, whatever width the landscape scale draws it: issue 388). The landform already climbs along the course at the slope of each reach
         // (LandscapeGenerator, the river's grade), so this cut only keeps the course from stepping uphill over the ground's small
         // roughness; it uses one slope, that of the tile's largest world river, which is the gentlest any reach has. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
         if (vanillaWidth > 0f)
-            worldCourse.Fall = Principles.FlowResistance.GradedSlopeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
+            worldCourse.Fall = p.Geometry.GradedSlopeOfMapWidth(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
         else
             worldCourse.Fall = p.fillGradient;
         // The ground is cut to fall along the course before the base levels read it (Refill repeats the cut after every change).
@@ -352,9 +352,12 @@ public static partial class TerrainChannels
         return new Vector2(Mathf.Clamp(x, 0.5f, sizeX - 0.5f), Mathf.Clamp(z, 0.5f, sizeZ - 0.5f));
     }
 
-    /// <summary>The discharge that gives a world river of this vanilla width its width on the map.</summary>
+    /// <summary>
+    /// The water a world river of this vanilla width carries on the map: the real river's water through each metre of width,
+    /// over the width the landscape scale draws it (issue 388).
+    /// </summary>
     internal static float DischargeFor(float vanillaWidth, SimpleCurve worldRiverWidth, TerrainChannelSettings p) =>
-        Principles.HydraulicGeometry.DischargeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), p.widthPerSqrtDischarge);
+        p.Geometry.DischargeForMapWidth(worldRiverWidth.Evaluate(vanillaWidth));
 
     /// <summary>
     /// Scale for the map's own discharge on a tile without a world river: its largest channel (routed without losses)
@@ -365,7 +368,7 @@ public static partial class TerrainChannels
         float mapSpread, int sizeX, int sizeZ, TerrainChannelSettings p, SimpleCurve worldRiverWidth, float worldFlow, float loss, float[] runoffAt,
         float lakeShare, out string summary)
     {
-        float widthTarget = Principles.HydraulicGeometry.DischargeForWidthFloat(p.maxWidthWithoutWorldRiver, p.widthPerSqrtDischarge);
+        float widthTarget = p.Geometry.DischargeForMapWidth(p.maxWidthWithoutWorldRiver);
         summary = "";
         RiverDef creek = WorldFlow.Creek();
         // Where rain beats evaporation (an infinite lake share) the water leaves the map whatever the coarse world flow says (#141).
@@ -394,7 +397,7 @@ public static partial class TerrainChannels
         Log.Message($"[LivingLandscapes] Own discharge (#216): " +
                     (creek != null && !float.IsNaN(worldFlow) ? $"world flow {worldFlow:F0}, a creek's {creek.degradeThreshold:F0}, " : "") +
                     $"cap {target:F0} (at most {p.maxWidthWithoutWorldRiver:F1} cells wide), the map's own largest channel " +
-                    $"{largestOwn:F0} ({p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(largestOwn, seepLoss: 0.0, widthPerSqrtDischarge: 1.0):F1} cells) -> scale {scale:0.###}.");
+                    $"{largestOwn:F0} ({p.Geometry.MapWidth(largestOwn):F1} cells) -> scale {scale:0.###}.");
         // Where that largest line ends and what reaches the end (HYDRO-S8 C2, architect's extra for #141): the biggest
         // carried value against the exit cell's own. The receiver chain ends where there is no receiver: an edge cell
         // (the water leaves the map) or a sink (it does not).
