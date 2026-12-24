@@ -20,7 +20,7 @@ public class RiverBandTests
     };
 
     // Creek, River, LargeRiver, HugeRiver (map cells): the widths the valley width law was designed on. The game now draws
-    // the classes 4, 10, 21 and 41 cells wide at the default landscape scale (issue 388); the law is tested on these.
+    // the classes at the landscape scale (issue 388), wider than these; the law is tested on these numbers.
     private static readonly double[] Widths = { 3, 6, 12, 24 };
 
     private static double G(int c) => ValleyWidth.Gradient(Classes[c].relief, Classes[c].wavelength);

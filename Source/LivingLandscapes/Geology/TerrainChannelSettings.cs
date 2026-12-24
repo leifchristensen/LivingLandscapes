@@ -80,8 +80,8 @@ public class TerrainChannelSettings
     /// <summary>
     /// On a tile without a world river the map's own channels carry the tile's world flow (<see cref="WorldFlow"/>): the
     /// largest gets the share of a creek that flow is (vanilla ends a creek below its degrade threshold), the others keep
-    /// their share of it, and none is wider than this (set when a world creek was drawn 3 cells wide; at the
-    /// default landscape scale a creek is now 4 cells, and this cap has not been revisited).
+    /// their share of it, and none is wider than this (set when a world creek was drawn 3 cells wide; the
+    /// landscape scale now draws a creek at its real width, and this cap has not been revisited: issue 391).
     /// </summary>
     public float maxWidthWithoutWorldRiver = 2.5f;
 

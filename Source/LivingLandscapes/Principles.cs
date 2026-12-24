@@ -3140,8 +3140,10 @@ internal static class FeatureProcesses
 /// <summary>
 /// Landscape scale (issue 388, owner decisions 2026-12-23): how long a real feature is drawn on the map. Not a natural law
 /// but the map's one law of generalisation, as on a printed map: small things keep their real size and large things are
-/// shortened, more the larger they are, so one map holds several distinct areas. It shortens lengths only. It never rescales
-/// a physical magnitude and never changes a slope: a feature's heights follow its own shortened lengths.
+/// shortened, more the larger they are, so one map holds several distinct areas. It shortens lengths only: it rescales no
+/// physical magnitude and scales no slope itself, and a feature's heights follow its own shortened lengths. A feature whose
+/// physics is worked out from its drawn size changes with that size: a world river is a real river of its drawn width (owner,
+/// 2026-12-23), so its water and its bed slope are those of a river that wide.
 /// <para>
 /// One curve for every feature that is given a real size: a length up to the true-scale length L0 is drawn as it is, and a
 /// longer one as L0 (L / L0)^p. The exponent p follows from the scale the player chose, 1 : R, by asking that a whole world
@@ -3182,6 +3184,20 @@ internal static class LandscapeScale
         if (realMetres <= trueScaleMetres || trueScaleMetres <= 0)
             return realMetres;
         return trueScaleMetres * Math.Pow(realMetres / trueScaleMetres, Exponent(tileMetres, ratio, trueScaleMetres));
+    }
+
+    /// <summary>
+    /// R of the scale 1 : R that applies: the player's choice, or the default while none has been made, kept between true
+    /// scale and the strongest scale on offer.
+    /// </summary>
+    /// <param name="chosen">R the player chose, or <paramref name="notChosen"/>.</param>
+    /// <param name="notChosen">The value that stands for "no choice made".</param>
+    /// <param name="defaultRatio">R that applies while no choice has been made.</param>
+    /// <param name="strongestRatio">The largest R on offer.</param>
+    public static double ChosenRatio(double chosen, double notChosen, double defaultRatio, double strongestRatio)
+    {
+        double ratio = chosen == notChosen ? defaultRatio : chosen;
+        return ratio < TrueScaleRatio ? TrueScaleRatio : (ratio > strongestRatio ? strongestRatio : ratio);
     }
 
     /// <summary>Float twin of <see cref="MapLength"/> for the terrain core, which works in single precision (#262).</summary>

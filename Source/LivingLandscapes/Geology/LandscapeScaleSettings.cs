@@ -31,12 +31,8 @@ public class LandscapeScaleSettings
     /// R of the scale 1 : R for what the player chose (<paramref name="chosen"/>; <see cref="Settings.LivingLandscapesSettings.LandscapeScaleNotChosen"/>
     /// for the default), kept inside the slider's range from true scale to <see cref="strongestRatio"/>.
     /// </summary>
-    public float RatioFor(float chosen)
-    {
-        float ratio = chosen == Settings.LivingLandscapesSettings.LandscapeScaleNotChosen ? defaultRatio : chosen;
-        float trueScale = (float)Principles.LandscapeScale.TrueScaleRatio;
-        return ratio < trueScale ? trueScale : (ratio > strongestRatio ? strongestRatio : ratio);
-    }
+    public float RatioFor(float chosen) =>
+        (float)Principles.LandscapeScale.ChosenRatio(chosen, Settings.LivingLandscapesSettings.LandscapeScaleNotChosen, defaultRatio, strongestRatio);
 
     /// <summary>
     /// R of the scale 1 : R for the map being generated: the player's setting, or the default. Dev: -ll-scale=&lt;R&gt;

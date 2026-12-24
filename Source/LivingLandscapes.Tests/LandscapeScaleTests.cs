@@ -119,6 +119,22 @@ public class LandscapeScaleTests
     }
 
     [Fact]
+    public void UntilThePlayerChoosesTheDefaultScaleApplies()
+    {
+        Assert.Equal(120, LandscapeScale.ChosenRatio(0, 0, 120, 120), 12);
+        Assert.Equal(60, LandscapeScale.ChosenRatio(0, 0, 60, 120), 12);
+        Assert.Equal(30, LandscapeScale.ChosenRatio(30, 0, 120, 120), 12);
+    }
+
+    [Fact]
+    public void AChoiceOutsideTheSliderIsBroughtBackToItsEnds()
+    {
+        Assert.Equal(120, LandscapeScale.ChosenRatio(500, 0, 120, 120), 12);
+        Assert.Equal(LandscapeScale.TrueScaleRatio, LandscapeScale.ChosenRatio(0.2, 0, 120, 120), 12);
+        Assert.Equal(LandscapeScale.TrueScaleRatio, LandscapeScale.ChosenRatio(-5, 0, 120, 120), 12);
+    }
+
+    [Fact]
     public void TheFloatTwinAgreesWithTheLaw()
     {
         Assert.Equal((float)Map(80, 120), LandscapeScale.MapLengthFloat(80f, 30000f, 120f, 8f));
