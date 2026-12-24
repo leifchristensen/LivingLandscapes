@@ -9,8 +9,8 @@
 //      file exists, and the page and box it is listed under exist. A new source file fails this until it is placed.
 //   2. Every page passes Archify's own validation, including that every file a box cites exists in the last commit.
 //
-// The pages are drawn by Archify (https://github.com/tt-a1i/archify). Set ARCHIFY_HOME to its folder, or keep it at the
-// default local path below. Rendering needs a Chrome or Edge install; checking does not.
+// The pages are drawn by Archify (https://github.com/tt-a1i/archify). Set ARCHIFY_HOME to its folder, or keep it in one
+// of the places archifyHome() looks. Rendering needs a Chrome or Edge install; checking does not.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,17 +32,17 @@ const problems = [];
 const fail = (message) => problems.push(message);
 
 function archifyHome() {
+  // The maintainer keeps tools in a folder beside the main checkout; a worktree finds it through git's common folder.
+  const mainCheckout = path.dirname(path.resolve(root, git('-C', root, 'rev-parse', '--git-common-dir')));
   const candidates = [
     process.env.ARCHIFY_HOME,
     path.join(root, 'tools', 'archify', 'archify'),
-    'D:/Repos/Personal/leifchristensen/LivingLandscapes-tools/archify/archify',
+    path.join(mainCheckout, 'tools', 'archify', 'archify'),
+    path.join(path.dirname(mainCheckout), 'LivingLandscapes-tools', 'archify', 'archify'),
   ].filter(Boolean);
   const found = candidates.find((dir) => fs.existsSync(path.join(dir, 'bin', 'archify.mjs')));
-  if (!found) {
-    console.error(`Archify not found. Looked in:\n  ${candidates.join('\n  ')}\nSet ARCHIFY_HOME to the folder that holds bin/archify.mjs.`);
-    process.exit(2);
-  }
-  return found;
+  if (!found) fail(`Archify not found, so the pages were not checked or drawn. Looked in: ${candidates.join('; ')}. Set ARCHIFY_HOME to the folder that holds bin/archify.mjs.`);
+  return found ?? null;
 }
 
 // ---------- pages ----------
@@ -82,7 +82,7 @@ for (const [file, count] of listed) {
 
 // ---------- check 2 and rendering: Archify ----------
 const home = archifyHome();
-const cli = path.join(home, 'bin', 'archify.mjs');
+const cli = home ? path.join(home, 'bin', 'archify.mjs') : null;
 const revision = git('rev-parse', 'HEAD');
 // Node on some Windows machines reports device 0 from lstat, which Archify's safe-write check rejects; the shim evens it out.
 const shim = path.join(here, 'fsdev-shim.cjs');
@@ -102,7 +102,7 @@ function archify(args) {
 }
 
 let rendered = 0;
-for (const [name, page] of pages) {
+for (const [name, page] of home ? pages : []) {
   const candidate = structuredClone(page.json);
   candidate.meta = {
     ...candidate.meta,

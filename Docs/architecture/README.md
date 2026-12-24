@@ -81,7 +81,7 @@ Rules for editing:
 ## Tools
 
 `render.mjs` needs Node 18 or later and Archify 3.4 or later. It looks for Archify in the `ARCHIFY_HOME` environment
-variable, then in `tools/archify/archify` under the repository, then in the maintainer's local tools folder. Drawing
+variable, then in `tools/archify/archify` under the repository or the main checkout, then in a `LivingLandscapes-tools` folder beside the main checkout. Drawing
 needs Chrome or Edge; `--check` does not. `fsdev-shim.cjs` works round a Node-on-Windows quirk that makes Archify refuse
 to write its output.
 

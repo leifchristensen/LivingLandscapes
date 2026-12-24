@@ -133,7 +133,7 @@
    "type": "messagebus",
    "label": "World and tile facts",
    "sublabel": "saved world, statics",
-   "explanation": "Boxes on the detail page, in order. Stage 2: The saved world (river links, tile traits); Stage 3: Two per-world caches (static, never saved); Stage 4: Tile facts record (returned, never stored); Stage 5: Region table (static, then map field); Stage 6: Hand-over to page B (arguments, out, statics). Double-click to open the page.",
+   "explanation": "Boxes on the detail page, in order. Stage 2: The saved world (river links, tile traits); Stage 3: Two per-world caches (static, never saved); Stage 4: Tile facts record (returned, never stored); Stage 5: Region table (static, then map field); Stage 6: Hand-over to page 2 (arguments, out, statics). Double-click to open the page.",
    "width": 130,
    "href": "1-world-and-plan.html"
   },
