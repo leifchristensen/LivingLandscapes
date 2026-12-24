@@ -15,7 +15,11 @@ public class ChannelGeometryTests
     private const double Tile = 30000, TrueScale = 8;
     private static readonly double[] Ratios = { 1, 10, 30, 60, 120 };
 
+    /// <summary>A tile without a world river at the scale 1 : ratio.</summary>
     private static ChannelGeometry At(double ratio) => new ChannelGeometry(K, 1f, Tile, ratio, TrueScale);
+
+    /// <summary>A tile whose largest world river is a huge one (400 m) at the scale 1 : ratio.</summary>
+    private static ChannelGeometry OnHugeRiverTile(double ratio) => new ChannelGeometry(K, 1f, Tile, ratio, TrueScale, Drawn(400, ratio));
 
     /// <summary>The width (cells) a real river of this width is drawn at the scale 1 : ratio.</summary>
     private static float Drawn(double realWidth, double ratio) => (float)LandscapeScale.MapLength(realWidth, Tile, ratio, TrueScale);
@@ -29,7 +33,7 @@ public class ChannelGeometryTests
     {
         foreach (double ratio in Ratios)
         {
-            ChannelGeometry g = At(ratio);
+            ChannelGeometry g = OnHugeRiverTile(ratio);
             float drawn = Drawn(realWidth, ratio);
             Assert.Equal(realDepth, g.DepthOfMapWidth(drawn), 2);
             // The same through the water that draws the channel that wide.
@@ -45,7 +49,7 @@ public class ChannelGeometryTests
     {
         float real = FlowResistance.GradedSlopeForWidthFloat((float)realWidth, FlowResistance.DefaultManningN);
         foreach (double ratio in Ratios)
-            Assert.Equal(real, At(ratio).GradedSlopeOfMapWidth(Drawn(realWidth, ratio), FlowResistance.DefaultManningN), real * 1e-3f);
+            Assert.Equal(real, OnHugeRiverTile(ratio).GradedSlopeOfMapWidth(Drawn(realWidth, ratio), FlowResistance.DefaultManningN), real * 1e-3f);
     }
 
     [Theory]
@@ -55,7 +59,7 @@ public class ChannelGeometryTests
     [InlineData(400, 41.1)]
     public void ADrawnRiverStandsForTheRealRiverItWasDrawnFrom(float realWidth, float cells)
     {
-        Assert.Equal(realWidth, At(120).RealWidthOfMapWidth(cells), realWidth * 0.02f);
+        Assert.Equal(realWidth, OnHugeRiverTile(120).RealWidthOfMapWidth(cells), realWidth * 0.02f);
     }
 
     [Fact]
@@ -124,6 +128,39 @@ public class ChannelGeometryTests
     }
 
     [Theory]
+    [InlineData(80)]
+    [InlineData(400)]
+    public void WaterJoiningATilesLargestRiverWidensTheRealRiverInProportion(double realWidth)
+    {
+        // Twice the water draws a river sqrt(2) times as wide, at every scale: the real river it stands for is sqrt(2) times as
+        // wide too, as at true scale, not the far wider river the scale's curve would read from that drawn width.
+        foreach (double ratio in Ratios)
+        {
+            float drawn = Drawn(realWidth, ratio);
+            var g = new ChannelGeometry(K, 1f, Tile, ratio, TrueScale, largestRiverCells: drawn);
+            float joined = g.MapWidth(2f * HydraulicGeometry.DischargeForWidthFloat(drawn, K));
+            Assert.Equal(realWidth * System.Math.Sqrt(2), g.RealWidthOfMapWidth(joined), realWidth * 0.01);
+            Assert.Equal(realWidth, g.RealWidthOfMapWidth(drawn), realWidth * 0.01);
+        }
+    }
+
+    [Fact]
+    public void ABranchNarrowerThanTheTilesRiverIsReadThroughTheScale()
+    {
+        var g = new ChannelGeometry(K, 1f, Tile, 120, TrueScale, largestRiverCells: 41.1f);
+        Assert.Equal((float)LandscapeScale.RealLength(21, Tile, 120, TrueScale), g.RealWidthOfMapWidth(21f));
+        Assert.Equal(4f, g.RealWidthOfMapWidth(4f), 4);
+    }
+
+    [Fact]
+    public void OnATileWithoutAWorldRiverAStreamIsItsRealSizeAtAnyWidth()
+    {
+        ChannelGeometry g = At(120);
+        Assert.Equal(12f, g.RealWidthOfMapWidth(12f), 3);
+        Assert.Equal(HydraulicGeometry.RealDepthForWidth(12), g.DepthOfMapWidth(12f), 3);
+    }
+
+    [Theory]
     [InlineData(15)]
     [InlineData(80)]
     [InlineData(400)]
@@ -133,7 +170,7 @@ public class ChannelGeometryTests
         float real = HydraulicGeometry.DischargeForWidthFloat((float)realWidth, K) / (float)realWidth;
         foreach (double ratio in Ratios)
         {
-            ChannelGeometry g = At(ratio);
+            ChannelGeometry g = OnHugeRiverTile(ratio);
             float drawn = Drawn(realWidth, ratio), q = HydraulicGeometry.DischargeForWidthFloat(drawn, K);
             Assert.Equal(real, q / drawn * g.Shortening(q), real * 2e-3f);
         }

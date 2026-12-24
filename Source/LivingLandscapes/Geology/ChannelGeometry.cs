@@ -13,19 +13,31 @@ namespace LivingLandscapes.Geology;
 /// drawn width: a channel no wider than the true-scale length is its real size, a wider one is a wider real river drawn
 /// narrower (<see cref="Principles.LandscapeScale.RealLength"/>).
 /// </para>
+/// <para>
+/// The scale shortens a river as one feature. A channel wider than the tile's largest world river is that river with more
+/// water in it (tributaries, rejoined branches), so it is read at that river's shortening: real width grows in proportion to
+/// drawn width beyond it, as joined water widens a river at true scale. Read through the curve instead, a river half again as
+/// wide as its class would stand for one three times as wide and far too deep. On a tile without a world river the map's own
+/// streams are their real size at any width. A rule, tracked in issue 391: each river's own shortening should travel with its
+/// water; until the routing carries that, the tile's largest river stands for all.
+/// </para>
 /// </summary>
 public sealed class ChannelGeometry
 {
     private readonly float widthPerSqrtDischarge, cellSize;
     private readonly double tileMetres, ratio, trueScaleMetres;
+    private readonly float largestRiverCells;
 
     /// <param name="widthPerSqrtDischarge">Hydraulic geometry calibration: width in cells for a discharge of 1 (<see cref="TerrainChannelSettings.widthPerSqrtDischarge"/>).</param>
     /// <param name="cellSize">Metres per map cell.</param>
     /// <param name="tileMetres">The real distance between neighbouring world tile centres (m).</param>
     /// <param name="ratio">R of the landscape scale 1 : R (1 = true scale).</param>
     /// <param name="trueScaleMetres">The longest real length drawn at its real size (m).</param>
-    public ChannelGeometry(float widthPerSqrtDischarge, float cellSize, double tileMetres, double ratio, double trueScaleMetres)
+    /// <param name="largestRiverCells">The width (cells) the tile's largest world river is drawn; 0 without a world river.</param>
+    public ChannelGeometry(float widthPerSqrtDischarge, float cellSize, double tileMetres, double ratio, double trueScaleMetres,
+        float largestRiverCells = 0f)
     {
+        this.largestRiverCells = largestRiverCells;
         this.widthPerSqrtDischarge = widthPerSqrtDischarge;
         this.cellSize = cellSize;
         this.tileMetres = tileMetres;
@@ -44,9 +56,19 @@ public sealed class ChannelGeometry
     public float MapWidth(float discharge) =>
         discharge <= 0f ? 0f : widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(discharge, seepLoss: 0.0, widthPerSqrtDischarge: 1.0);
 
-    /// <summary>The real width (m) of the river a channel drawn <paramref name="mapWidth"/> cells wide stands for.</summary>
-    public float RealWidthOfMapWidth(float mapWidth) =>
-        (float)Principles.LandscapeScale.RealLength((double)mapWidth * cellSize, tileMetres, ratio, trueScaleMetres);
+    /// <summary>
+    /// The real width (m) of the river a channel drawn <paramref name="mapWidth"/> cells wide stands for: read through the
+    /// landscape scale up to the width of the tile's largest world river (or the true-scale length, if that is wider), and in
+    /// proportion to the drawn width beyond it.
+    /// </summary>
+    public float RealWidthOfMapWidth(float mapWidth)
+    {
+        double metres = (double)mapWidth * cellSize;
+        double river = Math.Max(trueScaleMetres, (double)largestRiverCells * cellSize);
+        if (river <= 0 || metres <= river)
+            return (float)Principles.LandscapeScale.RealLength(metres, tileMetres, ratio, trueScaleMetres);
+        return (float)(Principles.LandscapeScale.RealLength(river, tileMetres, ratio, trueScaleMetres) * (metres / river));
+    }
 
     /// <summary>The real width (m) of the river a channel carrying <paramref name="discharge"/> stands for.</summary>
     public float RealWidth(float discharge) => RealWidthOfMapWidth(MapWidth(discharge));
