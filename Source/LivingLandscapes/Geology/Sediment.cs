@@ -84,9 +84,13 @@ public class SedimentSettings
     public float activeShare = 1.7e-5f;
 
     /// <summary>
-    /// The model's discharge units per m^3/s (M): the hydraulic geometry (TerrainChannelSettings: width 0.04 sqrt(q) cells, depth
-    /// 0.045 q^0.3 m) with Manning's speed (n 0.035) gives Q = u d w of about q / 3800 at a channel head and q / 4900 for a 15-cell
-    /// river at slope 0.001; 4000 is the round middle. A model fact, not a tuning value.
+    /// The model's discharge units per m^3/s (M), as the deposit thickness was calibrated with it. It was worked out with the old
+    /// depth rule (width 0.04 sqrt(q) cells, depth 0.045 q^0.3 m, Manning's speed with n 0.035: Q = u d w of about q / 3800 at a
+    /// channel head and q / 4900 for a 15-cell river at slope 0.001; 4000 the round middle). Since every channel has its real
+    /// depth (issue 388) the model's water is tied to real flow by the width relation alone, w = 7.2 sqrt(Q) against
+    /// 0.04 sqrt(q), which gives M = (7.2 / 0.04)^2 = 32,400. The value is kept because deposit thickness depends only on the
+    /// product of 1 / M and <see cref="activeShare"/>, and that product is what was measured; putting M right needs
+    /// <see cref="activeShare"/> changed with it (about 8 times larger), the owner's decision (issue 395).
     /// </summary>
     public float dischargePerCubicMetre = 4000f;
 
@@ -266,16 +270,21 @@ public static partial class Sediment
     /// flow takes up as much as it can carry. Where the water divides (<paramref name="secondary"/>), the load divides with it,
     /// by the same share (#118). Conservation (P28): <paramref name="eroded"/> (the supply) equals <paramref name="total"/> (deposited)
     /// plus <paramref name="exits"/> (the load that leaves the network where a channel has no receiver), up to rounding.
+    /// <paramref name="realWater"/> turns a channel's relative discharge into the water the real river carries through its drawn
+    /// width (<see cref="ChannelGeometry.RealWater"/>, issue 388): capacity, supply and the load a river brings in are worked out
+    /// from that, so a river drawn narrower than it is carries a real river's sediment through each cell of its width. Without
+    /// one every channel is taken at its real size.
     /// </summary>
     public static void Deposits(List<int> cells, int[] receiver, float[] discharge, float dischargeScale, float[] filled,
         float[] inflow, float[] rockStrength, bool[] baseLevel, int sizeX, SedimentSettings p,
         out float[] deposit, out float[] depositGrain, out float total, out float atBase, out float eroded, out float exits, float[] gouged = null,
-        bool[] sand = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null)
+        bool[] sand = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null,
+        System.Func<float, float> realWater = null)
     {
         if (grains == null)
             throw new System.ArgumentNullException(nameof(grains), "the sediment walk carries its load per grain class: make the loads with GrainLoads.Create");
         DepositsByClass(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p, out deposit, out depositGrain,
-            out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains);
+            out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains, realWater);
     }
 
     /// <summary>

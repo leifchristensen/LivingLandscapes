@@ -319,7 +319,7 @@ public static partial class TerrainChannels
         grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,
-            secondary: secondary, secondaryShare: secondaryShare, grains: grains);
+            secondary: secondary, secondaryShare: secondaryShare, grains: grains, realWater: p.Geometry.RealWater);
         float gougedTotal = gouged.Sum();
         // Cut ground no pass laid (none while the feedback passes are on: every cut is followed by a laying pass). Said in the log, not dropped silently.
         float gougedInTransit = 0f;

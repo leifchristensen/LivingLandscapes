@@ -3231,6 +3231,19 @@ internal static class LandscapeScale
         return p <= 0 ? mapMetres : trueScaleMetres * Math.Pow(mapMetres / trueScaleMetres, 1.0 / p);
     }
 
+    /// <summary>
+    /// The water a river carries through its drawn width. The model's discharge is relative: it is the water of a river whose
+    /// real width is its drawn width. A river keeps its real depth and speed and only its width is shortened, so each metre of
+    /// its drawn width carries what a metre of the real river carries, and the whole drawn river carries the relative water
+    /// times real width over drawn width. For a channel drawn at its real size that is the relative water itself. (All of the
+    /// real river's water would be that factor squared; it does not pass through the drawn width.)
+    /// </summary>
+    /// <param name="relativeWater">The model's relative discharge of the channel.</param>
+    /// <param name="realWidth">The real width (m) of the river the channel stands for.</param>
+    /// <param name="drawnWidth">The width (m of map) the channel is drawn.</param>
+    public static float WaterThroughDrawnWidthFloat(float relativeWater, float realWidth, float drawnWidth) =>
+        drawnWidth <= 0f || realWidth <= drawnWidth ? relativeWater : relativeWater * (realWidth / drawnWidth);
+
     /// <summary>Float result of <see cref="RealLength"/> for the terrain core (rounded once, then used in single precision; #262).</summary>
     public static float RealLengthFloat(double mapMetres, double tileMetres, double ratio, double trueScaleMetres) =>
         (float)RealLength(mapMetres, tileMetres, ratio, trueScaleMetres);

@@ -179,6 +179,49 @@ public class ChannelGeometryTests
     }
 
     [Theory]
+    [InlineData(15)]
+    [InlineData(80)]
+    [InlineData(400)]
+    public void EachCellOfARiversWidthCarriesTheRealRiversWaterAtEveryScale(double realWidth)
+    {
+        // What a metre of the real river carries, in the model's unit: its relative water over its width.
+        float real = HydraulicGeometry.DischargeForWidthFloat((float)realWidth, K) / (float)realWidth;
+        foreach (double ratio in Ratios)
+        {
+            ChannelGeometry g = OnHugeRiverTile(ratio);
+            float drawn = Drawn(realWidth, ratio), q = HydraulicGeometry.DischargeForWidthFloat(drawn, K);
+            Assert.Equal(real, g.RealWater(q) / drawn, real * 2e-3f);
+        }
+    }
+
+    [Fact]
+    public void AChannelAtItsRealSizeCarriesItsOwnWater()
+    {
+        foreach (float q in new[] { 1f, 1500f, 22500f, 39000f })
+        {
+            Assert.Equal(q, At(120).RealWater(q));
+            Assert.Equal(q, OnHugeRiverTile(120).RealWater(q));
+        }
+        // At true scale no river is shortened, and on a tile without a world river no stream is.
+        Assert.Equal(1e8f, OnHugeRiverTile(1).RealWater(1e8f));
+        Assert.Equal(250000f, At(120).RealWater(250000f));
+    }
+
+    [Fact]
+    public void ARiverDrawnNarrowerThanItIsNeverCarriesLessThanItsRelativeWater()
+    {
+        foreach (double ratio in Ratios)
+        {
+            ChannelGeometry g = OnHugeRiverTile(ratio);
+            for (float q = 1f; q < 5e7f; q *= 1.5f)
+                Assert.True(g.RealWater(q) >= q);
+        }
+        Assert.Equal(300f, LandscapeScale.WaterThroughDrawnWidthFloat(100f, 30f, 10f), 3);
+        Assert.Equal(100f, LandscapeScale.WaterThroughDrawnWidthFloat(100f, 10f, 10f));
+        Assert.Equal(100f, LandscapeScale.WaterThroughDrawnWidthFloat(100f, 30f, 0f));
+    }
+
+    [Theory]
     [InlineData(3)]
     [InlineData(8)]
     [InlineData(21)]

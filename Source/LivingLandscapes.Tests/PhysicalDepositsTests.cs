@@ -214,6 +214,52 @@ public class PhysicalDepositsTests
         return alluvium;
     }
 
+    /// <summary>
+    /// A river drawn narrower than it is carries the real river's water through its drawn width (issue 388): the sediment walk
+    /// works capacity, supply and the load a river brings in out from that water. On hard ground the supply is the stream power
+    /// times the ground's weakness, so three times the water through the same channel takes up three times the sediment; and a
+    /// channel at its real size (the water left as it is) is the walk as it was.
+    /// </summary>
+    [Fact]
+    public void TheSedimentWalkWorksFromTheRealRiversWaterThroughTheDrawnWidth()
+    {
+        float Eroded(Func<float, float> realWater)
+        {
+            var p = new SedimentSettings();
+            const int sizeX = 64, sizeZ = 41, row = 20, length = 30;
+            int n = sizeX * sizeZ;
+            var cells = new List<int>();
+            var receiver = new int[n];
+            var filled = new float[n];
+            var discharge = new float[n];
+            var speeds = new float[n];
+            var depths = new float[n];
+            var rock = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                receiver[i] = -1;
+                speeds[i] = 1f;
+                depths[i] = 2f;
+                rock[i] = 0.5f;
+                filled[i] = 10f - 0.002f * (i % sizeX);
+            }
+            for (int x = 0; x < length; x++)
+            {
+                int c = row * sizeX + x;
+                cells.Add(c);
+                discharge[c] = 50f * p.dischargePerCubicMetre;
+                receiver[c] = x < length - 1 ? c + 1 : -1;
+            }
+            Sediment.Deposits(cells, receiver, discharge, 1f, filled, new float[n], rock, null, sizeX, p,
+                out _, out _, out _, out _, out float eroded, out _, grains: new GrainLoads(p, speeds, depths), realWater: realWater);
+            return eroded;
+        }
+        float plain = Eroded(null);
+        Assert.True(plain > 0f);
+        Assert.Equal(plain, Eroded(q => q));
+        Assert.Equal(3f * plain, Eroded(q => 3f * q), 3f * plain * 1e-3f);
+    }
+
     private static float Thickest(float[] alluvium)
     {
         float thickest = 0f;
