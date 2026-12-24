@@ -124,6 +124,31 @@ public class ChannelGeometryTests
     }
 
     [Theory]
+    [InlineData(15)]
+    [InlineData(80)]
+    [InlineData(400)]
+    public void TheWaterThroughEachCellOfARiversWidthIsTheSameAtEveryScale(double realWidth)
+    {
+        // The model's relative water per cell of drawn width, times how much narrower the river is drawn, is the real river's.
+        float real = HydraulicGeometry.DischargeForWidthFloat((float)realWidth, K) / (float)realWidth;
+        foreach (double ratio in Ratios)
+        {
+            ChannelGeometry g = At(ratio);
+            float drawn = Drawn(realWidth, ratio), q = HydraulicGeometry.DischargeForWidthFloat(drawn, K);
+            Assert.Equal(real, q / drawn * g.Shortening(q), real * 2e-3f);
+        }
+    }
+
+    [Fact]
+    public void AStreamAtItsRealSizeIsNotShortened()
+    {
+        ChannelGeometry g = At(120);
+        foreach (float q in new[] { 1f, 1500f, 22500f, 39000f })
+            Assert.Equal(1f, g.Shortening(q));
+        Assert.Equal(1f, At(1).Shortening(1e8f), 4);
+    }
+
+    [Theory]
     [InlineData(3)]
     [InlineData(8)]
     [InlineData(21)]

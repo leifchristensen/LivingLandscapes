@@ -60,6 +60,18 @@ public sealed class ChannelGeometry
         mapWidth <= 0f ? 0f : (float)Principles.HydraulicGeometry.RealDepthForWidth(RealWidthOfMapWidth(mapWidth));
 
     /// <summary>
+    /// How many times narrower than the real river a channel carrying <paramref name="discharge"/> is drawn: real width over
+    /// drawn width, 1 for a channel at its real size. The real river's water passes through the drawn width, so each cell of
+    /// that width carries this many times what the model's relative discharge counts for it; a per-cell strength (stream
+    /// power, the capacity to carry sediment) multiplied by it is the real river's, the same at every landscape scale.
+    /// </summary>
+    public float Shortening(float discharge)
+    {
+        float drawn = MapWidth(discharge);
+        return drawn <= 0f ? 1f : RealWidthOfMapWidth(drawn) / (drawn * cellSize);
+    }
+
+    /// <summary>
     /// The bed slope (m per m) a river drawn <paramref name="mapWidth"/> cells wide falls at: the graded slope of the real
     /// river (<see cref="Principles.FlowResistance.GradedSlopeForWidthFloat"/>), unchanged by the landscape scale.
     /// </summary>
