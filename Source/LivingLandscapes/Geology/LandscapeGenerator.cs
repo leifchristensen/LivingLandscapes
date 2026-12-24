@@ -17,7 +17,7 @@ public class GeologyGenerationExtension : DefModExtension
 
     /// <summary>
     /// The longest real length (metres) drawn at its real size; longer features are shortened by the landscape scale
-    /// (<see cref="Principles.LandscapeScale"/>). A rule, tracked in issue 388: with the vanilla river classes' real widths it
+    /// (<see cref="Principles.LandscapeScale"/>). A rule, tracked in issue 391: with the vanilla river classes' real widths it
     /// is set so that the target maps' river widths come out at 1 : 120.
     /// </summary>
     public float trueScaleMetres = 8f;

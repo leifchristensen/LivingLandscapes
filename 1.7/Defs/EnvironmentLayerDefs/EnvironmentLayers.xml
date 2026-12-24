@@ -91,7 +91,7 @@
         </terrainChannels>
         <cellSize>1</cellSize>
         <!-- Landscape scale (issue 388): real lengths up to this many metres are drawn at their real size; longer ones are
-             shortened by the scale the player chose (Principles.LandscapeScale). -->
+             shortened by the scale the player chose (Principles.LandscapeScale). A rule, tracked in issue 391. -->
         <trueScaleMetres>8</trueScaleMetres>
         <strata>
           <bedThickness>8~30</bedThickness>
@@ -147,7 +147,7 @@
           <sourceShare>0.02</sourceShare>
           <minLengthInside>20</minLengthInside>
           <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to the river's real width in metres; the
-               landscape scale turns it into cells (4, 10, 21 and 41 at 1:120). A rule, tracked in issue 388. -->
+               landscape scale turns it into cells (4, 10, 21 and 41 at 1:120). A rule, tracked in issue 391. -->
           <worldRiverMetres>
             <points>
               <li>(4, 4)</li>
