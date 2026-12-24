@@ -99,21 +99,31 @@ public class ChannelGeometryTests
     {
         foreach (double ratio in Ratios)
         {
-            ChannelGeometry g = At(ratio);
-            float last = 0f;
-            for (float q = 1f; q < 5e7f; q *= 1.5f)
+            foreach (ChannelGeometry g in new[] { At(ratio), OnHugeRiverTile(ratio) })
             {
-                Assert.True(g.Depth(q) >= last, $"1:{ratio}: depth falls at discharge {q}");
-                last = g.Depth(q);
+                float last = 0f;
+                for (float q = 1f; q < 5e7f; q *= 1.5f)
+                {
+                    Assert.True(g.Depth(q) >= last, $"1:{ratio}: depth falls at discharge {q}");
+                    last = g.Depth(q);
+                }
             }
         }
     }
 
     [Fact]
-    public void DepthHasNoStepWhereShorteningBegins()
+    public void DepthHasNoStepWhereShorteningBeginsOrWhereTheTilesRiverIsPassed()
     {
-        ChannelGeometry g = At(120);
-        Assert.Equal(g.DepthOfMapWidth(7.99f), g.DepthOfMapWidth(8.01f), 2);
+        foreach (double ratio in Ratios)
+        {
+            ChannelGeometry g = OnHugeRiverTile(ratio);
+            // At the true-scale length, where shortening begins.
+            Assert.Equal(g.DepthOfMapWidth(7.99f), g.DepthOfMapWidth(8.01f), 2);
+            // At the width of the tile's largest river, where joined water takes over from the scale's curve.
+            float river = Drawn(400, ratio);
+            Assert.Equal(g.DepthOfMapWidth(river * 0.999f), g.DepthOfMapWidth(river * 1.001f), 1);
+            Assert.Equal(g.RealWidthOfMapWidth(river * 0.999f), g.RealWidthOfMapWidth(river * 1.001f), 400 * 0.01f);
+        }
     }
 
     [Fact]
@@ -121,9 +131,17 @@ public class ChannelGeometryTests
     {
         foreach (double ratio in Ratios)
         {
-            ChannelGeometry g = At(ratio);
-            Assert.True(g.DepthOfMapWidth(21f) > g.DepthOfMapWidth(10f));
-            Assert.True(g.GradedSlopeOfMapWidth(21f, FlowResistance.DefaultManningN) < g.GradedSlopeOfMapWidth(10f, FlowResistance.DefaultManningN));
+            foreach (ChannelGeometry g in new[] { At(ratio), OnHugeRiverTile(ratio) })
+            {
+                // Below, at and beyond a huge river's drawn width.
+                foreach ((float narrow, float wide) in new[] { (10f, 21f), (21f, Drawn(400, ratio)), (Drawn(400, ratio), Drawn(400, ratio) * 1.5f) })
+                {
+                    if (wide <= narrow)
+                        continue;
+                    Assert.True(g.DepthOfMapWidth(wide) > g.DepthOfMapWidth(narrow), $"1:{ratio}: {wide} cells is not deeper than {narrow}");
+                    Assert.True(g.GradedSlopeOfMapWidth(wide, FlowResistance.DefaultManningN) < g.GradedSlopeOfMapWidth(narrow, FlowResistance.DefaultManningN));
+                }
+            }
         }
     }
 
@@ -158,31 +176,6 @@ public class ChannelGeometryTests
         ChannelGeometry g = At(120);
         Assert.Equal(12f, g.RealWidthOfMapWidth(12f), 3);
         Assert.Equal(HydraulicGeometry.RealDepthForWidth(12), g.DepthOfMapWidth(12f), 3);
-    }
-
-    [Theory]
-    [InlineData(15)]
-    [InlineData(80)]
-    [InlineData(400)]
-    public void TheWaterThroughEachCellOfARiversWidthIsTheSameAtEveryScale(double realWidth)
-    {
-        // The model's relative water per cell of drawn width, times how much narrower the river is drawn, is the real river's.
-        float real = HydraulicGeometry.DischargeForWidthFloat((float)realWidth, K) / (float)realWidth;
-        foreach (double ratio in Ratios)
-        {
-            ChannelGeometry g = OnHugeRiverTile(ratio);
-            float drawn = Drawn(realWidth, ratio), q = HydraulicGeometry.DischargeForWidthFloat(drawn, K);
-            Assert.Equal(real, q / drawn * g.Shortening(q), real * 2e-3f);
-        }
-    }
-
-    [Fact]
-    public void AStreamAtItsRealSizeIsNotShortened()
-    {
-        ChannelGeometry g = At(120);
-        foreach (float q in new[] { 1f, 1500f, 22500f, 39000f })
-            Assert.Equal(1f, g.Shortening(q));
-        Assert.Equal(1f, At(1).Shortening(1e8f), 4);
     }
 
     [Theory]

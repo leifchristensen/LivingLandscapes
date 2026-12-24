@@ -97,8 +97,9 @@ internal static class PhysicalConstants
 /// <summary>
 /// Hydraulic geometry (P3; Leopold and Maddock 1953). A river adjusts its shape to the water it carries: more discharge makes
 /// it wider, deeper and faster, but in fixed proportions. Width grows as Q^0.5, depth as Q^0.3 to 0.4 and speed as Q^0.1 to
-/// 0.2. The code currently uses depth exponent 0.3 while the catalogue says 0.4; <see cref="Depth"/> takes the exponent as a
-/// parameter so the choice is made once.
+/// 0.2. Every channel on the map has the real depth of the real river it is drawn from (<see cref="RealDepthForWidth"/>,
+/// exponent <see cref="RealDepthExponent"/>; owner, 2026-12-24, issue 388); <see cref="Depth"/> takes coefficient and exponent
+/// as parameters.
 /// </summary>
 internal static class HydraulicGeometry
 {
@@ -143,8 +144,8 @@ internal static class HydraulicGeometry
 
     /// <summary>Channel depth for a discharge: depth = coefficient x Q^exponent.</summary>
     /// <param name="discharge">Q, the routed discharge (model units).</param>
-    /// <param name="depthCoefficient">Calibration: depth in metres for a discharge of 1 (0.045 in the current code).</param>
-    /// <param name="depthExponent">Exponent, 0.3 in the code and 0.4 in the catalogue (Leopold and Maddock).</param>
+    /// <param name="depthCoefficient">Depth in metres for a discharge of 1.</param>
+    /// <param name="depthExponent">Exponent (0.3 to 0.4; Leopold and Maddock give 0.4).</param>
     /// <returns>Depth in metres, 0 when there is no discharge.</returns>
     public static double Depth(double discharge, double depthCoefficient, double depthExponent) =>
         discharge <= 0 ? 0 : depthCoefficient * Math.Pow(discharge, depthExponent);
@@ -208,6 +209,12 @@ internal static class HydraulicGeometry
     /// real depth).
     /// </summary>
     public static double RealDepthForWidth(double width) => RealDepthForDischarge(RealDischargeForWidth(width));
+
+    /// <summary>
+    /// Float result of <see cref="RealDepthForWidth"/> for the terrain core: the depth is rounded once and then used in single
+    /// precision, where channel depths are compared with heights (#262).
+    /// </summary>
+    public static float RealDepthForWidthFloat(float width) => (float)RealDepthForWidth(width);
 
     /// <summary>
     /// Mean speed from continuity, u = Q / (w d). The model's Q is relative, so this is only meaningful when Q is in real units.
@@ -3223,6 +3230,10 @@ internal static class LandscapeScale
         double p = Exponent(tileMetres, ratio, trueScaleMetres);
         return p <= 0 ? mapMetres : trueScaleMetres * Math.Pow(mapMetres / trueScaleMetres, 1.0 / p);
     }
+
+    /// <summary>Float result of <see cref="RealLength"/> for the terrain core (rounded once, then used in single precision; #262).</summary>
+    public static float RealLengthFloat(double mapMetres, double tileMetres, double ratio, double trueScaleMetres) =>
+        (float)RealLength(mapMetres, tileMetres, ratio, trueScaleMetres);
 
     /// <summary>Float twin of <see cref="MapLength"/> for the terrain core, which works in single precision (#262).</summary>
     public static float MapLengthFloat(float realMetres, float tileMetres, float ratio, float trueScaleMetres) =>

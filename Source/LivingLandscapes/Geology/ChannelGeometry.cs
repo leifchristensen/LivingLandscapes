@@ -66,7 +66,7 @@ public sealed class ChannelGeometry
         double metres = (double)mapWidth * cellSize;
         double river = Math.Max(trueScaleMetres, (double)largestRiverCells * cellSize);
         if (river <= 0 || metres <= river)
-            return (float)Principles.LandscapeScale.RealLength(metres, tileMetres, ratio, trueScaleMetres);
+            return Principles.LandscapeScale.RealLengthFloat(metres, tileMetres, ratio, trueScaleMetres);
         return (float)(Principles.LandscapeScale.RealLength(river, tileMetres, ratio, trueScaleMetres) * (metres / river));
     }
 
@@ -75,23 +75,11 @@ public sealed class ChannelGeometry
 
     /// <summary>The real mean depth (m) of the river a channel carrying <paramref name="discharge"/> stands for.</summary>
     public float Depth(float discharge) =>
-        discharge <= 0f ? 0f : (float)Principles.HydraulicGeometry.RealDepthForWidth(RealWidth(discharge));
+        discharge <= 0f ? 0f : Principles.HydraulicGeometry.RealDepthForWidthFloat(RealWidth(discharge));
 
     /// <summary>The real mean depth (m) of the river a channel drawn <paramref name="mapWidth"/> cells wide stands for.</summary>
     public float DepthOfMapWidth(float mapWidth) =>
-        mapWidth <= 0f ? 0f : (float)Principles.HydraulicGeometry.RealDepthForWidth(RealWidthOfMapWidth(mapWidth));
-
-    /// <summary>
-    /// How many times narrower than the real river a channel carrying <paramref name="discharge"/> is drawn: real width over
-    /// drawn width, 1 for a channel at its real size. The real river's water passes through the drawn width, so each cell of
-    /// that width carries this many times what the model's relative discharge counts for it; a per-cell strength (stream
-    /// power, the capacity to carry sediment) multiplied by it is the real river's, the same at every landscape scale.
-    /// </summary>
-    public float Shortening(float discharge)
-    {
-        float drawn = MapWidth(discharge);
-        return drawn <= 0f ? 1f : RealWidthOfMapWidth(drawn) / (drawn * cellSize);
-    }
+        mapWidth <= 0f ? 0f : Principles.HydraulicGeometry.RealDepthForWidthFloat(RealWidthOfMapWidth(mapWidth));
 
     /// <summary>
     /// The bed slope (m per m) a river drawn <paramref name="mapWidth"/> cells wide falls at: the graded slope of the real

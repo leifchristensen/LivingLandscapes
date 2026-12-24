@@ -112,9 +112,8 @@ public static partial class TerrainChannels
             spread[c] = nudge.spread;
             sinuosity[c] = nudge.sinuosity;
             deposition[c] = nudge.deposition;
-            // Stream power per unit width: the flow's capacity to carry sediment. The real river's water passes through the drawn
-            // width (issue 388), so a river drawn narrower than it is carries that much more through each cell.
-            power[c] = q * Mathf.Max(slope[k], 0f) / Mathf.Max(width[c], 1f) * p.Geometry.Shortening(q);
+            // Stream power per unit width: the flow's capacity to carry sediment.
+            power[c] = q * Mathf.Max(slope[k], 0f) / Mathf.Max(width[c], 1f);
         }
         return bankAmplitude;
     }
