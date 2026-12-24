@@ -21,6 +21,14 @@ namespace LivingLandscapes.Geology;
 /// streams are their real size at any width. A rule, tracked in issue 391: each river's own shortening should travel with its
 /// water; until the routing carries that, the tile's largest river stands for all.
 /// </para>
+/// <para>
+/// The same reading sets a channel's sediment (<see cref="RealWater"/>), so the rule's weak points show there too: a branch
+/// narrower than the tile's largest river is read as a smaller real river and credited with less water per cell than its
+/// parent, so where a shortened river divides its branches together can carry less than the river above them (two equal
+/// branches of a huge river at 1 : 120 about two fifths less; nothing at true scale), and a world river whose water enters
+/// over several cells brings in less load than one entering at a single cell. Each river's own shortening travelling with its
+/// water would remove both.
+/// </para>
 /// </summary>
 public sealed class ChannelGeometry
 {
