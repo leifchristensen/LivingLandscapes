@@ -62,6 +62,12 @@
              a world river the map's water is vanilla's world flow through the tile as a share of a creek's. Channels lose
              water into their bed (transmissionLoss x the biome's absorption, per cell of length and width). -->
         <terrainChannels>
+          <!-- A real river's mean depth (m) = realDepthCoefficient x Q^realDepthExponent, Q its real discharge in m3/s
+               (Principles.HydraulicGeometry; Moody and Troutman 2002 as quoted by Andreadis et al. 2013; owner 2026-12-25,
+               issue 398). Every channel's depth and a world river's bed slope use it. At exponent 0.3 every river falls at
+               the same rate; above it bigger rivers fall more gently (issue 399). -->
+          <realDepthCoefficient>0.27</realDepthCoefficient>
+          <realDepthExponent>0.30</realDepthExponent>
           <transmissionLoss>6</transmissionLoss>
           <absorption>0.3</absorption>
           <seepCapacityWidth>2</seepCapacityWidth>

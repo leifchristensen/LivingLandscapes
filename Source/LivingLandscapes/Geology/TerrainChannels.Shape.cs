@@ -102,11 +102,11 @@ public static partial class TerrainChannels
             float floorWidth = moving[c] ? Mathf.Max(p.minWidth, p.seepCapacityWidth) : p.minWidth;
             width[c] = Mathf.Max(floorWidth, baseWidth * nudge.width
                                              * (1f + p.widthNoise * nudge.widthNoise * (float)widthNoise.GetValue(x, 0.0, z)));
-            // P3 depth with stream-power scour. Slope ratio and coefficient stay in float at the call (unit depth and reference
-            // slope passed to the law) so the result is the same to the last digit as the float code (#262).
+            // P3 depth with stream-power scour: the real depth of the real river this channel is drawn from (issue 388, owner
+            // 2026-12-24), deeper on steep reaches and shallower on flat ones.
             float scour = (float)Principles.HydraulicGeometry.ScourAdjustedDepth(depth: 1.0, slope: Mathf.Max(slope[k], 1e-6f) / reference,
                 referenceSlope: 1.0, p.scourExponent, p.scourRange.min, p.scourRange.max);
-            depth[c] = Mathf.Max(p.minDepth, p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(q, depthCoefficient: 1.0, p.depthExponent) * scour * nudge.depth
+            depth[c] = Mathf.Max(p.minDepth, p.Geometry.Depth(q) * scour * nudge.depth
                                              * (1f + Mathf.Clamp(p.depthNoise * nudge.depthNoise, 0f, 0.9f) * (float)depthNoise.GetValue(x, 0.0, z)));
             bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
             spread[c] = nudge.spread;

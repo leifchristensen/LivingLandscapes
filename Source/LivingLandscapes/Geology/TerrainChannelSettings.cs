@@ -70,8 +70,9 @@ public class TerrainChannelSettings
     public float channelDischarge = 1500f;
 
     /// <summary>
-    /// Hydraulic geometry: width = this × √discharge (cells), depth = <see cref="depthPerDischarge"/> × discharge^<see cref="depthExponent"/>
-    /// (metres). A world river's inflow is the discharge that gives vanilla's width for its class (drawn at the landscape
+    /// Hydraulic geometry: a channel at true scale is this × √discharge cells wide. Width as drawn and depth come from
+    /// <see cref="Geometry"/>: every channel has the real depth of the real river that carries its water, and a river wider
+    /// than the true-scale length is drawn narrower (issue 388). A world river's inflow is the discharge that gives vanilla's width for its class (drawn at the landscape
     /// scale by <see cref="RiverNetworkSettings.WorldRiverWidth"/>), so vanilla's class scales the river, nothing else.
     /// </summary>
     public float widthPerSqrtDischarge = 0.04f;
@@ -91,9 +92,34 @@ public class TerrainChannelSettings
     /// rivers keep the width the world gives them.
     /// </summary>
     public float transmissionLoss = 6f;
-    public float depthPerDischarge = 0.045f;
-    public float depthExponent = 0.3f;
     public float minDepth = 0.15f;
+
+    /// <summary>
+    /// A real river's mean depth: depth (m) = this x Q^<see cref="realDepthExponent"/>, Q the river's real discharge in m^3 / s
+    /// (the law and the default: <see cref="Principles.HydraulicGeometry.RealDepthForWidth(double, double, double)"/>). The depth
+    /// of every channel on the map and a world river's graded slope use it.
+    /// </summary>
+    public float realDepthCoefficient = (float)Principles.HydraulicGeometry.RealDepthCoefficient;
+
+    /// <summary>
+    /// How fast a real river's depth grows with its discharge (default <see cref="Principles.HydraulicGeometry.RealDepthExponent"/>,
+    /// owner 2026-12-25, issue 398). Above 0.3 a wider river also falls more gently; at 0.3 every river falls at the same rate
+    /// (issue 399).
+    /// </summary>
+    public float realDepthExponent = (float)Principles.HydraulicGeometry.RealDepthExponent;
+
+    /// <summary>
+    /// The channel geometry of the map being generated: this tuning's hydraulic geometry at the landscape scale the player
+    /// chose, bound by <see cref="GeologyGenerationExtension.BindChannelGeometry"/> before a map's channels are made. Not
+    /// set (a unit test, a tool): true scale, the plain hydraulic geometry.
+    /// </summary>
+    internal ChannelGeometry Geometry
+    {
+        get => geometry ??= ChannelGeometry.TrueScale(widthPerSqrtDischarge, 1f, realDepthCoefficient, realDepthExponent);
+        set => geometry = value;
+    }
+
+    private ChannelGeometry geometry;
 
     /// <summary>
     /// Stream power scour: depth is multiplied by (slope / the map's median channel slope)^this, within the range, so

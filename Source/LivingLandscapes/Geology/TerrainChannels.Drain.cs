@@ -54,12 +54,12 @@ public static partial class TerrainChannels
         worldCourse = worldCourses != null && worldCourses.Count > 0
             ? new WorldCourse(worldCourses.ConvertAll(points => (IReadOnlyList<int>)CourseCells(points, !OnMap(points[0], sizeX, sizeZ), sizeX, sizeZ)), n)
             : new WorldCourse(trenched.OrderByDescending(c => c.WorldRiver).Select(c => (IReadOnlyList<int>)CourseCells(c, sizeX, sizeZ)).ToList(), n);
-        // A world river's course falls at the slope its own flow needs (#352): Manning's flow law read from flow to slope, for a
-        // river of its width (a map cell is one metre). The landform already climbs along the course at the slope of each reach
+        // A world river's course falls at the slope its own flow needs (#352): Manning's flow law read from flow to slope, for the
+        // real river (its real width, whatever width the landscape scale draws it: issue 388). The landform already climbs along the course at the slope of each reach
         // (LandscapeGenerator, the river's grade), so this cut only keeps the course from stepping uphill over the ground's small
-        // roughness; it uses one slope, that of the tile's largest world river, which is the gentlest any reach has. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
+        // roughness; it uses one slope, that of the tile's largest world river: with the depth relation's shipped exponent (0.30) every reach has that same slope, and above it this is the gentlest any reach has. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
         if (vanillaWidth > 0f)
-            worldCourse.Fall = Principles.FlowResistance.GradedSlopeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
+            worldCourse.Fall = p.Geometry.GradedSlopeOfMapWidth(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
         else
             worldCourse.Fall = p.fillGradient;
         // The ground is cut to fall along the course before the base levels read it (Refill repeats the cut after every change).

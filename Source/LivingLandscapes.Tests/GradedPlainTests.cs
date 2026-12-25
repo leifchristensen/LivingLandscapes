@@ -29,21 +29,56 @@ public class GradedPlainTests
         double q = HydraulicGeometry.RealDischargeForWidth(72);
         Assert.Equal(100.0, q, 9);
         Assert.Equal(72.0, HydraulicGeometry.RealWidthCoefficient * System.Math.Sqrt(q), 9);
-        Assert.Equal(0.27 * System.Math.Pow(100, 0.39), HydraulicGeometry.RealDepthForDischarge(100), 12);
+        // The default depth relation: d = 0.27 Q^0.30 (owner 2026-12-25, issue 398; 0.39 before).
+        Assert.Equal(0.27 * System.Math.Pow(100, 0.30), HydraulicGeometry.RealDepthForDischarge(100), 12);
+        Assert.Equal(0.27 * System.Math.Pow(100, 0.30), HydraulicGeometry.RealDepthForWidth(72, HydraulicGeometry.RealDepthCoefficient, HydraulicGeometry.RealDepthExponent), 12);
+        Assert.Equal(0.5 * System.Math.Pow(100, 0.4), HydraulicGeometry.RealDepthForWidth(72, 0.5, 0.4), 12);
         Assert.Equal(0.0, HydraulicGeometry.RealDepthForDischarge(0));
     }
 
+    /// <summary>
+    /// The graded slope follows the depth relation. With width as Q^0.5, depth as Q^f and one roughness, Manning's law gives a
+    /// slope that goes as Q^(1 - 10 f / 3). So with a depth exponent above 0.3 a wider river needs a gentler slope (0.39, the
+    /// mod's value until 2026-12-25, and Leopold and Maddock's 0.4), and at 0.3, the default since the owner's decision on issue
+    /// 398, every river needs the same slope. That equal fall is a known gap, tracked in issue 399 (roughness should follow river
+    /// size or bed grain). This test replaces "a wider river needs a gentler slope", which asserted the ordering for the default
+    /// relation; the ordering is still asserted here for every exponent under which the law gives it.
+    /// </summary>
     [Fact]
-    public void GradedSlopeForWidth_AWiderRiverNeedsAGentlerSlope_NoRiverNone()
+    public void GradedSlopeForWidth_FollowsTheDepthRelation_GentlerForAWiderRiverAboveExponentPointThree_NoRiverNone()
     {
-        double creek = FlowResistance.GradedSlopeForWidth(5, 0.035), river = FlowResistance.GradedSlopeForWidth(28, 0.035),
-            huge = FlowResistance.GradedSlopeForWidth(60, 0.035);
-        Assert.True(creek > river && river > huge && huge > 0);
-        Assert.Equal(0.0, FlowResistance.GradedSlopeForWidth(0, 0.035));
+        const double n = 0.035, c = HydraulicGeometry.RealDepthCoefficient;
+        double[] widths = { 5, 28, 60, 400 };
+        foreach (double f in new[] { 0.30, 0.35, 0.39, 0.40 })
+        {
+            for (int k = 1; k < widths.Length; k++)
+            {
+                double narrow = FlowResistance.GradedSlopeForWidth(widths[k - 1], n, c, f), wide = FlowResistance.GradedSlopeForWidth(widths[k], n, c, f);
+                Assert.True(narrow > 0 && wide > 0);
+                // The law's own scaling, for any exponent.
+                double flowRatio = HydraulicGeometry.RealDischargeForWidth(widths[k]) / HydraulicGeometry.RealDischargeForWidth(widths[k - 1]);
+                Assert.Equal(System.Math.Pow(flowRatio, 1 - 10 * f / 3), wide / narrow, 9);
+                if (f > 0.30)
+                    Assert.True(wide < narrow, $"exponent {f}: a {widths[k]} m river must fall more gently than a {widths[k - 1]} m one");
+                else
+                    Assert.Equal(narrow, wide, narrow * 1e-9);
+            }
+        }
+        // The default relation (exponent 0.30): every river the same slope, about 1.86 m per km at this roughness.
+        double creek = FlowResistance.GradedSlopeForWidth(5, n), river = FlowResistance.GradedSlopeForWidth(28, n), huge = FlowResistance.GradedSlopeForWidth(60, n);
+        Assert.Equal(creek, river, creek * 1e-9);
+        Assert.Equal(creek, huge, creek * 1e-9);
+        Assert.Equal(1.86e-3, river, 5e-6);
+        Assert.Equal(river, FlowResistance.GradedSlopeForWidth(28, n, c, HydraulicGeometry.RealDepthExponent), 15);
+        Assert.Equal(0.0, FlowResistance.GradedSlopeForWidth(0, n));
+        Assert.Equal(0.0, FlowResistance.GradedSlopeForWidth(0, n, c, 0.39));
         // The composed law is Manning forward: the speed Q / (w d) at that slope.
         double q = HydraulicGeometry.RealDischargeForWidth(28), d = HydraulicGeometry.RealDepthForDischarge(q);
-        Assert.Equal(q / (28 * d), FlowResistance.ManningSpeed(d, river, 0.035), 9);
-        Assert.Equal((float)river, FlowResistance.GradedSlopeForWidthFloat(28f, 0.035));
+        Assert.Equal(q / (28 * d), FlowResistance.ManningSpeed(d, river, n), 9);
+        double d39 = HydraulicGeometry.Depth(q, c, 0.39);
+        Assert.Equal(q / (28 * d39), FlowResistance.ManningSpeed(d39, FlowResistance.GradedSlopeForWidth(28, n, c, 0.39), n), 9);
+        Assert.Equal((float)river, FlowResistance.GradedSlopeForWidthFloat(28f, n));
+        Assert.Equal((float)FlowResistance.GradedSlopeForWidth(28, n, c, 0.39), FlowResistance.GradedSlopeForWidthFloat(28f, n, c, 0.39));
     }
 
     [Fact]

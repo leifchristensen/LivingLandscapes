@@ -97,8 +97,9 @@ internal static class PhysicalConstants
 /// <summary>
 /// Hydraulic geometry (P3; Leopold and Maddock 1953). A river adjusts its shape to the water it carries: more discharge makes
 /// it wider, deeper and faster, but in fixed proportions. Width grows as Q^0.5, depth as Q^0.3 to 0.4 and speed as Q^0.1 to
-/// 0.2. The code currently uses depth exponent 0.3 while the catalogue says 0.4; <see cref="Depth"/> takes the exponent as a
-/// parameter so the choice is made once.
+/// 0.2. Every channel on the map has the real depth of the real river it is drawn from (<see cref="RealDepthForWidth(double, double, double)"/>,
+/// exponent <see cref="RealDepthExponent"/> by default; owner, 2026-12-24, issue 388); <see cref="Depth"/> takes coefficient and exponent
+/// as parameters.
 /// </summary>
 internal static class HydraulicGeometry
 {
@@ -143,8 +144,8 @@ internal static class HydraulicGeometry
 
     /// <summary>Channel depth for a discharge: depth = coefficient x Q^exponent.</summary>
     /// <param name="discharge">Q, the routed discharge (model units).</param>
-    /// <param name="depthCoefficient">Calibration: depth in metres for a discharge of 1 (0.045 in the current code).</param>
-    /// <param name="depthExponent">Exponent, 0.3 in the code and 0.4 in the catalogue (Leopold and Maddock).</param>
+    /// <param name="depthCoefficient">Depth in metres for a discharge of 1.</param>
+    /// <param name="depthExponent">Exponent (0.3 to 0.4; Leopold and Maddock give 0.4).</param>
     /// <returns>Depth in metres, 0 when there is no discharge.</returns>
     public static double Depth(double discharge, double depthCoefficient, double depthExponent) =>
         discharge <= 0 ? 0 : depthCoefficient * Math.Pow(discharge, depthExponent);
@@ -185,14 +186,24 @@ internal static class HydraulicGeometry
     /// </summary>
     public const double RealWidthCoefficient = 7.2;
 
-    /// <summary>A real river's mean depth for its discharge, in SI units: d = 0.27 x Q^0.39 (Moody and Troutman 2002).</summary>
+    /// <summary>
+    /// A real river's mean depth for its discharge, in SI units: d = 0.27 x Q^<see cref="RealDepthExponent"/> (Moody and Troutman
+    /// 2002, as quoted by Andreadis, Schumann and Pavelsky 2013). The default; the map's value is set in XML
+    /// (<c>terrainChannels.realDepthCoefficient</c>) and passed to the functions below.
+    /// </summary>
     public const double RealDepthCoefficient = 0.27;
 
     /// <summary>
-    /// Exponent of <see cref="RealDepthCoefficient"/>'s relation: 0.39 as Moody and Troutman fitted it (Leopold and Maddock's rounded
-    /// value is 0.4). Used only for a real river's depth; the map's channels keep their own depth law (<see cref="Depth"/>, exponent 0.3).
+    /// Exponent of <see cref="RealDepthCoefficient"/>'s relation: 0.30, as Moody and Troutman's relation is quoted by Andreadis,
+    /// Schumann and Pavelsky (2013, Water Resources Research 49, equation 2b: d = 0.27 Q^(0.30 +/- 0.01)); the original paper has
+    /// not been read (issue 398). Until 2026-12-25 this was 0.39, written from memory and close to Leopold and Maddock's (1953)
+    /// average of 0.4; the owner chose 0.30 after seeing both on test maps. The default; the map's value is set in XML
+    /// (<c>terrainChannels.realDepthExponent</c>). The depth of every channel on the map and a world river's graded slope use
+    /// it. With the width exponent 0.5 and one roughness for all rivers, the graded slope goes as Q^(1 - 10 f / 3)
+    /// (<see cref="FlowResistance.GradedSlopeForWidth(double, double, double, double)"/>): at 0.30 every river falls at the same
+    /// rate, a known gap (issue 399: roughness should follow river size or bed grain).
     /// </summary>
-    public const double RealDepthExponent = 0.39;
+    public const double RealDepthExponent = 0.30;
 
     /// <summary>The real discharge (m^3 / s) of a river of this width (m): the inverse of w = <see cref="RealWidthCoefficient"/> x Q^0.5.</summary>
     public static double RealDischargeForWidth(double width) =>
@@ -201,6 +212,32 @@ internal static class HydraulicGeometry
     /// <summary>The mean depth (m) of a real river carrying this discharge (m^3 / s): d = <see cref="RealDepthCoefficient"/> x Q^<see cref="RealDepthExponent"/>.</summary>
     public static double RealDepthForDischarge(double realDischarge) =>
         Depth(realDischarge, RealDepthCoefficient, RealDepthExponent);
+
+    /// <summary>
+    /// The mean depth (m) of a real river of this width (m) with the depth relation given: d = coefficient x Q^exponent, Q the
+    /// river's real discharge (<see cref="RealDischargeForWidth"/>).
+    /// </summary>
+    /// <param name="width">The river's real width (m).</param>
+    /// <param name="depthCoefficient">Depth (m) at a discharge of 1 m^3 / s (default <see cref="RealDepthCoefficient"/>).</param>
+    /// <param name="depthExponent">How fast depth grows with discharge (default <see cref="RealDepthExponent"/>).</param>
+    public static double RealDepthForWidth(double width, double depthCoefficient, double depthExponent) =>
+        Depth(RealDischargeForWidth(width), depthCoefficient, depthExponent);
+
+    /// <summary>
+    /// Float result of <see cref="RealDepthForWidth(double, double, double)"/> for the terrain core: the depth is rounded once and
+    /// then used in single precision, where channel depths are compared with heights (#262).
+    /// </summary>
+    public static float RealDepthForWidthFloat(float width, double depthCoefficient, double depthExponent) =>
+        (float)RealDepthForWidth(width, depthCoefficient, depthExponent);
+
+    /// <summary>
+    /// The model's discharge units per m^3 / s: a channel is drawn <paramref name="widthPerSqrtDischarge"/> x sqrt(q) wide in the
+    /// model's relative discharge q and a real river is <see cref="RealWidthCoefficient"/> x sqrt(Q) wide, so for the same width
+    /// q / Q = (<see cref="RealWidthCoefficient"/> / widthPerSqrtDischarge)^2.
+    /// </summary>
+    /// <param name="widthPerSqrtDischarge">Width in metres for a model discharge of 1.</param>
+    public static double ModelDischargePerCubicMetre(double widthPerSqrtDischarge) =>
+        widthPerSqrtDischarge <= 0 ? 0 : PrincipleMath.Sq(RealWidthCoefficient / widthPerSqrtDischarge);
 
     /// <summary>
     /// Mean speed from continuity, u = Q / (w d). The model's Q is relative, so this is only meaningful when Q is in real units.
@@ -271,7 +308,9 @@ internal static class FlowResistance
     /// <summary>
     /// The slope a graded river of this width runs at: its real discharge and depth from its width
     /// (<see cref="HydraulicGeometry.RealDischargeForWidth"/>, <see cref="HydraulicGeometry.RealDepthForDischarge"/>) put through
-    /// <see cref="SlopeForDischarge"/>. A wide river needs a gentler slope than a narrow one (S falls about as Q^-0.3).
+    /// <see cref="SlopeForDischarge"/>, with the default depth relation. With width as Q^0.5 and depth as Q^f the slope goes as
+    /// Q^(1 - 10 f / 3): a wider river needs a gentler slope when f is above 0.3, and every river the same slope at 0.3 (the
+    /// default, <see cref="HydraulicGeometry.RealDepthExponent"/>; issue 399).
     /// </summary>
     /// <param name="width">The river's width (m).</param>
     /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
@@ -284,6 +323,24 @@ internal static class FlowResistance
 
     /// <summary>Float result of <see cref="GradedSlopeForWidth"/> for the terrain core (the slope is rounded once, then used in single precision).</summary>
     public static float GradedSlopeForWidthFloat(float width, double manningN) => (float)GradedSlopeForWidth(width, manningN);
+
+    /// <summary>
+    /// The slope a graded river of this width runs at, with the depth relation given (<see cref="GradedSlopeForWidth(double, double)"/>
+    /// with its defaults replaced): real discharge from width, depth = coefficient x Q^exponent, then <see cref="SlopeForDischarge"/>.
+    /// </summary>
+    /// <param name="width">The river's width (m).</param>
+    /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
+    /// <param name="depthCoefficient">Depth (m) at a discharge of 1 m^3 / s.</param>
+    /// <param name="depthExponent">How fast depth grows with discharge.</param>
+    public static double GradedSlopeForWidth(double width, double manningN, double depthCoefficient, double depthExponent)
+    {
+        double q = HydraulicGeometry.RealDischargeForWidth(width);
+        return SlopeForDischarge(q, width, HydraulicGeometry.Depth(q, depthCoefficient, depthExponent), manningN);
+    }
+
+    /// <summary>Float result of <see cref="GradedSlopeForWidth(double, double, double, double)"/> for the terrain core.</summary>
+    public static float GradedSlopeForWidthFloat(float width, double manningN, double depthCoefficient, double depthExponent) =>
+        (float)GradedSlopeForWidth(width, manningN, depthCoefficient, depthExponent);
 
     /// <summary>
     /// The height of a graded alluvial plain at a distance along its river from the river's outlet (Mackin's graded stream): the
@@ -3141,9 +3198,9 @@ internal static class FeatureProcesses
 /// Landscape scale (issue 388, owner decisions 2026-12-23): how long a real feature is drawn on the map. Not a natural law
 /// but the map's one law of generalisation, as on a printed map: small things keep their real size and large things are
 /// shortened, more the larger they are, so one map holds several distinct areas. It shortens lengths only: it rescales no
-/// physical magnitude and scales no slope itself, and a feature's heights follow its own shortened lengths. A feature whose
-/// physics is worked out from its drawn size changes with that size: a world river is a real river of its drawn width (owner,
-/// 2026-12-23), so its water and its bed slope are those of a river that wide.
+/// physical magnitude and scales no slope itself, and a feature's heights follow its own shortened lengths. A river keeps
+/// its real depth, speed and bed slope and only its width is shortened (owner, 2026-12-24): a channel's depth and bed slope
+/// are those of the real river whose width it is drawn from (<see cref="RealLength"/>), the same at every scale.
 /// <para>
 /// One curve for every feature that is given a real size: a length up to the true-scale length L0 is drawn as it is, and a
 /// longer one as L0 (L / L0)^p. The exponent p follows from the scale the player chose, 1 : R, by asking that a whole world
@@ -3199,6 +3256,40 @@ internal static class LandscapeScale
         double ratio = chosen == notChosen ? defaultRatio : chosen;
         return ratio < TrueScaleRatio ? TrueScaleRatio : (ratio > strongestRatio ? strongestRatio : ratio);
     }
+
+    /// <summary>
+    /// The real length (metres) of a feature drawn <paramref name="mapMetres"/> long: the inverse of <see cref="MapLength"/>.
+    /// Where the scale is so strong that every long feature is drawn at the true-scale length (exponent 0) there is no
+    /// inverse, and the drawn length is returned.
+    /// </summary>
+    /// <param name="mapMetres">The feature's length on the map (m of map).</param>
+    /// <param name="tileMetres">T, the real distance between neighbouring world tile centres (m).</param>
+    /// <param name="ratio">R of the landscape scale 1 : R the player chose (1 = true scale).</param>
+    /// <param name="trueScaleMetres">L0, the longest real length drawn at its real size (m).</param>
+    public static double RealLength(double mapMetres, double tileMetres, double ratio, double trueScaleMetres)
+    {
+        if (mapMetres <= trueScaleMetres || trueScaleMetres <= 0)
+            return mapMetres;
+        double p = Exponent(tileMetres, ratio, trueScaleMetres);
+        return p <= 0 ? mapMetres : trueScaleMetres * Math.Pow(mapMetres / trueScaleMetres, 1.0 / p);
+    }
+
+    /// <summary>
+    /// The water a river carries through its drawn width. The model's discharge is relative: it is the water of a river whose
+    /// real width is its drawn width. A river keeps its real depth and speed and only its width is shortened, so each metre of
+    /// its drawn width carries what a metre of the real river carries, and the whole drawn river carries the relative water
+    /// times real width over drawn width. For a channel drawn at its real size that is the relative water itself. (All of the
+    /// real river's water would be that factor squared; it does not pass through the drawn width.)
+    /// </summary>
+    /// <param name="relativeWater">The model's relative discharge of the channel.</param>
+    /// <param name="realWidth">The real width (m) of the river the channel stands for.</param>
+    /// <param name="drawnWidth">The width (m of map) the channel is drawn.</param>
+    public static float WaterThroughDrawnWidthFloat(float relativeWater, float realWidth, float drawnWidth) =>
+        drawnWidth <= 0f || realWidth <= drawnWidth ? relativeWater : relativeWater * (realWidth / drawnWidth);
+
+    /// <summary>Float result of <see cref="RealLength"/> for the terrain core (rounded once, then used in single precision; #262).</summary>
+    public static float RealLengthFloat(double mapMetres, double tileMetres, double ratio, double trueScaleMetres) =>
+        (float)RealLength(mapMetres, tileMetres, ratio, trueScaleMetres);
 
     /// <summary>Float twin of <see cref="MapLength"/> for the terrain core, which works in single precision (#262).</summary>
     public static float MapLengthFloat(float realMetres, float tileMetres, float ratio, float trueScaleMetres) =>
