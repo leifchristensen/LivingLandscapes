@@ -86,6 +86,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/ShadeRadiusTests.cs` | 4-plants-and-colony | `C18` | Unit tests for plant shade radius rules |
 | `Source/LivingLandscapes.Tests/SharedEquationsPhysicalTests.cs` | 5-shared | `X6` | Unit tests for physical sanity of shared equations |
 | `Source/LivingLandscapes.Tests/SpillPathsTests.cs` | 2-model-and-rivers | `R7` | Unit tests for paths water takes when a hollow spills |
+| `Source/LivingLandscapes.Tests/StageAgreementTests.cs` | 2-model-and-rivers | `R10` | Unit tests for the counts behind the report comparing the model's water with the map's |
 | `Source/LivingLandscapes.Tests/StandingTests.cs` | 2-model-and-rivers | `L10` | Unit tests for still (standing) water |
 | `Source/LivingLandscapes.Tests/ThermalRangeTests.cs` | 4-plants-and-colony | `P18` | Unit tests for plant growth across the year's temperatures |
 | `Source/LivingLandscapes.Tests/ThroughflowTests.cs` | 3-layers-ground-terrain | `O14` | Unit tests for water passing through lakes |
@@ -121,7 +122,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/DevTools/FlowDebugActions.cs` | 4-plants-and-colony | `R17` | Dev tests for the water flow animation |
 | `Source/LivingLandscapes/DevTools/ForcedTileNotes.cs` | 5-shared | `X5` | Log text explaining forced test tiles' river and coast mutators |
 | `Source/LivingLandscapes/DevTools/GlowCheckDebugActions.cs` | 4-plants-and-colony | `C21` | Dev action placing glowing fungi and logging the light grid |
-| `Source/LivingLandscapes/DevTools/Invariants.cs` | 2-model-and-rivers | `R10` | Checks water rules on a generated map: rivers never climb, lakes in hollows |
+| `Source/LivingLandscapes/DevTools/Invariants.cs` | 2-model-and-rivers | `R10` | Checks water rules on a generated map: rivers never climb, lakes in hollows; reports how far the model and the river step agree about water |
 | `Source/LivingLandscapes/DevTools/LayerImageExporter.cs` | 5-shared | `X5` | Writes every layer to pictures plus a text summary |
 | `Source/LivingLandscapes/DevTools/MapRenderExporter.cs` | 5-shared | `X5` | Writes one picture of the whole map as the game draws it |
 | `Source/LivingLandscapes/DevTools/PlantBenchmark.cs` | 4-plants-and-colony | `P21` | Times the plant spawner and habitat operations |
@@ -228,6 +229,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/SoilModel.cs` | 3-layers-ground-terrain | `O12` | Soil depth and bare bedrock exposure model |
 | `Source/LivingLandscapes/Geology/SpillPaths.cs` | 2-model-and-rivers | `R7` | How water leaves a hollow over the lowest point of its rim |
 | `Source/LivingLandscapes/Geology/StandIns.cs` | 3-layers-ground-terrain | `Z12` | Lists vanilla steps that draw features directly, skipped in On mode |
+| `Source/LivingLandscapes/Geology/StageAgreement.cs` | 2-model-and-rivers | `R10` | Counts how far the landscape model and the map river step agree about water; report only |
 | `Source/LivingLandscapes/Geology/Standing.cs` | 2-model-and-rivers | `L10` | The one test for standing water in the river step |
 | `Source/LivingLandscapes/Geology/StrataRockNoise.cs` | 3-layers-ground-terrain | `K14` | Stands in for vanilla's rock noise so rock follows the beds |
 | `Source/LivingLandscapes/Geology/Terraces.cs` | 3-layers-ground-terrain | `H12` | Terraced height levels and plan from the landform |
