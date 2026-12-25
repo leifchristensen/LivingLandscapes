@@ -83,3 +83,7 @@ CLAUDE.local.md
 !.claude/skills/architect-review/
 !.claude/hooks/
 !.claude/settings.json
+
+# Rendered pages of the master architecture document (drawn locally by Docs/architecture/render.mjs)
+Docs/architecture/out/
+.archify/

@@ -54,7 +54,9 @@ scale or special case is **blocking** unless it is derived from a law or tracked
 weaken, delete or loosen a test or check to make a change pass.
 
 Every session that changes code or data runs `/architect-review` (the `architect` agent in `.claude/agents/`) on its own
-diff before opening a pull request, and puts the verdict in the PR description under "Architect review". A warn-only hook
+diff before opening a pull request, and puts the verdict in the PR description under "Architect review". The same review keeps the master
+architecture document (`Docs/architecture/`: the whole codebase as stages by what is acted on) true to the code: the
+architect says what must change in it, and the session applies that in the same pull request. A warn-only hook
 (`.claude/hooks/ll-watchdog.ps1`) reminds the session of the same rules while it edits; it never blocks.
 
 ## 6. Working with the owner
