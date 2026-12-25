@@ -506,10 +506,6 @@
     {
      "path": "Source/LivingLandscapes/Geology/TerrainChannels.Route.cs",
      "label": "How much water each cell carries"
-    },
-    {
-     "path": "Source/LivingLandscapes/Geology/ChannelGeometry.cs",
-     "label": "Real river behind each drawn channel"
     }
    ]
   },
