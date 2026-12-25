@@ -286,7 +286,9 @@ public class FeaturePlan
         // Option 3 (owner, 2026-12-23): where nothing hems the river in, the apex is where it comes onto the low coastal plain the
         // game makes (CoastMath: the plain's width from the sea), not where it enters the map.
         bool onPlainEdge = false;
-        if (!confined && DeltaRegionMath.FirstAlong(BackAlong, sizeX, OnMap, f => CellsFromSea(f) >= plainWidth, out float plainEdge))
+        float highGroundDistance = apexDistance;
+        bool plainEdgeOnMap = DeltaRegionMath.FirstAlong(BackAlong, sizeX, OnMap, f => CellsFromSea(f) >= plainWidth, out float plainEdge);
+        if (!confined && plainEdgeOnMap)
         {
             apexDistance = plainEdge;
             onPlainEdge = true;
@@ -336,6 +338,38 @@ public class FeaturePlan
         foreach (FeatureRegion along in regions.Where(r => r.type.shape.placement == Placement.AlongWorldRivers))
             along.reach = (at, warp) => 1f - Below(at, warp);
         regions.Add(delta);
+        // Measurement only (issue #274, the apex decision): the fan each candidate apex would give, in map cells at half strength.
+        int FanCells(float distance)
+        {
+            Vector2 a = BackAlong(distance);
+            float toShore = Mathf.Max((shore - a).magnitude, 1f / sizeX);
+            float[] r = DeltaRegionMath.SeaAlongRays(a, sizeX, DeltaRegionMath.NodeFractionMax * toShore + edge, f => Offshore(f) > 0f);
+            int cells = 0;
+            for (int z = 0; z < sizeZ; z++)
+            {
+                for (int x = 0; x < sizeX; x++)
+                {
+                    var at = new Vector2((x + 0.5f - sizeX * 0.5f) / sizeX, (z + 0.5f - sizeZ * 0.5f) / sizeX);
+                    Vector2 warp = WarpAt(at);
+                    float m = DeltaRegionMath.LobeReach(r, a, at + warp * type.shape.warp, toShore, edge) * (1f - HighGround(at, warp))
+                        * (Offshore(at) > 0f ? 0f : 1f) * InsideEdges(at, warp);
+                    if (m >= FeatureShapeMath.HalfStrength)
+                        cells++;
+                }
+            }
+            return cells;
+        }
+        int landCells = 0;
+        for (int z = 0; z < sizeZ; z++)
+        {
+            for (int x = 0; x < sizeX; x++)
+            {
+                if (offshore(x + 0.5f, z + 0.5f) <= 0f)
+                    landCells++;
+            }
+        }
+        Log.Message(System.FormattableString.Invariant(
+            $"[LivingLandscapes] Delta apex candidates (cells up the river from the shore; fan cells at half strength; map land {landCells} cells): high-ground rule {highGroundDistance * sizeX:F0} ({(confined ? "confined" : "map entry")}), fan {FanCells(highGroundDistance)}; coastal plain edge {(plainEdgeOnMap ? (plainEdge * sizeX).ToString("F0", System.Globalization.CultureInfo.InvariantCulture) : "off the map")} (plain width {plainWidth:F0}), fan {(plainEdgeOnMap ? FanCells(plainEdge) : -1)}; backwater law {lawApex * sizeX:F0} (depth {depth:F2} m, slope {world.RegionalGradient:0.000000}, exit width class {world.RiverExitWidth:F1}), fan {FanCells(lawApex)}; used {apexDistance * sizeX:F0}."));
         Log.Message(System.FormattableString.Invariant(
             $"[LivingLandscapes] Delta region: apex {apexDistance * sizeX:F0} cells up the river from the shore, {(confined ? "where it leaves the high ground that holds it in" : onPlainEdge ? $"where it comes onto the coastal plain ({plainWidth:F0} cells from the sea; no high ground holds it in)" : "where it enters the map (no high ground holds it in, and the coastal plain reaches the map's edge)")}; {raisers.Count} regions raise or lower the ground. Backwater law (not used until world slopes are real): river depth {depth:F2} m, world slope {world.RegionalGradient:0.00000}, backwater length {backwater / 1000f:F1} km, apex at {nodeFraction:F2} of it = {lawApex * sizeX:F0} cells."));
     }
