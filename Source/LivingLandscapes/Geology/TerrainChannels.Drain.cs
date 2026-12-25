@@ -57,7 +57,7 @@ public static partial class TerrainChannels
         // A world river's course falls at the slope its own flow needs (#352): Manning's flow law read from flow to slope, for the
         // real river (its real width, whatever width the landscape scale draws it: issue 388). The landform already climbs along the course at the slope of each reach
         // (LandscapeGenerator, the river's grade), so this cut only keeps the course from stepping uphill over the ground's small
-        // roughness; it uses one slope, that of the tile's largest world river, which is the gentlest any reach has. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
+        // roughness; it uses one slope, that of the tile's largest world river: with the depth relation's shipped exponent (0.30) every reach has that same slope, and above it this is the gentlest any reach has. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
         if (vanillaWidth > 0f)
             worldCourse.Fall = p.Geometry.GradedSlopeOfMapWidth(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
         else

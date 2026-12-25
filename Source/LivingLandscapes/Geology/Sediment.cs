@@ -90,7 +90,9 @@ public class SedimentSettings
     /// is 0.04 sqrt(q) cells wide (<see cref="TerrainChannelSettings.widthPerSqrtDischarge"/>) and a real river 7.2 sqrt(Q) m, so
     /// M = (7.2 / 0.04)^2 = 32,400 (<see cref="Principles.HydraulicGeometry.ModelDischargePerCubicMetre"/>). A model fact, not a
     /// tuning value: it changes only with those two, and is set from them when a map's generation starts
-    /// (<see cref="ChannelGeometry.ModelDischargePerCubicMetre"/>); the value here is the shipped settings' result. Until 2026-12-25 it was 4000, worked out with the depth rule that has since
+    /// (<see cref="ChannelGeometry.ModelDischargePerCubicMetre"/>); the value here is the shipped settings' result. It is listed on the
+    /// Generation tuning page like every number of the tuning, but a value typed there is overwritten when the next map starts:
+    /// change the channel width setting instead. Unit tests and tools that start no map use the value here. Until 2026-12-25 it was 4000, worked out with the depth rule that has since
     /// been replaced by real depths (issue 388); restated together with <see cref="activeShare"/>.
     /// </summary>
     public float dischargePerCubicMetre = 32400f;

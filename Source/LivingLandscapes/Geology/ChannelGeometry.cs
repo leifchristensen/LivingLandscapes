@@ -76,7 +76,10 @@ public sealed class ChannelGeometry
 
     /// <summary>
     /// The width (cells) a channel carrying <paramref name="discharge"/> is drawn: the hydraulic geometry in the model's
-    /// unit, with the coefficient applied in single precision as the terrain code always did (#262).
+    /// unit, with the coefficient applied in single precision as the terrain code always did (#262). This is the width the
+    /// flow alone gives, and it is what the real river (depth, slope, the sediment's water) is read from. The shaping stage
+    /// (TerrainChannels.Shape) draws the channel itself a little differently: the seep is taken off first, and regime
+    /// nudges, noise and a least width are applied.
     /// </summary>
     public float MapWidth(float discharge) =>
         discharge <= 0f ? 0f : widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(discharge, seepLoss: 0.0, widthPerSqrtDischarge: 1.0);

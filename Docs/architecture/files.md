@@ -32,8 +32,8 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/ArtTools/png_min.py` | 3-layers-ground-terrain | `K15` | Small PNG reader and writer used by the art script |
 | `Source/LivingLandscapes.Tests/BeachSandGrainTests.cs` | 2-model-and-rivers | `S10` | Unit tests for beach sand grain size |
 | `Source/LivingLandscapes.Tests/BoundaryMathTests.cs` | 2-model-and-rivers | `R10` | Unit tests for map-edge boundary arithmetic |
-| `Source/LivingLandscapes.Tests/ChannelGeometryTests.cs` | 2-model-and-rivers | `R10` | Unit tests that a river's depth, bed slope and water per cell of width are the same at every landscape scale |
 | `Source/LivingLandscapes.Tests/CanopySunLawsTests.cs` | 4-plants-and-colony | `C18` | Unit tests for canopy sun and shade laws |
+| `Source/LivingLandscapes.Tests/ChannelGeometryTests.cs` | 2-model-and-rivers | `R10` | Unit tests for a river's real depth, bed slope and water at every landscape scale |
 | `Source/LivingLandscapes.Tests/ChannelLawsTests.cs` | 2-model-and-rivers | `R10` | Unit tests for river channel shape laws |
 | `Source/LivingLandscapes.Tests/ClimateFieldTests.cs` | 4-plants-and-colony | `C17` | Unit tests for climate plane fitted across neighbouring tiles |
 | `Source/LivingLandscapes.Tests/CoarseningUnderWeakerWaterTests.cs` | 2-model-and-rivers | `S10` | Unit tests for grain coarsening where water weakens |
@@ -159,8 +159,8 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Gameplay/Ecotone.cs` | 3-layers-ground-terrain | `P14` | Decides the biome per cell on mixed-biome maps |
 | `Source/LivingLandscapes/Gameplay/SlopeMovement.cs` | 4-plants-and-colony | `T21` | Extra walking time for climbing slopes |
 | `Source/LivingLandscapes/Geology/BoundaryMath.cs` | 2-model-and-rivers | `R10` | How much water the map's own channels may carry without a world river |
-| `Source/LivingLandscapes/Geology/ChannelGeometry.cs` | 2-model-and-rivers | `R10` | Reads each drawn channel as the real river it stands for at the landscape scale: real width, depth, bed slope and the water its sediment is worked out from |
 | `Source/LivingLandscapes/Geology/Building_Cliff.cs` | 3-layers-ground-terrain | `K15` | The cliff building placed on the high side of a height step |
+| `Source/LivingLandscapes/Geology/ChannelGeometry.cs` | 2-model-and-rivers | `R10` | Reads a drawn channel as the real river it stands for: real width, depth, bed slope, water |
 | `Source/LivingLandscapes/Geology/CliffDefs.cs` | 3-layers-ground-terrain | `K15` | Handles to the cliff band and cliff steps building definitions |
 | `Source/LivingLandscapes/Geology/CliffPlan.cs` | 3-layers-ground-terrain | `K14` | Plan of where cliffs go and which neighbours are lower |
 | `Source/LivingLandscapes/Geology/CoastMath.cs` | 2-model-and-rivers | `H9` | Conversions that keep the sea as the erosion model's base level |

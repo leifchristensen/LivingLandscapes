@@ -64,6 +64,9 @@ Kept with the master architecture document. Boxes are named by grid reference: r
 - The comment at the top of Geology/TerrainChannels.cs still says the step runs 'three routing passes'; the code runs the laying rounds plus two (five by default) (R10).
 - What a creek is has two answers inside the map river step (TerrainChannels.Drain.cs): the cap on an outside stream's entry uses a river 4 cells wide typed into the code, while the flow scale on tiles without a world river asks the world river flow class (R3 on page 1) for the narrowest river type.
 - The sea-floor depth is worked out twice by the same profile with two different ruggedness values: on the coarse grid with the tile facts' ruggedness (L5 on page 1; LandscapeGenerator.cs) and on map cells with the tile's raw class from the world grid (H9; Coastline.cs).
+- The sediment conversion's water-unit number has two sources: the value typed in the sediment tuning (Sediment.cs, also listed on the tuning page, X1 on page 5) and the value worked out from the channel width setting when a map's model call starts (Z7; LandscapeGenerator.cs with ChannelGeometry.cs), which overwrites the first for every map made in the game. Unit tests and tools that never start a model call use the typed value.
+- The width a channel is drawn has two answers inside the map river step (R10): the river-size reader works it out from the flow alone (ChannelGeometry.cs), while the shaping stage draws the channel with the seep taken off, regime nudges, noise and a least width (TerrainChannels.Shape.cs). Depth and the sediment's water are read from the first.
+- How much water passes a cell gains a fifth figure, used only by the sediment step (S10): the real river's water through the drawn width, the routed flow times real width over drawn width (ChannelGeometry.cs).
 
 ### Not verified
 
@@ -82,6 +85,7 @@ Kept with the master architecture document. Boxes are named by grid reference: r
 - Placement of moved sentences and files follows the version-1 box they were listed under, re-sorted by subject; which fields of the settings block in EnvironmentLayers.xml each box reads was not traced.
 - RiverMetrics.cs and Invariants.cs each serve several boxes (their sentences are spread over H8, H10, RW10, R10, L10, S10); each file is placed once, under RW10 and R10 as the move file says.
 - Checked against version-2 pages 3 and 4 as they stood: page 3 refers to boxes C10, C4 and K9, which do not exist here (the climate wetness figure worked out by hand is in W10, the lake share in L4 on page 1, the sea-stack mask in L9); page 4's H17 names H10 where this page stores the height at H11.
+- The boxes changed for the real-depth change (Z7, H8, RW10, R10, S10) were written from reading the trial merge of main with the landscape-scale and real-depth branches at commit 4fd0f8c; nothing was run in the game, and readers of the routed flow other than depth, bed slope and sediment (bank impact, overbank floods, lake water balance) were not traced.
 
 ## Living Landscapes: Layers, ground and terrain (`pages/3-layers-ground-terrain.workflow.json`)
 
