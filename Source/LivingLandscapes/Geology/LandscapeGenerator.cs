@@ -30,6 +30,12 @@ public class GeologyGenerationExtension : DefModExtension
     public float MapCells(float realMetres, float ratio) => scale.MapMetres(realMetres, tileSpacingMetres, ratio) / cellSize;
 
     /// <summary>
+    /// The longest a length that follows river width is drawn (cells) at the scale the player chose
+    /// (<see cref="LandscapeScaleSettings.FollowingLengthCeiling"/> over <see cref="cellSize"/>).
+    /// </summary>
+    public float FollowingLengthCeilingCells() => scale.FollowingLengthCeiling(tileSpacingMetres, scale.Ratio) / cellSize;
+
+    /// <summary>
     /// Binds the channel geometry to this map (<see cref="TerrainChannelSettings.Geometry"/>): its landscape scale, which the
     /// player can change from one map to the next, and the width its largest world river is drawn. Called when a map's
     /// generation starts.
@@ -40,6 +46,8 @@ public class GeologyGenerationExtension : DefModExtension
         terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
             largestRiverVanillaWidth > 0f ? WorldRiverWidth().Evaluate(largestRiverVanillaWidth) : 0f,
             terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent);
+        // Lengths that follow river width stop at the scale's ceiling (issue 391): bend spacing reads it here.
+        terrainChannels.meander.growth.LongestFollowingLength = FollowingLengthCeilingCells();
         // The sediment conversion's water unit is a model fact that follows the channel width setting (issue 395).
         terrainChannels.sediment.dischargePerCubicMetre = terrainChannels.Geometry.ModelDischargePerCubicMetre;
     }

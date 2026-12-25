@@ -139,4 +139,21 @@ public class LandscapeScaleTests
     {
         Assert.Equal((float)Map(80, 120), LandscapeScale.MapLengthFloat(80f, 30000f, 120f, 8f));
     }
+
+    /// <summary>
+    /// The ceiling on a length that follows river width is a share of the drawn tile (issue 391;
+    /// LandscapeScaleSettings.FollowingLengthCeiling): at 1 : 120 the shipped share of 0.6 is 150 cells, under a huge
+    /// river's natural bend spacing as drawn there (11 widths of 41 cells) and above a river's (11 widths of 10 cells); at
+    /// true scale it is far above a huge river's real bend spacing, so nothing is limited.
+    /// </summary>
+    [Fact]
+    public void AShareOfTheDrawnTileLimitsOnlyRiversShortenedALot()
+    {
+        const double share = 0.6;
+        double atStrongest = share * Map(Tile, 120), atTrueScale = share * Map(Tile, 1);
+        Assert.Equal(150.0, atStrongest, 6);
+        Assert.True(ChannelPlanform.MeanderWavelength(Map(400, 120)) > atStrongest);
+        Assert.True(ChannelPlanform.MeanderWavelength(Map(15, 120)) < atStrongest);
+        Assert.True(ChannelPlanform.MeanderWavelength(Map(400, 1)) < atTrueScale);
+    }
 }
