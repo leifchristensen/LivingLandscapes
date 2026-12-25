@@ -73,26 +73,26 @@ public class SedimentSettings
     /// Calibration constant (the one tuning value of the real units). Plainly: an empirical scale factor for the model budget, not a
     /// measured intermittency. It stands for everything the conversion leaves out: the budget's capacity k q S is a stream-power
     /// index, not a flux, so Bagnold's suspended-load factor u / w_s (10 to 1000 for sand and fines) is dropped, and the model's
-    /// discharge units per m^3/s vary with slope (about 1500 at S = 0.01 against 4000 to 4900 at S = 0.001) while M is one number.
-    /// 1.7e-5 of the Holocene is about 73 days of sustained transport. Fitted once, never per map, so that the 90th percentile of the
+    /// discharge units per m^3/s were taken as one number. Restated 2026-12-25 (owner: "Restate in 396") from 1.7e-5 to 1.377e-4,
+    /// 8.1 times larger, together with <see cref="dischargePerCubicMetre"/> (4000 to 32,400, 8.1 times larger): the deposit
+    /// thickness depends only on their quotient, which is unchanged, so the calibration below still stands. 1.377e-4 of the
+    /// Holocene is about 590 days of sustained transport. Fitted once, never per map, so that the 90th percentile of the
     /// covered ground on the stack's flat maps with a large lowland river lies in the published range of Holocene floodplain
     /// alluvium of lowland rivers, 1 to 3 m of overbank fines (Brown 1997, Alluvial Geoarchaeology, Cambridge University Press,
     /// chapter 2; Notebaert and Verstraeten 2010, Earth-Science Reviews 103, 163-182; both cited from memory). Measured at the layer
     /// 14 review (battery st14-exp3, kappa 15.85 m per budget unit): 90th percentile of covered ground d1 2.61 m, r1 1.58 m,
     /// f1 1.71 m, h1 1.03 m (median 1.65 m).
     /// </summary>
-    public float activeShare = 1.7e-5f;
+    public float activeShare = 1.377e-4f;
 
     /// <summary>
-    /// The model's discharge units per m^3/s (M), as the deposit thickness was calibrated with it. It was worked out with the old
-    /// depth rule (width 0.04 sqrt(q) cells, depth 0.045 q^0.3 m, Manning's speed with n 0.035: Q = u d w of about q / 3800 at a
-    /// channel head and q / 4900 for a 15-cell river at slope 0.001; 4000 the round middle). Since every channel has its real
-    /// depth (issue 388) the model's water is tied to real flow by the width relation alone, w = 7.2 sqrt(Q) against
-    /// 0.04 sqrt(q), which gives M = (7.2 / 0.04)^2 = 32,400. The value is kept because deposit thickness depends only on the
-    /// product of 1 / M and <see cref="activeShare"/>, and that product is what was measured; putting M right needs
-    /// <see cref="activeShare"/> changed with it (about 8 times larger), the owner's decision (issue 395).
+    /// The model's discharge units per m^3/s (M). The model's water is tied to real flow by the width relation alone: a channel
+    /// is 0.04 sqrt(q) cells wide (<see cref="TerrainChannelSettings.widthPerSqrtDischarge"/>) and a real river 7.2 sqrt(Q) m, so
+    /// M = (7.2 / 0.04)^2 = 32,400 (<see cref="Principles.HydraulicGeometry.ModelDischargePerCubicMetre"/>). A model fact, not a
+    /// tuning value: it changes only with those two. Until 2026-12-25 it was 4000, worked out with the depth rule that has since
+    /// been replaced by real depths (issue 388); restated together with <see cref="activeShare"/>.
     /// </summary>
-    public float dischargePerCubicMetre = 4000f;
+    public float dischargePerCubicMetre = 32400f;
 
     /// <summary>Pore fraction of a fresh alluvial deposit, 0.4 (sand and gravel 0.25-0.45, Wu and Wang 2006, J. Hydraulic Engineering 132, 1015-1016).</summary>
     public float porosity = 0.4f;

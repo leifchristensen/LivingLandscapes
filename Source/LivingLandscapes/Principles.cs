@@ -244,6 +244,15 @@ internal static class HydraulicGeometry
     public static float RealDepthForWidthFloat(float width) => (float)RealDepthForWidth(width);
 
     /// <summary>
+    /// The model's discharge units per m^3 / s: a channel is drawn <paramref name="widthPerSqrtDischarge"/> x sqrt(q) wide in the
+    /// model's relative discharge q and a real river is <see cref="RealWidthCoefficient"/> x sqrt(Q) wide, so for the same width
+    /// q / Q = (<see cref="RealWidthCoefficient"/> / widthPerSqrtDischarge)^2.
+    /// </summary>
+    /// <param name="widthPerSqrtDischarge">Width in metres for a model discharge of 1.</param>
+    public static double ModelDischargePerCubicMetre(double widthPerSqrtDischarge) =>
+        widthPerSqrtDischarge <= 0 ? 0 : PrincipleMath.Sq(RealWidthCoefficient / widthPerSqrtDischarge);
+
+    /// <summary>
     /// Mean speed from continuity, u = Q / (w d). The model's Q is relative, so this is only meaningful when Q is in real units.
     /// </summary>
     /// <param name="realDischarge">Q in m^3 / s.</param>
