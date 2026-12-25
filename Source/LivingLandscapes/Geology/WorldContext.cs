@@ -67,7 +67,8 @@ public class WorldContext
     /// <summary>
     /// What the world says about where the river meets the sea (DELTA-MODEL-PLAN.md section 3): whether the tile carries the RiverDelta
     /// feature, how many river links it has, the direction the sea lies in, and the discharge and width the river leaves with.
-    /// Read by the "Delta report" log line and by the feature plan, which lays a delta region only where it is present. Absent (<see cref="RiverMouth.Present"/> false) where no river meets the sea.
+    /// Read by the "Delta report" log line and by the feature plan, which lays a delta region only where it is present; also
+    /// passed to the map river step. Absent (<see cref="RiverMouth.Present"/> false) where no river meets the sea.
     /// </summary>
     public struct RiverMouth
     {

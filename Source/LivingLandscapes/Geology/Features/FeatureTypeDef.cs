@@ -231,9 +231,10 @@ public class FeatureScale
 public class FeatureTypeDef : Def
 {
     /// <summary>
-    /// The order in which regions are turned into ground (owner, 2026-12-25): a region that takes over where it lies (a delta)
-    /// takes over the uplift of regions of its own or an earlier stage only; a region of a later stage is laid on top of it and
-    /// stands in it (isolated rock hills in a delta plain). 0: the broad landforms.
+    /// Which regions a region that takes over where it lies (a delta) takes over from (owner, 2026-12-25, "order of
+    /// operations"): the uplift of regions of its own or a lower stage only; a type of a higher stage keeps its uplift inside
+    /// it and so stands in it (isolated rock hills in a delta plain). Uplift contributions add, so this is not the order the
+    /// regions are placed in. 0: the broad landforms.
     /// </summary>
     public int stage;
 

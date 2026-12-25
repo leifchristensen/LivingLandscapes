@@ -119,7 +119,7 @@ public static class FeatureShapeMath
 
     /// <summary>
     /// Whether a region that takes over where it lies (stage <paramref name="taker"/>) takes over from a region of stage
-    /// <paramref name="other"/>: only from its own or an earlier stage; a later one is laid on top of it.
+    /// <paramref name="other"/>: only from its own or a lower stage; a higher one keeps its uplift inside it.
     /// </summary>
     public static bool TakesOverFrom(int taker, int other) => other <= taker;
 

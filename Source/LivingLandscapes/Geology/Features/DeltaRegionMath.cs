@@ -25,6 +25,12 @@ public static class DeltaRegionMath
     /// <summary>The outermost mouths stay at least this many cells inside the map's edges (owner decision 2026-12-06).</summary>
     public const float EdgeMarginCells = 15f;
 
+    /// <summary>How far a walk looks for the shore from where the rivers meet, in map widths: the erosion model's region round the map.</summary>
+    private const float ShoreSearchWidths = 1.5f;
+
+    /// <summary>How far a walk up the river goes before giving up, in map widths: a bent course across the map and its surroundings is shorter.</summary>
+    private const float CourseWalkWidths = 3f;
+
     /// <summary>Least slope the backwater length divides by: only a guard against a flat or missing slope, far below any river's.</summary>
     private const double SlopeGuard = 1e-7;
 
@@ -56,7 +62,7 @@ public static class DeltaRegionMath
     public static bool TryShore(Vector2 start, Vector2 direction, int sizeX, System.Func<Vector2, bool> isSea, out Vector2 shore)
     {
         float step = 1f / Mathf.Max(1, sizeX);
-        for (float t = 0f; t <= 1.5f; t += step)
+        for (float t = 0f; t <= ShoreSearchWidths; t += step)
         {
             Vector2 at = start + direction * t;
             if (isSea(at))
@@ -95,7 +101,7 @@ public static class DeltaRegionMath
         float step = 1f / Mathf.Max(1, sizeX);
         float last = 0f;
         reachesMap = false;
-        for (float s = 0f; s <= 3f; s += step)
+        for (float s = 0f; s <= CourseWalkWidths; s += step)
         {
             if (!onMap(backAlong(s)))
             {

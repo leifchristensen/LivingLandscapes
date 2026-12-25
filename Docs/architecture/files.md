@@ -177,9 +177,9 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/Features/FeatureConditions.cs` | 1-world-and-plan | `H5` | List of natural conditions a feature type may change |
 | `Source/LivingLandscapes/Geology/Features/FeaturePlan.cs` | 1-world-and-plan | `H5` | Places feature regions on a map and resolves their contributions |
 | `Source/LivingLandscapes/Geology/Features/FeatureRequirements.cs` | 1-world-and-plan | `H5` | World facts a feature type requires before it is planned |
-| `Source/LivingLandscapes/Geology/Features/FeatureShapeMath.cs` | 1-world-and-plan | `H5` | Game-free shapes and smooth falloff of feature regions |
+| `Source/LivingLandscapes/Geology/Features/FeatureShapeMath.cs` | 1-world-and-plan | `H5` | Game-free shapes and smooth falloff of feature regions; a region's mask, its giving way to another region, and its uplift share |
 | `Source/LivingLandscapes/Geology/Features/FeatureSwitches.cs` | 1-world-and-plan | `H5` | Test-run switches that change what feature regions are planned from |
-| `Source/LivingLandscapes/Geology/Features/FeatureTypeDef.cs` | 1-world-and-plan | `H5` | XML definition of a feature type: anchor, placement, contributions |
+| `Source/LivingLandscapes/Geology/Features/FeatureTypeDef.cs` | 1-world-and-plan | `H5` | XML definition of a feature type: anchor, placement, stage, contributions |
 | `Source/LivingLandscapes/Geology/Features/PlannedRegions.cs` | 1-world-and-plan | `H5` | Numbered table of a map's feature regions, handed to layers |
 | `Source/LivingLandscapes/Geology/Features/RegionExpectationMath.cs` | 1-world-and-plan | `H5` | Where a cell lies relative to a feature region, for reports |
 | `Source/LivingLandscapes/Geology/Features/TimeWindow.cs` | 1-world-and-plan | `H5` | When during the erosion run a feature contribution acts |
