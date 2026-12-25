@@ -97,6 +97,12 @@ public class FeatureShape
     /// <summary>Half-width (band, path, ring), radius (area), transition half-width (front) or reach (point, each scatter point).</summary>
     public float size = 0.15f;
 
+    /// <summary>
+    /// A river-mouth region's length up the river from the shore, in widths of the river as drawn on the map (a delta's apex;
+    /// owner 2026-12-25, a tracked rule from the target pictures' 7 to 10 widths). 0: not sized by the river.
+    /// </summary>
+    public float lengthInRiverWidths;
+
     /// <summary>Softness of the edge.</summary>
     public float edge = 0.05f;
 

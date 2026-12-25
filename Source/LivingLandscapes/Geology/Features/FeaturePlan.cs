@@ -224,13 +224,13 @@ public class FeaturePlan
     }
 
     /// <summary>
-    /// A delta (issue #274, owner decision 2026-12-17, option A): the low ground the world river opens onto, from its apex to the
-    /// coast, as far as the lobes the river lays from its apex reach (<see cref="DeltaRegionMath.LobeReach"/>). The apex is where the river leaves the high ground that holds it in (a river cannot divide between walls); with no
-    /// such ground it is where the river's way enters the map. The region is a front across the river there, facing the sea, kept
-    /// where the ground is low (the regions' uplift, graded over the coastal plain as the model grades it, below half), where it
-    /// is land, and <see cref="DeltaRegionMath.EdgeMarginCells"/> inside the map's edges. The backwater law's apex
-    /// (<see cref="Principles.Backwater.AvulsionNodeDistance"/>) is reported, not used, until the world map's river slopes are
-    /// real (then the apex is the law's, pushed out of confinement).
+    /// A delta (issue #274): the low ground the world river opens onto, from its apex to the coast, as far as the lobes the
+    /// river lays from its apex reach (<see cref="DeltaRegionMath.LobeReach"/>). The apex lies the type's number of river widths
+    /// up the river from the shore (owner, 2026-12-25; a tracked rule, <see cref="FeatureShape.lengthInRiverWidths"/>), and no
+    /// farther than where the river leaves the high ground that holds it in (a river cannot divide between walls) or enters the
+    /// map. The region is kept where the ground is low (the regions' uplift, graded over the coastal plain as the model grades
+    /// it, below half), where it is land, and <see cref="DeltaRegionMath.EdgeMarginCells"/> inside the map's edges. The
+    /// backwater law's apex (<see cref="Principles.Backwater.AvulsionNodeDistance"/>) is reported, not used.
     /// </summary>
     private void LayRiverMouth(FeatureTypeDef type, WorldContext world, Map map, GeologyGenerationExtension p)
     {
@@ -283,16 +283,13 @@ public class FeaturePlan
             Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the river's way to the sea does not cross the map.");
             return;
         }
-        // Option 3 (owner, 2026-12-23): where nothing hems the river in, the apex is where it comes onto the low coastal plain the
-        // game makes (CoastMath: the plain's width from the sea), not where it enters the map.
-        bool onPlainEdge = false;
+        // Owner, 2026-12-25: the apex lies a number of the river's drawn widths up the river from the shore (the type's
+        // lengthInRiverWidths, a tracked rule: issue 388's "delta length is a proportion of river width"), and no farther than
+        // where the river leaves the high ground that hems it in, or enters the map (a river cannot divide between walls).
         float highGroundDistance = apexDistance;
-        bool plainEdgeOnMap = DeltaRegionMath.FirstAlong(BackAlong, sizeX, OnMap, f => CellsFromSea(f) >= plainWidth, out float plainEdge);
-        if (!confined && plainEdgeOnMap)
-        {
-            apexDistance = plainEdge;
-            onPlainEdge = true;
-        }
+        float riverWidthCells = p.network.worldRiverWidth.Evaluate(world.RiverExitWidth);
+        apexDistance = DeltaRegionMath.TipDistance(type.shape.lengthInRiverWidths, riverWidthCells, sizeX, highGroundDistance);
+        bool byWidths = apexDistance < highGroundDistance;
         Vector2 apex = BackAlong(apexDistance);
         Vector2 below = BackAlong(Mathf.Max(0f, apexDistance - 1f / sizeX));
         Vector2 seaward = (apexDistance > 0f ? below - apex : exit).normalized;
@@ -338,40 +335,8 @@ public class FeaturePlan
         foreach (FeatureRegion along in regions.Where(r => r.type.shape.placement == Placement.AlongWorldRivers))
             along.reach = (at, warp) => 1f - Below(at, warp);
         regions.Add(delta);
-        // Measurement only (issue #274, the apex decision): the fan each candidate apex would give, in map cells at half strength.
-        int FanCells(float distance)
-        {
-            Vector2 a = BackAlong(distance);
-            float toShore = Mathf.Max((shore - a).magnitude, 1f / sizeX);
-            float[] r = DeltaRegionMath.SeaAlongRays(a, sizeX, DeltaRegionMath.NodeFractionMax * toShore + edge, f => Offshore(f) > 0f);
-            int cells = 0;
-            for (int z = 0; z < sizeZ; z++)
-            {
-                for (int x = 0; x < sizeX; x++)
-                {
-                    var at = new Vector2((x + 0.5f - sizeX * 0.5f) / sizeX, (z + 0.5f - sizeZ * 0.5f) / sizeX);
-                    Vector2 warp = WarpAt(at);
-                    float m = DeltaRegionMath.LobeReach(r, a, at + warp * type.shape.warp, toShore, edge) * (1f - HighGround(at, warp))
-                        * (Offshore(at) > 0f ? 0f : 1f) * InsideEdges(at, warp);
-                    if (m >= FeatureShapeMath.HalfStrength)
-                        cells++;
-                }
-            }
-            return cells;
-        }
-        int landCells = 0;
-        for (int z = 0; z < sizeZ; z++)
-        {
-            for (int x = 0; x < sizeX; x++)
-            {
-                if (offshore(x + 0.5f, z + 0.5f) <= 0f)
-                    landCells++;
-            }
-        }
         Log.Message(System.FormattableString.Invariant(
-            $"[LivingLandscapes] Delta apex candidates (cells up the river from the shore; fan cells at half strength; map land {landCells} cells): high-ground rule {highGroundDistance * sizeX:F0} ({(confined ? "confined" : "map entry")}), fan {FanCells(highGroundDistance)}; coastal plain edge {(plainEdgeOnMap ? (plainEdge * sizeX).ToString("F0", System.Globalization.CultureInfo.InvariantCulture) : "off the map")} (plain width {plainWidth:F0}), fan {(plainEdgeOnMap ? FanCells(plainEdge) : -1)}; backwater law {lawApex * sizeX:F0} (depth {depth:F2} m, slope {world.RegionalGradient:0.000000}, exit width class {world.RiverExitWidth:F1}), fan {FanCells(lawApex)}; used {apexDistance * sizeX:F0}."));
-        Log.Message(System.FormattableString.Invariant(
-            $"[LivingLandscapes] Delta region: apex {apexDistance * sizeX:F0} cells up the river from the shore, {(confined ? "where it leaves the high ground that holds it in" : onPlainEdge ? $"where it comes onto the coastal plain ({plainWidth:F0} cells from the sea; no high ground holds it in)" : "where it enters the map (no high ground holds it in, and the coastal plain reaches the map's edge)")}; {raisers.Count} regions raise or lower the ground. Backwater law (not used until world slopes are real): river depth {depth:F2} m, world slope {world.RegionalGradient:0.00000}, backwater length {backwater / 1000f:F1} km, apex at {nodeFraction:F2} of it = {lawApex * sizeX:F0} cells."));
+            $"[LivingLandscapes] Delta region: apex {apexDistance * sizeX:F0} cells up the river from the shore, {(byWidths ? $"{type.shape.lengthInRiverWidths:0.#} widths of the river's drawn {riverWidthCells:0.#} cells" : confined ? "where it leaves the high ground that holds it in" : "where it enters the map")} (high ground or map entry at {highGroundDistance * sizeX:F0}{(confined ? ", hemmed in" : "")}); {raisers.Count} regions raise or lower the ground. Backwater law (reported, not used): river depth {depth:F2} m, world slope {world.RegionalGradient:0.00000}, backwater length {backwater / 1000f:F1} km, apex at {nodeFraction:F2} of it = {lawApex * sizeX:F0} cells."));
     }
 
     /// <summary>

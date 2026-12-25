@@ -34,6 +34,14 @@ public static class DeltaRegionMath
         tileSpacingMetres <= 0f ? 0f : (float)Principles.Backwater.AvulsionNodeDistance(backwaterMetres, nodeFraction) / tileSpacingMetres;
 
     /// <summary>
+    /// A delta apex's distance up the river from the shore, as a share of the map width: <paramref name="riverWidths"/> widths
+    /// of the river as drawn (<paramref name="riverWidthCells"/>), and no farther than <paramref name="limit"/> (where the
+    /// river leaves the high ground that hems it in, or enters the map).
+    /// </summary>
+    public static float TipDistance(float riverWidths, float riverWidthCells, int sizeX, float limit) =>
+        Mathf.Min(Mathf.Max(0f, riverWidths * riverWidthCells) / Mathf.Max(1, sizeX), limit);
+
+    /// <summary>
     /// The first point from <paramref name="start"/> along <paramref name="direction"/> that is sea, stepping one map cell at a time,
     /// at most one and a half map widths (the erosion model's region round the map). False if there is none.
     /// </summary>
@@ -144,7 +152,7 @@ public static class DeltaRegionMath
     /// The way up the world river from the shore along its bent course (the world river band's pieces, map-width fractions,
     /// entries first and each run downstream, the exit last): from the shore to the exit course's nearest point, up the exit
     /// course to the meeting, then up the first entry course (the main river, as the straight way takes it) to where it comes
-    /// in, and on in that piece's last direction past it. Null if there is no course.
+    /// in, and on in that piece's last direction past it. Null if there is no course, or it has no length from the shore.
     /// </summary>
     public static List<Vector2> UpTheCourse(Vector2 shore, IReadOnlyList<List<Vector2>> course)
     {
@@ -166,6 +174,12 @@ public static class DeltaRegionMath
             for (int i = main.Count - 1; i >= 0; i--)
                 way.Add(main[i]);
         }
+        // A way with no length has no direction to walk on in (the shore lies on the course's only point): there is no course to follow.
+        float length = 0f;
+        for (int i = 1; i < way.Count; i++)
+            length += (way[i] - way[i - 1]).magnitude;
+        if (length <= 1e-6f)
+            return null;
         return way;
     }
 

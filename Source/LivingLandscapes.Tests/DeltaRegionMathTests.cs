@@ -112,4 +112,33 @@ public class DeltaRegionMathTests
         Assert.Null(DeltaRegionMath.UpTheCourse(Vector2.zero, null));
         Assert.Null(DeltaRegionMath.UpTheCourse(Vector2.zero, new List<List<Vector2>>()));
     }
+
+    [Fact]
+    public void TipDistance_IsTheRiverWidthsAsAShareOfTheMap()
+    {
+        Assert.Equal(0.48f, DeltaRegionMath.TipDistance(10f, 12f, 250, limit: 1f), 5);
+        Assert.Equal(0.12f, DeltaRegionMath.TipDistance(10f, 3f, 250, limit: 1f), 5);
+    }
+
+    [Fact]
+    public void TipDistance_IsNoFartherThanTheHighGroundOrTheMapEntry()
+    {
+        Assert.Equal(0.2f, DeltaRegionMath.TipDistance(10f, 24f, 250, limit: 0.2f), 5);
+    }
+
+    [Fact]
+    public void TipDistance_IsAtTheShoreWithNoWidthsOrNoRiver()
+    {
+        Assert.Equal(0f, DeltaRegionMath.TipDistance(0f, 12f, 250, limit: 1f));
+        Assert.Equal(0f, DeltaRegionMath.TipDistance(10f, 0f, 250, limit: 1f));
+    }
+
+    [Fact]
+    public void UpTheCourse_IsNoWayWhenTheShoreLiesOnTheCoursesOnlyUpstreamPoint()
+    {
+        // Test map d03: the rivers meet in the sea, so the shore is the exit course's first point and nothing lies upstream of it.
+        var shore = new Vector2(0.19f, 0.11f);
+        var course = new List<List<Vector2>> { new List<Vector2> { shore, new Vector2(0.11f, 1.25f) } };
+        Assert.Null(DeltaRegionMath.UpTheCourse(shore, course));
+    }
 }
