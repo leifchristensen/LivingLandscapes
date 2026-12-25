@@ -52,7 +52,44 @@ public static class Invariants
         WorldRiverWidth(map, summary);
         WorldDischargeReachesExit(map, summary);
         Accommodation(map, summary);
+        StagesAgree(map, summary);
         TerrainInvariants.Report(map, landform.ToArray(), water?.ToArray(), summary);
+    }
+
+    /// <summary>
+    /// Report only (issue 400, stage 0): how far the landscape model and the map's river step agree about water. The model's
+    /// channel lines against the running water and all water on the finished map, and the hollows each stage kept closed,
+    /// counted inside the map. No pass or fail: it measures, so the two stages can be brought to one water budget.
+    /// </summary>
+    private static void StagesAgree(Map map, StringBuilder summary)
+    {
+        ModelWaterOnMap model = LandscapeGenerator.ModelWater;
+        if (model == null || !GeologicalTerrain.AppliesTo(map) || model.SizeX != map.Size.x || model.SizeZ != map.Size.z)
+            return;
+        int n = model.SizeX * model.SizeZ;
+        var running = new bool[n];
+        var anyWater = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            TerrainDef terrain = map.terrainGrid.TerrainAt(i);
+            running[i] = terrain.IsRiver;
+            anyWater[i] = terrain.IsWater;
+        }
+        var environment = map.GetComponent<MapComponent_Environment>();
+        foreach (string line in StageAgreement.Lines(model, running, anyWater, environment?.PlannedSinks))
+            summary.AppendLine(line);
+        // A world river's width: what the plan gives its course against the channels the map's river step built for its water.
+        RiverSystem rivers = environment?.PlannedRivers;
+        if (rivers == null || rivers.WorldCourseWidths.Count == 0)
+        {
+            summary.AppendLine("stage agreement (report, issue 400): world river width: no world river course on this map");
+            return;
+        }
+        float plannedWidest = rivers.WorldCourseWidths.Max(w => w.planned), plannedMean = rivers.WorldCourseWidths.Average(w => w.planned);
+        var built = rivers.Channels.Where(c => c.VanillaWidth > 0f && c.MainWidth.Count > 0).SelectMany(c => c.MainWidth).ToList();
+        summary.AppendLine(built.Count == 0
+            ? FormattableString.Invariant($"stage agreement (report, issue 400): world river width: planned mean {plannedMean:F1}, widest {plannedWidest:F1} cells along the course; the map's river step built no channel for its water")
+            : FormattableString.Invariant($"stage agreement (report, issue 400): world river width: planned mean {plannedMean:F1}, widest {plannedWidest:F1} cells along the course; the map's channels carrying its water are mean {built.Average():F1}, widest {built.Max():F1} cells{(plannedWidest > 0f ? FormattableString.Invariant($" ({built.Max() / plannedWidest:F2} times the widest planned)") : "")}"));
     }
 
     /// <summary>
