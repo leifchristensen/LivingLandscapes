@@ -142,7 +142,8 @@
     distance to the shore); edge and warp are read: they soften the fan's outline. The river's sediment decides how much of it
     becomes delta. Its own uplift is -1, which takes the strongest background uplift (1) down to the model's floor: a delta lies on ground
     that is not rising (design note section 2), so no hills grow in it. Every region laid before it that changes uplift (valley, bluffs, hills) gives
-    way inside it, so hills form round the delta and not in it (owner 2026-12-25).
+    way inside it, so hills form round the delta and not in it (owner 2026-12-25). Their rock stays: a region that hardens
+    rock still does so inside the delta (owner 2026-12-25, "Keep the rock").
   -->
   <LivingLandscapes.Geology.FeatureTypeDef>
     <defName>LL_Delta</defName>

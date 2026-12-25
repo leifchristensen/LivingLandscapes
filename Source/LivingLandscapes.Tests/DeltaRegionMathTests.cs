@@ -77,6 +77,25 @@ public class DeltaRegionMathTests
     }
 
     [Fact]
+    public void UpliftShare_FadesInsideAndOutsideRatesAlikeWhereAnotherRegionTakesOver()
+    {
+        // A valley: -0.5 inside, 0.8 outside. Whole where nothing takes over; half of each at half reach; nothing at none.
+        Assert.Equal(-0.5f, FeatureShapeMath.UpliftShare(-0.5f, 0.8f, weight: 1f, reach: 1f), 5);
+        Assert.Equal(0.8f, FeatureShapeMath.UpliftShare(-0.5f, 0.8f, weight: 0f, reach: 1f), 5);
+        Assert.Equal(-0.25f, FeatureShapeMath.UpliftShare(-0.5f, 0.8f, weight: 1f, reach: 0.5f), 5);
+        Assert.Equal(0f, FeatureShapeMath.UpliftShare(-0.5f, 0.8f, weight: 0.3f, reach: 0f), 5);
+    }
+
+    [Fact]
+    public void ARegionsRockWeightIsWholeWhereItsUpliftGivesWay()
+    {
+        // The weight read without the reach is what a region's rock is laid with: unchanged inside a delta.
+        var plateau = new RegionShape { kind = ShapeKind.Area, size = 0.3f, edge = 0.01f, reach = (at, warp) => 0f };
+        Assert.Equal(1f, FeatureShapeMath.WarpedWeight(plateau, new Vector2(0.1f, 0f), Vector2.zero, withReach: false), 3);
+        Assert.Equal(0f, FeatureShapeMath.WarpedWeight(plateau, new Vector2(0.1f, 0f), Vector2.zero), 3);
+    }
+
+    [Fact]
     public void ARegionsMaskBoundsItsWeight()
     {
         // The delta's fan, land and map margin reach the weight through the mask: half kept where the mask says half.

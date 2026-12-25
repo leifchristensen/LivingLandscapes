@@ -311,9 +311,9 @@ public class FeaturePlan
             size = longestLobe, edge = edge, warp = type.shape.warp, contributions = type.contributions,
             mask = (at, warp) => Lobe(at, warp) * (Offshore(at) > 0f ? 0f : 1f) * InsideEdges(at, warp),
         };
-        // Inside the delta nothing else shapes the ground: the river no longer runs in its valley between bluffs, and hills
-        // form round the delta, not in it. Every region already laid that changes uplift gives way there (and in the sea in
-        // front of it).
+        // Inside the delta nothing else raises or lowers the ground: the river no longer runs in its valley between bluffs,
+        // and hills form round the delta, not in it. The uplift of every region already laid gives way there (and in the sea
+        // in front of it); its rock stays (owner, 2026-12-25).
         float Below(Vector2 at, Vector2 warp) => delta.WeightAt(at + warp * delta.warp - delta.origin) * Lobe(at, warp);
         List<FeatureRegion> givingWay = regions.Where(r => r.contributions.Any(c => c.condition == Condition.Uplift)).ToList();
         foreach (FeatureRegion other in givingWay)
@@ -471,17 +471,21 @@ public class FeaturePlan
         for (int r = 0; FeatureSwitches.On && r < regions.Count; r++)
         {
             float[] w = weights[r];
-            // Where another region takes over from this one, its whole contribution fades (outside included), not only its weight.
-            float[] reach = null;
+            // Where another region takes over from this one (a delta), its whole uplift contribution fades, outside included.
+            // Its rock does not (owner, 2026-12-25: "Keep the rock"): rock is read with the region's own weight, whole.
+            float[] reach = null, whole = w;
             if (w != null && regions[r].reach != null)
             {
                 reach = new float[w.Length];
+                whole = new float[w.Length];
                 for (int z = 0; z < gz; z++)
                 {
                     for (int x = 0; x < gx; x++)
                     {
                         Vector2 p = mapFraction(x, z);
-                        reach[z * gx + x] = FeatureShapeMath.Reach(regions[r], p, WarpAt(p));
+                        Vector2 warp = WarpAt(p);
+                        reach[z * gx + x] = FeatureShapeMath.Reach(regions[r], p, warp);
+                        whole[z * gx + x] = FeatureShapeMath.WarpedWeight(regions[r], p, warp, withReach: false);
                     }
                 }
             }
@@ -491,13 +495,13 @@ public class FeaturePlan
                 {
                     var values = new float[w.Length];
                     for (int i = 0; i < w.Length; i++)
-                        values[i] = (reach != null ? reach[i] : 1f) * (c.inside * w[i] + c.outside * (1f - w[i]));
+                        values[i] = FeatureShapeMath.UpliftShare(c.inside, c.outside, whole[i], reach != null ? reach[i] : 1f);
                     fields.uplift.Add(new UpliftContribution(values, c.window));
                     fields.upliftRegion.Add(r);
                 }
                 else if (c.condition == Condition.RockArrangement)
                 {
-                    fields.rock.Add(new RockContribution(w, c.operation, c.inside, c.window));
+                    fields.rock.Add(new RockContribution(whole, c.operation, c.inside, c.window));
                     fields.rockRegion.Add(r);
                 }
             }

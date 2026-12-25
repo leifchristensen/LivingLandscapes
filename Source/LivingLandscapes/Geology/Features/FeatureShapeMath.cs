@@ -67,7 +67,8 @@ public class RegionShape
 
     /// <summary>
     /// For a region another one takes over from somewhere (every region that changes uplift, inside a delta), the share
-    /// of the region still present at a map fraction and its warp, 0..1: its weight and its whole contribution fade with it.
+    /// of the region still present at a map fraction and its warp, 0..1: its weight and its whole uplift contribution fade with it;
+    /// its rock does not.
     /// Null where the region is everywhere itself.
     /// </summary>
     public System.Func<Vector2, Vector2, float> reach;
@@ -115,6 +116,14 @@ public static class FeatureShapeMath
             w *= Reach(region, p, warp);
         return w;
     }
+
+    /// <summary>
+    /// A region's uplift contribution at a point: its inside rate where it lies and its outside rate where it does not, by its
+    /// own weight there (<paramref name="weight"/>, without the reach), all of it faded by the share of the region still
+    /// present (<paramref name="reach"/>: 0 where another region has taken over).
+    /// </summary>
+    public static float UpliftShare(float inside, float outside, float weight, float reach) =>
+        reach * (inside * weight + outside * (1f - weight));
 
     /// <summary>The share of a region present at a map fraction (<see cref="RegionShape.reach"/>): 1 where nothing takes over from it.</summary>
     public static float Reach(RegionShape region, Vector2 p, Vector2 warp) =>
