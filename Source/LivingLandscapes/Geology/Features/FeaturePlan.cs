@@ -307,11 +307,11 @@ public class FeaturePlan
         float lawApex = DeltaRegionMath.ApexDistance(backwater, nodeFraction, p.tileSpacingMetres);
 
         float margin = DeltaRegionMath.EdgeMarginCells / sizeX;
-        // The lobes the river lays from its apex each run to the sea, none longer than the law's longest: the delta is the
+        // The lobes the river lays from its apex each run to the sea, none longer than the lobe reach: the delta is the
         // land a lobe crosses, so it widens from the apex to the coast.
         float apexToShore = Mathf.Max((shore - apex).magnitude, 1f / sizeX);
         float edge = type.shape.edge;
-        float[] rays = DeltaRegionMath.SeaAlongRays(apex, sizeX, DeltaRegionMath.NodeFractionMax * apexToShore + edge,
+        float[] rays = DeltaRegionMath.SeaAlongRays(apex, sizeX, DeltaRegionMath.LobeReachFactor * apexToShore + edge,
             f => Offshore(f) > 0f);
         // Read with the region's share of the domain warp, as every region's outline is, so its sides are not ruled lines.
         float Lobe(Vector2 at, Vector2 warp) => DeltaRegionMath.LobeReach(rays, apex, at + warp * type.shape.warp, apexToShore, edge);
@@ -323,15 +323,27 @@ public class FeaturePlan
             return Mathf.Clamp01(((0.5f - margin) - Mathf.Abs(w.x)) / edge) * Mathf.Clamp01(((halfZ - margin) - Mathf.Abs(w.y)) / edge)
                 * (OnMap(at) ? 1f : 0f);
         }
+        // The low ground a lobe crosses, worked out once per point: the delta's own outline and every world-river region that
+        // gives way to it read the same value.
+        var lowFan = new Dictionary<Vector2, float>();
+        float LowFan(Vector2 at, Vector2 warp)
+        {
+            if (!lowFan.TryGetValue(at, out float value))
+            {
+                value = Lobe(at, warp) * (1f - HighGround(at, warp));
+                lowFan[at] = value;
+            }
+            return value;
+        }
         var delta = new FeatureRegion
         {
             type = type, kind = ShapeKind.Area, origin = apex, direction = seaward,
-            size = DeltaRegionMath.NodeFractionMax * apexToShore, edge = edge, warp = type.shape.warp, contributions = type.contributions,
-            mask = (at, warp) => Lobe(at, warp) * (1f - HighGround(at, warp)) * (Offshore(at) > 0f ? 0f : 1f) * InsideEdges(at, warp),
+            size = DeltaRegionMath.LobeReachFactor * apexToShore, edge = edge, warp = type.shape.warp, contributions = type.contributions,
+            mask = (at, warp) => LowFan(at, warp) * (Offshore(at) > 0f ? 0f : 1f) * InsideEdges(at, warp),
         };
         // Below the apex the river no longer runs in its valley between bluffs: it spreads over the delta's low ground (and the
         // sea in front of it). The regions laid along the world rivers give way there; the high ground beside them stays.
-        float Below(Vector2 at, Vector2 warp) => delta.WeightAt(at + warp * delta.warp - delta.origin) * Lobe(at, warp) * (1f - HighGround(at, warp));
+        float Below(Vector2 at, Vector2 warp) => delta.WeightAt(at + warp * delta.warp - delta.origin) * LowFan(at, warp);
         foreach (FeatureRegion along in regions.Where(r => r.type.shape.placement == Placement.AlongWorldRivers))
             along.reach = (at, warp) => 1f - Below(at, warp);
         regions.Add(delta);

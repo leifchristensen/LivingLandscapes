@@ -6,8 +6,9 @@ using Xunit;
 namespace LivingLandscapes.Tests;
 
 /// <summary>
-/// The delta region's apex (issue #274): it is where the world river leaves the high ground that holds it in, found by walking
-/// up the river from the shore. With a bent course the walk follows the bends, so bluffs laid along them are found.
+/// The delta region's apex (issue #274): a number of river widths up the world river from the shore, and no farther than where
+/// the river leaves the high ground that holds it in, found by walking up the river from the shore. With a bent course the
+/// walk follows the bends, so bluffs laid along them are found.
 /// </summary>
 public class DeltaRegionMathTests
 {
@@ -85,25 +86,6 @@ public class DeltaRegionMathTests
         Assert.InRange(beside, 0f, 1f);
         float north = DeltaRegionMath.LobeReach(rays, Vector2.zero, new Vector2(0f, 0.1f), 0.3f, 0.03f);
         Assert.Equal(0f, north, 4);
-    }
-
-    [Fact]
-    public void FirstAlongFindsTheCoastalPlainsInnerEdgeUpTheRiver()
-    {
-        // Shore at the south edge; the plain is 0.3 of the map width deep; the river runs straight north.
-        List<Vector2> way = DeltaRegionMath.UpTheCourse(new Vector2(0f, -0.5f), BentCourse);
-        bool found = DeltaRegionMath.FirstAlong(d => DeltaRegionMath.Along(way, d), Size, OnMap, f => f.y + 0.5f >= 0.3f, out float s);
-        Assert.True(found);
-        Assert.InRange(s, 0.29f, 0.31f);
-    }
-
-    [Fact]
-    public void FirstAlongReportsTheMapsEdgeWhenThePlainReachesIt()
-    {
-        List<Vector2> way = DeltaRegionMath.UpTheCourse(new Vector2(0f, -0.5f), BentCourse);
-        bool found = DeltaRegionMath.FirstAlong(d => DeltaRegionMath.Along(way, d), Size, OnMap, f => false, out float s);
-        Assert.False(found);
-        Assert.InRange(s, 1.29f, 1.31f); // 0.8 up the exit, then 0.5 east along the entry to the east edge
     }
 
     [Fact]

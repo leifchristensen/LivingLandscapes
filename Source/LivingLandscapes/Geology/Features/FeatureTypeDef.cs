@@ -46,7 +46,7 @@ public enum Placement
 
     /// <summary>
     /// Up the world river from where it reaches the shore, widening to the coast (<see cref="DeltaRegionMath"/>): a delta's apex
-    /// sits where the river's backwater ends.
+    /// sits <see cref="FeatureShape.lengthInRiverWidths"/> river widths up the river.
     /// </summary>
     RiverMouth,
 
@@ -99,7 +99,7 @@ public class FeatureShape
 
     /// <summary>
     /// A river-mouth region's length up the river from the shore, in widths of the river as drawn on the map (a delta's apex;
-    /// owner 2026-12-25, a tracked rule from the target pictures' 7 to 10 widths). 0: not sized by the river.
+    /// owner 2026-12-25, a tracked rule from the target pictures' 7 to 10 widths, issue 402). 0 puts the apex at the shore.
     /// </summary>
     public float lengthInRiverWidths;
 

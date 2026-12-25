@@ -5,14 +5,21 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// Where a delta region lies (issue #274), game-free. Positions and lengths are fractions of the map width from the map centre,
-/// as every region is laid. The apex is where the river's backwater ends and it can divide (<see cref="Principles.Backwater"/>);
-/// the real length is shortened to the map as the map stands for one world tile: a world tile's spacing is the map's width.
+/// as every region is laid. The apex lies a number of river widths up the river from the shore (<see cref="TipDistance"/>, a tracked
+/// rule, issue 402), no farther than where the river leaves the high ground that hems it in. The backwater law's apex
+/// (<see cref="Principles.Backwater"/>) is worked out beside it for the log only, with the map standing for one world tile.
 /// </summary>
 public static class DeltaRegionMath
 {
     /// <summary>The avulsion node lies 0.5 to 1.5 backwater lengths from the shore (Jerolmack and Swenson 2007; Ganti et al. 2016).</summary>
     public const float NodeFractionMin = 0.5f;
     public const float NodeFractionMax = 1.5f;
+
+    /// <summary>
+    /// No lobe of the fan is longer than this many times the apex's distance to the shore (owner decision 2026-12-17, design
+    /// note 0c.4). A rule: it was taken from the backwater law's longest reach, which no longer places the apex.
+    /// </summary>
+    public const float LobeReachFactor = 1.5f;
 
     /// <summary>The outermost mouths stay at least this many cells inside the map's edges (owner decision 2026-12-06).</summary>
     public const float EdgeMarginCells = 15f;
@@ -121,34 +128,6 @@ public static class DeltaRegionMath
     }
 
     /// <summary>
-    /// How far up the river from the shore the first point lies where <paramref name="reached"/> holds (for a delta, the inner
-    /// edge of the coastal plain), walking a cell at a time from where the way first lies on the map. False, with the distance to
-    /// where the way leaves the map, if no such point lies on the map. Shares of the map width.
-    /// </summary>
-    public static bool FirstAlong(System.Func<float, Vector2> backAlong, int sizeX, System.Func<Vector2, bool> onMap,
-        System.Func<Vector2, bool> reached, out float distance)
-    {
-        float step = 1f / Mathf.Max(1, sizeX);
-        bool onTheMap = false;
-        distance = 0f;
-        for (float s = 0f; s <= 3f; s += step)
-        {
-            Vector2 at = backAlong(s);
-            if (!onMap(at))
-            {
-                if (onTheMap)
-                    break;
-                continue;
-            }
-            onTheMap = true;
-            distance = s;
-            if (reached(at))
-                return true;
-        }
-        return false;
-    }
-
-    /// <summary>
     /// The way up the world river from the shore along its bent course (the world river band's pieces, map-width fractions,
     /// entries first and each run downstream, the exit last): from the shore to the exit course's nearest point, up the exit
     /// course to the meeting, then up the first entry course (the main river, as the straight way takes it) to where it comes
@@ -241,8 +220,8 @@ public static class DeltaRegionMath
 
     /// <summary>
     /// Whether a lobe from the apex reaches the sea through <paramref name="at"/>, 0..1: a delta is built by lobes the river
-    /// lays from its apex, each running to the shore, and they are no longer than the longest the backwater law allows
-    /// (<see cref="NodeFractionMax"/> times the apex's own distance to the shore, <paramref name="apexToShore"/>). 1 where the
+    /// lays from its apex, each running to the shore, and they are no longer than the lobe reach
+    /// (<see cref="LobeReachFactor"/> times the apex's own distance to the shore, <paramref name="apexToShore"/>). 1 where the
     /// sea lies within that length straight on from the apex, fading over <paramref name="edge"/> beyond it. The sea's distance
     /// is read between the two nearest directions, so the fan's sides change smoothly round the apex instead of in steps.
     /// </summary>
@@ -256,7 +235,7 @@ public static class DeltaRegionMath
             angle += 2f * Mathf.PI;
         float index = angle / (2f * Mathf.PI) * RayCount;
         int k = Mathf.FloorToInt(index) % RayCount;
-        float longest = NodeFractionMax * apexToShore;
+        float longest = LobeReachFactor * apexToShore;
         // Each direction's reach first, then between them: a direction with no sea at all (infinite distance) reaches nothing.
         float Reach(float sea) => float.IsInfinity(sea) ? 0f : 1f - Mathf.Clamp01((sea - longest) / Mathf.Max(edge, 1e-6f));
         return Mathf.Lerp(Reach(rays[k]), Reach(rays[(k + 1) % RayCount]), index - Mathf.Floor(index));
