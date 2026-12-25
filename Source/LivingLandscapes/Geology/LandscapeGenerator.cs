@@ -37,7 +37,8 @@ public class GeologyGenerationExtension : DefModExtension
     /// <param name="largestRiverVanillaWidth">Vanilla's width of the tile's largest world river; 0 without one.</param>
     public void BindChannelGeometry(float largestRiverVanillaWidth) =>
         terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
-            largestRiverVanillaWidth > 0f ? WorldRiverWidth().Evaluate(largestRiverVanillaWidth) : 0f);
+            largestRiverVanillaWidth > 0f ? WorldRiverWidth().Evaluate(largestRiverVanillaWidth) : 0f,
+            terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent);
 
     /// <summary>Width of a world river on the map (cells) by vanilla's width for its class, at the landscape scale.</summary>
     public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(MapCells);

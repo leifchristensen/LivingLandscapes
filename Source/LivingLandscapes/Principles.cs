@@ -186,18 +186,24 @@ internal static class HydraulicGeometry
     /// </summary>
     public const double RealWidthCoefficient = 7.2;
 
-    /// <summary>A real river's mean depth for its discharge, in SI units: d = 0.27 x Q^0.39 (Moody and Troutman 2002).</summary>
+    /// <summary>
+    /// A real river's mean depth for its discharge, in SI units: d = 0.27 x Q^<see cref="RealDepthExponent"/> (Moody and Troutman
+    /// 2002, as quoted by Andreadis, Schumann and Pavelsky 2013). The default; the map's value is set in XML
+    /// (<c>terrainChannels.realDepthCoefficient</c>) and passed to the functions below.
+    /// </summary>
     public const double RealDepthCoefficient = 0.27;
 
     /// <summary>
-    /// Exponent of <see cref="RealDepthCoefficient"/>'s relation. Not verified (issue 398): the value was written from memory as
-    /// Moody and Troutman's, but two sources that quote their relation print 0.30 (Andreadis, Schumann and Pavelsky 2013, Water
-    /// Resources Research, equation 2b: d = 0.27 Q^(0.30 +/- 0.01)); 0.39 is close to Leopold and Maddock's (1953) average of 0.4.
-    /// The original paper has not been read. It matters: with Manning's law at one roughness, 0.39 makes large rivers fall more
-    /// gently than small ones, and 0.30 gives every river the same fall. The depth of every channel on the map
-    /// (<see cref="RealDepthForWidth"/>) and a world river's graded slope use it. Changing it is the owner's decision.
+    /// Exponent of <see cref="RealDepthCoefficient"/>'s relation: 0.30, as Moody and Troutman's relation is quoted by Andreadis,
+    /// Schumann and Pavelsky (2013, Water Resources Research 49, equation 2b: d = 0.27 Q^(0.30 +/- 0.01)); the original paper has
+    /// not been read (issue 398). Until 2026-12-25 this was 0.39, written from memory and close to Leopold and Maddock's (1953)
+    /// average of 0.4; the owner chose 0.30 after seeing both on test maps. The default; the map's value is set in XML
+    /// (<c>terrainChannels.realDepthExponent</c>). The depth of every channel on the map and a world river's graded slope use
+    /// it. With the width exponent 0.5 and one roughness for all rivers, the graded slope goes as Q^(1 - 10 f / 3)
+    /// (<see cref="FlowResistance.GradedSlopeForWidth(double, double, double, double)"/>): at 0.30 every river falls at the same
+    /// rate, a known gap (issue 399: roughness should follow river size or bed grain).
     /// </summary>
-    public const double RealDepthExponent = 0.39;
+    public const double RealDepthExponent = 0.30;
 
     /// <summary>The real discharge (m^3 / s) of a river of this width (m): the inverse of w = <see cref="RealWidthCoefficient"/> x Q^0.5.</summary>
     public static double RealDischargeForWidth(double width) =>
@@ -206,6 +212,23 @@ internal static class HydraulicGeometry
     /// <summary>The mean depth (m) of a real river carrying this discharge (m^3 / s): d = <see cref="RealDepthCoefficient"/> x Q^<see cref="RealDepthExponent"/>.</summary>
     public static double RealDepthForDischarge(double realDischarge) =>
         Depth(realDischarge, RealDepthCoefficient, RealDepthExponent);
+
+    /// <summary>
+    /// The mean depth (m) of a real river of this width (m) with the depth relation given: d = coefficient x Q^exponent, Q the
+    /// river's real discharge (<see cref="RealDischargeForWidth"/>).
+    /// </summary>
+    /// <param name="width">The river's real width (m).</param>
+    /// <param name="depthCoefficient">Depth (m) at a discharge of 1 m^3 / s (default <see cref="RealDepthCoefficient"/>).</param>
+    /// <param name="depthExponent">How fast depth grows with discharge (default <see cref="RealDepthExponent"/>).</param>
+    public static double RealDepthForWidth(double width, double depthCoefficient, double depthExponent) =>
+        Depth(RealDischargeForWidth(width), depthCoefficient, depthExponent);
+
+    /// <summary>
+    /// Float result of <see cref="RealDepthForWidth(double, double, double)"/> for the terrain core: the depth is rounded once and
+    /// then used in single precision, where channel depths are compared with heights (#262).
+    /// </summary>
+    public static float RealDepthForWidthFloat(float width, double depthCoefficient, double depthExponent) =>
+        (float)RealDepthForWidth(width, depthCoefficient, depthExponent);
 
     /// <summary>
     /// The mean depth (m) of a real river of this width (m): its real discharge (<see cref="RealDischargeForWidth"/>) read through
@@ -289,7 +312,9 @@ internal static class FlowResistance
     /// <summary>
     /// The slope a graded river of this width runs at: its real discharge and depth from its width
     /// (<see cref="HydraulicGeometry.RealDischargeForWidth"/>, <see cref="HydraulicGeometry.RealDepthForDischarge"/>) put through
-    /// <see cref="SlopeForDischarge"/>. A wide river needs a gentler slope than a narrow one (S falls about as Q^-0.3).
+    /// <see cref="SlopeForDischarge"/>, with the default depth relation. With width as Q^0.5 and depth as Q^f the slope goes as
+    /// Q^(1 - 10 f / 3): a wider river needs a gentler slope when f is above 0.3, and every river the same slope at 0.3 (the
+    /// default, <see cref="HydraulicGeometry.RealDepthExponent"/>; issue 399).
     /// </summary>
     /// <param name="width">The river's width (m).</param>
     /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
@@ -302,6 +327,24 @@ internal static class FlowResistance
 
     /// <summary>Float result of <see cref="GradedSlopeForWidth"/> for the terrain core (the slope is rounded once, then used in single precision).</summary>
     public static float GradedSlopeForWidthFloat(float width, double manningN) => (float)GradedSlopeForWidth(width, manningN);
+
+    /// <summary>
+    /// The slope a graded river of this width runs at, with the depth relation given (<see cref="GradedSlopeForWidth(double, double)"/>
+    /// with its defaults replaced): real discharge from width, depth = coefficient x Q^exponent, then <see cref="SlopeForDischarge"/>.
+    /// </summary>
+    /// <param name="width">The river's width (m).</param>
+    /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
+    /// <param name="depthCoefficient">Depth (m) at a discharge of 1 m^3 / s.</param>
+    /// <param name="depthExponent">How fast depth grows with discharge.</param>
+    public static double GradedSlopeForWidth(double width, double manningN, double depthCoefficient, double depthExponent)
+    {
+        double q = HydraulicGeometry.RealDischargeForWidth(width);
+        return SlopeForDischarge(q, width, HydraulicGeometry.Depth(q, depthCoefficient, depthExponent), manningN);
+    }
+
+    /// <summary>Float result of <see cref="GradedSlopeForWidth(double, double, double, double)"/> for the terrain core.</summary>
+    public static float GradedSlopeForWidthFloat(float width, double manningN, double depthCoefficient, double depthExponent) =>
+        (float)GradedSlopeForWidth(width, manningN, depthCoefficient, depthExponent);
 
     /// <summary>
     /// The height of a graded alluvial plain at a distance along its river from the river's outlet (Mackin's graded stream): the

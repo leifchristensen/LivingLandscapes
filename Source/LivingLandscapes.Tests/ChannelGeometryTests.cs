@@ -25,19 +25,19 @@ public class ChannelGeometryTests
     private static float Drawn(double realWidth, double ratio) => (float)LandscapeScale.MapLength(realWidth, Tile, ratio, TrueScale);
 
     [Theory]
-    [InlineData(4, 0.17)]
-    [InlineData(15, 0.48)]
-    [InlineData(80, 1.77)]
-    [InlineData(400, 6.20)]
+    [InlineData(4, 0.19)]
+    [InlineData(15, 0.42)]
+    [InlineData(80, 1.145)]
+    [InlineData(400, 3.01)]
     public void ARiverHasItsRealDepthAtEveryScale(double realWidth, double realDepth)
     {
         foreach (double ratio in Ratios)
         {
             ChannelGeometry g = OnHugeRiverTile(ratio);
             float drawn = Drawn(realWidth, ratio);
-            Assert.Equal(realDepth, g.DepthOfMapWidth(drawn), 2);
+            Assert.Equal(realDepth, g.DepthOfMapWidth(drawn), 0.01);
             // The same through the water that draws the channel that wide.
-            Assert.Equal(realDepth, g.Depth(HydraulicGeometry.DischargeForWidthFloat(drawn, K)), 2);
+            Assert.Equal(realDepth, g.Depth(HydraulicGeometry.DischargeForWidthFloat(drawn, K)), 0.01);
         }
     }
 
@@ -127,10 +127,13 @@ public class ChannelGeometryTests
     }
 
     [Fact]
-    public void AWiderDrawnRiverIsDeeperAndFallsMoreGently()
+    public void AWiderDrawnRiverIsDeeper_AndFallsAsTheDepthRelationSays()
     {
+        const double n = FlowResistance.DefaultManningN;
         foreach (double ratio in Ratios)
         {
+            // The default depth relation (exponent 0.30): every river the same fall (issue 399). With 0.39: a wider river a gentler one.
+            var steeper = new ChannelGeometry(K, 1f, Tile, ratio, TrueScale, Drawn(400, ratio), HydraulicGeometry.RealDepthCoefficient, 0.39);
             foreach (ChannelGeometry g in new[] { At(ratio), OnHugeRiverTile(ratio) })
             {
                 // Below, at and beyond a huge river's drawn width.
@@ -139,10 +142,23 @@ public class ChannelGeometryTests
                     if (wide <= narrow)
                         continue;
                     Assert.True(g.DepthOfMapWidth(wide) > g.DepthOfMapWidth(narrow), $"1:{ratio}: {wide} cells is not deeper than {narrow}");
-                    Assert.True(g.GradedSlopeOfMapWidth(wide, FlowResistance.DefaultManningN) < g.GradedSlopeOfMapWidth(narrow, FlowResistance.DefaultManningN));
+                    Assert.Equal(g.GradedSlopeOfMapWidth(narrow, n), g.GradedSlopeOfMapWidth(wide, n), g.GradedSlopeOfMapWidth(narrow, n) * 1e-4f);
+                    Assert.True(steeper.DepthOfMapWidth(wide) > steeper.DepthOfMapWidth(narrow));
+                    Assert.True(steeper.GradedSlopeOfMapWidth(wide, n) < steeper.GradedSlopeOfMapWidth(narrow, n));
                 }
             }
         }
+    }
+
+    [Fact]
+    public void TheDepthRelationIsTheMapsOwn()
+    {
+        // The coefficient and exponent come from the map's tuning (XML), not from a number in the code.
+        var g = new ChannelGeometry(K, 1f, Tile, 120, TrueScale, 0f, depthCoefficient: 0.5, depthExponent: 0.4);
+        Assert.Equal((float)HydraulicGeometry.RealDepthForWidth(6, 0.5, 0.4), g.DepthOfMapWidth(6f));
+        Assert.Equal((float)FlowResistance.GradedSlopeForWidth(6, 0.035, 0.5, 0.4), g.GradedSlopeOfMapWidth(6f, 0.035));
+        // Without one, the default relation of the principles file.
+        Assert.Equal((float)HydraulicGeometry.RealDepthForWidth(6), At(120).DepthOfMapWidth(6f));
     }
 
     [Theory]

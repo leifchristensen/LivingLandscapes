@@ -95,6 +95,20 @@ public class TerrainChannelSettings
     public float minDepth = 0.15f;
 
     /// <summary>
+    /// A real river's mean depth: depth (m) = this x Q^<see cref="realDepthExponent"/>, Q the river's real discharge in m^3 / s
+    /// (the law and the default: <see cref="Principles.HydraulicGeometry.RealDepthForWidth(double, double, double)"/>). The depth
+    /// of every channel on the map and a world river's graded slope use it.
+    /// </summary>
+    public float realDepthCoefficient = (float)Principles.HydraulicGeometry.RealDepthCoefficient;
+
+    /// <summary>
+    /// How fast a real river's depth grows with its discharge (default <see cref="Principles.HydraulicGeometry.RealDepthExponent"/>,
+    /// owner 2026-12-25, issue 398). Above 0.3 a wider river also falls more gently; at 0.3 every river falls at the same rate
+    /// (issue 399).
+    /// </summary>
+    public float realDepthExponent = (float)Principles.HydraulicGeometry.RealDepthExponent;
+
+    /// <summary>
     /// The channel geometry of the map being generated: this tuning's hydraulic geometry at the landscape scale the player
     /// chose, bound by <see cref="GeologyGenerationExtension.BindChannelGeometry"/> before a map's channels are made. Not
     /// set (a unit test, a tool): true scale, the plain hydraulic geometry.
