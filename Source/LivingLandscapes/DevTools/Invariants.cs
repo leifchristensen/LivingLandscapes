@@ -75,8 +75,21 @@ public static class Invariants
             running[i] = terrain.IsRiver;
             anyWater[i] = terrain.IsWater;
         }
-        foreach (string line in StageAgreement.Lines(model, running, anyWater, map.GetComponent<MapComponent_Environment>()?.PlannedSinks))
+        var environment = map.GetComponent<MapComponent_Environment>();
+        foreach (string line in StageAgreement.Lines(model, running, anyWater, environment?.PlannedSinks))
             summary.AppendLine(line);
+        // A world river's width: what the plan gives its course against the channels the map's river step built for its water.
+        RiverSystem rivers = environment?.PlannedRivers;
+        if (rivers == null || rivers.WorldCourseWidths.Count == 0)
+        {
+            summary.AppendLine("stage agreement (report, issue 400): world river width: no world river course on this map");
+            return;
+        }
+        float plannedWidest = rivers.WorldCourseWidths.Max(w => w.planned), plannedMean = rivers.WorldCourseWidths.Average(w => w.planned);
+        var built = rivers.Channels.Where(c => c.VanillaWidth > 0f && c.MainWidth.Count > 0).SelectMany(c => c.MainWidth).ToList();
+        summary.AppendLine(built.Count == 0
+            ? FormattableString.Invariant($"stage agreement (report, issue 400): world river width: planned mean {plannedMean:F1}, widest {plannedWidest:F1} cells along the course; the map's river step built no channel for its water")
+            : FormattableString.Invariant($"stage agreement (report, issue 400): world river width: planned mean {plannedMean:F1}, widest {plannedWidest:F1} cells along the course; the map's channels carrying its water are mean {built.Average():F1}, widest {built.Max():F1} cells ({built.Max() / plannedWidest:F2} times the widest planned)"));
     }
 
     /// <summary>

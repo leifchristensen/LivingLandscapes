@@ -206,6 +206,7 @@ public static class LandscapeGenerator
         GenerationWatch = System.Diagnostics.Stopwatch.StartNew();
         Coastline.OriginalWater = null;
         LastLedger = null;
+        ModelWater = null;
         water = WaterRegimes.Select(map, world);
         int sizeX = map.Size.x, sizeZ = map.Size.z;
         float metresPerModelCell = Mathf.Max(p.erosionCellSize, p.cellSize);
@@ -497,7 +498,9 @@ public static class LandscapeGenerator
             ? entries.Select(e => p.network.worldRiverWidth.Evaluate(e.width)).ToList()
             : Enumerable.Repeat(p.network.worldRiverWidth.Evaluate(world.RiverExitWidth), courseStarts.Count).ToList();
         WorldCourses = WorldCoursesOnMap(courseStarts, courseReceiver, ToMap, sizeX, sizeZ, courseStartWidths, out List<float> courseWidths);
-        ModelWater = ModelWaterOn(channels, modelClosed, gx, gz, originX, originZ, mapCellsPerModelCell, sizeX, sizeZ);
+        // Only a test run (-ll-export) writes the report that reads this; a player's game does not keep it.
+        if (GenCommandLine.CommandLineArgPassed("ll-export"))
+            ModelWater = ModelWaterOn(channels, modelClosed, gx, gz, originX, originZ, mapCellsPerModelCell, sizeX, sizeZ);
         if (entries.Count > 0)
             Log.Message($"[LivingLandscapes] World rivers enter the erosion model at {entries.Count} edge cell(s); " +
                         $"{channels.Count} channels extracted, {channels.Count(c => c.VanillaWidth > 0f)} carrying world rivers.");
@@ -813,7 +816,7 @@ public static class LandscapeGenerator
     /// <summary>
     /// What the model decided about water, on the map's cells, from the last <see cref="Generate"/>: the lines of the channels it
     /// handed on and the hollows it kept closed. For the test-run report that compares the two river stages (issue 400, stage 0);
-    /// generation does not read it.
+    /// generation does not read it. Null outside a test run (-ll-export), and cleared when a generation starts.
     /// </summary>
     public static ModelWaterOnMap ModelWater { get; private set; }
 
