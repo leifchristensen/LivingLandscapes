@@ -140,8 +140,7 @@
     no lobe longer than 1.5 times the apex's distance to the shore, a tracked rule); kept on land and 15 cells inside the map,
     faded in over its soft edge (DeltaRegionMath). The size here is a placeholder (the code sizes the fan from the apex's
     distance to the shore); edge and warp are read: they soften the fan's outline. The river's sediment decides how much of it
-    becomes delta. Its own uplift is -1 (the session's reading of the
-    design note; the owner has not yet confirmed it in those words), which takes the strongest background uplift (1) down to the model's floor: a delta lies on ground
+    becomes delta. Its own uplift is -1 (owner 2026-12-25: "Yes, flat"), which takes the strongest background uplift (1) down to the model's floor: a delta lies on ground
     that is not rising (design note section 2), so no hills grow in it. Every region laid before it that changes uplift (valley, bluffs, hills) gives
     way inside it, so hills form round the delta and not in it (owner 2026-12-25). Their rock stays: a region that hardens
     rock still does so inside the delta (owner 2026-12-25, "Keep the rock"). Order of operations (stage): the delta is stage 1
