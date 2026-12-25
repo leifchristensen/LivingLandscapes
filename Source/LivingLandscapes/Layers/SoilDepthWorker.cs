@@ -27,11 +27,11 @@ public class SoilDepthWorker : EnvironmentLayerWorker
         float[] soil = SoilModel.SoilDepth(slope, area, cellSize, p, context.Get(EnvironmentLayerDefOf.LL_RockStrength));
 
         // How much rock shows is what the slopes, the drainage and the rock give: nothing shifts the soil toward a share of
-        // rock per hilliness (owner 2026-12-25, issue #309). The share is logged so maps can be compared.
+        // rock per hilliness (owner 2026-12-25, issue #309). The share is measured here only for the log, so maps can be compared.
         if (StageFor(context.Map) == GenerationStage.Elevation)
         {
             float rockShare = Share(soil, context, cellSize, p, Coastline.SeaCells(context.Map));
-            Log.Message($"[LivingLandscapes] Rock share on {context.Map} ({context.Map.TileInfo.HillinessForElevationGen}): {rockShare:P0} of the land stands as mountain rock.");
+            Log.Message($"[LivingLandscapes] Rock share on {context.Map} ({context.Map.TileInfo.HillinessForElevationGen}): {rockShare:P0} of the land would stand as mountain rock, before river deposits and passes.");
         }
         // Alluvium is soil the rivers laid down: floodplains, levees and bars are deep ground.
         float[] alluvium = context.Get(EnvironmentLayerDefOf.LL_Alluvium);
