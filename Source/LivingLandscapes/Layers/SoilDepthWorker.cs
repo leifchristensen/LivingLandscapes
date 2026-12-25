@@ -26,40 +26,12 @@ public class SoilDepthWorker : EnvironmentLayerWorker
         float[] area = Drainage.Of(context).Area;
         float[] soil = SoilModel.SoilDepth(slope, area, cellSize, p, context.Get(EnvironmentLayerDefOf.LL_RockStrength));
 
-        FloatRange share = p.RockShareFor(context.Map.TileInfo.HillinessForElevationGen);
-        if (StageFor(context.Map) == GenerationStage.Elevation && share.max > 0f)
+        // How much rock shows is what the slopes, the drainage and the rock give: nothing shifts the soil toward a share of
+        // rock per hilliness (owner 2026-12-25, issue #309). The share is measured here only for the log, so maps can be compared.
+        if (StageFor(context.Map) == GenerationStage.Elevation)
         {
-            bool[] sea = Coastline.SeaCells(context.Map);
-            float target = share.RandomInRange;
-            float before = Share(soil, context, cellSize, p, sea);
-            string how;
-            if (before > share.max)
-            {
-                // Too steep for the tile: soil would have to stay on steeper ground. Raise the bare-rock slope until the share fits.
-                // (An even shift cannot do it: bare faces have no soil to lose, and they all turn to soil at once.)
-                float[] rockStrength = context.Get(EnvironmentLayerDefOf.LL_RockStrength);
-                float low = 1f, high = 8f;
-                for (int step = 0; step < 12; step++)
-                {
-                    float mid = (low + high) / 2f;
-                    float[] trial = SoilModel.SoilDepth(slope, area, cellSize, p, rockStrength, mid);
-                    if (Share(trial, context, cellSize, p, sea) > target)
-                        low = mid;
-                    else
-                        high = mid;
-                }
-                soil = SoilModel.SoilDepth(slope, area, cellSize, p, rockStrength, high);
-                how = $"bare-rock slope x{high:0.0#}";
-            }
-            else if (before < share.min)
-            {
-                float[] exposure = SoilModel.Exposure(slope, context.Get(EnvironmentLayerDefOf.LL_RockStrength), context.SizeX, context.SizeZ, p);
-                float shift = SoilModel.CalibrateRock(soil, context.SizeX, context.SizeZ, cellSize, p, target, sea, exposure);
-                how = $"soil shifted {shift:+0.00;-0.00} m";
-            }
-            else
-                how = "kept";
-            Log.Message($"[LivingLandscapes] Rock share on {context.Map} ({context.Map.TileInfo.HillinessForElevationGen}): the erosion model gave {before:P0}, the tile's range is {share.min:P0} to {share.max:P0}; {how} for {target:P0}.");
+            float rockShare = Share(soil, context, cellSize, p, Coastline.SeaCells(context.Map));
+            Log.Message($"[LivingLandscapes] Rock share on {context.Map} ({context.Map.TileInfo.HillinessForElevationGen}): {rockShare:P0} of the land would stand as mountain rock, before river deposits and passes.");
         }
         // Alluvium is soil the rivers laid down: floodplains, levees and bars are deep ground.
         float[] alluvium = context.Get(EnvironmentLayerDefOf.LL_Alluvium);
