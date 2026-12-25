@@ -1,0 +1,241 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Living Landscapes: Shared by many stages",
+  "subtitle": "Not a sequence: what many stages share. A row is one thing on the map; a box is a stage that writes it. Two boxes in a row: worked out more than once. Click a box for what it reads and writes.",
+  "output": "Docs/architecture/out/5-shared.html",
+  "quality_profile": "standard",
+  "parentHref": "index.html",
+  "legend": {
+   "entries": {
+    "external": {
+     "label": "The game's own step"
+    },
+    "backend": {
+     "label": "A step of the mod"
+    },
+    "security": {
+     "label": "World rivers only"
+    },
+    "cloud": {
+     "label": "Settings and data"
+    },
+    "frontend": {
+     "label": "Something a person looks at"
+    }
+   }
+  }
+ },
+ "lanes": [
+  {
+   "id": "X",
+   "label": "X  Shared by many stages"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "Player options and tuning",
+   "fromCol": 0,
+   "toCol": 0
+  },
+  {
+   "id": "p1",
+   "label": "The equations file",
+   "fromCol": 1,
+   "toCol": 1
+  },
+  {
+   "id": "p2",
+   "label": "Shared toolboxes",
+   "fromCol": 2,
+   "toCol": 2
+  },
+  {
+   "id": "p3",
+   "label": "Overlay framework and developer menu",
+   "fromCol": 3,
+   "toCol": 3
+  },
+  {
+   "id": "p4",
+   "label": "Test-run driver and exports",
+   "fromCol": 4,
+   "toCol": 4
+  },
+  {
+   "id": "p5",
+   "label": "Build, texts and shared tests",
+   "fromCol": 5,
+   "toCol": 5
+  }
+ ],
+ "mainPath": [
+  "X1",
+  "X6"
+ ],
+ "nodes": [
+  {
+   "id": "X1",
+   "lane": "X",
+   "col": 0,
+   "type": "cloud",
+   "label": "X1 Options and tuning",
+   "sublabel": "plus the list of layers",
+   "explanation": "Reads nothing. Also worked out at: nowhere else. First, seven player options the game keeps in the mod's config file: scattered ruins, plant ecology on or off and its strength, slower walking uphill, the landscape scale, hours before a large fire brings rain, and when a new world gets extra tributaries. Second, tuning overrides: at start-up, after XML loads, the mod finds every number, switch and range in the geology tuning block, remembers the XML value as the default, then writes the saved overrides (and a launch argument's) into the live values for the next map. The settings window edits both. Third, the XML list of 27 of the 29 per-cell layers; the two river sediment layers sit in Sediment.xml (S12).",
+   "width": 165,
+   "detail": "Runs: the game's settings window; a start-up step after XML loads.\n\nReads:\n- tuning values written in the layer XML (passed directly)\n- launch argument -ll-tune, test runs only (passed directly)\n- launch argument -ll-scale, test runs only (passed directly)\n\nWrites: Seven saved player options, a saved table of tuning overrides, the live tuning object, and 27 of the 29 map layers.\n\nResult held as: saved field.\n\nAlso worked out at: nowhere else.\n\nUsed by: Options: stages 2, 5, 7, 10, 12, 18 and 21 read them. Tuning: the height, river and sediment stages 5 to 11. Layer list: every stage from 8 to 22 that fills, reads, draws or saves a layer.\n\nWhat happens: First, seven player options the game keeps in the mod's config file: scattered ruins, plant ecology on or off and its strength, slower walking uphill, the landscape scale, hours before a large fire brings rain, and when a new world gets extra tributaries. Second, tuning overrides: at start-up, after XML loads, the mod finds every number, switch and range in the geology tuning block, remembers the XML value as the default, then writes the saved overrides (and a launch argument's) into the live values for the next map. The settings window edits both. Third, the XML list of 27 of the 29 per-cell layers; the two river sediment layers sit in Sediment.xml (S12).\n\nData it reads:\n- The seven player options with their defaults, and the table of tuning overrides kept as text by the value's path (LivingLandscapesSettings.cs)\n- The landscape scale's values in one XML block: longest length drawn at real size, the slider's far end, its default (LandscapeScaleSettings.cs)\n- Scale of the next map: test switch, else player's choice, else XML default; read at each use, not saved with the map (LandscapeScaleSettings.cs)\n- The list of 27 of the 29 layers: for each, its code, the layers it needs first, bits per cell, unit and overlay style (EnvironmentLayers.xml)\n- Eleven tuning blocks hang on layers in the same file; each block's values are listed under the stage box that reads them (EnvironmentLayers.xml)\n- Five layers are marked as worked out only on demand: developer views that are never saved (EnvironmentLayers.xml)\n- The data class for one layer, which also reports a layer with no code to fill it as a configuration error (EnvironmentLayerDef.cs)\n- Named handles that let code refer to a layer without spelling its name as text (EnvironmentLayerDefOf.cs)\n\nChecked by:\n- At start-up the log states how many values can be tuned and how many are overridden by the settings or the launch argument (Tuning.cs)\n- An override that no longer reads as a number or switch is skipped, and the value stays at its XML default (Tuning.cs)\n\nViews of it:\n- The mod's settings page: the seven options as tick boxes, sliders and one three-way button (drawn in LivingLandscapesMod.cs, a stage 1 file)\n- The tuning page in the same window: every tunable value by group, with a filter, its XML default and a reset (TuningPanel.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Settings/LivingLandscapesSettings.cs",
+     "label": "The seven options and the override table"
+    },
+    {
+     "path": "Source/LivingLandscapes/Settings/Tuning.cs",
+     "label": "Overrides found and applied at start"
+    },
+    {
+     "path": "1.7/Defs/EnvironmentLayerDefs/EnvironmentLayers.xml",
+     "label": "27 layers and their tuning blocks"
+    }
+   ]
+  },
+  {
+   "id": "X2",
+   "lane": "X",
+   "col": 1,
+   "type": "backend",
+   "label": "X2 The equations",
+   "sublabel": "one file of natural laws",
+   "explanation": "Reads nothing. Also worked out at: nowhere else. The single home of the natural-law equations: one file of about 3,200 lines in 40 groups (two of helpers and constants, 37 of natural laws, one map law). In file order: river size, water speed, momentum, energy, bank stress, backwater, junctions, bends and the drainage network; then erosion by streams, soil creep, rock strength, slope stability, soil production, sediment carrying and the sediment budget, sea level and river mouths; then the water balance, ground wetness, sun, local climate, cold death and light under a canopy; then plant fitness, seed spread, competition, succession and fire; then walking on slopes and feature processes; last, the landscape scale.",
+   "width": 165,
+   "detail": "Runs: none: only runs when a stage or a unit test calls a law.\n\nReads:\n- plain numbers from the calling stage (passed directly)\n- tuning values from the XML data (passed directly)\n\nWrites: Nothing on the map by itself: each law returns a number to the stage that called it.\n\nResult held as: returned value.\n\nAlso worked out at: nowhere else.\n\nUsed by: About 50 files of the mod call it: world and plan (stages 2 to 6), landscape model and rivers (7 to 10, most of all 10), layers and ground (12 to 14), plants, climate and walking (17, 18, 21).\n\nWhat happens: The single home of the natural-law equations: one file of about 3,200 lines in 40 groups (two of helpers and constants, 37 of natural laws, one map law). In file order: river size, water speed, momentum, energy, bank stress, backwater, junctions, bends and the drainage network; then erosion by streams, soil creep, rock strength, slope stability, soil production, sediment carrying and the sediment budget, sea level and river mouths; then the water balance, ground wetness, sun, local climate, cold death and light under a canopy; then plant fitness, seed spread, competition, succession and fire; then walking on slopes and feature processes; last, the landscape scale.\n\nUnit tests:\n- The unit tests compile this file directly; each law's tests are listed under the stage box that calls the law\n- Tests of laws that serve several stages, or that no stage calls yet, are listed under build, texts and shared tests (X6)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Principles.cs",
+     "label": "All natural-law equations"
+    }
+   ]
+  },
+  {
+   "id": "X3",
+   "lane": "X",
+   "col": 2,
+   "type": "backend",
+   "label": "X3 Grid toolbox",
+   "sublabel": "work on a grid of cells",
+   "explanation": "Reads nothing. Also worked out at: nowhere else. The shared toolbox for work on a grid with one number per cell. It offers: blur, and blur that skips masked cells; distance from each cell to the nearest source cell; filling closed hollows up to their spill level, or cutting a way out of them; how much upslope ground drains through each cell, shared over several downhill neighbours; each cell's steepest downhill neighbour; slope and facing direction; numbering connected groups of cells; visiting neighbours; counting strips. Grids come in and go out as plain arrays with a width and a height, with no game types, so the unit tests compile this file too.",
+   "width": 165,
+   "detail": "Runs: none: called directly by stages, checks and layer code.\n\nReads:\n- a grid of numbers from the calling stage (passed directly)\n- bell curve and downhill share (X2) (passed directly)\n\nWrites: Nothing on the map by itself: each tool returns a new grid, or changes the grid it was handed, for the caller.\n\nResult held as: returned value.\n\nAlso worked out at: nowhere else.\n\nUsed by: 36 files of the mod: the landscape model, coast and map river step (stages 7, 9, 10), layers and ground (12, 13, 14), plant layers (17), local climate (21), and the map checks of those stages.\n\nWhat happens: The shared toolbox for work on a grid with one number per cell. It offers: blur, and blur that skips masked cells; distance from each cell to the nearest source cell; filling closed hollows up to their spill level, or cutting a way out of them; how much upslope ground drains through each cell, shared over several downhill neighbours; each cell's steepest downhill neighbour; slope and facing direction; numbering connected groups of cells; visiting neighbours; counting strips. Grids come in and go out as plain arrays with a width and a height, with no game types, so the unit tests compile this file too.\n\nUnit tests:\n- The toolbox's own tests (GridMathTests.cs) are listed under build, texts and shared tests (X6)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/GridMath.cs",
+     "label": "Blur, distance, hollow fill, flow, slope"
+    }
+   ]
+  },
+  {
+   "id": "X4",
+   "lane": "X",
+   "col": 3,
+   "type": "frontend",
+   "label": "X4 Overlays, dev menu",
+   "sublabel": "what a person turns on",
+   "explanation": "Reads nothing. Also worked out at: nowhere else. What a player or developer switches on to see the mod's data. A patch on the game's row of view buttons (lower right of a map) adds one button per layer that has overlay settings; developer layers appear once the map has their inputs. A switched-on layer is read from the map's layer store and drawn as a colour fill with contour lines, or as arrows when it is a direction, with a legend; several can be on at once. Nothing shown is saved. Four developer menu actions export the layers, recompute them, choose the plant species for the fitness view, and show one feature region. In developer mode the world map's tile tab shows the world seed.",
+   "width": 165,
+   "detail": "Runs: patches on the game's view buttons and world tile tab.\n\nReads:\n- any layer of the map's layer store (saved layer)\n- developer layers worked out on demand (unsaved shared state)\n- the feature regions planned at stage 5 (unsaved shared state)\n- the world's seed and settings (world save)\n\nWrites: Nothing on the map: coloured fills, contour lines, arrows and a legend on screen, and replay arguments on the clipboard.\n\nResult held as: not kept.\n\nAlso worked out at: nowhere else.\n\nUsed by: Shows the result of every stage that fills a layer (8 to 20). The developer actions re-run the layer stages (12, 17) and start the export of X5.\n\nWhat happens: What a player or developer switches on to see the mod's data. A patch on the game's row of view buttons (lower right of a map) adds one button per layer that has overlay settings; developer layers appear once the map has their inputs. A switched-on layer is read from the map's layer store and drawn as a colour fill with contour lines, or as arrows when it is a direction, with a legend; several can be on at once. Nothing shown is saved. Four developer menu actions export the layers, recompute them, choose the plant species for the fitness view, and show one feature region. In developer mode the world map's tile tab shows the world seed.\n\nData it reads:\n- Overlay settings per layer: colour ramp, contour step, thicker labelled lines, flat colour bands, named classes (OverlayProperties.cs)\n- Each layer's own overlay settings are written in the list of layers (EnvironmentLayers.xml, X1)\n\nViews of it:\n- One button per layer in the map's lower right corner, each showing or hiding its layer (Patch_PlaySettings_DoPlaySettingsGlobalControls.cs)\n- A layer drawn as a colour fill with contour lines and a legend, with feature region outlines where the layer has them (EnvironmentOverlay.cs)\n- A direction layer drawn as a field of arrows (VectorFieldRenderer.cs)\n- Contour lines traced through a grid of cell values and baked into a few meshes, so thousands draw quickly (ContourTracer.cs, LineMeshBuilder.cs)\n- Fixed height bands on round multiples of the band height, coloured from a seven-colour palette (TopologyBandMath.cs)\n- The button icons, loaded once (OverlayTextures.cs)\n- Developer menu: export the layers, recompute them, choose the species for the fitness view, show one feature region (EnvironmentDebugActions.cs)\n- The world tile tab shows the world seed in developer mode; a click copies arguments that replay it (Patch_WITab_Terrain_ListMiscDetails.cs)\n\nUnit tests:\n- The colour band arithmetic's tests (TopologyBandMathTests.cs) are listed under build, texts and shared tests (X6)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Overlay/EnvironmentOverlay.cs",
+     "label": "Draws the toggled layers"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_PlaySettings_DoPlaySettingsGlobalControls.cs",
+     "label": "One button per overlay layer"
+    },
+    {
+     "path": "Source/LivingLandscapes/DevTools/EnvironmentDebugActions.cs",
+     "label": "Four developer menu actions"
+    }
+   ]
+  },
+  {
+   "id": "X5",
+   "lane": "X",
+   "col": 4,
+   "type": "backend",
+   "label": "X5 Test-run driver",
+   "sublabel": "and the export folder",
+   "explanation": "Reads nothing. Also worked out at: nowhere else. What turns a game start into an automatic test run; idle without launch arguments. At start the log names the folder, branch and commit running. Patches on the game's quick-test start replace its random choices: the seed, the world's settings, then the tile, biome, climate, coast, rivers and map size, with log notes where a forced tile differs. After the game's plant step the driver queues, in order: world reports, the export, the plant benchmark, a cliff check, then a save-and-reload check or a timed quit. The export writes every layer as a picture, a hash of heights, water and terrain, the checks of the stages, a summary and a log.",
+   "width": 165,
+   "detail": "Runs: patches on the game's quick-test start; after the plant step.\n\nReads:\n- launch arguments starting with -ll- (passed directly)\n- every layer of the finished map (saved layer)\n- the placed terrain and the flow grid (the game's own grid)\n- river energy lines from stage 10 (unsaved shared state)\n- each stage's check and report lines (passed directly)\n\nWrites: A folder of files outside the save: one picture per layer, a terrain picture, a summary, river metrics and a log.\n\nResult held as: not kept.\n\nAlso worked out at: nowhere else.\n\nUsed by: Every stage: it forces the inputs of stages 2 to 4 (seed, world settings, tile facts), then after stage 19 collects the layers, checks and reports of stages 2 to 22 into one folder.\n\nWhat happens: What turns a game start into an automatic test run; idle without launch arguments. At start the log names the folder, branch and commit running. Patches on the game's quick-test start replace its random choices: the seed, the world's settings, then the tile, biome, climate, coast, rivers and map size, with log notes where a forced tile differs. After the game's plant step the driver queues, in order: world reports, the export, the plant benchmark, a cliff check, then a save-and-reload check or a timed quit. The export writes every layer as a picture, a hash of heights, water and terrain, the checks of the stages, a summary and a log.\n\nData it reads:\n- Launch arguments that fix the test world's seed, coverage, rainfall, temperature, population and pollution (Patch_WorldGenerator_GenerateWorld.cs)\n- Launch arguments that choose the start tile and map size and force its biome, climate, coast and rivers (Patch_Root_Play_SetupForQuickTestPlay.cs)\n- A launch argument that makes the start map generate the way the game generates a caravan camp (Patch_Settlement_CampGenerator.cs)\n\nChecked by:\n- Names the running build in the log and in every summary: mod folder, branch, commit and a hash of the loaded library (BuildStamp.cs)\n- Writes a short hash of both height layers, the surface water and every cell's terrain, so two runs can be compared (LayerImageExporter.cs)\n- Writes each layer's lowest and highest value, and the height range of dry ground, into the summary (LayerImageExporter.cs)\n- Calls the stages' map checks and reports in a fixed order and joins their lines into one summary file (LayerImageExporter.cs)\n- Save-and-reload check: saves, loads, then reports plant count, the plant ecology rebuilt, and flowing water cells with a direction (TestRun.cs)\n- Cliff check: logs what stepping into a cliff cell costs a colonist, then walks one up and down a cliff and logs the time (TestRun.cs)\n- Flow check: counts flowing-water pixels that have a direction in the texture the game animates water with (TestRun.cs)\n- Warns when a forced tile feature was replaced, and notes when one river link makes a river that starts on the map (ForcedTileNotes.cs)\n- Copies this run's errors, warnings and the mod's own log lines into a log file beside the summary (LayerImageExporter.cs)\n- Writes the landscape scale the map was made at into the flags line of every summary (LayerImageExporter.cs)\n\nViews of it:\n- One picture per layer in its overlay colours, water tinted blue, north up; with one argument also the raw numbers (LayerImageExporter.cs)\n- A plain picture of the map: rock by type, water, cliffs and ground by kind, one block per cell (LayerImageExporter.cs)\n- One picture of the whole map drawn by the game's own renderer at a clear noon with fog lifted; taken last in a run (MapRenderExporter.cs)\n- Before a timed quit the camera shows the whole map for some seconds, so a person watching can judge it (TestRun.cs)\n\nUnit tests:\n- The forced-tile notes' tests (ForcedTileNotesTests.cs) are listed under build, texts and shared tests (X6)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/DevTools/TestRun.cs",
+     "label": "Queues exports, benchmark, reload, quit"
+    },
+    {
+     "path": "Source/LivingLandscapes/DevTools/LayerImageExporter.cs",
+     "label": "Writes pictures, summary and log"
+    },
+    {
+     "path": "Source/LivingLandscapes/Patches/Patch_Root_Play_SetupForQuickTestPlay.cs",
+     "label": "Forces seed, tile and tile facts"
+    }
+   ]
+  },
+  {
+   "id": "X6",
+   "lane": "X",
+   "col": 5,
+   "type": "backend",
+   "label": "X6 Build, texts, tests",
+   "sublabel": "projects, shared tests",
+   "explanation": "Reads nothing. Also worked out at: nowhere else. How the mod and its tests are built, and the files the game reads that are not code. The mod's project compiles against the installed game's own libraries, found through a folder setting, and the Harmony patch library, and builds one library straight into the mod's assembly folder. The test project does not reference the mod: it links 58 source files one by one by path, all free of game types, so tests run without the game; two small files stand in for the few engine and game types those files mention. About.xml names the mod, the game version, the Harmony dependency and the load order. One English file holds the on-screen text.",
+   "width": 165,
+   "detail": "Runs: none: the build tools and the game's mod loader read these.\n\nReads:\n- 58 source files of the mod, by path (passed directly)\n- three plant XML files, copied for tests (passed directly)\n\nWrites: Nothing on the map: the mod's one library in its assembly folder, and a test program that runs without the game.\n\nResult held as: not kept.\n\nAlso worked out at: nowhere else.\n\nUsed by: The whole mod. The shared tests guard the equations file (X2), the grid toolbox (X3), the overlay colour bands (X4) and the test-run driver's notes (X5).\n\nWhat happens: How the mod and its tests are built, and the files the game reads that are not code. The mod's project compiles against the installed game's own libraries, found through a folder setting, and the Harmony patch library, and builds one library straight into the mod's assembly folder. The test project does not reference the mod: it links 58 source files one by one by path, all free of game types, so tests run without the game; two small files stand in for the few engine and game types those files mention. About.xml names the mod, the game version, the Harmony dependency and the load order. One English file holds the on-screen text.\n\nData it reads:\n- The mod's name, the supported game version 1.7, the Harmony dependency, and loading after Harmony and Realistic Planets 2 (About.xml)\n- English text for the settings, overlay buttons and messages of every stage (Languages/English/Keyed/LivingLandscapes.xml)\n- The mod project: game libraries from the install folder, never copied; output straight into the mod's assembly folder (LivingLandscapes.csproj)\n- The test project: 58 linked source files, three plant XML files copied beside the tests, and the xunit test packages (LivingLandscapes.Tests.csproj)\n- Stand-ins for the few engine and game types the linked files mention, so no game library is needed (UnityShim.cs, VerseShim.cs)\n\nChecked by:\n- The mod's build stops with one clear message when the game is not found at the configured folder (LivingLandscapes.csproj)\n\nUnit tests:\n- Tests the grid toolbox by its promises: blur keeps a flat field flat and stays in range; distances are exact next to a source (GridMathTests.cs)\n- Tests that filled hollows leave every cell a downhill way out, nothing is lowered, and cutting a way out leaves no pits (GridMathTests.cs)\n- Tests that every cell's water reaches some outlet, flow grows downslope, and slope and facing match a tilted plane (GridMathTests.cs)\n- Holds shared equations of water, erosion, rock and soil to the old in-place formulas, demanding identical bits (SharedEquationsPhysicalTests.cs)\n- Tests the water energy laws: speed lost in a turn, friction slope, how a grain travels, mud settled over flooded ground (FlowEnergyTests.cs)\n- Tests how far a river mouth's front advances for a volume of sediment, its width and the water it fills (MouthLawsTests.cs)\n- Tests the overlay's height bands: fixed 25 metre bands on round multiples, seven colours stretched for taller maps (TopologyBandMathTests.cs)\n- Tests the log notes for forced test tiles: why a forced river delta or other tile feature was replaced (ForcedTileNotesTests.cs)\n- Tests the landscape scale law: true scale shortens nothing, small features keep their size, a world tile drawn at the ratio (LandscapeScaleTests.cs)\n- Tests which scale applies: the default until the player chooses; a choice outside the slider is brought back to its ends (LandscapeScaleTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes.Tests/LivingLandscapes.Tests.csproj",
+     "label": "Test project: linked source files"
+    },
+    {
+     "path": "Source/LivingLandscapes/LivingLandscapes.csproj",
+     "label": "Mod project"
+    },
+    {
+     "path": "About/About.xml",
+     "label": "Mod identity and dependencies"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "X1",
+   "to": "X6",
+   "role": "main"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Reading a box",
+   "items": [
+    "Its name starts with its grid reference: row code and stage number (R10 = rivers at stage 10).",
+    "Click it: the panel lists what it reads, what it writes, how the result is held and where the same thing is also worked out.",
+    "Below that: what happens, the data it reads, the checks and tests that guard it, and the views of it."
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Arrows are reads",
+   "items": [
+    "Thin solid: passed directly. Dashed: unsaved shared state (a static or unsaved field), the fragile kind.",
+    "Heavy: read from a saved layer. Red: read from the game's own grid or the world save.",
+    "Drawn: 1 of this page's 0 reads: each row's chain, then the nearest unsaved ones. Every read is in the box text."
+   ]
+  }
+ ]
+}

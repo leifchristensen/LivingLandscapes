@@ -1,0 +1,817 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Living Landscapes: Landscape model and rivers",
+  "subtitle": "Stages 7 to 11, left to right. A row is one thing on the map; a box is a stage that writes it. Two boxes in a row: worked out more than once. Click a box for what it reads and writes.",
+  "output": "Docs/architecture/out/2-model-and-rivers.html",
+  "quality_profile": "standard",
+  "parentHref": "index.html",
+  "legend": {
+   "entries": {
+    "external": {
+     "label": "The game's own step"
+    },
+    "backend": {
+     "label": "A step of the mod"
+    },
+    "security": {
+     "label": "World rivers only"
+    },
+    "cloud": {
+     "label": "Settings and data"
+    },
+    "frontend": {
+     "label": "Something a person looks at"
+    }
+   }
+  },
+  "views": [
+   {
+    "id": "v0",
+    "label": "Follow a world river",
+    "focus": [
+     "RW7",
+     "H8",
+     "RW10",
+     "R10",
+     "H10",
+     "RW11",
+     "R11"
+    ],
+    "note": "Held on model cells, lifts the ground along its path, is held again on map cells, then marked in the river result."
+   },
+   {
+    "id": "v1",
+    "label": "Follow an ordinary stream",
+    "focus": [
+     "R7",
+     "W10",
+     "R10",
+     "L10",
+     "H10",
+     "R11"
+    ],
+    "note": "A model channel gives the entry point; rain runoff, routing, the still-water test and carving make the stream on the map."
+   },
+   {
+    "id": "v2",
+    "label": "Follow the ground height",
+    "focus": [
+     "H7",
+     "H8",
+     "H9",
+     "H10",
+     "H11"
+    ],
+    "note": "One array: relative heights, then metres, sea floor lowered, rivers cut and deposits added, stored as the saved landform layer."
+   },
+   {
+    "id": "v3",
+    "label": "Follow sediment",
+    "focus": [
+     "S7",
+     "S8",
+     "S10",
+     "H10",
+     "R11"
+    ],
+    "note": "Two separate calculations: the model's deposit (S7, S8) and the river step's (S10); only the second raises the ground."
+   },
+   {
+    "id": "v4",
+    "label": "Everything unsaved",
+    "focus": [
+     "Z7",
+     "RW7",
+     "R7",
+     "S7",
+     "K8",
+     "S8",
+     "L9",
+     "RW10",
+     "L10",
+     "S10",
+     "W10",
+     "RW11",
+     "R11"
+    ],
+    "note": "Results held in unsaved map fields or statics: gone after loading a game; only the landform layer (H11) is saved."
+   }
+  ]
+ },
+ "lanes": [
+  {
+   "id": "Z",
+   "label": "Z  Set-up and hooks"
+  },
+  {
+   "id": "H",
+   "label": "H  Ground height"
+  },
+  {
+   "id": "K",
+   "label": "K  Rock and cliffs"
+  },
+  {
+   "id": "RW",
+   "label": "RW  World rivers only"
+  },
+  {
+   "id": "R",
+   "label": "R  Rivers and streams"
+  },
+  {
+   "id": "L",
+   "label": "L  Standing water"
+  },
+  {
+   "id": "S",
+   "label": "S  Sediment"
+  },
+  {
+   "id": "W",
+   "label": "W  Wetness"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "7 Landscape model",
+   "fromCol": 0,
+   "toCol": 0
+  },
+  {
+   "id": "p1",
+   "label": "8 Heights to metres",
+   "fromCol": 1,
+   "toCol": 1
+  },
+  {
+   "id": "p2",
+   "label": "9 Coast and sea floor",
+   "fromCol": 2,
+   "toCol": 2
+  },
+  {
+   "id": "p3",
+   "label": "10 Map river step",
+   "fromCol": 3,
+   "toCol": 3
+  },
+  {
+   "id": "p4",
+   "label": "11 River result published",
+   "fromCol": 4,
+   "toCol": 4
+  }
+ ],
+ "mainPath": [
+  "H7",
+  "H8",
+  "H9",
+  "H10",
+  "H11"
+ ],
+ "nodes": [
+  {
+   "id": "Z7",
+   "lane": "Z",
+   "col": 0,
+   "type": "backend",
+   "label": "Z7 Landform layer runs",
+   "sublabel": "Calls model, then rivers",
+   "explanation": "Reads Z4. Also worked out at: Z4. The mod's landform layer (natural ground height in metres) is the one caller of everything on this page. On a map where the mod's own terrain applies, the layer is computed right after the game's elevation step. Its worker calls the landscape model once, works out a climate wetness figure, calls the map river step once (23 arguments), parks the results on the map and writes one long log line. This box itself writes nothing on the map: it only keeps how long the model, its erosion rounds and the river step took, in static fields for the measurements file. On a map without the mod's terrain, stages 7 to 10 do not run at all.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- Z4 Mod terrain or not: whether the map gets the mod's terrain (passed directly)\n\nWrites: Nothing on the map. Three timings of the last map in static fields, and one long log line.\n\nResult held as: static, last map only.\n\nAlso worked out at:\n- Z4 Mod terrain or not: the On/Off question is asked again here, not handed on\n\nWhat happens: The mod's landform layer (natural ground height in metres) is the one caller of everything on this page. On a map where the mod's own terrain applies, the layer is computed right after the game's elevation step. Its worker calls the landscape model once, works out a climate wetness figure, calls the map river step once (23 arguments), parks the results on the map and writes one long log line. This box itself writes nothing on the map: it only keeps how long the model, its erosion rounds and the river step took, in static fields for the measurements file. On a map without the mod's terrain, stages 7 to 10 do not run at all.\n\nData it reads:\n- The model call returns heights and eight outputs: tile facts, water layout, channels, rock beds, 3 rock arrays, erosion fields (LandscapeGenerator.cs)\n- The model's statics mean 'the last map': a second map made before the first one's river step ran would overwrite them (LandformWorker.cs)\n\nChecked by:\n- Keeps how long the landscape model, its erosion rounds and the map river step took on the last map, for the measurements file (GenerationTimes.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Layer worker: the only caller"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/GenerationTimes.cs",
+     "label": "Timings of the last map"
+    }
+   ]
+  },
+  {
+   "id": "H7",
+   "lane": "H",
+   "col": 0,
+   "type": "backend",
+   "label": "H7 Erosion on the grid",
+   "sublabel": "Uplift, cutting, creep",
+   "explanation": "Reads H5, K7, RW7, R7, L7, S7. Also worked out at: H10. The landscape model shapes a region larger than the map on a coarse grid, in relative heights, for a fixed number of rounds. Each round, in order: land is pushed up by the feature plan's uplift (not the sea floor; time-limited uplift is combined again first); the world river's bed is pushed back down; every exit is cut down to its level; water directions and stream sizes are found; each cell is cut by an amount that grows with stream size and slope and shrinks with rock hardness (the stream-power law, in single precision on purpose); kept sediment is added; the ground is smoothed as soil creep; the river's bed is pushed down again.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- H5 Uplift plan: uplift per model cell from the plan (passed directly)\n- K7 Rock hardness, grid: ease of erosion per model cell (passed directly)\n- RW7 World river held: held course: chain, bed, size arrays (passed directly)\n- R7 Model drainage: exit levels, directions, stream sizes (passed directly)\n- L7 Model sea and lakes: sea cells and closed hollows (passed directly)\n- S7 Model sediment: sediment each cell kept this round (passed directly)\n\nWrites: Relative ground heights (not metres) on the coarse grid of a region larger than the map, and their top value.\n\nResult held as: returned value.\n\nAlso worked out at:\n- H10 Ground cut and built: the map river step cuts and builds the ground again, on map cells\n\nWhat happens: The landscape model shapes a region larger than the map on a coarse grid, in relative heights, for a fixed number of rounds. Each round, in order: land is pushed up by the feature plan's uplift (not the sea floor; time-limited uplift is combined again first); the world river's bed is pushed back down; every exit is cut down to its level; water directions and stream sizes are found; each cell is cut by an amount that grows with stream size and slope and shrinks with rock hardness (the stream-power law, in single precision on purpose); kept sediment is added; the ground is smoothed as soil creep; the river's bed is pushed down again.\n\nData it reads:\n- Erosion model settings: number of rounds, grid size, region size, cutting and creep rates, uplift pattern (EnvironmentLayers.xml)\n\nViews of it:\n- On a raw export, writes the erosion model's own grids (heights, drainage, uplift, rock softness) at several rounds to measure (ErosionGridExport.cs)\n\nUnit tests:\n- Pins that the uplift of a coastal plain fades to nothing at the sea and is whole beyond the plain (CoastMathTests.cs)\n- Pins that a river exit walled in by new land spills over the lowest gap and the model cuts that gap down to the sea (ErosionStepTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Generate and the Erode loop"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/ErosionStep.cs",
+     "label": "Routing and cutting step"
+    }
+   ]
+  },
+  {
+   "id": "K7",
+   "lane": "K",
+   "col": 0,
+   "type": "backend",
+   "label": "K7 Rock hardness, grid",
+   "sublabel": "Re-read every 10 rounds",
+   "explanation": "Reads K5, K6, H7. Also worked out at: K8, RW5. Inside the erosion loop, each model cell's ease of erosion is worked out as the feature plan's regional factor times the factor of the rock bed exposed at the cell's present height. Because the ground moves, the beds are read again every tenth round; a time-limited feature's regional factor is combined again at the same moments. The same reading also limits how strongly soil creep smooths each cell. The result exists only inside the loop. Earlier in the same call, on a world-river tile, the beds are also read at the height uplift alone would give, to lay the world river's valley before any ground exists (page 1).",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- K5 Rock softness plan: regional ease-of-erosion factor (passed directly)\n- K6 Rock beds: rock beds under each model cell (passed directly)\n- H7 Erosion on the grid: present model height of each cell (passed directly)\n\nWrites: Ease of erosion and a creep limit per model cell, used only inside the erosion loop.\n\nResult held as: not kept.\n\nAlso worked out at:\n- K8 Rock per map cell: same bed reading again per map cell, at the final model height\n- RW5 World-river corridor: beds also read at uplift-only height to lay the river valley\n\nWhat happens: Inside the erosion loop, each model cell's ease of erosion is worked out as the feature plan's regional factor times the factor of the rock bed exposed at the cell's present height. Because the ground moves, the beds are read again every tenth round; a time-limited feature's regional factor is combined again at the same moments. The same reading also limits how strongly soil creep smooths each cell. The result exists only inside the loop. Earlier in the same call, on a world-river tile, the beds are also read at the height uplift alone would give, to lay the world river's valley before any ground exists (page 1).",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Erode loop: rock read every 10 rounds"
+    }
+   ]
+  },
+  {
+   "id": "RW7",
+   "lane": "RW",
+   "col": 0,
+   "type": "security",
+   "label": "RW7 World river held",
+   "sublabel": "Fixed path, bed, size",
+   "explanation": "Reads RW5, RW4, C2, H5, L7, Z1. Also worked out at: RW10, RW5. Only on a world-river tile (an XML switch, on by default, can turn the held course off). Each entering river gets a catchment size: its world flow divided by the tile's rainfall, scaled to model cells, put at its entry cell. The bent river line from page 1 becomes a fixed chain of model cells, entry to meeting point to exit, loops cut. A bed that only falls toward the exit is pre-cut along it. Every round the bed is pushed down after uplift and after creep, chain cells drain to the next chain cell, and stream size there never drops below plan. Afterwards the chain is written out as map points; model channels on it get the world size class.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- RW5 World-river corridor: bent river line and entry, exit cells (passed directly)\n- RW4 World river facts: entry flows and widths; exit width (passed directly)\n- C2 Game's tile climate: tile rainfall, to size the catchment (world save)\n- H5 Uplift plan: uplift along the course, for the bed (passed directly)\n- L7 Model sea and lakes: closed-hollow mask, to reopen fed ones (passed directly)\n- Z1 Mod loads: the player's landscape scale, for each course's width in cells (unsaved shared state)\n\nWrites: Fixed chain, bed and size on model cells (model only); each world river's path as map points in a static field.\n\nResult held as: static, last map only.\n\nAlso worked out at:\n- RW10 World river on map: same course built and enforced again on map cells, same helper\n- RW5 World-river corridor: bends grown before ground exists; grown again at stage 10\n\nWhat happens: Only on a world-river tile (an XML switch, on by default, can turn the held course off). Each entering river gets a catchment size: its world flow divided by the tile's rainfall, scaled to model cells, put at its entry cell. The bent river line from page 1 becomes a fixed chain of model cells, entry to meeting point to exit, loops cut. A bed that only falls toward the exit is pre-cut along it. Every round the bed is pushed down after uplift and after creep, chain cells drain to the next chain cell, and stream size there never drops below plan. Afterwards the chain is written out as map points; model channels on it get the world size class.\n\nUnit tests:\n- Pins that a loop in the held world river course is cut back to the first visit of the repeated cell (RiverBandTests.cs)\n- Pins that the held world river bed never climbs, never lies above the ground and ends at its outlet level (RiverBedTests.cs)\n- Pins that the bound course drains cell to next cell without loops, opens hollows it crosses and counts each river once (RiverBedTests.cs)\n- Pins that two world rivers bring catchment in the ratio of their world flows, with no minimum added (RiverEntryRulesTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverBed.cs",
+     "label": "Fixed course, bed, loop erasing"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/FedBasinRules.cs",
+     "label": "Reopening hollows a river feeds"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Held course set-up and bed capping"
+    }
+   ]
+  },
+  {
+   "id": "R7",
+   "lane": "R",
+   "col": 0,
+   "type": "backend",
+   "label": "R7 Model drainage",
+   "sublabel": "Exits, streams, channels",
+   "explanation": "Reads H7, L7, RW7, H4, R4, RW4. Also worked out at: R10, R12, R3. Every round, for all water in the model, the exits and their heights are worked out again (the sea at level zero, downhill region edges, at least one exit per piece of land; edges toward a world river's source tile stay closed). Hollows are filled to spill level and each cell drains to its steepest lower neighbour; a routing loop is opened over the lowest way out. Stream size is a count of cells upstream; rainfall is not used. After the last round: a mask of map-edge cells that let water out, and a channel list cut where catchment passes a share of the map's area (kept if 20 cells long on the map, a world river, or joined by a kept one).",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- H7 Erosion on the grid: model heights of the present round (passed directly)\n- L7 Model sea and lakes: sea cells and closed-hollow lakes (passed directly)\n- RW7 World river held: forced directions, minimum stream size (passed directly)\n- H4 Tile in its world: tile's downhill direction, for edges (passed directly)\n- R4 Water regime chosen: water layout: channel-start share range (passed directly)\n- RW4 World river facts: which neighbour tiles a river comes from (passed directly)\n\nWrites: Open map-edge mask and upstream-edge mask in static fields; the model's channel list as an output of the model call.\n\nResult held as: static, last map only.\n\nAlso worked out at:\n- R10 Route and shape: hollow fill and flow directions worked out again on map cells\n- R12 Drainage redone: and a third time on the finished ground (page 3 drainage)\n- R3 World river flow: world flow per tile is a separate water amount, not reconciled\n\nWhat happens: Every round, for all water in the model, the exits and their heights are worked out again (the sea at level zero, downhill region edges, at least one exit per piece of land; edges toward a world river's source tile stay closed). Hollows are filled to spill level and each cell drains to its steepest lower neighbour; a routing loop is opened over the lowest way out. Stream size is a count of cells upstream; rainfall is not used. After the last round: a mask of map-edge cells that let water out, and a channel list cut where catchment passes a share of the map's area (kept if 20 cells long on the map, a world river, or joined by a kept one).\n\nData it reads:\n- The catchment share at which a channel starts is drawn at random from the water layout's range; with no layout the XML value is used (RiverNetwork.cs)\n- The exits and hollow-fill file (Outlets.cs) is shared with the map river step and page 3's drainage; spill routes are used only here (SpillPaths.cs)\n\nUnit tests:\n- Pins that model channels are ordered donors first and that the larger stream keeps its channel at a junction (RiverBedTests.cs)\n- Pins that spill routes out of a hollow match the hollow fill, never rise and always end at an outlet (SpillPathsTests.cs)\n- Pins that the edge a world river comes from stays closed, its exit stays open and land with no allowed exit is reported (UpstreamEdgeTests.cs)\n- Pins that a walled-in exit draining back into its own course is opened over the lowest way out, not left looping (ErosionStepTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Outlets.cs",
+     "label": "Exit levels and map-edge mask"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverNetwork.cs",
+     "label": "Channel list from the model"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/SpillPaths.cs",
+     "label": "Lowest way out of a hollow"
+    }
+   ]
+  },
+  {
+   "id": "L7",
+   "lane": "L",
+   "col": 0,
+   "type": "backend",
+   "label": "L7 Model sea and lakes",
+   "sublabel": "Base level, dry hollows",
+   "explanation": "Reads L4, L5, H7, R7, RW7. Also worked out at: L10, L12. The sea is not worked out here: the sea cells of the coarse grid come from stage 5 (L5 on page 1). The model holds them as the level-zero exit all water drains to and never pushes them up. Lakes: from the second round on, a hollow whose lake would evaporate all that its catchment collects is marked closed, using the lake share from the tile's climate (L4; asked before the river result exists, so with a flow share of 1). Its lake is an exit at lake level, so nothing is cut there and sediment settles. A closed hollow holding more catchment than the whole region (a world river feeds it) is reopened, up to 60 tries a round.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- L4 Lake share, hollows: lake share from the tile's climate (passed directly)\n- L5 Sea on coarse grid: sea cells on the coarse grid (passed directly)\n- H7 Erosion on the grid: model heights, to judge each hollow (passed directly)\n- R7 Model drainage: catchment each hollow collects (passed directly)\n- RW7 World river held: which hollows a world river feeds (passed directly)\n\nWrites: Closed-hollow mask, judged anew each round; the sea cells from stage 5 held as the level-zero exit. Model only.\n\nResult held as: not kept.\n\nAlso worked out at:\n- L10 Still water on map: closed hollows judged again on map cells, same function\n- L12 Hollows and lakes: page 3's lake layer fills hollows itself, own lake share\n\nWhat happens: The sea is not worked out here: the sea cells of the coarse grid come from stage 5 (L5 on page 1). The model holds them as the level-zero exit all water drains to and never pushes them up. Lakes: from the second round on, a hollow whose lake would evaporate all that its catchment collects is marked closed, using the lake share from the tile's climate (L4; asked before the river result exists, so with a flow share of 1). Its lake is an exit at lake level, so nothing is cut there and sediment settles. A closed hollow holding more catchment than the whole region (a world river feeds it) is reopened, up to 60 tries a round.\n\nUnit tests:\n- Tests that a model hollow with a catchment larger than the region is reopened whole while locally fed hollows stay closed (FedBasinRulesTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Outlets.cs",
+     "label": "Closed hollows that keep water"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Sea on the model grid"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Coastline.cs",
+     "label": "Coast pattern sampled offshore"
+    }
+   ]
+  },
+  {
+   "id": "S7",
+   "lane": "S",
+   "col": 0,
+   "type": "backend",
+   "label": "S7 Model sediment",
+   "sublabel": "Carried, kept, counted",
+   "explanation": "Reads H7, R7, L7, RW7, K6. Also worked out at: S10. Each model round the material the streams cut away is passed downstream along the drainage tree. Each cell keeps a share of what passes; a closed hollow's lake keeps what reaches it; a world river also brings sediment from beyond the region in proportion to its catchment. What reaches the sea or the region's edge leaves the model: no land is built in the sea, the amount is only added up. A running account records what was eroded, brought in, kept on land, kept in lakes, lost, sent over a land edge and sent to the sea, plus what was written off when exits and the river's bed were pushed down. The last map's account stays in a static field.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- H7 Erosion on the grid: what each cell was cut this round (passed directly)\n- R7 Model drainage: drainage tree and stream sizes (passed directly)\n- L7 Model sea and lakes: closed-hollow lakes and sea exits (passed directly)\n- RW7 World river held: catchment a world river brings (passed directly)\n- K6 Rock beds: rock strength, for grain of supply (passed directly)\n\nWrites: What each model cell kept, in relative height units (loop output); the model's sediment account in a static field.\n\nResult held as: static, last map only.\n\nAlso worked out at:\n- S10 Sediment laid once: the map river step works out sediment again; only that becomes soil\n\nWhat happens: Each model round the material the streams cut away is passed downstream along the drainage tree. Each cell keeps a share of what passes; a closed hollow's lake keeps what reaches it; a world river also brings sediment from beyond the region in proportion to its catchment. What reaches the sea or the region's edge leaves the model: no land is built in the sea, the amount is only added up. A running account records what was eroded, brought in, kept on land, kept in lakes, lost, sent over a land edge and sent to the sea, plus what was written off when exits and the river's bed were pushed down. The last map's account stays in a static field.\n\nUnit tests:\n- Holds a copy of the model's old deposit arithmetic against fixed numbers, proving its move changed nothing (ErosionDepositCaptureTests.cs)\n- Pins the model's deposit arithmetic to numbers captured before it was moved, with and without books and grain size (ErosionDepositTests.cs)\n- Pins that a model cell keeps the coarsest grains first, a junction mixes grains by mass and the load leaves finer (ErosionDepositTests.cs)\n- Pins that the model's sediment books close, dropped material is counted and yield is shared over non-exit cells only (ErosionLedgerTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/ErosionDeposit.cs",
+     "label": "Deposition down the drainage tree"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/ErosionLedger.cs",
+     "label": "Sediment account of the model run"
+    }
+   ]
+  },
+  {
+   "id": "H8",
+   "lane": "H",
+   "col": 1,
+   "type": "backend",
+   "label": "H8 Heights to metres",
+   "sublabel": "Cut, stretch, tilt",
+   "explanation": "Reads H7, H4, H5, RW7, L5. Also worked out at: H17. Still inside the model call, the map window is cut from the middle of the region, enlarged to map cells and blurred. The relative heights are stretched so the map's range equals the relief the tile's ruggedness allows (plus a plains feature's), around the tile's elevation; this stretch is per map. Then added: a regional tilt along the tile's downhill direction (beside a sea, a rise with distance from the sea instead); on a world-river tile a rise along each world river from its outlet upstream, at the slope a river of that width needs (taken from the nearest path point); and fine roughness, whose own small hollows are then filled.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- H7 Erosion on the grid: relative heights and their top value (passed directly)\n- H4 Tile in its world: tile elevation, ruggedness, tilt (passed directly)\n- H5 Uplift plan: extra relief of a plains feature (passed directly)\n- RW7 World river held: world river paths as map points (unsaved shared state)\n- L5 Sea on coarse grid: open-sea mask on map cells (cached) (unsaved shared state)\n\nWrites: The ground height array in metres, one value per map cell, that stages 9 and 10 change in place.\n\nResult held as: returned value.\n\nAlso worked out at:\n- H17 Game grid copy: without the mod's terrain a height is guessed from game terrain\n\nWhat happens: Still inside the model call, the map window is cut from the middle of the region, enlarged to map cells and blurred. The relative heights are stretched so the map's range equals the relief the tile's ruggedness allows (plus a plains feature's), around the tile's elevation; this stretch is per map. Then added: a regional tilt along the tile's downhill direction (beside a sea, a rise with distance from the sea instead); on a world-river tile a rise along each world river from its outlet upstream, at the slope a river of that width needs (taken from the nearest path point); and fine roughness, whose own small hollows are then filled.\n\nData it reads:\n- Relief in metres that each ruggedness class allows, used to stretch model heights, and fine surface roughness (EnvironmentLayers.xml)\n- Every map cell takes the river rise of its nearest path point, so ground under side streams is lifted too (GradedPlain.cs)\n\nChecked by:\n- Compares slope directions and drainage area in the map's outer tenth with the interior, to show if the edge reads as a landform (RiverMetrics.cs)\n\nViews of it:\n- On a raw export, writes the map window before and after the regional tilt, so the conversion to metres can be measured (ErosionGridExport.cs)\n\nUnit tests:\n- Pins that a river's slope follows its flow by Manning's law and the valley rises upstream from the sea, gentler below a meeting (GradedPlainTests.cs)\n- Pins that the tilt added to heights climbs with distance from the sea, so land never stands above the next cell seaward (CoastMathTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Window cut, relief, tilt, roughness"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/GradedPlain.cs",
+     "label": "Rise along the world river"
+    }
+   ]
+  },
+  {
+   "id": "K8",
+   "lane": "K",
+   "col": 1,
+   "type": "backend",
+   "label": "K8 Rock per map cell",
+   "sublabel": "Type, strength, softness",
+   "explanation": "Reads K6, K5, H7, S8. Also worked out at: K7, K14. In the same per-cell pass as the heights, the rock beds are read for each map cell at the height the model's ground stands there: rock type, rock strength and the count of hard beds below. Each cell's ease of erosion is exported: the region's factor times the exposed bed's. An optional setting (off by default, switchable by a test launch argument) blends the exported value toward loose sediment where model deposits lie; the model's own cutting is not affected. A mask of hard rock bodies is made for the sea stacks of stage 9. The layer worker hands rock strength to the map river step and later parks all of these in unsaved map fields.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- K6 Rock beds: rock beds under each map cell (passed directly)\n- K5 Rock softness plan: regional ease-of-erosion factor (passed directly)\n- H7 Erosion on the grid: model height the beds are read at (passed directly)\n- S8 Deposits to metres: model deposit depth, for the blend (passed directly)\n\nWrites: Per map cell: rock type, rock strength, count of hard beds below, exported ease of erosion, and a hard-rock-body mask.\n\nResult held as: unsaved field.\n\nAlso worked out at:\n- K7 Rock hardness, grid: same bed reading per model cell during the erosion rounds\n- K14 Rock type and cliffs: rock type is re-coded into the game's noises; the mod's array goes\n\nWhat happens: In the same per-cell pass as the heights, the rock beds are read for each map cell at the height the model's ground stands there: rock type, rock strength and the count of hard beds below. Each cell's ease of erosion is exported: the region's factor times the exposed bed's. An optional setting (off by default, switchable by a test launch argument) blends the exported value toward loose sediment where model deposits lie; the model's own cutting is not affected. A mask of hard rock bodies is made for the sea stacks of stage 9. The layer worker hands rock strength to the map river step and later parks all of these in unsaved map fields.\n\nUnit tests:\n- Pins that exported ease of erosion blends from rock toward loose ground in proportion to the depth of deposit (LooseGroundTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Per-cell export loop"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LooseGround.cs",
+     "label": "Blend toward loose sediment"
+    }
+   ]
+  },
+  {
+   "id": "S8",
+   "lane": "S",
+   "col": 1,
+   "type": "backend",
+   "label": "S8 Deposits to metres",
+   "sublabel": "Model deposit exported",
+   "explanation": "Reads S7, H7. Also worked out at: S10. In the same per-cell pass, what the model's streams kept is read off the coarse grid for each map cell and turned into metres with the same per-map stretch factor as the heights. Two optional keeps exist: the grain size of that deposit, and the sediment handed to the sea, which stays on the model grid. These travel with the exported ease of erosion (K8) in one small object that leaves the model call as an output; the layer worker parks it in an unsaved field of the map and page 3 turns it into layers. This is not the river-laid sediment that the ground rules and the soil use: that comes from the map river step (S10).",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- S7 Model sediment: what each model cell kept (passed directly)\n- H7 Erosion on the grid: per-map stretch factor of the heights (passed directly)\n\nWrites: Model deposit depth in metres per map cell, optional grain size and sea supply (model grid), in one small object.\n\nResult held as: unsaved field.\n\nAlso worked out at:\n- S10 Sediment laid once: river-laid sediment is a separate calculation; not reconciled\n\nWhat happens: In the same per-cell pass, what the model's streams kept is read off the coarse grid for each map cell and turned into metres with the same per-map stretch factor as the heights. Two optional keeps exist: the grain size of that deposit, and the sediment handed to the sea, which stays on the model grid. These travel with the exported ease of erosion (K8) in one small object that leaves the model call as an output; the layer worker parks it in an unsaved field of the map and page 3 turns it into layers. This is not the river-laid sediment that the ground rules and the soil use: that comes from the map river step (S10).",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/ErosionFields.cs",
+     "label": "Model fields handed to layers"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/LandscapeGenerator.cs",
+     "label": "Per-cell export loop"
+    }
+   ]
+  },
+  {
+   "id": "H9",
+   "lane": "H",
+   "col": 2,
+   "type": "backend",
+   "label": "H9 Sea floor written",
+   "sublabel": "Coast, shelf, stacks",
+   "explanation": "Reads H8, L9, K8, H2. Also worked out at: L5. Last step inside the model call, only on tiles with a coast feature. The mod reads the game's own coast noise pattern (by reflection, cached per map) so its sea lies exactly where the game will later paint ocean. For open-sea cells the height array is lowered to a sea-floor profile below sea level: a gentle shelf, then a steeper slope, wider on flat tiles. Hard rock bodies near the shore are left standing as sea stacks. Land is not touched. The same coast formulas were used earlier in this call for the coastal-plain fade of uplift and the rise from the sea. Nothing from the model is laid on the sea floor; the map river step does that.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- H8 Heights to metres: height array in metres (passed directly)\n- L9 Sea facts: open-sea cells and the sea level (passed directly)\n- K8 Rock per map cell: hard-rock-body mask, for sea stacks (passed directly)\n- H2 Game's tile heights: tile's raw ruggedness class: shelf width (world save)\n\nWrites: The same height array with open-sea cells lowered to a sea-floor profile and sea stacks left standing; land unchanged.\n\nResult held as: returned value.\n\nAlso worked out at:\n- L5 Sea on coarse grid: sea depth by the same profile on the coarse grid, other ruggedness\n\nWhat happens: Last step inside the model call, only on tiles with a coast feature. The mod reads the game's own coast noise pattern (by reflection, cached per map) so its sea lies exactly where the game will later paint ocean. For open-sea cells the height array is lowered to a sea-floor profile below sea level: a gentle shelf, then a steeper slope, wider on flat tiles. Hard rock bodies near the shore are left standing as sea stacks. Land is not touched. The same coast formulas were used earlier in this call for the coastal-plain fade of uplift and the rise from the sea. Nothing from the model is laid on the sea floor; the map river step does that.\n\nUnit tests:\n- Pins that the shared sea-floor depth law gives bit for bit the depth the coast writer computed before (SeaRoomLawsTests.cs)\n- Pins that the sea floor lies below sea level and deepens offshore, land is untouched and sea stacks stand above (CoastMathTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Coastline.cs",
+     "label": "Sea floor writer and sea masks"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/CoastMath.cs",
+     "label": "Coast formulas, game-free"
+    }
+   ]
+  },
+  {
+   "id": "L9",
+   "lane": "L",
+   "col": 2,
+   "type": "backend",
+   "label": "L9 Sea facts",
+   "sublabel": "Level, masks, stacks",
+   "explanation": "Reads H8, K8, L7, L5. Also worked out at: L5, L10, T16. Sea level is the model's zero level expressed in metres with the stage-8 stretch. Open sea is the game's coast pattern's water that connects to the map edge; a pocket cut off by dry land stays ordinary ground. The coast step stores the sea level, the depth below which sea is drawn shallow and the sea-stack mask in unsaved map fields, and the open-sea mask from before any land is built into it in a static field (cleared at the start of each model run). Three masks are not stored but rebuilt on request from the cached pattern: open sea, open sea plus beach, and the beach alone. All subtract the sea stacks, so they change at this stage.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- H8 Heights to metres: stretch that turns level zero to metres (passed directly)\n- K8 Rock per map cell: hard-rock-body mask, for sea stacks (passed directly)\n- L7 Model sea and lakes: the model's zero level is the sea (passed directly)\n- L5 Sea on coarse grid: open-sea mask cached at stage 5 (unsaved shared state)\n\nWrites: Sea level, shallow-water depth and sea-stack mask in unsaved map fields; original open-sea mask in a static field.\n\nResult held as: unsaved field.\n\nAlso worked out at:\n- L5 Sea on coarse grid: sea first sampled from the coast pattern on the model grid\n- L10 Still water on map: river step removes the beach from the sea mask again\n- T16 Terrain placed: coast terrain patch decides sea from level minus ground\n\nWhat happens: Sea level is the model's zero level expressed in metres with the stage-8 stretch. Open sea is the game's coast pattern's water that connects to the map edge; a pocket cut off by dry land stays ordinary ground. The coast step stores the sea level, the depth below which sea is drawn shallow and the sea-stack mask in unsaved map fields, and the open-sea mask from before any land is built into it in a static field (cleared at the start of each model run). Three masks are not stored but rebuilt on request from the cached pattern: open sea, open sea plus beach, and the beach alone. All subtract the sea stacks, so they change at this stage.\n\nUnit tests:\n- Pins that open sea is only water joined to the map edge, inlets included, and a beach is the band beside open sea (CoastMathTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Coastline.cs",
+     "label": "Sea, beach and original-water masks"
+    },
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "Unsaved sea level field"
+    }
+   ]
+  },
+  {
+   "id": "H10",
+   "lane": "H",
+   "col": 3,
+   "type": "backend",
+   "label": "H10 Ground cut and built",
+   "sublabel": "Beds, bends, bars",
+   "explanation": "Reads H9, R10, S10, L10, RW10, K8. Also worked out at: H7. The map river step changes the height array in place. During the rounds the ground is raised by sediment (rounds 2 to 4), cut where water strikes a bank (rounds 1 to 3), and in round 1 raised under hollows a world river crosses and trenched along grown bends. Then each running channel cell is carved: a disc of the channel's width, with a noisy bank, is lowered to the bed, except ground above bank height (a world river's held course is cut full width); wide channels get shallow patches. Last, where a wide channel dropped sediment, bars are raised, dry islands where they top the water. A copy from before carving serves later decisions.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- H9 Sea floor written: height array, changed in place (passed directly)\n- R10 Route and shape: channel cells, width, depth, direction (passed directly)\n- S10 Sediment laid once: deposit thickness of each laying round (passed directly)\n- L10 Still water on map: still-water test and water levels (passed directly)\n- RW10 World river on map: cells of the held course (passed directly)\n- K8 Rock per map cell: rock strength, for bank cuts and bends (passed directly)\n\nWrites: The same height array, now with river beds, cut banks, grown bends, river-laid deposits and bars.\n\nResult held as: returned value.\n\nAlso worked out at:\n- H7 Erosion on the grid: the model already cut valleys on the coarse grid\n\nWhat happens: The map river step changes the height array in place. During the rounds the ground is raised by sediment (rounds 2 to 4), cut where water strikes a bank (rounds 1 to 3), and in round 1 raised under hollows a world river crosses and trenched along grown bends. Then each running channel cell is carved: a disc of the channel's width, with a noisy bank, is lowered to the bed, except ground above bank height (a world river's held course is cut full width); wide channels get shallow patches. Last, where a wide channel dropped sediment, bars are raised, dry islands where they top the water. A copy from before carving serves later decisions.\n\nChecked by:\n- Measures each world river's bed along its length: net rise from start to end and the largest climb after a lower point (RiverMetrics.cs)\n- Measures valley cross-sections along each world river: depth, and how far out the ground has risen 10, 50 and 90 percent (RiverMetrics.cs)\n- Measures the largest height step across the outer edge of the river valleys against steps elsewhere, to show a visible seam (RiverMetrics.cs)\n- Checks that the scour hole at each river junction is deepest at the junction itself (Invariants.cs)\n- Counts the bank cells that water striking a bank cut away, in the water-energy lines of the export summary (TerrainChannels.Report.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs",
+     "label": "Carving, spring lake, bars"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Impact.cs",
+     "label": "Water cutting the bank it strikes"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.cs",
+     "label": "Order of the ground changes"
+    }
+   ]
+  },
+  {
+   "id": "RW10",
+   "lane": "RW",
+   "col": 3,
+   "type": "security",
+   "label": "RW10 World river on map",
+   "sublabel": "Entry, forced course",
+   "explanation": "Reads RW7, R7, RW4, R7, H9, Z1. Also worked out at: RW7, RW5, R3. A world river's water is put on the map-edge cell where its model channel crosses the edge, sized from its size class at the landscape scale (not the model's catchment); entries are matched to the world map's inflow sides, else a fallback edge entry, or springs round the meeting point if the river rises on the map. A shallow trench follows its model channel. The planned path becomes a chain of map cells; the routing surface is cut so it always falls, and after every hollow fill its cells drain to the next one. Water below an entry is flagged world water: it loses nothing to lakes or the bed. Grown bends re-lay the chain. A trace records where the water ends.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- RW7 World river held: planned paths as map points (unsaved shared state)\n- R7 Model drainage: model channels with world size class (passed directly)\n- RW4 World river facts: world inflow sides and sizes (passed directly)\n- R7 Model drainage: upstream-edge mask (closed edges) (unsaved shared state)\n- H9 Sea floor written: heights the routing surface starts from (passed directly)\n- Z1 Mod loads: the player's landscape scale, for the river's width in cells (unsaved shared state)\n\nWrites: World water on entry cells; a held chain of map cells; a world-water flag per cell; a record of where the water ends.\n\nResult held as: unsaved field.\n\nAlso worked out at:\n- RW7 World river held: same course built and enforced on model cells, same helper\n- RW5 World-river corridor: bends grown before ground exists, and again here in round 1\n- R3 World river flow: river sized here from its size class, not from world flow\n\nWhat happens: A world river's water is put on the map-edge cell where its model channel crosses the edge, sized from its size class at the landscape scale (not the model's catchment); entries are matched to the world map's inflow sides, else a fallback edge entry, or springs round the meeting point if the river rises on the map. A shallow trench follows its model channel. The planned path becomes a chain of map cells; the routing surface is cut so it always falls, and after every hollow fill its cells drain to the next one. Water below an entry is flagged world water: it loses nothing to lakes or the bed. Grown bends re-lay the chain. A trace records where the water ends.\n\nData it reads:\n- The static count of world rivers lost at sea (set at RW5, page 1) is added to again here when an entry cell is sea (TerrainChannels.Drain.cs)\n- The river's water and the fall of its course are worked back from its drawn width, so both change with the landscape scale (TerrainChannels.Drain.cs)\n\nChecked by:\n- Checks that, where two or more world rivers enter the map, each one joins the river that leaves, inside the map (Invariants.cs)\n- Checks each world river enters on the side the world map shows and leaves where the world's own facts say, never ending inside the map (Invariants.cs)\n- Works out where the tile's world river should leave from raw world facts alone, as an independent yardstick for that check (RiverExitRule.cs)\n- Follows each world river's water down the final routing and checks all of it reaches the exit crossing or the open sea (Invariants.cs)\n- Measures how far each built world river runs from its planned course, and how far its entry and exit lie from the planned ones (RiverMetrics.cs)\n- Reports the flow and the sediment load put on the map at each world-river entry cell (TerrainChannels.Report.cs)\n\nUnit tests:\n- Pins that each world inflow enters once, on the map-edge cell where its course crosses, and that springs are not entries (RiverEntryRulesTests.cs)\n- Pins which channels count as joining the world river and where a chain of cells crosses the map window (RiverEntryRulesTests.cs)\n- Pins the yardstick for where a world river should leave: the sea on a coastal delta, else its downstream link (WorldRiverCheckTests.cs)\n- Pins the trace of world river water: branches that rejoin or reach the exit sea count, water ending elsewhere is missing (WorldRiverCheckTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Drain.cs",
+     "label": "Entries, trench, bound course"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverEntryRules.cs",
+     "label": "Entry side and claim rules"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/WorldDischarge.cs",
+     "label": "Where world river water ends"
+    }
+   ]
+  },
+  {
+   "id": "R10",
+   "lane": "R",
+   "col": 3,
+   "type": "backend",
+   "label": "R10 Route and shape",
+   "sublabel": "Five rounds, all water",
+   "explanation": "Reads H9, R7, R7, W10, K8, L10, RW10, R4, R3, S7. Also worked out at: R7, R12, R3. On map cells. Setup: runoff per cell from wetness figure, biome, rock strength, slope; outside streams enter where model channels cross the edge; exits are the sea and the model's open edge cells; cells drain to the steepest lower neighbour. Without a world river all flow is scaled by one factor to stay under a width cap and the tile's world flow. Then five rounds by default: gather water downstream, with losses and splits; cells above a flow threshold are channel (none: no rivers); width, depth, running or seep; width kept below junctions; re-route if ground changed; round 1 grows bends. After: junction scour, channels traced into lines.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- H9 Sea floor written: height array in metres (passed directly)\n- R7 Model drainage: model channels: where streams enter (passed directly)\n- R7 Model drainage: open map-edge mask (unsaved shared state)\n- W10 Wetness and seeps: climate wetness figure (passed directly)\n- K8 Rock per map cell: rock strength per cell (passed directly)\n- L10 Still water on map: filled surface, exits, lake losses (passed directly)\n- RW10 World river on map: world entries and held chain (passed directly)\n- R4 Water regime chosen: water layout: nudges to the network (passed directly)\n- R3 World river flow: tile's world flow, when no world river (passed directly)\n- S7 Model sediment: model sediment account, log line only (unsaved shared state)\n\nWrites: Per water cell: flow direction and channel number; the list of channel centre lines with widths; one flow-scale factor.\n\nResult held as: returned value.\n\nAlso worked out at:\n- R7 Model drainage: hollow fill, flow directions, stream size also in the model\n- R12 Drainage redone: drainage worked out a third time on the finished ground\n- R3 World river flow: world flow per tile is a fourth, separate water amount\n\nWhat happens: On map cells. Setup: runoff per cell from wetness figure, biome, rock strength, slope; outside streams enter where model channels cross the edge; exits are the sea and the model's open edge cells; cells drain to the steepest lower neighbour. Without a world river all flow is scaled by one factor to stay under a width cap and the tile's world flow. Then five rounds by default: gather water downstream, with losses and splits; cells above a flow threshold are channel (none: no rivers); width, depth, running or seep; width kept below junctions; re-route if ground changed; round 1 grows bends. After: junction scour, channels traced into lines.\n\nData it reads:\n- Six channel regimes: soft nudges to channel width, depth, splitting and bars where local conditions match (ChannelRegimes.xml)\n- River step settings: how much rain each biome's ground absorbs, loss into the bed, where seeps become channels (EnvironmentLayers.xml)\n\nChecked by:\n- Checks that the water surface never climbs when each planned channel is walked downstream along its centre line (Invariants.cs)\n- Checks that every channel ends in another channel, at the map edge, in standing water or in a closed hollow, never on dry land (Invariants.cs)\n- Checks that the channel below a junction is not narrower than 0.8 of its widest arm (Invariants.cs)\n- Checks that water on both sides of a hard-rock island in a river flows the same way: it splits above the rock and rejoins below (Invariants.cs)\n- Reports the number of channels, their widths and how winding they are (length over straight-line distance) (Invariants.cs)\n- Measures the river mouth: slope above it, backwater length, sea-floor depth offshore, and whether a mouth bar should form (TerrainChannels.Report.cs)\n- Holds the small river-mouth formulas that measurement uses: backwater length, mouth bar test, river against wave strength (DeltaMath.cs)\n- Compares the water speed handed on with each cell's own steady speed, and counts cells where water turned sharply (TerrainChannels.Report.cs)\n\nUnit tests:\n- Tests the limit on water a map's own streams may carry on a tile with no world river: width cap, world flow, scale at most one (BoundaryMathTests.cs)\n- Tests how routing shares water between two ways down and the flow that gives a channel its width, in the map's single precision (ChannelLawsTests.cs)\n- Tests river junctions: the slow-water zone lies on the joining stream's bank; its strength and speed follow the momentum lost (ConfluencesTests.cs)\n- Tests that junction scour is deepest at the join and that a channel below a join is never narrower than its arms (ConfluencesTests.cs)\n- Tests that rain runoff per cell rises on hard, steep ground while the tile's average stays what the climate set (GroundRunoffTests.cs)\n- Tests water speed and momentum along channels: joining streams mix, splits share, speed eases toward its steady value (HydraulicsOneSlopeTests.cs)\n- Tests that reach slope, speed, momentum and flow direction of a branching river network equal the older code they replaced (HydraulicsTests.cs)\n- Tests that the turning cone of moving water and the junction angle and scour laws give exactly the numbers the map used before (JunctionLawsTests.cs)\n- Tests river bend growth: straight stays straight, bends reach the asked winding; ends, rock banks and valley walls hold (MeanderGrowthTests.cs)\n- Tests the small river-mouth formulas the log's delta measurements use: backwater length, mouth bar, water above the plain (DeltaMathTests.cs)\n- Pins the helper that finds the nearest point on a world river's path; its one user in the river step has no caller today (RiverBedTests.cs)\n- Pins the water momentum laws: steady flow stays steady, speed settles to Manning's, spreading and joining conserve momentum (WaterMomentumTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.cs",
+     "label": "Build: the rounds in order"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Drain.cs",
+     "label": "Where water enters and leaves"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Route.cs",
+     "label": "How much water each cell carries"
+    }
+   ]
+  },
+  {
+   "id": "L10",
+   "lane": "L",
+   "col": 3,
+   "type": "backend",
+   "label": "L10 Still water on map",
+   "sublabel": "Hollows, one test",
+   "explanation": "Reads H9, L9, L9, L4, R10, RW10, L12. Also worked out at: L7, L9, L12. The beach is taken out of the sea mask: for water the sea is only water. Hollows are filled to spill level; that surface is where water would stand. A hollow whose lake would evaporate all it collects stays closed; each lake's evaporation is taken off the water passing on. A closed hollow that world water runs into, or the grown course crosses, is reopened. One test decides still water throughout the step: the sea, or ground deeper below its level than the channel would be. A channel cell in a hollow that can hold a lake is left to page 3's lake step; a hollow a world river's springs rise in is flooded. Carving sets every water level.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- H9 Sea floor written: height array in metres (passed directly)\n- L9 Sea facts: sea-plus-beach and beach masks (passed directly)\n- L9 Sea facts: sea level (unsaved shared state)\n- L4 Lake share, hollows: lake share from the tile's climate (passed directly)\n- R10 Route and shape: flow per cell and the flow-scale factor (passed directly)\n- RW10 World river on map: world-water flag and held chain (passed directly)\n- L12 Hollows and lakes: page 3 lake rule: can it hold a lake (passed directly)\n\nWrites: Per cell: exit levels, closed-hollow mask, water level, still flag, left-to-lake flag; all inside the river result.\n\nResult held as: unsaved field.\n\nAlso worked out at:\n- L7 Model sea and lakes: closed hollows judged in the model too, same function\n- L9 Sea facts: sea mask rebuilt here with the beach taken out\n- L12 Hollows and lakes: page 3 lake layer refills hollows and decides lakes itself\n\nWhat happens: The beach is taken out of the sea mask: for water the sea is only water. Hollows are filled to spill level; that surface is where water would stand. A hollow whose lake would evaporate all it collects stays closed; each lake's evaporation is taken off the water passing on. A closed hollow that world water runs into, or the grown course crosses, is reopened. One test decides still water throughout the step: the sea, or ground deeper below its level than the channel would be. A channel cell in a hollow that can hold a lake is left to page 3's lake step; a hollow a world river's springs rise in is flooded. Carving sets every water level.\n\nChecked by:\n- Checks that no cell left to the lake model is also counted as flowing water by the sediment budget (Invariants.cs)\n\nUnit tests:\n- Tests that a map hollow a world river's water runs into is reopened whole while the other hollows stay closed (FedBasinRulesTests.cs)\n- Pins that every user of the still-water test gets the same answer, and that the sea is still but never a lake (StandingTests.cs)\n- Pins that a lake loses only what its surface evaporates and hands the rest of its water downstream (WaterBalanceMathTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/Standing.cs",
+     "label": "The one test for still water"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Drain.cs",
+     "label": "Hollow fill, closed hollows, losses"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs",
+     "label": "Water level, lake hand-over"
+    }
+   ]
+  },
+  {
+   "id": "S10",
+   "lane": "S",
+   "col": 3,
+   "type": "backend",
+   "label": "S10 Sediment laid once",
+   "sublabel": "Three laying rounds",
+   "explanation": "Reads R10, L10, H10, K8, L9, L9. Also worked out at: S7, S8. By default rounds 2, 3 and 4 of the five each lay a third of the rivers' sediment as real ground. The load is carried as gravel, sand and fines; water from beyond the map arrives loaded; ground cut by bank impacts joins the next round's load. Deposits spread onto bed, banks and floodplain; where running water meets still water it slows as a spreading jet and drops its load along it. A deposit may not stand higher than the bed upstream; a lake bed rises only to its water surface. One record books where every volume went; afterwards the thickness and grain-size fields are written from it. A last walk lays nothing: it feeds bars and reports.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- R10 Route and shape: that round's channels, flow, width (passed directly)\n- L10 Still water on map: still-water test and room to fill (passed directly)\n- H10 Ground cut and built: ground cut from banks; heights (passed directly)\n- K8 Rock per map cell: rock strength, for sediment supply (passed directly)\n- L9 Sea facts: beach mask: beach sand is sand (passed directly)\n- L9 Sea facts: original open-sea mask, for reports (unsaved shared state)\n\nWrites: River-laid sediment thickness and grain size per cell in the river result; the ground raised by the same amounts (H10).\n\nResult held as: unsaved field.\n\nAlso worked out at:\n- S7 Model sediment: the model has its own deposit calculation; not reconciled\n- S8 Deposits to metres: model deposit in metres is exported beside this one\n\nWhat happens: By default rounds 2, 3 and 4 of the five each lay a third of the rivers' sediment as real ground. The load is carried as gravel, sand and fines; water from beyond the map arrives loaded; ground cut by bank impacts joins the next round's load. Deposits spread onto bed, banks and floodplain; where running water meets still water it slows as a spreading jet and drops its load along it. A deposit may not stand higher than the bed upstream; a lake bed rises only to its water surface. One record books where every volume went; afterwards the thickness and grain-size fields are written from it. A last walk lays nothing: it feeds bars and reports.\n\nData it reads:\n- Share of a river's mud that floods leave on the floodplain beside the channel; 0 switches floods off (EnvironmentLayers.xml)\n\nChecked by:\n- Checks sediment is conserved per grain size in what the river settled and in what was laid: none created, none lost (Invariants.cs)\n- Checks a grain size settles, and is laid, only where the flow is too weak to carry it (Invariants.cs)\n- Checks the load left in the water after the bed takes its share is never coarser than the load that arrived (Invariants.cs)\n- Holds those three sediment law checks and the per-grain-size books of the laying step they read (SedimentChecks.cs)\n- Reports, without failing, whether deposits get coarser downstream along a channel beyond the old limit (Invariants.cs)\n- Reports, as a trial, whether deposits get coarser only where the water gets stronger (Invariants.cs)\n- Counts channel cells whose water level is higher than upstream after beds under still water were raised; should be none, no verdict (Invariants.cs)\n- Reports per junction zone whether deposit was laid and what share of the network's deposit falls in junction zones (Invariants.cs)\n- Shows what each sediment-laying round did to a patch: bed and water levels before and after, rise, and grain sizes dropped (AggradationDiagnosis.cs)\n- For the three largest dry hollows, shows whether the laying rounds raised the rim more than the floor and so built the bowl (TerrainInvariants.cs)\n- Measures the land rivers built into the sea: its area, lobe shape, height above the sea, and stray pockets and islands (TerrainChannels.DeltaShape.cs)\n- Copies the river-mouth numbers and whether the erosion model's sediment ledger closes into the measurements file (RiverMetrics.cs)\n\nUnit tests:\n- Tests the share of mud that settles over flooded ground, the one law in this file the sediment laying step calls today (FlowEnergyTests.cs)\n- Tests where a river entering still water lays its load: less with distance, none on ground above the level or behind the mouth (JetKernelTests.cs)\n- Tests the river jet slowing in still water: speed never rises, and the settled shares of its load add up to all of it (JetProfileTests.cs)\n- Tests spreading a jet's load over map cells: shares add up to the supply, no stripes, blocked or off-map cells reported (JetProfileWeightsTests.cs)\n- Tests that the sediment-carrying fast side below a junction speeds up by exactly what conserves the water (JunctionLawsTests.cs)\n- Tests that sediment a river drops is not laid upstream of the drop, on a bend's upstream arm or under higher standing water (NoUpstreamSpreadTests.cs)\n- Pins that the room for sediment under still water ends at the still-water line, so a deposit never rises above the water (StandingTests.cs)\n- Pins that sand a river picks up from a beach is booked as sand, not split into the bedrock's gravel mix (BeachSandGrainTests.cs)\n- Pins the measure that counts a coarser deposit downstream as a fault only where the water there was no stronger (CoarseningUnderWeakerWaterTests.cs)\n- Pins that the sediment budget loses nothing: supply equals what is laid plus what leaves, with room and overfill passed on (DepositLedgerTests.cs)\n- Pins that budget units become metres by one real-unit conversion, the same for every deposit and every call (DepositLedgerTests.cs)\n- Pins that the laying rounds together lay the load once and book what their caps hold back, grain size kept (DepositLedgerTests.cs)\n- Pins that a seep hands its load to the channel or still water it drains into (DepositLedgerTests.cs)\n- Pins the grain settling speed against published values and limits, and how far sideways each grain size is laid (GrainLawsTests.cs)\n- Pins that every grain size keeps its books through joins, splits, floods, lakes and the river-mouth jet (GrainLoadsTests.cs)\n- Pins that coarse grains settle before fine, slow water cannot carry gravel and fines travel farthest (GrainLoadsTests.cs)\n- Pins the downstream-coarsening measure: passes a river that fines or gains a gravel tributary, fails real coarsening (GrainLoadsTests.cs)\n- Pins that the laying step refuses to run without per-grain loads and that removed one-load switches stay removed (GrainLoadsTests.cs)\n- Pins that downstream coarsening is judged on what each river itself laid, not on the mixed bed (InvariantNineOwnDepositTests.cs)\n- Pins the threshold of motion, bed stress, flood stage and reach, and the conversion of sediment to metres (PhysicalDepositsTests.cs)\n- Pins that a short rivulet lays no visible deposit while a lowland river does, and gravel stays put below its threshold (PhysicalDepositsTests.cs)\n- Pins that the shared laws for room to fill and bed build-up give bit for bit what the river step computed before (SeaRoomLawsTests.cs)\n- Pins that the real sediment walk and laying step pass every sediment check and that keeping books changes nothing laid (SedimentChecksTests.cs)\n- Pins that each sediment check fails when sediment is created, lost, coarsened or laid where the flow still carries it (SedimentChecksTests.cs)\n- Pins how sediment is shared at lake spills, river mouths and still water on the map edge, finer sizes included (SedimentChecksTests.cs)\n- Pins that the shared supply, carrying capacity and grain laws give bit for bit what the sediment code computed before (SedimentSupplyLawsTests.cs)\n- Pins that a deposit never lifts a reach above the bed upstream of it, on side branches too, and leaves lake beds alone (GradedRisesTests.cs)\n- Pins the count of places where a river's water level rises downstream, read after the laying rounds; cells with no level skipped (GradedRisesTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Feedback.cs",
+     "label": "Deposits raise the ground per round"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/Sediment.cs",
+     "label": "Sediment budget and spreading"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/DepositLedger.cs",
+     "label": "Record of what was laid where"
+    }
+   ]
+  },
+  {
+   "id": "W10",
+   "lane": "W",
+   "col": 3,
+   "type": "backend",
+   "label": "W10 Wetness and seeps",
+   "sublabel": "Climate figure by hand",
+   "explanation": "Reads C2, R4, R10. Also worked out at: C12. Before calling the river step, the layer worker works out one climate wetness figure for the map (0 to 1) with the wetness layer's own function and adds the water layout's climate offset by hand, because the river result that normally carries that offset does not exist yet. The river step turns the figure and the biome into the share of rain that runs off. Inside the step, a drainage line whose water the ground absorbs before it can run as a channel is not carved: it is recorded as a seep (saturated ground such as marsh or mud, not moving water), with a 0-to-1 figure for how close it comes to running. Page 3 reads the seep marks.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- C2 Game's tile climate: tile rainfall behind the wetness figure (world save)\n- R4 Water regime chosen: water layout's climate offset (passed directly)\n- R10 Route and shape: which drainage lines do not run (passed directly)\n\nWrites: One climate wetness figure (argument only, not kept); per cell a seep mark and how close the seep comes to running.\n\nResult held as: unsaved field.\n\nAlso worked out at:\n- C12 Climate wetness: page 3 works the climate figure out again, offset from the result\n\nWhat happens: Before calling the river step, the layer worker works out one climate wetness figure for the map (0 to 1) with the wetness layer's own function and adds the water layout's climate offset by hand, because the river result that normally carries that offset does not exist yet. The river step turns the figure and the biome into the share of rain that runs off. Inside the step, a drainage line whose water the ground absorbs before it can run as a channel is not carved: it is recorded as a seep (saturated ground such as marsh or mud, not moving water), with a 0-to-1 figure for how close it comes to running. Page 3 reads the seep marks.",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Wetness figure with offset added"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs",
+     "label": "Seeps recorded, not carved"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverSystem.cs",
+     "label": "Seep fields of the river result"
+    }
+   ]
+  },
+  {
+   "id": "H11",
+   "lane": "H",
+   "col": 4,
+   "type": "backend",
+   "label": "H11 Landform layer",
+   "sublabel": "Saved heights, metres",
+   "explanation": "Reads H10. Also worked out at: H17. The height array, now holding the model's ground, the sea floor, the carved river beds and the river-laid deposits, is returned by the layer worker and stored by the map's environment component as the landform layer: the only result of this page saved with the map. The stored copy is packed at the layer's own precision; layer workers of the same run read the full-precision array, patches and play-time code the stored copy. On a map without the mod's terrain nothing is stored here: the same layer is filled just before plants with a height guessed from the game's placed terrain (H17 on page 4), through a small reader soil depth also uses.",
+   "width": 165,
+   "detail": "Runs: the elevation-step patch's layer run stores the result.\n\nReads:\n- H10 Ground cut and built: finished height array (passed directly)\n\nWrites: The landform layer: ground height in metres per cell, saved with the map; the height every later page starts from.\n\nResult held as: saved layer.\n\nAlso worked out at:\n- H17 Game grid copy: without the mod's terrain the same layer holds a guessed height\n\nWhat happens: The height array, now holding the model's ground, the sea floor, the carved river beds and the river-laid deposits, is returned by the layer worker and stored by the map's environment component as the landform layer: the only result of this page saved with the map. The stored copy is packed at the layer's own precision; layer workers of the same run read the full-precision array, patches and play-time code the stored copy. On a map without the mod's terrain nothing is stored here: the same layer is filled just before plants with a height guessed from the game's placed terrain (H17 on page 4), through a small reader soil depth also uses.\n\nData it reads:\n- Settings for inferring a height from the game's finished terrain on maps without the mod's terrain (EnvironmentLayers.xml)\n\nChecked by:\n- Measures the share of land lying in closed hollows that hold no water, how many hollows there are and the deepest (TerrainInvariants.cs)\n- Reports the lowest and highest dry ground of the finished landform, in metres (LayerImageExporter.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "Stores and saves each layer"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Returns the finished heights"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/HeightInference.cs",
+     "label": "Height guessed from game terrain"
+    }
+   ]
+  },
+  {
+   "id": "RW11",
+   "lane": "RW",
+   "col": 4,
+   "type": "security",
+   "label": "RW11 World river marks",
+   "sublabel": "Which channel, how wide",
+   "explanation": "Reads RW10, R10, RW4, RW7. Also worked out at: RW16. Inside the river result a few items exist only for world rivers. Every traced channel carrying world water is stamped with the tile's largest world size class; at most one channel is marked as the world river (the last channel met following the water down from the start of the held course; with no held course, the largest channel with world water that leaves the map). Page 3 uses that mark to switch off the game's own river painting, bank strip and headwater lake. Also recorded: planned width along the course, where each river's water ended, where the course ends, and the count of world entries on the map edge.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- RW10 World river on map: world-water flag, held chain, end trace (passed directly)\n- R10 Route and shape: traced channels and their widths (passed directly)\n- RW4 World river facts: tile's largest world size class (passed directly)\n- RW7 World river held: planned paths as map points (unsaved shared state)\n\nWrites: World-river marks in the river result (size stamp, the one 'world river' channel, records); planned paths on the map.\n\nResult held as: unsaved field.\n\nAlso worked out at:\n- RW16 World river graph: page 3 lays the game's own river graph along these channels\n\nWhat happens: Inside the river result a few items exist only for world rivers. Every traced channel carrying world water is stamped with the tile's largest world size class; at most one channel is marked as the world river (the last channel met following the water down from the start of the held course; with no held course, the largest channel with world water that leaves the map). Page 3 uses that mark to switch off the game's own river painting, bank strip and headwater lake. Also recorded: planned width along the course, where each river's water ended, where the course ends, and the count of world entries on the map edge.\n\nData it reads:\n- With no channel marked as the world river, the game's own straight river is used (Patch_TileMutatorWorker_River_GenerateRiverGraph.cs)\n\nChecked by:\n- Counts how often the world river branches and rejoins itself and how many branches reach the sea (deltas, braids) (TerrainChannels.Report.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/TerrainChannels.Trace.cs",
+     "label": "Size stamp and world river mark"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverSystem.cs",
+     "label": "World-river fields of the result"
+    }
+   ]
+  },
+  {
+   "id": "R11",
+   "lane": "R",
+   "col": 4,
+   "type": "backend",
+   "label": "R11 River result",
+   "sublabel": "Unsaved map fields",
+   "explanation": "Reads R10, L10, S10, W10, K8, S8, H5. Also worked out at: nowhere else. The map river step returns one object and the layer worker parks it in an unsaved field of the map's environment component (nothing when no channel formed, so later stages see a map without rivers). It carries per cell: water level, flow direction, channel number, still, seep and left-to-lake flags, river-laid sediment thickness and grain size, plus the channel list and measurement-only records. Parked beside it: exit levels and closed-hollow mask of the river step's routing, the flow-scale factor, rock strength, type and hard-bed count, the model's erosion fields, feature regions and world river paths. None is saved with the map.",
+   "width": 165,
+   "detail": "Runs: landform layer, in the patch on the game's elevation step.\n\nReads:\n- R10 Route and shape: the river result object (passed directly)\n- L10 Still water on map: water level, still flags, exit levels (passed directly)\n- S10 Sediment laid once: sediment thickness and grain size (passed directly)\n- W10 Wetness and seeps: seep marks (passed directly)\n- K8 Rock per map cell: rock strength, type, hard-bed count (passed directly)\n- S8 Deposits to metres: the model's erosion fields object (passed directly)\n- H5 Uplift plan: feature regions table (unsaved shared state)\n\nWrites: The river result and its companion fields parked in unsaved fields of the map's environment component.\n\nResult held as: unsaved field.\n\nAlso worked out at: nowhere else.\n\nWhat happens: The map river step returns one object and the layer worker parks it in an unsaved field of the map's environment component (nothing when no channel formed, so later stages see a map without rivers). It carries per cell: water level, flow direction, channel number, still, seep and left-to-lake flags, river-laid sediment thickness and grain size, plus the channel list and measurement-only records. Parked beside it: exit levels and closed-hollow mask of the river step's routing, the flow-scale factor, rock strength, type and hard-bed count, the model's erosion fields, feature regions and world river paths. None is saved with the map.",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/RiverSystem.cs",
+     "label": "The river step's result object"
+    },
+    {
+     "path": "Source/LivingLandscapes/Layers/LandformWorker.cs",
+     "label": "Parks results on the map"
+    },
+    {
+     "path": "Source/LivingLandscapes/Environment/MapComponent_Environment.cs",
+     "label": "The unsaved hand-over fields"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "H7",
+   "to": "H8",
+   "detail": "H8 Heights to metres reads from H7 Erosion on the grid: relative heights and their top value (passed directly).",
+   "variant": "default",
+   "role": "main"
+  },
+  {
+   "from": "S7",
+   "to": "S8",
+   "detail": "S8 Deposits to metres reads from S7 Model sediment: what each model cell kept (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "H8",
+   "to": "H9",
+   "detail": "H9 Sea floor written reads from H8 Heights to metres: height array in metres (passed directly).",
+   "variant": "default",
+   "role": "main"
+  },
+  {
+   "from": "L7",
+   "to": "L9",
+   "detail": "L9 Sea facts reads from L7 Model sea and lakes: the model's zero level is the sea (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "H9",
+   "to": "H10",
+   "detail": "H10 Ground cut and built reads from H9 Sea floor written: height array, changed in place (passed directly).",
+   "variant": "default",
+   "role": "main"
+  },
+  {
+   "from": "RW7",
+   "to": "RW10",
+   "detail": "RW10 World river on map reads from RW7 World river held: planned paths as map points (unsaved shared state).",
+   "variant": "dashed"
+  },
+  {
+   "from": "R7",
+   "to": "R10",
+   "detail": "R10 Route and shape reads from R7 Model drainage: model channels: where streams enter (passed directly). Also: open map-edge mask (unsaved shared state).",
+   "variant": "dashed"
+  },
+  {
+   "from": "L9",
+   "to": "L10",
+   "detail": "L10 Still water on map reads from L9 Sea facts: sea-plus-beach and beach masks (passed directly). Also: sea level (unsaved shared state).",
+   "variant": "dashed"
+  },
+  {
+   "from": "H10",
+   "to": "H11",
+   "detail": "H11 Landform layer reads from H10 Ground cut and built: finished height array (passed directly).",
+   "variant": "default",
+   "role": "main"
+  },
+  {
+   "from": "RW10",
+   "to": "RW11",
+   "detail": "RW11 World river marks reads from RW10 World river on map: world-water flag, held chain, end trace (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "R10",
+   "to": "R11",
+   "detail": "R11 River result reads from R10 Route and shape: the river result object (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "L9",
+   "to": "S10",
+   "detail": "S10 Sediment laid once reads from L9 Sea facts: beach mask: beach sand is sand (passed directly). Also: original open-sea mask, for reports (unsaved shared state).",
+   "variant": "dashed"
+  },
+  {
+   "from": "RW7",
+   "to": "H8",
+   "detail": "H8 Heights to metres reads from RW7 World river held: world river paths as map points (unsaved shared state).",
+   "variant": "dashed"
+  },
+  {
+   "from": "K7",
+   "to": "H7",
+   "detail": "H7 Erosion on the grid reads from K7 Rock hardness, grid: ease of erosion per model cell (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "L7",
+   "to": "R7",
+   "detail": "R7 Model drainage reads from L7 Model sea and lakes: sea cells and closed-hollow lakes (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "RW7",
+   "to": "R7",
+   "detail": "R7 Model drainage reads from RW7 World river held: forced directions, minimum stream size (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "L7",
+   "to": "S7",
+   "detail": "S7 Model sediment reads from L7 Model sea and lakes: closed-hollow lakes and sea exits (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "L10",
+   "to": "R10",
+   "detail": "R10 Route and shape reads from L10 Still water on map: filled surface, exits, lake losses (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "RW10",
+   "to": "R10",
+   "detail": "R10 Route and shape reads from RW10 World river on map: world entries and held chain (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "L10",
+   "to": "S10",
+   "detail": "S10 Sediment laid once reads from L10 Still water on map: still-water test and room to fill (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "RW7",
+   "to": "H7",
+   "detail": "H7 Erosion on the grid reads from RW7 World river held: held course: chain, bed, size arrays (passed directly).",
+   "variant": "default"
+  },
+  {
+   "from": "L7",
+   "to": "RW7",
+   "detail": "RW7 World river held reads from L7 Model sea and lakes: closed-hollow mask, to reopen fed ones (passed directly).",
+   "variant": "default"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Reading a box",
+   "items": [
+    "Its name starts with its grid reference: row code and stage number (R10 = rivers at stage 10).",
+    "Click it: the panel lists what it reads, what it writes, how the result is held and where the same thing is also worked out.",
+    "Below that: what happens, the data it reads, the checks and tests that guard it, and the views of it."
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Arrows are reads",
+   "items": [
+    "Thin solid: passed directly. Dashed: unsaved shared state (a static or unsaved field), the fragile kind.",
+    "Heavy: read from a saved layer. Red: read from the game's own grid or the world save.",
+    "Drawn: 22 of this page's 58 reads: each row's chain, then the nearest unsaved ones. Every read is in the box text."
+   ]
+  }
+ ]
+}
