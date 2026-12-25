@@ -105,6 +105,15 @@
           <strongestRatio>120</strongestRatio>
           <defaultRatio>120</defaultRatio>
         </scale>
+        <!-- Wading (issue 389): which water is deep. Water deeper than depthLimit (m) is deep: rivers, lakes, ponds and the
+             sea alike. Running water whose depth times speed passes flowLimit (m2/s) is deep moving water whatever its depth.
+             Both are the published limits of safe wading for adults (Australian Rainfall and Runoff 2019, Book 6 Chapter 7,
+             Table 6.7.1; Australian Disaster Resilience Guideline 7-3, 2017, Table 2); 0.8 is the same table's working limit
+             for trained people. The ground rules read them as the field Wading (GroundRules.xml). -->
+        <wading>
+          <depthLimit>1.2</depthLimit>
+          <flowLimit>0.6</flowLimit>
+        </wading>
         <strata>
           <bedThickness>8~30</bedThickness>
           <dip>5~35</dip>
@@ -582,7 +591,7 @@
   <LivingLandscapes.Environment.EnvironmentLayerDef>
     <defName>LL_WaterFlow</defName>
     <label>water flow</label>
-    <description>Flow speed 0..1 of water in stream channels; 0 in lakes and on land. Flowing water is moving water in game.</description>
+    <description>Where water runs: 1 in stream channels, 0 in lakes, still pools and on land. Running water is moving water in game. Its speed in metres per second is worked out when the ground is classified.</description>
     <workerClass>LivingLandscapes.Layers.WaterFlowWorker</workerClass>
     <precision>Byte</precision>
     <dependsOn>

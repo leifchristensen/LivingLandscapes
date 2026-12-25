@@ -727,11 +727,11 @@
    "lane": "R",
    "col": 3,
    "type": "backend",
-   "label": "Drainage redone",
-   "sublabel": "R12",
-   "tag": "R12",
-   "explanation": "1 box(es) on the detail page write this thing in these stages. R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and flow speed on river cells.",
-   "detail": "Boxes on the detail page:\n- R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and flow speed on river cells.",
+   "label": "Rivers and streams",
+   "sublabel": "R12 R13",
+   "tag": "2 boxes",
+   "explanation": "2 box(es) on the detail page write this thing in these stages. R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and the running-or-still flag on river cells. R13 Water speed, wading: Two fields for the ground rules: the speed of running water per cell in metres per second, and a wading number per water cell.",
+   "detail": "Boxes on the detail page:\n- R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and the running-or-still flag on river cells.\n- R13 Water speed, wading: Two fields for the ground rules: the speed of running water per cell in metres per second, and a wading number per water cell.",
    "width": 165,
    "drilldowns": [
     {
@@ -741,6 +741,10 @@
     {
      "href": "3-layers-ground-terrain.html#focus=R12",
      "label": "Jump to box R12 Drainage redone"
+    },
+    {
+     "href": "3-layers-ground-terrain.html#focus=R13",
+     "label": "Jump to box R13 Water speed, wading"
     }
    ]
   },
@@ -1220,7 +1224,7 @@
   {
    "from": "Rg3",
    "to": "Rg4",
-   "detail": "1 read(s). R12 reads R10: channel list with upstream areas (unsaved shared state).",
+   "detail": "2 read(s). R12 reads R10: channel list with upstream areas (unsaved shared state); R13 reads R11: the last sediment walk's speed and depth (unsaved shared state).",
    "variant": "dashed"
   },
   {
@@ -1300,6 +1304,12 @@
    "to": "Tg5",
    "detail": "2 read(s). T21 reads P18: shrub stem grid, for thicket cost (unsaved shared state); T22 reads P22: shrub stem grid, for thicket cost (unsaved shared state).",
    "variant": "dashed"
+  },
+  {
+   "from": "Rg4",
+   "to": "Tg4",
+   "detail": "1 read(s). T13 reads R13: water speed and wading number per cell (passed directly).",
+   "variant": "default"
   }
  ],
  "cards": [

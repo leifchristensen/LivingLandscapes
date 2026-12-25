@@ -25,12 +25,6 @@ public class CoastlineExtension
     public float maxDepth = 14f;
 
     /// <summary>
-    /// Sea shallower than this (metres) is painted as shallow water, deeper as deep water, from the sea floor itself (shelf,
-    /// mouth bars, delta fronts, scoured channels) rather than vanilla's coast noise.
-    /// </summary>
-    public float shallowWaterDepth = 1.2f;
-
-    /// <summary>
     /// Sea stacks (issue #60): within stackReach cells of the shore, rock at least this deep inside a resistant body
     /// (<see cref="RockStrata"/> intrusions, 0..1) across its whole 3x3 neighbourhood survives the waves that cut the softer
     /// rock round it, and stands up to stackHeight metres above the beach. Thin bodies (dikes) are cut through.
@@ -251,9 +245,12 @@ public static class Coastline
     /// Writes the sea floor of the map's coast mutators into <paramref name="height"/> (metres): the shelf profile below
     /// <paramref name="seaLevel"/>, the model's base level (see <see cref="CoastMath"/>). Land is not touched: the erosion model
     /// grades it to that level. Resistant rock near the shore (<paramref name="resistant"/>, 0..1 per cell) stays standing in
-    /// the water as sea stacks (#60 moves them into the model). Returns the number of sea cells.
+    /// the water as sea stacks (#60 moves them into the model). Sea shallower than <paramref name="shallowWaterDepth"/> (metres,
+    /// the wading depth limit of all water, <see cref="WadingSettings.depthLimit"/>) is painted as shallow water, deeper as deep
+    /// water, from the sea floor itself (shelf, mouth bars, delta fronts, scoured channels) rather than vanilla's coast noise.
+    /// Returns the number of sea cells.
     /// </summary>
-    public static int Apply(Map map, float[] height, float seaLevel, CoastlineExtension p, float[] resistant = null)
+    public static int Apply(Map map, float[] height, float seaLevel, CoastlineExtension p, float shallowWaterDepth, float[] resistant = null)
     {
         TileMutatorWorker_Coast coast = Find(map);
         if (coast == null)
@@ -320,7 +317,7 @@ public static class Coastline
         {
             plan.PlannedStacks = stacks;
             plan.PlannedSeaLevel = seaLevel;
-            plan.PlannedShallowDepth = p.shallowWaterDepth;
+            plan.PlannedShallowDepth = shallowWaterDepth;
         }
         return sea;
     }
