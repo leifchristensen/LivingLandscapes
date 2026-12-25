@@ -290,6 +290,21 @@ internal static class FlowResistance
         Math.Min(ManningSpeed(depth, slope, manningN), CriticalSpeed(depth));
 
     /// <summary>
+    /// The speed at another depth of the same cross-section. Across a river every point shares one surface slope and one bed
+    /// roughness, so by Manning's equation (<see cref="ManningSpeed"/>) speed goes with depth^(2/3): shallow margins run slow and
+    /// the deep middle fast, u = u_ref (d / d_ref)^(2/3), capped at the critical speed of that depth (<see cref="CriticalSpeed"/>).
+    /// </summary>
+    /// <param name="referenceSpeed">u_ref: the speed where the depth is <paramref name="referenceDepth"/> (m / s).</param>
+    /// <param name="referenceDepth">d_ref: the depth the reference speed belongs to (m).</param>
+    /// <param name="depth">d: the depth asked about (m).</param>
+    /// <returns>Speed in m / s; 0 without water or without a reference.</returns>
+    public static double SpeedAtDepth(double referenceSpeed, double referenceDepth, double depth)
+    {
+        if (referenceSpeed <= 0 || referenceDepth <= 0 || depth <= 0) return 0;
+        return Math.Min(referenceSpeed * Math.Pow(depth / referenceDepth, 2.0 / 3.0), CriticalSpeed(depth));
+    }
+
+    /// <summary>
     /// The surface slope a wide channel needs to carry a discharge: Manning's equation read from flow to slope,
     /// S = (n Q / (w d^(5/3)))^2, the inverse of <see cref="ManningSpeed"/> with u = Q / (w d). A lake (no discharge) needs none.
     /// </summary>
@@ -3160,6 +3175,41 @@ internal static class TerrainMovement
     /// <summary>Cost multiplier of a grade: speed on flat ground divided by speed on the grade (1 on flat ground, larger when slower).</summary>
     /// <param name="grade">S: grade of the step.</param>
     public static double CostMultiplier(double grade) => Speed(0) / Math.Max(Speed(grade), 1e-6);
+}
+
+/// <summary>
+/// Wading: when water is too much for a person on foot (no P-number; GitHub issue 389). Moving water pushes a wader with a force
+/// that grows with depth times speed (the water passing per metre of width), and still water stops them by depth alone. The
+/// published limit for adults has both tests: low hazard while depth times speed is under 0.6 m^2 / s and depth is under 1.2 m
+/// (Australian Rainfall and Runoff 2019, Book 6 Chapter 7, Table 6.7.1, after Cox, Shand and Blacka 2010; the same two values
+/// end hazard class H3 in Australian Disaster Resilience Guideline 7-3, Flood Hazard, 2017, Table 2). 0.8 m^2 / s is the
+/// working limit for trained people in the same table. Both sources also limit speed alone (3.0 and 2.0 m / s, at depths under
+/// 0.3 m); that test is not used here.
+/// </summary>
+internal static class Wading
+{
+    /// <summary>Depth (m) above which still or moving water is unsafe for an adult to wade (published, see the class).</summary>
+    public const double AdultDepthLimit = 1.2;
+
+    /// <summary>Depth times speed (m^2 / s) above which moving water is unsafe for an adult to wade (published, see the class).</summary>
+    public const double AdultFlowLimit = 0.6;
+
+    /// <summary>
+    /// How close water is to the limit of safe wading: the larger of depth / depth limit and depth x speed / flow limit. Below 1
+    /// it can be waded; at 1 or more it is too deep or too strong. Still water (speed 0) is judged by its depth alone.
+    /// </summary>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="speed">Water speed u (m / s); 0 in still water.</param>
+    /// <param name="depthLimit">Depth limit (m), <see cref="AdultDepthLimit"/>.</param>
+    /// <param name="flowLimit">Depth times speed limit (m^2 / s), <see cref="AdultFlowLimit"/>.</param>
+    /// <returns>0 on dry ground; 1 at either limit.</returns>
+    public static double Hazard(double depth, double speed, double depthLimit = AdultDepthLimit, double flowLimit = AdultFlowLimit)
+    {
+        if (depth <= 0) return 0;
+        double byDepth = depthLimit > 0 ? depth / depthLimit : 0;
+        double byFlow = flowLimit > 0 ? depth * Math.Max(speed, 0) / flowLimit : 0;
+        return Math.Max(byDepth, byFlow);
+    }
 }
 
 // =====================================================================================================================

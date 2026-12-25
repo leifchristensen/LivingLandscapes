@@ -57,6 +57,9 @@ public class GeologyGenerationExtension : DefModExtension
     /// <summary>How the sea and the land by it are shaped where a coast mutator paints water.</summary>
     public CoastlineExtension coast = new CoastlineExtension();
 
+    /// <summary>The limits of safe wading: which water is deep, for rivers, lakes, ponds and the sea alike (issue 389).</summary>
+    public WadingSettings wading = new WadingSettings();
+
     /// <summary>Distance between neighbouring world tile centres, used for the regional slope.</summary>
     public float tileSpacingMetres = 30000f;
 
@@ -693,7 +696,7 @@ public static class LandscapeGenerator
             Log.Message($"[LivingLandscapes] Resistant rock bodies (plugs, dikes) cover {(float)bodies / resistant.Length:P1} of {map}.");
         GenerationTimes.GeologyMs = GenerationWatch?.ElapsedMilliseconds ?? 0;
         Log.Message($"[LivingLandscapes] Geology generation took {GenerationWatch?.ElapsedMilliseconds} ms before the coast step.");
-        int seaCells = Coastline.Apply(map, result, seaLevel, p.coast, resistant);
+        int seaCells = Coastline.Apply(map, result, seaLevel, p.coast, p.wading.depthLimit, resistant);
         if (seaCells > 0)
             Log.Message($"[LivingLandscapes] Coastline on {map}: {seaCells} sea cells set below the sea level ({seaLevel:F2} m, the model's base level); the land is the model's own.");
         if (seaCells > 0 && ErosionGridExport.Enabled)

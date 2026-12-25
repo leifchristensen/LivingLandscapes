@@ -137,9 +137,10 @@ public class RiverSystem
     public List<string> WaterEnergyReport = new List<string>();
 
     /// <summary>
-    /// Measurement only (#186 grain order 4): the grain loads of the final sediment walk (speed, depth, slope, per-class deposit,
-    /// local pick-up and load carried in per cell), kept for the invariant 9 diagnosis table. Null until the sediment walk has run.
-    /// Nothing reads it back into the map.
+    /// The grain loads of the final sediment walk (speed, depth, slope, per-class deposit, local pick-up and load carried in per
+    /// cell; #186 grain order 4). Its speed and depth are the river's own speed the wading rule reads when the ground is
+    /// classified (<see cref="WadingField"/>, issue 389); the rest is measurement only, kept for the invariant 9 diagnosis table.
+    /// Null until the sediment walk has run.
     /// </summary>
     public GrainLoads FinalGrains;
 
