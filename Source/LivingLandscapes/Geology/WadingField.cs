@@ -32,7 +32,10 @@ public class WadingSettings
 /// river (<see cref="GrainLoads.Speed"/>, with the depth it belongs to, <see cref="GrainLoads.Depth"/>) is carried across the
 /// river's width to the nearest walked cell's neighbours through running water, and scaled to each cell's own depth by
 /// Manning's depth power (<see cref="FlowResistance.SpeedAtDepth"/>): slow in the shallow margins, fast in the deep middle.
-/// One speed for the sediment and for wading.
+/// The sediment and wading share one source of speed, not one value per cell: the walk's depth is the channel's depth before
+/// junction scour and bars, the cell's depth is the finished bed's, so where the bed was scoured the wading speed on the
+/// river's own cells is higher than the speed the sediment ran with. The water passing a cross-section is not made to add
+/// up to the river's water (rules register R78; replaced when beds are fitted to their water, issue 400).
 /// </para>
 /// </summary>
 public static class WadingField

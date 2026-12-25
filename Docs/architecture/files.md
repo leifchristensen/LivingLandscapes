@@ -96,6 +96,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/UnityShim.cs` | 5-shared | `X6` | Stand-in Unity types so tests run without the game |
 | `Source/LivingLandscapes.Tests/UpstreamEdgeTests.cs` | 2-model-and-rivers | `R7` | Unit tests for upstream map edges |
 | `Source/LivingLandscapes.Tests/VerseShim.cs` | 5-shared | `X6` | Stand-in RimWorld types so tests run without the game |
+| `Source/LivingLandscapes.Tests/WadingTests.cs` | 3-layers-ground-terrain | `R13` | Unit tests for the wading law, water speed across a river's width, and the deep-water ground rules |
 | `Source/LivingLandscapes.Tests/WaterBalanceMathTests.cs` | 1-world-and-plan | `L4` | Unit tests for closed-basin water balance |
 | `Source/LivingLandscapes.Tests/WaterDefinitionTests.cs` | 3-layers-ground-terrain | `L13` | Unit tests for the one definition of what counts as water |
 | `Source/LivingLandscapes.Tests/WaterFeatureMathTests.cs` | 1-world-and-plan | `H5` | Unit tests for water feature arithmetic |
@@ -251,6 +252,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/TerrainFeatures.cs` | 2-model-and-rivers | `H11` | What a cell's vanilla terrain says about the ground, for inferred height |
 | `Source/LivingLandscapes/Geology/Throughflow.cs` | 3-layers-ground-terrain | `O14` | Soil enrichment by water moving through it along drainage lines |
 | `Source/LivingLandscapes/Geology/VanillaTerrainWriter.cs` | 3-layers-ground-terrain | `T14` | Classifies cells by ground rules, overwrites vanilla's elevation grid, plans cliffs |
+| `Source/LivingLandscapes/Geology/WadingField.cs` | 3-layers-ground-terrain | `R13` | Speed of running water per cell and the wading number the deep-water rules test; holds the two wading limits |
 | `Source/LivingLandscapes/Geology/WaterBalance.cs` | 1-world-and-plan | `L4` | Reads a map's climate for the closed-hollow lake water balance |
 | `Source/LivingLandscapes/Geology/WaterBalanceMath.cs` | 1-world-and-plan | `L4` | Arithmetic of a closed hollow's lake share and lake level |
 | `Source/LivingLandscapes/Geology/WaterDefinition.cs` | 3-layers-ground-terrain | `L13` | The one definition of water for distance-to-water and river clearing |

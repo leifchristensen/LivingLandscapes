@@ -293,6 +293,9 @@ internal static class FlowResistance
     /// The speed at another depth of the same cross-section. Across a river every point shares one surface slope and one bed
     /// roughness, so by Manning's equation (<see cref="ManningSpeed"/>) speed goes with depth^(2/3): shallow margins run slow and
     /// the deep middle fast, u = u_ref (d / d_ref)^(2/3), capped at the critical speed of that depth (<see cref="CriticalSpeed"/>).
+    /// Exact when the reference speed is itself a plain Manning speed. A reference that was capped at the critical speed or
+    /// relaxed by momentum over distance is below its Manning speed, so shallower points then come out slower than Manning's
+    /// equation would give them directly.
     /// </summary>
     /// <param name="referenceSpeed">u_ref: the speed where the depth is <paramref name="referenceDepth"/> (m / s).</param>
     /// <param name="referenceDepth">d_ref: the depth the reference speed belongs to (m).</param>
@@ -3178,7 +3181,7 @@ internal static class TerrainMovement
 }
 
 /// <summary>
-/// Wading: when water is too much for a person on foot (no P-number; GitHub issue 389). Moving water pushes a wader with a force
+/// Wading: when water is too much for a person on foot (P32; GitHub issue 389). Moving water pushes a wader with a force
 /// that grows with depth times speed (the water passing per metre of width), and still water stops them by depth alone. The
 /// published limit for adults has both tests: low hazard while depth times speed is under 0.6 m^2 / s and depth is under 1.2 m
 /// (Australian Rainfall and Runoff 2019, Book 6 Chapter 7, Table 6.7.1, after Cox, Shand and Blacka 2010; the same two values

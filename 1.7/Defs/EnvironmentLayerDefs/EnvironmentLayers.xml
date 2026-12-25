@@ -591,7 +591,7 @@
   <LivingLandscapes.Environment.EnvironmentLayerDef>
     <defName>LL_WaterFlow</defName>
     <label>water flow</label>
-    <description>Flow speed 0..1 of water in stream channels; 0 in lakes and on land. Flowing water is moving water in game.</description>
+    <description>Where water runs: 1 in stream channels, 0 in lakes, still pools and on land. Running water is moving water in game. Its speed in metres per second is worked out when the ground is classified.</description>
     <workerClass>LivingLandscapes.Layers.WaterFlowWorker</workerClass>
     <precision>Byte</precision>
     <dependsOn>

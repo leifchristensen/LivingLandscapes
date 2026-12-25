@@ -32,6 +32,7 @@
     "label": "Follow a world river",
     "focus": [
      "R12",
+     "R13",
      "W12",
      "T13",
      "T14",
@@ -46,6 +47,7 @@
     "label": "Follow an ordinary stream",
     "focus": [
      "R12",
+     "R13",
      "W12",
      "L13",
      "T13",
@@ -86,6 +88,7 @@
     "label": "Everything unsaved",
     "focus": [
      "R12",
+     "R13",
      "H12",
      "C12",
      "K13",
@@ -426,6 +429,31 @@
    ]
   },
   {
+   "id": "R13",
+   "lane": "R",
+   "col": 1,
+   "type": "backend",
+   "label": "R13 Water speed, wading",
+   "sublabel": "speed across the width",
+   "explanation": "Reads R12, L12, R11, X1. Also worked out at: S10, L16. Two fields are prepared for the ground rules and dropped afterwards. Speed: every cell of running water takes the nearest cell that the river step's last sediment walk passed, reached through running water only, so one river never borrows another's speed across dry ground. That cell's speed is rescaled to this cell's own depth (speed goes with depth to the power two thirds, never above the critical speed): slow margins, fast middle. Running water no walked cell reaches keeps speed 0 and is counted in the log. Wading number: the larger of depth over the depth limit and depth times speed over the flow limit; 1 or more is deep. Still water has speed 0, so only its depth counts. The water passing a cross-section is not made to add up to the river's water.",
+   "width": 165,
+   "detail": "Runs: inside the terrain writer's field building, in the patch after the game's elevation step.\n\nReads:\n- R12 Drainage redone: river water depth and the running-or-still flag (saved layer)\n- L12 Hollows and lakes: lake depth, flag 0 (saved layer)\n- R11 River result: the last sediment walk's speed and depth on each river's own cells (unsaved shared state)\n- X1 Options and tuning: the two wading limits (passed directly)\n\nWrites: Two fields for the ground rules: the speed of running water per cell in metres per second, and a wading number per water cell.\n\nResult held as: not kept.\n\nAlso worked out at:\n- S10 Sediment laid once: the river step works out speed along each river from its water and fall; here that speed is copied across the width and rescaled, not worked out from the water\n- L16 Sea, feature water: the sea is judged by the same depth limit through the same wading law\n\nWhat happens: Two fields are prepared for the ground rules and dropped afterwards. Speed: every cell of running water takes the nearest cell that the river step's last sediment walk passed, reached through running water only, so one river never borrows another's speed across dry ground. That cell's speed is rescaled to this cell's own depth (speed goes with depth to the power two thirds, never above the critical speed): slow margins, fast middle. Running water no walked cell reaches keeps speed 0 and is counted in the log. Wading number: the larger of depth over the depth limit and depth times speed over the flow limit; 1 or more is deep. Still water has speed 0, so only its depth counts. The water passing a cross-section is not made to add up to the river's water.\n\nData it reads:\n- The two wading limits in the geology tuning block: depth limit in metres, depth times speed limit in square metres per second (EnvironmentLayers.xml)\n\nUnit tests:\n- Tests the wading law at both limits, speed by depth across a river's width, that rivers do not share speed across dry ground, and that running water no river cell reaches is judged by depth alone (WadingTests.cs)",
+   "sources": [
+    {
+     "path": "Source/LivingLandscapes/Geology/WadingField.cs",
+     "label": "Speed across the width; the wading number"
+    },
+    {
+     "path": "Source/LivingLandscapes/Geology/VanillaTerrainWriter.cs",
+     "label": "BuildFields: where the two fields are made"
+    },
+    {
+     "path": "Source/LivingLandscapes/Principles.cs",
+     "label": "The wading law; speed by depth"
+    }
+   ]
+  },
+  {
    "id": "L13",
    "lane": "L",
    "col": 1,
@@ -499,9 +527,9 @@
    "type": "backend",
    "label": "T13 Ground classified",
    "sublabel": "first matching XML rule",
-   "explanation": "Reads K13, W13, L13, R12, L12, S12, O12, H12, K12, C12, R4. Also worked out at: nowhere else. Every stored layer is unpacked and offered to the rules by layer name, with the fields of this stage (K13, W13, L13) and two constants: the tile's climate wetness and the water layout's marsh setting. Each cell takes the first rule in the ordered XML table whose conditions all hold; the last rule (plain soil) has none. A rule gives a class code for the game's elevation grid and, for some rules, a ground cover the mod places itself: water (shallow or deep, still or moving, from XML thresholds on depth and flow speed), marsh, mud, gravel, sand, rich soil, marshy soil, dry lake bed. The rule numbers go to the rich soil cap (O13).",
+   "explanation": "Reads K13, W13, L13, R13, R12, L12, S12, O12, H12, K12, C12, R4. Also worked out at: nowhere else. Every stored layer is unpacked and offered to the rules by layer name, with the fields of this stage (K13, W13, L13, R13) and two constants: the tile's climate wetness and the water layout's marsh setting. Each cell takes the first rule in the ordered XML table whose conditions all hold; the last rule (plain soil) has none. A rule gives a class code for the game's elevation grid and, for some rules, a ground cover the mod places itself: water (deep where the wading number of R13 is 1 or more: deep water if still, deep moving water if running; otherwise shallow, still or moving by the flow flag), marsh, mud, gravel, sand, rich soil, marshy soil, dry lake bed. The rule numbers go to the rich soil cap (O13).",
    "width": 165,
-   "detail": "Runs: inside the terrain writer the patch calls.\n\nReads:\n- K13 Bare rock, passes: metres into and to bare rock (passed directly)\n- W13 Wetness for rules: terrain wetness and stagnation (passed directly)\n- L13 Distance to water: distance to water, hollow depth, size (passed directly)\n- R12 Drainage redone: river water depth and flow speed (saved layer)\n- L12 Hollows and lakes: lake depth (flow speed 0) (saved layer)\n- S12 Sediment published: river-laid sediment and grain size (saved layer)\n- O12 Soil depth: soil depth (saved layer)\n- H12 Slope and benches: slope and the other height layers (saved layer)\n- K12 Rock layers, debris: rock layers and debris (saved layer)\n- C12 Climate wetness: climate wetness of the tile (passed directly)\n- R4 Water regime chosen: the water layout's marsh setting (unsaved shared state)\n\nWrites: A rule number per cell (a local array); each rule carries a class code and, for some, a ground cover the mod places.\n\nResult held as: returned value.\n\nAlso worked out at: nowhere else.\n\nWhat happens: Every stored layer is unpacked and offered to the rules by layer name, with the fields of this stage (K13, W13, L13) and two constants: the tile's climate wetness and the water layout's marsh setting. Each cell takes the first rule in the ordered XML table whose conditions all hold; the last rule (plain soil) has none. A rule gives a class code for the game's elevation grid and, for some rules, a ground cover the mod places itself: water (shallow or deep, still or moving, from XML thresholds on depth and flow speed), marsh, mud, gravel, sand, rich soil, marshy soil, dry lake bed. The rule numbers go to the rich soil cap (O13).\n\nData it reads:\n- Ordered ground rules: each cell takes the first rule whose layer conditions hold, giving its class code and cover (GroundRules.xml)\n\nUnit tests:\n- Reads the ground rules XML: river-laid sediment shows from the model's visible thickness, with no gap (GroundAlluviumRulesTests.cs)",
+   "detail": "Runs: inside the terrain writer the patch calls.\n\nReads:\n- K13 Bare rock, passes: metres into and to bare rock (passed directly)\n- W13 Wetness for rules: terrain wetness and stagnation (passed directly)\n- L13 Distance to water: distance to water, hollow depth, size (passed directly)\n- R13 Water speed, wading: water speed and wading number per cell (passed directly)\n- R12 Drainage redone: river water depth and flow speed (saved layer)\n- L12 Hollows and lakes: lake depth (flow speed 0) (saved layer)\n- S12 Sediment published: river-laid sediment and grain size (saved layer)\n- O12 Soil depth: soil depth (saved layer)\n- H12 Slope and benches: slope and the other height layers (saved layer)\n- K12 Rock layers, debris: rock layers and debris (saved layer)\n- C12 Climate wetness: climate wetness of the tile (passed directly)\n- R4 Water regime chosen: the water layout's marsh setting (unsaved shared state)\n\nWrites: A rule number per cell (a local array); each rule carries a class code and, for some, a ground cover the mod places.\n\nResult held as: returned value.\n\nAlso worked out at: nowhere else.\n\nWhat happens: Every stored layer is unpacked and offered to the rules by layer name, with the fields of this stage (K13, W13, L13, R13) and two constants: the tile's climate wetness and the water layout's marsh setting. Each cell takes the first rule in the ordered XML table whose conditions all hold; the last rule (plain soil) has none. A rule gives a class code for the game's elevation grid and, for some rules, a ground cover the mod places itself: water (deep where the wading number of R13 is 1 or more: deep water if still, deep moving water if running; otherwise shallow, still or moving by the flow flag), marsh, mud, gravel, sand, rich soil, marshy soil, dry lake bed. The rule numbers go to the rich soil cap (O13).\n\nData it reads:\n- Ordered ground rules: each cell takes the first rule whose layer conditions hold, giving its class code and cover (GroundRules.xml)\n\nUnit tests:\n- Reads the ground rules XML: river-laid sediment shows from the model's visible thickness, with no gap (GroundAlluviumRulesTests.cs)\n- Reads the ground rules XML: both deep-water rules test the wading number at 1, the still-water rule first, and no water rule keeps a depth mark of its own (WadingTests.cs)",
    "sources": [
     {
      "path": "Source/LivingLandscapes/Geology/GroundRules.cs",
@@ -695,9 +723,9 @@
    "type": "backend",
    "label": "L16 Sea, feature water",
    "sublabel": "coast fixed, rest gated",
-   "explanation": "Reads L9, L9, L9, H11, R4. Also worked out at: L9, H9. After terrain, the game lets each tile feature paint: the coast paints sea and beach, others lakes, lava, cave water or dunes. A gate skips a feature that is a listed stand-in on a map with the mod's terrain, or whose water the map's water layout says it replaces; river features always pass (RW16). A coast that passes is corrected cell by cell: nothing over sea stacks; no beach sand where the mod shaped the coast; no sea in pockets cut off from the open sea; shallow or deep sea from the planned sea level minus the stored ground height, with ground above sea level left as land. This test is separate from the sea masks of page 2.",
+   "explanation": "Reads L9, L9, L9, H11, R4. Also worked out at: L9, H9, R13. After terrain, the game lets each tile feature paint: the coast paints sea and beach, others lakes, lava, cave water or dunes. A gate skips a feature that is a listed stand-in on a map with the mod's terrain, or whose water the map's water layout says it replaces; river features always pass (RW16). A coast that passes is corrected cell by cell: nothing over sea stacks; no beach sand where the mod shaped the coast; no sea in pockets cut off from the open sea; shallow or deep sea from the planned sea level minus the stored ground height, against the same depth limit and by the same wading law that rivers and lakes are judged by (R13), with ground above sea level left as land. This test is separate from the sea masks of page 2.",
    "width": 165,
-   "detail": "Runs: patches on the game's tile-feature terrain painting.\n\nReads:\n- L9 Sea facts: sea level and shallow-water depth (unsaved shared state)\n- L9 Sea facts: open sea test from the coast pattern (unsaved shared state)\n- L9 Sea facts: sea-stack mask (unsaved shared state)\n- H11 Landform layer: natural ground height (packed copy) (saved layer)\n- R4 Water regime chosen: water layout: which features it replaces (unsaved shared state)\n\nWrites: Sea terrain, shallow or deep, only on open sea below sea level; no feature water where the water layout replaces it.\n\nResult held as: the game's own grid.\n\nAlso worked out at:\n- L9 Sea facts: the coast code has its own sea and water masks\n- H9 Sea floor written: the sea floor was shaped there; depth is taken again from the layer\n\nWhat happens: After terrain, the game lets each tile feature paint: the coast paints sea and beach, others lakes, lava, cave water or dunes. A gate skips a feature that is a listed stand-in on a map with the mod's terrain, or whose water the map's water layout says it replaces; river features always pass (RW16). A coast that passes is corrected cell by cell: nothing over sea stacks; no beach sand where the mod shaped the coast; no sea in pockets cut off from the open sea; shallow or deep sea from the planned sea level minus the stored ground height, with ground above sea level left as land. This test is separate from the sea masks of page 2.",
+   "detail": "Runs: patches on the game's tile-feature terrain painting.\n\nReads:\n- L9 Sea facts: sea level and shallow-water depth, which is the wading depth limit (unsaved shared state)\n- L9 Sea facts: open sea test from the coast pattern (unsaved shared state)\n- L9 Sea facts: sea-stack mask (unsaved shared state)\n- H11 Landform layer: natural ground height (packed copy) (saved layer)\n- R4 Water regime chosen: water layout: which features it replaces (unsaved shared state)\n\nWrites: Sea terrain, shallow or deep, only on open sea below sea level; no feature water where the water layout replaces it.\n\nResult held as: the game's own grid.\n\nAlso worked out at:\n- L9 Sea facts: the coast code has its own sea and water masks\n- H9 Sea floor written: the sea floor was shaped there; depth is taken again from the layer\n- R13 Water speed, wading: rivers and lakes are judged by the same depth limit through the wading number\n\nWhat happens: After terrain, the game lets each tile feature paint: the coast paints sea and beach, others lakes, lava, cave water or dunes. A gate skips a feature that is a listed stand-in on a map with the mod's terrain, or whose water the map's water layout says it replaces; river features always pass (RW16). A coast that passes is corrected cell by cell: nothing over sea stacks; no beach sand where the mod shaped the coast; no sea in pockets cut off from the open sea; shallow or deep sea from the planned sea level minus the stored ground height, against the same depth limit and by the same wading law that rivers and lakes are judged by (R13), with ground above sea level left as land. This test is separate from the sea masks of page 2.",
    "sources": [
     {
      "path": "Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_Coast_CoastTerrainAt.cs",
@@ -865,6 +893,18 @@
    "to": "T13",
    "detail": "T13 Ground classified reads from O12 Soil depth: soil depth (saved layer).",
    "variant": "emphasis"
+  },
+  {
+   "from": "R12",
+   "to": "R13",
+   "detail": "R13 Water speed, wading reads from R12 Drainage redone: river water depth and the running-or-still flag (saved layer).",
+   "variant": "emphasis"
+  },
+  {
+   "from": "R13",
+   "to": "T13",
+   "detail": "T13 Ground classified reads from R13 Water speed, wading: water speed and wading number per cell (passed directly).",
+   "variant": "default"
   }
  ],
  "cards": [
@@ -883,7 +923,7 @@
    "items": [
     "Thin solid: passed directly. Dashed: unsaved shared state (a static or unsaved field), the fragile kind.",
     "Heavy: read from a saved layer. Red: read from the game's own grid or the world save.",
-    "Drawn: 22 of this page's 48 reads: each row's chain, then the nearest unsaved ones. Every read is in the box text."
+    "Drawn: 24 of this page's 53 reads: each row's chain, then the nearest unsaved ones. Every read is in the box text."
    ]
   }
  ]

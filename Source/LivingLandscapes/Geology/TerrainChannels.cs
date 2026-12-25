@@ -337,7 +337,8 @@ public static partial class TerrainChannels
             if (!moving[c])
                 laidAtCell[c] = 0f;
         }
-        // Measurement only (#186 grain order 4): the final walk's grain loads, for the invariant 9 diagnosis table.
+        // The final walk's grain loads (#186 grain order 4): its speed and depth along each river decide where deep water is drawn
+        // (WadingField, issue 389); the rest is measurement only, for the invariant 9 diagnosis table.
         system.FinalGrains = grains;
         if (grains != null)
         {
