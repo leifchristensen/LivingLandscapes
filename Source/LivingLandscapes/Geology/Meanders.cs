@@ -197,7 +197,8 @@ public static class Meanders
             // The flow's adaptation length L, from the bend length rivers of this width have (owner 2026-12-17): widths and depths are
             // compressed differently at map scale, so L from depth and friction would give bends longer than the map.
             float froude = (float)Principles.FlowResistance.Froude(speed, d);
-            float memory = (float)Principles.ChannelPlanform.AdaptationLength(p.growth.BendSpacing(w), froude * froude, p.growth.ScourFactor);
+            float memory = (float)Principles.ChannelPlanform.AdaptationLength(p.growth.BendSpacing(w), froude * froude,
+                p.growth.ScourFactor);
             float strength = rockStrength != null ? Mathf.Clamp01(rockStrength[c]) : 0.5f;
             // The measured valley floor is only the low ground the river has already made; a river cuts its own valley where the
             // bank rock is weak. So the room is at least the half-amplitude of a meander of the sinuosity asked for (the existing

@@ -125,7 +125,7 @@ public class MeanderGrowthTests
     public void BendSpacing_WithoutACeilingIsTheNaturalNumberOfWidths(float width)
     {
         var settings = new MeanderGrowth.Settings();
-        Assert.Equal((float)Principles.ChannelPlanform.MeanderWavelength(width), settings.BendSpacing(width), 4);
+        Assert.Equal(Principles.ChannelPlanform.MeanderWavelength(width), settings.BendSpacing(width));
     }
 
     /// <summary>
@@ -137,7 +137,7 @@ public class MeanderGrowthTests
     [InlineData(10f, 110f)]
     [InlineData(21f, 150f)]
     [InlineData(41f, 150f)]
-    public void BendSpacing_StopsAtTheCeiling(float width, float expected)
+    public void BendSpacing_StopsAtTheCeiling(float width, double expected)
     {
         var settings = new MeanderGrowth.Settings { LongestFollowingLength = 150f };
         Assert.Equal(expected, settings.BendSpacing(width), 3);
@@ -160,6 +160,6 @@ public class MeanderGrowthTests
     public void BendSpacing_TheCeilingTravelsWithACopyOfTheSettings()
     {
         var settings = new MeanderGrowth.Settings { LongestFollowingLength = 150f };
-        Assert.Equal(150f, settings.Copy().BendSpacing(41f), 3);
+        Assert.Equal(150.0, settings.Copy().BendSpacing(41f), 3);
     }
 }

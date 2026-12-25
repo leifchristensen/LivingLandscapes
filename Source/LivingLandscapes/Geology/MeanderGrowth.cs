@@ -87,10 +87,12 @@ public static class MeanderGrowth
         /// <summary>
         /// The spacing of a river's bends (cells) for a channel <paramref name="width"/> cells wide: the natural number of
         /// widths (<see cref="Principles.ChannelPlanform.MeanderWavelength"/>), never longer than
-        /// <see cref="LongestFollowingLength"/>. The one place the growth of a river's bends reads its bend spacing.
+        /// <see cref="LongestFollowingLength"/>. The one place the growth of a river's bends reads its bend spacing. In double
+        /// precision, as the law gives it: where the ceiling does not reach, every caller computes exactly what it did
+        /// before the ceiling existed (bend growth is chaotic, so a rounding step here would change maps the rule leaves alone).
         /// </summary>
-        public float BendSpacing(float width) =>
-            Math.Min((float)Principles.ChannelPlanform.MeanderWavelength(width), LongestFollowingLength);
+        public double BendSpacing(float width) =>
+            Math.Min(Principles.ChannelPlanform.MeanderWavelength(width), LongestFollowingLength);
 
         public Settings Copy() => (Settings)MemberwiseClone();
 
