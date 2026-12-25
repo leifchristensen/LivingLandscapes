@@ -31,7 +31,7 @@ public class GradedPlainTests
         Assert.Equal(72.0, HydraulicGeometry.RealWidthCoefficient * System.Math.Sqrt(q), 9);
         // The default depth relation: d = 0.27 Q^0.30 (owner 2026-12-25, issue 398; 0.39 before).
         Assert.Equal(0.27 * System.Math.Pow(100, 0.30), HydraulicGeometry.RealDepthForDischarge(100), 12);
-        Assert.Equal(0.27 * System.Math.Pow(100, 0.30), HydraulicGeometry.RealDepthForWidth(72), 12);
+        Assert.Equal(0.27 * System.Math.Pow(100, 0.30), HydraulicGeometry.RealDepthForWidth(72, HydraulicGeometry.RealDepthCoefficient, HydraulicGeometry.RealDepthExponent), 12);
         Assert.Equal(0.5 * System.Math.Pow(100, 0.4), HydraulicGeometry.RealDepthForWidth(72, 0.5, 0.4), 12);
         Assert.Equal(0.0, HydraulicGeometry.RealDepthForDischarge(0));
     }

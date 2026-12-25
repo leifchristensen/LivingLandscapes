@@ -115,7 +115,7 @@ public class TerrainChannelSettings
     /// </summary>
     internal ChannelGeometry Geometry
     {
-        get => geometry ??= ChannelGeometry.TrueScale(widthPerSqrtDischarge);
+        get => geometry ??= ChannelGeometry.TrueScale(widthPerSqrtDischarge, 1f, realDepthCoefficient, realDepthExponent);
         set => geometry = value;
     }
 

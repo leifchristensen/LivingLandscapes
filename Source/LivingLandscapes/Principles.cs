@@ -97,8 +97,8 @@ internal static class PhysicalConstants
 /// <summary>
 /// Hydraulic geometry (P3; Leopold and Maddock 1953). A river adjusts its shape to the water it carries: more discharge makes
 /// it wider, deeper and faster, but in fixed proportions. Width grows as Q^0.5, depth as Q^0.3 to 0.4 and speed as Q^0.1 to
-/// 0.2. Every channel on the map has the real depth of the real river it is drawn from (<see cref="RealDepthForWidth"/>,
-/// exponent <see cref="RealDepthExponent"/>; owner, 2026-12-24, issue 388); <see cref="Depth"/> takes coefficient and exponent
+/// 0.2. Every channel on the map has the real depth of the real river it is drawn from (<see cref="RealDepthForWidth(double, double, double)"/>,
+/// exponent <see cref="RealDepthExponent"/> by default; owner, 2026-12-24, issue 388); <see cref="Depth"/> takes coefficient and exponent
 /// as parameters.
 /// </summary>
 internal static class HydraulicGeometry
@@ -229,19 +229,6 @@ internal static class HydraulicGeometry
     /// </summary>
     public static float RealDepthForWidthFloat(float width, double depthCoefficient, double depthExponent) =>
         (float)RealDepthForWidth(width, depthCoefficient, depthExponent);
-
-    /// <summary>
-    /// The mean depth (m) of a real river of this width (m): its real discharge (<see cref="RealDischargeForWidth"/>) read through
-    /// <see cref="RealDepthForDischarge"/>. The depth of every channel on the map (owner, 2026-12-24: all moving water has its
-    /// real depth).
-    /// </summary>
-    public static double RealDepthForWidth(double width) => RealDepthForDischarge(RealDischargeForWidth(width));
-
-    /// <summary>
-    /// Float result of <see cref="RealDepthForWidth"/> for the terrain core: the depth is rounded once and then used in single
-    /// precision, where channel depths are compared with heights (#262).
-    /// </summary>
-    public static float RealDepthForWidthFloat(float width) => (float)RealDepthForWidth(width);
 
     /// <summary>
     /// The model's discharge units per m^3 / s: a channel is drawn <paramref name="widthPerSqrtDischarge"/> x sqrt(q) wide in the

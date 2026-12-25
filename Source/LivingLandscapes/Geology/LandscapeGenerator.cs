@@ -35,10 +35,14 @@ public class GeologyGenerationExtension : DefModExtension
     /// generation starts.
     /// </summary>
     /// <param name="largestRiverVanillaWidth">Vanilla's width of the tile's largest world river; 0 without one.</param>
-    public void BindChannelGeometry(float largestRiverVanillaWidth) =>
+    public void BindChannelGeometry(float largestRiverVanillaWidth)
+    {
         terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
             largestRiverVanillaWidth > 0f ? WorldRiverWidth().Evaluate(largestRiverVanillaWidth) : 0f,
             terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent);
+        // The sediment conversion's water unit is a model fact that follows the channel width setting (issue 395).
+        terrainChannels.sediment.dischargePerCubicMetre = terrainChannels.Geometry.ModelDischargePerCubicMetre;
+    }
 
     /// <summary>Width of a world river on the map (cells) by vanilla's width for its class, at the landscape scale.</summary>
     public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(MapCells);

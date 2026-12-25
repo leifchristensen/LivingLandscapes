@@ -60,8 +60,19 @@ public sealed class ChannelGeometry
     }
 
     /// <summary>A geometry that shortens nothing (true scale): every channel is its real size.</summary>
-    public static ChannelGeometry TrueScale(float widthPerSqrtDischarge, float cellSize = 1f) =>
-        new ChannelGeometry(widthPerSqrtDischarge, cellSize, 0, Principles.LandscapeScale.TrueScaleRatio, 0);
+    public static ChannelGeometry TrueScale(float widthPerSqrtDischarge, float cellSize = 1f,
+        double depthCoefficient = Principles.HydraulicGeometry.RealDepthCoefficient, double depthExponent = Principles.HydraulicGeometry.RealDepthExponent) =>
+        new ChannelGeometry(widthPerSqrtDischarge, cellSize, 0, Principles.LandscapeScale.TrueScaleRatio, 0, 0f, depthCoefficient, depthExponent);
+
+    /// <summary>
+    /// The model's discharge units per m^3 / s for this map (<see cref="Principles.HydraulicGeometry.ModelDischargePerCubicMetre"/>):
+    /// it follows from the channel width setting and the real width relation, so the sediment conversion
+    /// (<see cref="SedimentSettings.dischargePerCubicMetre"/>) is set from it and cannot drift from them. The width setting is
+    /// read as the decimal number it was written as (0.04, not single precision's nearest 0.0399999991), so the shipped
+    /// setting gives exactly 32,400.
+    /// </summary>
+    public float ModelDischargePerCubicMetre =>
+        (float)Principles.HydraulicGeometry.ModelDischargePerCubicMetre((double)(decimal)widthPerSqrtDischarge * (double)(decimal)cellSize);
 
     /// <summary>
     /// The width (cells) a channel carrying <paramref name="discharge"/> is drawn: the hydraulic geometry in the model's

@@ -35,9 +35,9 @@ public class ChannelGeometryTests
         {
             ChannelGeometry g = OnHugeRiverTile(ratio);
             float drawn = Drawn(realWidth, ratio);
-            Assert.Equal(realDepth, g.DepthOfMapWidth(drawn), 0.01);
+            Assert.Equal(realDepth, g.DepthOfMapWidth(drawn), 0.005);
             // The same through the water that draws the channel that wide.
-            Assert.Equal(realDepth, g.Depth(HydraulicGeometry.DischargeForWidthFloat(drawn, K)), 0.01);
+            Assert.Equal(realDepth, g.Depth(HydraulicGeometry.DischargeForWidthFloat(drawn, K)), 0.005);
         }
     }
 
@@ -47,9 +47,17 @@ public class ChannelGeometryTests
     [InlineData(400)]
     public void ARiversBedSlopeDoesNotChangeWithTheScale(double realWidth)
     {
-        float real = FlowResistance.GradedSlopeForWidthFloat((float)realWidth, FlowResistance.DefaultManningN);
+        const double n = FlowResistance.DefaultManningN, c = HydraulicGeometry.RealDepthCoefficient;
+        float real = FlowResistance.GradedSlopeForWidthFloat((float)realWidth, n);
+        // With an exponent above 0.3 the slope depends on the river's width, so a wrongly read real width would show.
+        float real39 = FlowResistance.GradedSlopeForWidthFloat((float)realWidth, n, c, 0.39);
+        Assert.NotEqual(real, real39);
         foreach (double ratio in Ratios)
-            Assert.Equal(real, OnHugeRiverTile(ratio).GradedSlopeOfMapWidth(Drawn(realWidth, ratio), FlowResistance.DefaultManningN), real * 1e-3f);
+        {
+            Assert.Equal(real, OnHugeRiverTile(ratio).GradedSlopeOfMapWidth(Drawn(realWidth, ratio), n), real * 1e-3f);
+            var g39 = new ChannelGeometry(K, 1f, Tile, ratio, TrueScale, Drawn(400, ratio), c, 0.39);
+            Assert.Equal(real39, g39.GradedSlopeOfMapWidth(Drawn(realWidth, ratio), n), real39 * 2e-3f);
+        }
     }
 
     [Theory]
@@ -82,7 +90,7 @@ public class ChannelGeometryTests
         foreach (float cells in new[] { 1f, 2.5f, 4f, 8f })
         {
             Assert.Equal(cells, g.RealWidthOfMapWidth(cells), 4);
-            Assert.Equal(HydraulicGeometry.RealDepthForWidth(cells), g.DepthOfMapWidth(cells), 4);
+            Assert.Equal(HydraulicGeometry.RealDepthForWidth(cells, HydraulicGeometry.RealDepthCoefficient, HydraulicGeometry.RealDepthExponent), g.DepthOfMapWidth(cells), 4);
         }
     }
 
@@ -91,7 +99,7 @@ public class ChannelGeometryTests
     {
         ChannelGeometry g = At(1);
         Assert.Equal(400f, g.RealWidthOfMapWidth(400f), 2);
-        Assert.Equal(HydraulicGeometry.RealDepthForWidth(400), g.DepthOfMapWidth(400f), 3);
+        Assert.Equal(HydraulicGeometry.RealDepthForWidth(400, HydraulicGeometry.RealDepthCoefficient, HydraulicGeometry.RealDepthExponent), g.DepthOfMapWidth(400f), 3);
     }
 
     [Fact]
@@ -133,9 +141,11 @@ public class ChannelGeometryTests
         foreach (double ratio in Ratios)
         {
             // The default depth relation (exponent 0.30): every river the same fall (issue 399). With 0.39: a wider river a gentler one.
-            var steeper = new ChannelGeometry(K, 1f, Tile, ratio, TrueScale, Drawn(400, ratio), HydraulicGeometry.RealDepthCoefficient, 0.39);
-            foreach (ChannelGeometry g in new[] { At(ratio), OnHugeRiverTile(ratio) })
+            foreach (float largest in new[] { 0f, Drawn(400, ratio) })
             {
+                // A tile without a world river, and one whose largest river is a huge one.
+                var g = new ChannelGeometry(K, 1f, Tile, ratio, TrueScale, largest);
+                var steeper = new ChannelGeometry(K, 1f, Tile, ratio, TrueScale, largest, HydraulicGeometry.RealDepthCoefficient, 0.39);
                 // Below, at and beyond a huge river's drawn width.
                 foreach ((float narrow, float wide) in new[] { (10f, 21f), (21f, Drawn(400, ratio)), (Drawn(400, ratio), Drawn(400, ratio) * 1.5f) })
                 {
@@ -151,6 +161,16 @@ public class ChannelGeometryTests
     }
 
     [Fact]
+    public void TheModelsWaterUnitFollowsTheWidthSetting()
+    {
+        // 0.04 cells per sqrt(model unit) against 7.2 m per sqrt(m^3 / s): (7.2 / 0.04)^2 = 32,400, exactly, and it moves with the setting.
+        Assert.Equal(32400f, At(120).ModelDischargePerCubicMetre);
+        Assert.Equal(32400f, ChannelGeometry.TrueScale(K).ModelDischargePerCubicMetre);
+        Assert.Equal(new SedimentSettings().dischargePerCubicMetre, At(120).ModelDischargePerCubicMetre);
+        Assert.Equal(8100f, new ChannelGeometry(0.08f, 1f, Tile, 120, TrueScale).ModelDischargePerCubicMetre);
+    }
+
+    [Fact]
     public void TheDepthRelationIsTheMapsOwn()
     {
         // The coefficient and exponent come from the map's tuning (XML), not from a number in the code.
@@ -158,7 +178,7 @@ public class ChannelGeometryTests
         Assert.Equal((float)HydraulicGeometry.RealDepthForWidth(6, 0.5, 0.4), g.DepthOfMapWidth(6f));
         Assert.Equal((float)FlowResistance.GradedSlopeForWidth(6, 0.035, 0.5, 0.4), g.GradedSlopeOfMapWidth(6f, 0.035));
         // Without one, the default relation of the principles file.
-        Assert.Equal((float)HydraulicGeometry.RealDepthForWidth(6), At(120).DepthOfMapWidth(6f));
+        Assert.Equal((float)HydraulicGeometry.RealDepthForWidth(6, HydraulicGeometry.RealDepthCoefficient, HydraulicGeometry.RealDepthExponent), At(120).DepthOfMapWidth(6f));
     }
 
     [Theory]
@@ -191,7 +211,7 @@ public class ChannelGeometryTests
     {
         ChannelGeometry g = At(120);
         Assert.Equal(12f, g.RealWidthOfMapWidth(12f), 3);
-        Assert.Equal(HydraulicGeometry.RealDepthForWidth(12), g.DepthOfMapWidth(12f), 3);
+        Assert.Equal(HydraulicGeometry.RealDepthForWidth(12, HydraulicGeometry.RealDepthCoefficient, HydraulicGeometry.RealDepthExponent), g.DepthOfMapWidth(12f), 3);
     }
 
     [Theory]
@@ -258,6 +278,6 @@ public class ChannelGeometryTests
         float q = HydraulicGeometry.DischargeForWidthFloat(30f, K);
         Assert.Equal(30f, g.MapWidth(q), 3);
         Assert.Equal(30f, g.RealWidth(q), 3);
-        Assert.Equal(HydraulicGeometry.RealDepthForWidth(30), g.Depth(q), 3);
+        Assert.Equal(HydraulicGeometry.RealDepthForWidth(30, HydraulicGeometry.RealDepthCoefficient, HydraulicGeometry.RealDepthExponent), g.Depth(q), 3);
     }
 }
