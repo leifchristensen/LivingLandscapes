@@ -77,6 +77,21 @@ public static class MeanderGrowth
         /// </summary>
         public float CountFrom = float.NegativeInfinity, CountTo = float.PositiveInfinity;
 
+        /// <summary>
+        /// The longest a length that follows river width is drawn (cells) on the map being generated
+        /// (<see cref="LandscapeScaleSettings.FollowingLengthCeiling"/>), bound when a map's generation starts. Not set (a
+        /// unit test, a tool): no ceiling. A property, so it is no tuning value of its own.
+        /// </summary>
+        public float LongestFollowingLength { get; set; } = float.PositiveInfinity;
+
+        /// <summary>
+        /// The spacing of a river's bends (cells) for a channel <paramref name="width"/> cells wide: the natural number of
+        /// widths (<see cref="Principles.ChannelPlanform.MeanderWavelength"/>), never longer than
+        /// <see cref="LongestFollowingLength"/>. The one place the growth of a river's bends reads its bend spacing.
+        /// </summary>
+        public float BendSpacing(float width) =>
+            Math.Min((float)Principles.ChannelPlanform.MeanderWavelength(width), LongestFollowingLength);
+
         public Settings Copy() => (Settings)MemberwiseClone();
 
         public bool Counts(Node node) => node.Index >= CountFrom && node.Index <= CountTo;
