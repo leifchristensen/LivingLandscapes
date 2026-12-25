@@ -453,6 +453,7 @@ public static class LandscapeGenerator
         long erosionStart = System.Diagnostics.Stopwatch.GetTimestamp();
         float[] h = Erode(uplift, erodibility, baseLevels, inflow, sea, relief, gx, gz, p, strata, sites, reliefCells, out int[] receiver,
             out float[] area, out float modelTop, out float[] baseLevel, out float[] deposited, out ErosionKeepsOutput keeps, out ErosionLedger ledger,
+            out bool[] modelClosed,
             floor, observe, WaterBalance.LakeShare(map, out _), courseFlow, courseReceiver, courseBed,
             conditions.ChangeDuringRun ? conditions : null);
         LastLedger = ledger;
@@ -496,6 +497,7 @@ public static class LandscapeGenerator
             ? entries.Select(e => p.network.worldRiverWidth.Evaluate(e.width)).ToList()
             : Enumerable.Repeat(p.network.worldRiverWidth.Evaluate(world.RiverExitWidth), courseStarts.Count).ToList();
         WorldCourses = WorldCoursesOnMap(courseStarts, courseReceiver, ToMap, sizeX, sizeZ, courseStartWidths, out List<float> courseWidths);
+        ModelWater = ModelWaterOn(channels, modelClosed, gx, gz, originX, originZ, mapCellsPerModelCell, sizeX, sizeZ);
         if (entries.Count > 0)
             Log.Message($"[LivingLandscapes] World rivers enter the erosion model at {entries.Count} edge cell(s); " +
                         $"{channels.Count} channels extracted, {channels.Count(c => c.VanillaWidth > 0f)} carrying world rivers.");
@@ -807,6 +809,41 @@ public static class LandscapeGenerator
     /// <see cref="Generate"/>; null before. Map size, edge cells only.
     /// </summary>
     public static bool[] MapEdgeOpen { get; private set; }
+
+    /// <summary>
+    /// What the model decided about water, on the map's cells, from the last <see cref="Generate"/>: the lines of the channels it
+    /// handed on and the hollows it kept closed. For the test-run report that compares the two river stages (issue 400, stage 0);
+    /// generation does not read it.
+    /// </summary>
+    public static ModelWaterOnMap ModelWater { get; private set; }
+
+    /// <summary>The model's channel lines and closed hollows on the map's cells (<see cref="ModelWater"/>).</summary>
+    private static ModelWaterOnMap ModelWaterOn(List<ChannelCourse> channels, bool[] closed, int gx, int gz, float originX, float originZ,
+        float mapCellsPerModelCell, int sizeX, int sizeZ)
+    {
+        var water = new ModelWaterOnMap
+        {
+            Stream = new bool[sizeX * sizeZ], WorldRiver = new bool[sizeX * sizeZ], Closed = new bool[sizeX * sizeZ],
+            Reach = Mathf.CeilToInt(mapCellsPerModelCell), SizeX = sizeX, SizeZ = sizeZ,
+        };
+        foreach (ChannelCourse channel in channels)
+        {
+            bool[] mask = channel.VanillaWidth > 0f ? water.WorldRiver : water.Stream;
+            for (int k = 1; k < channel.Points.Count; k++)
+                StageAgreement.MarkLine(mask, channel.Points[k - 1].x, channel.Points[k - 1].y, channel.Points[k].x, channel.Points[k].y, sizeX, sizeZ);
+        }
+        // A map cell reads the model cell it lies in, by the same rounding the map's edge uses (MapEdgesFromModel above).
+        for (int z = 0; z < sizeZ; z++)
+        {
+            for (int x = 0; x < sizeX; x++)
+            {
+                int model = Mathf.Clamp(Mathf.RoundToInt(originZ + z / mapCellsPerModelCell), 0, gz - 1) * gx
+                            + Mathf.Clamp(Mathf.RoundToInt(originX + x / mapCellsPerModelCell), 0, gx - 1);
+                water.Closed[z * sizeX + x] = closed[model];
+            }
+        }
+        return water;
+    }
 
     /// <summary>Map edge cells toward a tile a world river comes from (R51); null if none. Their water never leaves the map.</summary>
     public static bool[] MapEdgeUpstream { get; private set; }
@@ -1168,7 +1205,7 @@ public static class LandscapeGenerator
     private static float[] Erode(float[] uplift, float[] erodibility, System.Action<float[], float[]> baseLevels, float[] inflow, bool[] sea,
         float relief, int gx, int gz, GeologyGenerationExtension p, RockStrata strata, RockStrata.Site[] sites, float reliefCells,
         out int[] receiverOut, out float[] areaOut, out float modelTop, out float[] baseLevelOut, out float[] depositedOut,
-        out ErosionKeepsOutput keepsOut, out ErosionLedger ledgerOut, float[] initialFloor = null,
+        out ErosionKeepsOutput keepsOut, out ErosionLedger ledgerOut, out bool[] closedOut, float[] initialFloor = null,
         System.Action<int, float[], int[], float[], float[]> observe = null, float lakeShare = float.PositiveInfinity, float[] courseFlow = null,
         int[] courseReceiver = null, float[] courseBed = null, ConditionFields changing = null)
     {
@@ -1528,6 +1565,7 @@ public static class LandscapeGenerator
                         $"+ dropped by the outlet clamp and bed cap {ledger.Dropped:G5} (closure {ledger.Closure:F6}; against the eroded ground alone {ledger.ErodedClosure:F6}).");
         receiverOut = receiver;
         areaOut = area;
+        closedOut = sink;
         baseLevelOut = baseLevel;
         depositedOut = deposited;
         modelTop = Mathf.Max(1e-6f, h.Max());
