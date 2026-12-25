@@ -103,6 +103,13 @@ public class FeatureShape
     /// </summary>
     public float lengthInRiverWidths;
 
+    /// <summary>
+    /// A river-mouth region's fan: no lobe from the apex to the sea is longer than this many times the apex's distance to the
+    /// shore, which sets how wide the fan opens (1.5: about 2.2 times as wide at a straight coast as it is long). A tracked
+    /// rule (issue 402).
+    /// </summary>
+    public float lobeReach = DeltaRegionMath.LobeReachFactor;
+
     /// <summary>Softness of the edge.</summary>
     public float edge = 0.05f;
 

@@ -7,8 +7,7 @@ namespace LivingLandscapes.Tests;
 
 /// <summary>
 /// The delta region's apex (issue #274): a number of river widths up the world river from the shore, and no farther than where
-/// the river leaves the high ground that holds it in, found by walking up the river from the shore. With a bent course the
-/// walk follows the bends, so bluffs laid along them are found.
+/// the river enters the map, found by walking up the river from the shore along its bent course.
 /// </summary>
 public class DeltaRegionMathTests
 {
@@ -122,5 +121,15 @@ public class DeltaRegionMathTests
         var shore = new Vector2(0.19f, 0.11f);
         var course = new List<List<Vector2>> { new List<Vector2> { shore, new Vector2(0.11f, 1.25f) } };
         Assert.Null(DeltaRegionMath.UpTheCourse(shore, course));
+    }
+
+    [Fact]
+    public void LobeReach_AWiderReachTakesInMoreOfTheCoast()
+    {
+        // A straight coast 0.2 south of the apex: a point 60 degrees off the straight way lies on a lobe 0.4 long.
+        float[] rays = DeltaRegionMath.SeaAlongRays(Vector2.zero, Size, 1f, f => f.y <= -0.2f);
+        var at = new Vector2(0.1f * Mathf.Sin(60f * Mathf.Deg2Rad), -0.1f * Mathf.Cos(60f * Mathf.Deg2Rad));
+        Assert.Equal(0f, DeltaRegionMath.LobeReach(rays, Vector2.zero, at, 0.2f, 0.01f, lobeReach: 1.5f), 3);
+        Assert.Equal(1f, DeltaRegionMath.LobeReach(rays, Vector2.zero, at, 0.2f, 0.01f, lobeReach: 2.5f), 3);
     }
 }

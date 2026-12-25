@@ -6,7 +6,7 @@ namespace LivingLandscapes.Geology;
 /// <summary>
 /// Where a delta region lies (issue #274), game-free. Positions and lengths are fractions of the map width from the map centre,
 /// as every region is laid. The apex lies a number of river widths up the river from the shore (<see cref="TipDistance"/>, a tracked
-/// rule, issue 402), no farther than where the river leaves the high ground that hems it in. The backwater law's apex
+/// rule, issue 402), no farther than where the river enters the map. The backwater law's apex
 /// (<see cref="Principles.Backwater"/>) is worked out beside it for the log only, with the map standing for one world tile.
 /// </summary>
 public static class DeltaRegionMath
@@ -16,8 +16,9 @@ public static class DeltaRegionMath
     public const float NodeFractionMax = 1.5f;
 
     /// <summary>
-    /// No lobe of the fan is longer than this many times the apex's distance to the shore (owner decision 2026-12-17, design
-    /// note 0c.4). A rule: it was taken from the backwater law's longest reach, which no longer places the apex.
+    /// The lobe reach when a type gives none: no lobe of the fan is longer than this many times the apex's distance to the
+    /// shore (owner decision 2026-12-17, design note 0c.4; a tracked rule, issue 402). The delta type's own value is
+    /// <see cref="FeatureShape.lobeReach"/>.
     /// </summary>
     public const float LobeReachFactor = 1.5f;
 
@@ -43,7 +44,7 @@ public static class DeltaRegionMath
     /// <summary>
     /// A delta apex's distance up the river from the shore, as a share of the map width: <paramref name="riverWidths"/> widths
     /// of the river as drawn (<paramref name="riverWidthCells"/>), and no farther than <paramref name="limit"/> (where the
-    /// river leaves the high ground that hems it in, or enters the map).
+    /// river enters the map).
     /// </summary>
     public static float TipDistance(float riverWidths, float riverWidthCells, int sizeX, float limit) =>
         Mathf.Min(Mathf.Max(0f, riverWidths * riverWidthCells) / Mathf.Max(1, sizeX), limit);
@@ -221,11 +222,12 @@ public static class DeltaRegionMath
     /// <summary>
     /// Whether a lobe from the apex reaches the sea through <paramref name="at"/>, 0..1: a delta is built by lobes the river
     /// lays from its apex, each running to the shore, and they are no longer than the lobe reach
-    /// (<see cref="LobeReachFactor"/> times the apex's own distance to the shore, <paramref name="apexToShore"/>). 1 where the
+    /// (<paramref name="lobeReach"/> times the apex's own distance to the shore, <paramref name="apexToShore"/>). 1 where the
     /// sea lies within that length straight on from the apex, fading over <paramref name="edge"/> beyond it. The sea's distance
     /// is read between the two nearest directions, so the fan's sides change smoothly round the apex instead of in steps.
     /// </summary>
-    public static float LobeReach(float[] rays, Vector2 apex, Vector2 at, float apexToShore, float edge)
+    public static float LobeReach(float[] rays, Vector2 apex, Vector2 at, float apexToShore, float edge,
+        float lobeReach = LobeReachFactor)
     {
         Vector2 d = at - apex;
         if (d.sqrMagnitude < 1e-12f)
@@ -235,7 +237,7 @@ public static class DeltaRegionMath
             angle += 2f * Mathf.PI;
         float index = angle / (2f * Mathf.PI) * RayCount;
         int k = Mathf.FloorToInt(index) % RayCount;
-        float longest = LobeReachFactor * apexToShore;
+        float longest = lobeReach * apexToShore;
         // Each direction's reach first, then between them: a direction with no sea at all (infinite distance) reaches nothing.
         float Reach(float sea) => float.IsInfinity(sea) ? 0f : 1f - Mathf.Clamp01((sea - longest) / Mathf.Max(edge, 1e-6f));
         return Mathf.Lerp(Reach(rays[k]), Reach(rays[(k + 1) % RayCount]), index - Mathf.Floor(index));

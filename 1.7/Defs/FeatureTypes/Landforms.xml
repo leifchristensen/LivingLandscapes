@@ -135,13 +135,13 @@
 
   <!--
     A delta where the world river meets the sea (issue #274; Docs DELTA-REGION-DESIGN.md): the low ground the river opens onto.
-    A fan from its apex, 10 widths of the river as drawn up the river from the shore (owner 2026-12-25, a tracked rule) and no
-    farther than where the river leaves the high ground that holds it in or enters the map, as far as its lobes reach
-    the sea; kept on low ground, on land and 15 cells inside the map, faded in over its soft edge (DeltaRegionMath), so the high
-    ground and the coast are its sides. The size here is a placeholder (the code sizes the fan from the apex's distance
-    to the shore); edge and warp are read: they soften the fan's outline.
-    The river's sediment decides how much of it becomes delta. It adds no uplift of its own; below its apex the regions
-    laid along the world rivers (valley, bluffs) give way to it, so the ground there is no longer shaped into a valley.
+    A fan from its apex, 10 widths of the river as drawn up the river from the shore (lengthInRiverWidths; owner 2026-12-25, a
+    tracked rule, issue 402) and no farther than where the river enters the map, as far as its lobes reach the sea (lobeReach:
+    no lobe longer than 1.5 times the apex's distance to the shore, a tracked rule); kept on land and 15 cells inside the map,
+    faded in over its soft edge (DeltaRegionMath). The size here is a placeholder (the code sizes the fan from the apex's
+    distance to the shore); edge and warp are read: they soften the fan's outline. The river's sediment decides how much of it
+    becomes delta. It adds no uplift of its own; every region laid before it that changes uplift (valley, bluffs, hills) gives
+    way inside it, so hills form round the delta and not in it (owner 2026-12-25).
   -->
   <LivingLandscapes.Geology.FeatureTypeDef>
     <defName>LL_Delta</defName>
@@ -152,6 +152,7 @@
       <kind>Area</kind>
       <placement>RiverMouth</placement>
       <lengthInRiverWidths>10</lengthInRiverWidths>
+      <lobeReach>1.5</lobeReach>
       <size>0.01</size>
       <edge>0.03</edge>
       <warp>0.05</warp>
