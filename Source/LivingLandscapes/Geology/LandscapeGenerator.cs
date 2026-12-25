@@ -463,10 +463,10 @@ public static class LandscapeGenerator
         Log.Message($"[LivingLandscapes] Erosion model base levels (#97), edge cells draining per side: {Outlets.EdgeSummary(baseLevel, h, gx, gz)}.");
         // The map's edge drains where the model's water there flows on out of the map (#97, ADR 0001).
         Vector2 ToMap(int c) => new Vector2((c % gx - originX) * mapCellsPerModelCell, (c / gx - originZ) * mapCellsPerModelCell);
-        MapEdgeOpen = Outlets.MapEdgesFromModel(sizeX, sizeZ, receiver,
-            (x, z) => Mathf.Clamp(Mathf.RoundToInt(originZ + z / mapCellsPerModelCell), 0, gz - 1) * gx
-                      + Mathf.Clamp(Mathf.RoundToInt(originX + x / mapCellsPerModelCell), 0, gx - 1),
-            ToMap);
+        // The model cell a map cell lies in.
+        int ModelCellAt(int x, int z) => Mathf.Clamp(Mathf.RoundToInt(originZ + z / mapCellsPerModelCell), 0, gz - 1) * gx
+                                         + Mathf.Clamp(Mathf.RoundToInt(originX + x / mapCellsPerModelCell), 0, gx - 1);
+        MapEdgeOpen = Outlets.MapEdgesFromModel(sizeX, sizeZ, receiver, ModelCellAt, ToMap);
         // The map's edge toward a tile a world river comes from never drains (owner-authorized rule, 2026-12-12; the
         // same rule as the model's border in ModelBaseLevels). The water the world brings in there must run on over the map.
         MapEdgeUpstream = null;
@@ -500,7 +500,7 @@ public static class LandscapeGenerator
         WorldCourses = WorldCoursesOnMap(courseStarts, courseReceiver, ToMap, sizeX, sizeZ, courseStartWidths, out List<float> courseWidths);
         // Only a test run (-ll-export) writes the report that reads this; a player's game does not keep it.
         if (GenCommandLine.CommandLineArgPassed("ll-export"))
-            ModelWater = ModelWaterOn(channels, modelClosed, gx, gz, originX, originZ, mapCellsPerModelCell, sizeX, sizeZ);
+            ModelWater = ModelWaterOn(channels, modelClosed, ModelCellAt, mapCellsPerModelCell, sizeX, sizeZ);
         if (entries.Count > 0)
             Log.Message($"[LivingLandscapes] World rivers enter the erosion model at {entries.Count} edge cell(s); " +
                         $"{channels.Count} channels extracted, {channels.Count(c => c.VanillaWidth > 0f)} carrying world rivers.");
@@ -821,7 +821,7 @@ public static class LandscapeGenerator
     public static ModelWaterOnMap ModelWater { get; private set; }
 
     /// <summary>The model's channel lines and closed hollows on the map's cells (<see cref="ModelWater"/>).</summary>
-    private static ModelWaterOnMap ModelWaterOn(List<ChannelCourse> channels, bool[] closed, int gx, int gz, float originX, float originZ,
+    private static ModelWaterOnMap ModelWaterOn(List<ChannelCourse> channels, bool[] closed, System.Func<int, int, int> modelCellAt,
         float mapCellsPerModelCell, int sizeX, int sizeZ)
     {
         var water = new ModelWaterOnMap
@@ -835,15 +835,11 @@ public static class LandscapeGenerator
             for (int k = 1; k < channel.Points.Count; k++)
                 StageAgreement.MarkLine(mask, channel.Points[k - 1].x, channel.Points[k - 1].y, channel.Points[k].x, channel.Points[k].y, sizeX, sizeZ);
         }
-        // A map cell reads the model cell it lies in, by the same rounding the map's edge uses (MapEdgesFromModel above).
+        // A map cell reads the model cell it lies in, by the one function the map's edge uses.
         for (int z = 0; z < sizeZ; z++)
         {
             for (int x = 0; x < sizeX; x++)
-            {
-                int model = Mathf.Clamp(Mathf.RoundToInt(originZ + z / mapCellsPerModelCell), 0, gz - 1) * gx
-                            + Mathf.Clamp(Mathf.RoundToInt(originX + x / mapCellsPerModelCell), 0, gx - 1);
-                water.Closed[z * sizeX + x] = closed[model];
-            }
+                water.Closed[z * sizeX + x] = closed[modelCellAt(x, z)];
         }
         return water;
     }

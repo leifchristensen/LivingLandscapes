@@ -89,7 +89,7 @@ public static class Invariants
         var built = rivers.Channels.Where(c => c.VanillaWidth > 0f && c.MainWidth.Count > 0).SelectMany(c => c.MainWidth).ToList();
         summary.AppendLine(built.Count == 0
             ? FormattableString.Invariant($"stage agreement (report, issue 400): world river width: planned mean {plannedMean:F1}, widest {plannedWidest:F1} cells along the course; the map's river step built no channel for its water")
-            : FormattableString.Invariant($"stage agreement (report, issue 400): world river width: planned mean {plannedMean:F1}, widest {plannedWidest:F1} cells along the course; the map's channels carrying its water are mean {built.Average():F1}, widest {built.Max():F1} cells ({built.Max() / plannedWidest:F2} times the widest planned)"));
+            : FormattableString.Invariant($"stage agreement (report, issue 400): world river width: planned mean {plannedMean:F1}, widest {plannedWidest:F1} cells along the course; the map's channels carrying its water are mean {built.Average():F1}, widest {built.Max():F1} cells{(plannedWidest > 0f ? FormattableString.Invariant($" ({built.Max() / plannedWidest:F2} times the widest planned)") : "")}"));
     }
 
     /// <summary>
