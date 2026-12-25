@@ -42,6 +42,7 @@
     <Compile Include="..\LivingLandscapes\Geology\RiverExitRule.cs" Link="Linked\RiverExitRule.cs" />
     <Compile Include="..\LivingLandscapes\Geology\CoastMath.cs" Link="Linked\CoastMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\FedBasinRules.cs" Link="Linked\FedBasinRules.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\StageAgreement.cs" Link="Linked\StageAgreement.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Standing.cs" Link="Linked\Standing.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Hydraulics.cs" Link="Linked\Hydraulics.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ConfluenceZones.cs" Link="Linked\ConfluenceZones.cs" />
