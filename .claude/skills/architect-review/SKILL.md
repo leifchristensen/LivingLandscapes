@@ -29,10 +29,19 @@ updating a pull request. It takes one agent run and no build.
      review again after fixing.
    - **CONCERNS or NOT ASSESSED:** fix what you can; carry the rest into the PR description as written.
    - **PASS:** carry on.
-5. Put the final verdict and any open items in the pull request description under the heading `Architect review`, in plain
-   English: the verdict, the rules the change adds (with the issue that tracks each), and what was not assessed. A PR with
+5. **Bring the master architecture document up to date** (`Docs/architecture/`, the map of the whole codebase by stage
+   and by what is acted on; how it works is in `Docs/architecture/README.md`). The architect's report lists the edits
+   under "Architecture document". Apply them exactly, in plain English, to the page files
+   (`Docs/architecture/pages/*.workflow.json`) and to `Docs/architecture/files.md`; commit; then run
+   `node Docs/architecture/render.mjs` from the repository root. It must print PASS (it checks that every source file
+   has a place and that every file a box cites exists in the last commit, then draws the pages into the git-ignored
+   `Docs/architecture/out/`). Run the review again if the edits were more than wording. The document changes in the same
+   pull request as the code, never in a later one. `UP TO DATE` needs no edit; say so in the PR.
+6. Put the final verdict and any open items in the pull request description under the heading `Architect review`, in plain
+   English: the verdict, the rules the change adds (with the issue that tracks each), what changed in the master
+   architecture document (which boxes, or "up to date"), and what was not assessed. A PR with
    an unresolved BLOCKING finding says so in its first paragraph.
-6. The owner merges. Do not merge, and do not enable auto-merge.
+7. The owner merges. Do not merge, and do not enable auto-merge.
 
 ## Reviewing a pull request from outside (owner decision 2026-12-17)
 A review run on someone else's pull request (the PM session, on request or when a PR note arrives) must reach the session
@@ -41,7 +50,7 @@ that owns the branch without the owner passing it on. The route is a pull reques
    above.
 2. Post the verdict as **one comment** on the PR with `gh pr comment <n> --body-file <file>`, headed `Architect review
    (outside)`. Plain English: the verdict (PASS / CONCERNS / FAIL), each blocking finding with the file and what to do about it,
-   and what was not assessed. The repository is public: no private paths, no text from `tools/ref`, no content of the
+   the edits the master architecture document needs (page, box, new text), and what was not assessed. The repository is public: no private paths, no text from `tools/ref`, no content of the
    local-only rules register (cite the rule number and its tracking issue only).
 3. A session whose PR has Auto-fix on is woken by the desktop app when the comment arrives. It acts on the findings as
    review feedback: fixes the cause, or asks the owner in a question window for anything that is the owner's decision. A
@@ -51,4 +60,5 @@ that owns the branch without the owner passing it on. The route is a pull reques
 
 ## When to skip
 Documentation-only changes and changes that touch only files outside `Source/` and `1.7/` (for example `.github/`) may skip
-the review; say "architect review skipped: no code or data changed" in the PR description. Anything else runs it.
+the review; say "architect review skipped: no code or data changed" in the PR description. Anything else runs it. A change to
+`Docs/architecture/` alone still runs `node Docs/architecture/render.mjs`, which must print PASS.
