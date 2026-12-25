@@ -147,10 +147,10 @@ public class MeanderGrowthTests
     public void BendSpacing_IsNeverShorterForAWiderChannel()
     {
         var settings = new MeanderGrowth.Settings { LongestFollowingLength = 150f };
-        float last = 0f;
+        double last = 0;
         for (float width = 1f; width <= 60f; width += 0.5f)
         {
-            float spacing = settings.BendSpacing(width);
+            double spacing = settings.BendSpacing(width);
             Assert.True(spacing >= last, $"a channel {width} cells wide has bends {spacing} apart, a narrower one {last}");
             last = spacing;
         }

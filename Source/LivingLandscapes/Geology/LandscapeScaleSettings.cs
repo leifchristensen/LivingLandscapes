@@ -63,8 +63,9 @@ public class LandscapeScaleSettings
     /// player chose. Only a river's width goes through the scale; its bend spacing, and the lengths that follow from it, are
     /// the natural number of drawn widths (owner 2026-12-23, "river width is the yardstick"). A river whose width is shortened
     /// a lot is still many cells wide, so that natural number of widths can outgrow the tile the map shows a part of: a huge
-    /// river's bends would lie nearly two drawn tiles apart at 1 : 120. This share stops that. A rule, authorized in
-    /// principle by the owner 2026-12-23 ("a tracked ceiling in cells") and tracked in issue 391; its replacement is a river's
+    /// river's bends would lie nearly two drawn tiles apart at 1 : 120. This share stops that. A rule, authorized by the
+    /// owner (2026-12-23: "a tracked ceiling in cells"; 2026-12-25: its form "Share of drawn tile" and its value "150
+    /// cells", which is this share of the 250 cells a tile is drawn at 1 : 120) and tracked in issue 391; its replacement is a river's
     /// own shortening travelling with its water (issue 400), which would give each length its own place on the curve. At
     /// true scale the ceiling is this share of the whole tile, far above any river's bend spacing, so it changes nothing.
     /// </summary>

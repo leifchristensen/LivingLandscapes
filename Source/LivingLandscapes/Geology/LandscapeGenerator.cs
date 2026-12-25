@@ -36,12 +36,6 @@ public class GeologyGenerationExtension : DefModExtension
     public float FollowingLengthCeilingCells() => scale.FollowingLengthCeiling(tileSpacingMetres, scale.Ratio) / cellSize;
 
     /// <summary>
-    /// A length that follows river width (cells), kept under the scale's ceiling: the one place such a length is limited
-    /// (bend spacing through <see cref="MeanderGrowth.Settings.BendSpacing"/>; a delta's length when its region is built).
-    /// </summary>
-    public float LengthFollowingWidth(float cells) => Mathf.Min(cells, FollowingLengthCeilingCells());
-
-    /// <summary>
     /// Binds the channel geometry to this map (<see cref="TerrainChannelSettings.Geometry"/>): its landscape scale, which the
     /// player can change from one map to the next, and the width its largest world river is drawn. Called when a map's
     /// generation starts.
