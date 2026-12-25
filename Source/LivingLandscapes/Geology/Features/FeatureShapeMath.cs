@@ -118,6 +118,12 @@ public static class FeatureShapeMath
     }
 
     /// <summary>
+    /// Whether a region that takes over where it lies (stage <paramref name="taker"/>) takes over from a region of stage
+    /// <paramref name="other"/>: only from its own or an earlier stage; a later one is laid on top of it.
+    /// </summary>
+    public static bool TakesOverFrom(int taker, int other) => other <= taker;
+
+    /// <summary>
     /// A region's uplift contribution at a point: its inside rate where it lies and its outside rate where it does not, by its
     /// own weight there (<paramref name="weight"/>, without the reach), all of it faded by the share of the region still
     /// present (<paramref name="reach"/>: 0 where another region has taken over).

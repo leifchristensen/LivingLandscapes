@@ -313,9 +313,11 @@ public class FeaturePlan
         };
         // Inside the delta nothing else raises or lowers the ground: the river no longer runs in its valley between bluffs,
         // and hills form round the delta, not in it. The uplift of every region already laid gives way there (and in the sea
-        // in front of it); its rock stays (owner, 2026-12-25).
+        // in front of it); its rock stays (owner, 2026-12-25). A type of a later stage is laid on top of the delta and stands
+        // in it (the order of operations, FeatureTypeDef.stage).
         float Below(Vector2 at, Vector2 warp) => delta.WeightAt(at + warp * delta.warp - delta.origin) * Lobe(at, warp);
-        List<FeatureRegion> givingWay = regions.Where(r => r.contributions.Any(c => c.condition == Condition.Uplift)).ToList();
+        List<FeatureRegion> givingWay = regions.Where(r => r.contributions.Any(c => c.condition == Condition.Uplift)
+            && FeatureShapeMath.TakesOverFrom(type.stage, r.type?.stage ?? 0)).ToList();
         foreach (FeatureRegion other in givingWay)
             other.reach = (at, warp) => 1f - Below(at, warp);
         regions.Add(delta);

@@ -143,10 +143,13 @@
     becomes delta. Its own uplift is -1, which takes the strongest background uplift (1) down to the model's floor: a delta lies on ground
     that is not rising (design note section 2), so no hills grow in it. Every region laid before it that changes uplift (valley, bluffs, hills) gives
     way inside it, so hills form round the delta and not in it (owner 2026-12-25). Their rock stays: a region that hardens
-    rock still does so inside the delta (owner 2026-12-25, "Keep the rock").
+    rock still does so inside the delta (owner 2026-12-25, "Keep the rock"). Order of operations (stage): the delta is stage 1
+    and takes over from stages 0 and 1; isolated rock hills (LL_Inselbergs, LL_Buttes, stage 2) are laid on top of it and stand
+    in it, as old hills stand in real delta plains (owner 2026-12-25).
   -->
   <LivingLandscapes.Geology.FeatureTypeDef>
     <defName>LL_Delta</defName>
+    <stage>1</stage>
     <label>delta</label>
     <debugColor>(1.0, 0.55, 0.0)</debugColor>
     <anchor><kind>RiverMouth</kind></anchor>

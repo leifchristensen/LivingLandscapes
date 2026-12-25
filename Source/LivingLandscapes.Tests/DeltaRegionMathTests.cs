@@ -96,6 +96,15 @@ public class DeltaRegionMathTests
     }
 
     [Fact]
+    public void TakesOverFrom_OnlyItsOwnAndEarlierStages()
+    {
+        // A delta (stage 1) takes over from the broad landforms (0) and its own stage, not from isolated hills laid after it (2).
+        Assert.True(FeatureShapeMath.TakesOverFrom(taker: 1, other: 0));
+        Assert.True(FeatureShapeMath.TakesOverFrom(taker: 1, other: 1));
+        Assert.False(FeatureShapeMath.TakesOverFrom(taker: 1, other: 2));
+    }
+
+    [Fact]
     public void ARegionsMaskBoundsItsWeight()
     {
         // The delta's fan, land and map margin reach the weight through the mask: half kept where the mask says half.
