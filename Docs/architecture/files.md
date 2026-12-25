@@ -327,7 +327,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Patches/Patch_RoomTempTracker_TempDiffFromOutdoorsAdjusted.cs` | 4-plants-and-colony | `C21` | Rooms exchange heat with the local outdoor temperature |
 | `Source/LivingLandscapes/Patches/Patch_Root_Play_SetupForQuickTestPlay.cs` | 5-shared | `X5` | Test runs: fixes seed, tile, biome and mutators from launch arguments |
 | `Source/LivingLandscapes/Patches/Patch_Settlement_CampGenerator.cs` | 5-shared | `X5` | Test runs: generates the start map as a caravan camp |
-| `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_Coast_CoastTerrainAt.cs` | 3-layers-ground-terrain | `L16` | Stops vanilla painting beach sand over the mod's coast |
+| `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_Coast_CoastTerrainAt.cs` | 3-layers-ground-terrain | `L16` | Stops vanilla painting beach sand over the mod's coast; decides shallow or deep sea by the wading law |
 | `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_GeneratePostElevationFertility.cs` | 3-layers-ground-terrain | `T14` | Stops modelled tile mutators rewriting the elevation grid |
 | `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_GeneratePostTerrain.cs` | 3-layers-ground-terrain | `L16` | Stops modelled tile mutators painting their own water |
 | `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_Headwater_ProcessCell.cs` | 3-layers-ground-terrain | `RW16` | Stops vanilla painting its headwater lake on carved rivers |

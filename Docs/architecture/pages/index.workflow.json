@@ -730,8 +730,8 @@
    "label": "Rivers and streams",
    "sublabel": "R12 R13",
    "tag": "2 boxes",
-   "explanation": "2 box(es) on the detail page write this thing in these stages. R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and flow speed on river cells. R13 Water speed, wading: Two fields for the ground rules: the speed of running water per cell in metres per second, and a wading number per water cell.",
-   "detail": "Boxes on the detail page:\n- R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and flow speed on river cells.\n- R13 Water speed, wading: Two fields for the ground rules: the speed of running water per cell in metres per second, and a wading number per water cell.",
+   "explanation": "2 box(es) on the detail page write this thing in these stages. R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and the running-or-still flag on river cells. R13 Water speed, wading: Two fields for the ground rules: the speed of running water per cell in metres per second, and a wading number per water cell.",
+   "detail": "Boxes on the detail page:\n- R12 Drainage redone: Unsaved: the map's one drainage object. Saved layers: upslope area, river water depth and the running-or-still flag on river cells.\n- R13 Water speed, wading: Two fields for the ground rules: the speed of running water per cell in metres per second, and a wading number per water cell.",
    "width": 165,
    "drilldowns": [
     {

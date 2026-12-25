@@ -814,7 +814,7 @@
    "items": [
     "Thin solid: passed directly. Dashed: unsaved shared state (a static or unsaved field), the fragile kind.",
     "Heavy: read from a saved layer. Red: read from the game's own grid or the world save.",
-    "Drawn: 22 of this page's 63 reads: each row's chain, then the nearest unsaved ones. Every read is in the box text."
+    "Drawn: 22 of this page's 64 reads: each row's chain, then the nearest unsaved ones. Every read is in the box text."
    ]
   }
  ]

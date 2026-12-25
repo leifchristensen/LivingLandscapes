@@ -3200,6 +3200,7 @@ internal static class Wading
     /// <summary>
     /// How close water is to the limit of safe wading: the larger of depth / depth limit and depth x speed / flow limit. Below 1
     /// it can be waded; at 1 or more it is too deep or too strong. Still water (speed 0) is judged by its depth alone.
+    /// A limit of 0 or less switches that test off (no water is then deep by it), it does not make all water deep.
     /// </summary>
     /// <param name="depth">Water depth d (m).</param>
     /// <param name="speed">Water speed u (m / s); 0 in still water.</param>
