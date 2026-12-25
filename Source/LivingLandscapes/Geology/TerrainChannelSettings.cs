@@ -71,8 +71,8 @@ public class TerrainChannelSettings
 
     /// <summary>
     /// Hydraulic geometry: width = this × √discharge (cells), depth = <see cref="depthPerDischarge"/> × discharge^<see cref="depthExponent"/>
-    /// (metres). A world river's inflow is the discharge that gives vanilla's width for its class (compressed to map
-    /// scale by <see cref="RiverNetworkSettings.worldRiverWidth"/>), so vanilla's class scales the river, nothing else.
+    /// (metres). A world river's inflow is the discharge that gives vanilla's width for its class (drawn at the landscape
+    /// scale by <see cref="RiverNetworkSettings.WorldRiverWidth"/>), so vanilla's class scales the river, nothing else.
     /// </summary>
     public float widthPerSqrtDischarge = 0.04f;
     public float minWidth = 1f;
@@ -80,7 +80,8 @@ public class TerrainChannelSettings
     /// <summary>
     /// On a tile without a world river the map's own channels carry the tile's world flow (<see cref="WorldFlow"/>): the
     /// largest gets the share of a creek that flow is (vanilla ends a creek below its degrade threshold), the others keep
-    /// their share of it, and none is wider than this (vanilla's creek is 4 cells, 3 at map scale).
+    /// their share of it, and none is wider than this (set when a world creek was drawn 3 cells wide; the
+    /// landscape scale now draws a creek at its real width, and this cap has not been revisited: issue 391).
     /// </summary>
     public float maxWidthWithoutWorldRiver = 2.5f;
 

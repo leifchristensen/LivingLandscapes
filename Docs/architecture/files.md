@@ -67,6 +67,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/JetProfileTests.cs` | 2-model-and-rivers | `S10` | Unit tests for the river-mouth jet profile |
 | `Source/LivingLandscapes.Tests/JetProfileWeightsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for weights of the river-mouth jet profile |
 | `Source/LivingLandscapes.Tests/JunctionLawsTests.cs` | 2-model-and-rivers | `R10` | Unit tests for junction hydraulics laws |
+| `Source/LivingLandscapes.Tests/LandscapeScaleTests.cs` | 5-shared | `X6` | Unit tests for the landscape scale law |
 | `Source/LivingLandscapes.Tests/LivingLandscapes.Tests.csproj` | 5-shared | `X6` | Build project for the unit tests |
 | `Source/LivingLandscapes.Tests/LooseGroundTests.cs` | 2-model-and-rivers | `K8` | Unit tests for loose ground cover |
 | `Source/LivingLandscapes.Tests/MeanderGrowthTests.cs` | 2-model-and-rivers | `R10` | Unit tests for meander growth |
@@ -205,6 +206,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/JetKernel.cs` | 2-model-and-rivers | `S10` | Where a river entering still water lays its load |
 | `Source/LivingLandscapes/Geology/JetProfile.cs` | 2-model-and-rivers | `S10` | River jet spreading and slowing as it enters still water |
 | `Source/LivingLandscapes/Geology/LandscapeGenerator.cs` | 2-model-and-rivers | `H7` | Landscape model: erosion on the coarse grid, heights to metres, hand-offs |
+| `Source/LivingLandscapes/Geology/LandscapeScaleSettings.cs` | 5-shared | `X1` | The landscape scale's values from XML and the scale that applies to the next map |
 | `Source/LivingLandscapes/Geology/LooseGround.cs` | 2-model-and-rivers | `K8` | Blends exported rock erodibility toward loose sediment where deposits lie |
 | `Source/LivingLandscapes/Geology/MeanderGrowth.cs` | 2-model-and-rivers | `R10` | Game-free growth of river bends by bank scour and point bars |
 | `Source/LivingLandscapes/Geology/Meanders.cs` | 2-model-and-rivers | `R10` | Grows meanders on the map's channels toward the wanted sinuosity |
