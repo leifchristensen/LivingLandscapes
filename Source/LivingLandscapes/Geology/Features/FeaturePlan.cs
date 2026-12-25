@@ -100,8 +100,8 @@ public class FeaturePlan
             if (discard)
                 regions.RemoveRange(first, regions.Count - first);
         }
-        // Where the world river meets the sea: the delta (issue #274). Laid last, so every region that raises
-        // the ground, the plains feature's too, is there to bound it.
+        // Where the world river meets the sea: the delta (issue #274). Laid last, so every region that changes
+        // uplift, the plains feature's too, is there to give way inside it.
         if (world.HasRiver && world.Mouth.Present && settings != null)
         {
             foreach (FeatureTypeDef type in all.Where(d => d.anchor.kind == AnchorKind.RiverMouth))
@@ -258,9 +258,9 @@ public class FeaturePlan
         // Up the river along its bent course where the tile has one (its bluffs follow the bends), else straight.
         List<Vector2> way = DeltaRegionMath.UpTheCourse(shore, worldCourse);
         Vector2 BackAlong(float s) => way != null ? DeltaRegionMath.Along(way, s) : DeltaRegionMath.BackAlong(world.RiverCentre, upstream, shore, s);
-        // How far up the river the map goes: the walk's high-ground test is not used (owner, 2026-12-25: the delta is laid by
-        // its own rule and the hills give way to it).
-        float entryDistance = DeltaRegionMath.ConfinementExit(BackAlong, sizeX, OnMap, f => false, out _, out bool reachesMap);
+        // How far up the river the map goes. High ground does not limit the apex (owner, 2026-12-25: the delta is laid by its
+        // own rule and the hills give way to it).
+        float entryDistance = DeltaRegionMath.MapEntryDistance(BackAlong, sizeX, OnMap, out bool reachesMap);
         if (!reachesMap)
         {
             Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the river's way to the sea does not cross the map.");

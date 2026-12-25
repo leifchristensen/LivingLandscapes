@@ -60,13 +60,13 @@ public class RegionShape
     public float radius;
 
     /// <summary>
-    /// For a region bounded by what lies round it (a delta: low ground, land, inside the map), the share of its weight kept at a
+    /// For a region bounded by what lies round it (a delta: its fan, land, inside the map), the share of its weight kept at a
     /// map fraction and its warp, 0..1. Null for every other region.
     /// </summary>
     public System.Func<Vector2, Vector2, float> mask;
 
     /// <summary>
-    /// For a region another one takes over from somewhere (a world river's valley and bluffs below its delta's apex), the share
+    /// For a region another one takes over from somewhere (every region that changes uplift, inside a delta), the share
     /// of the region still present at a map fraction and its warp, 0..1: its weight and its whole contribution fade with it.
     /// Null where the region is everywhere itself.
     /// </summary>

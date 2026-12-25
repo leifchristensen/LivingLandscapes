@@ -46,27 +46,43 @@ public class DeltaRegionMathTests
     }
 
     [Fact]
-    public void ApexIsWhereTheBentRiverLeavesItsBluffs()
+    public void MapEntryDistance_FollowsTheBentCourseToWhereItLeavesTheMap()
     {
-        // Bluffs either side of the east-west entry leg only (north and south of it, east of x = 0.2).
-        bool High(Vector2 f) => f.x > 0.2f && Mathf.Abs(f.y - 0.3f) > 0.05f;
         List<Vector2> way = DeltaRegionMath.UpTheCourse(new Vector2(0f, -0.5f), BentCourse);
-        float s = DeltaRegionMath.ConfinementExit(d => DeltaRegionMath.Along(way, d), Size, OnMap, High,
-            out bool confined, out bool reachesMap);
+        float s = DeltaRegionMath.MapEntryDistance(d => DeltaRegionMath.Along(way, d), Size, OnMap, out bool reachesMap);
         Assert.True(reachesMap);
-        Assert.True(confined);
-        Assert.InRange(s, 0.99f, 1.03f); // 0.8 up the exit, then 0.2 east to where the bluffs begin
+        Assert.InRange(s, 1.29f, 1.31f); // 0.8 up the exit, then 0.5 east along the entry to the east edge
     }
 
     [Fact]
-    public void AStraightWalkUpTheMainRiverMissesBluffsAlongItsBends()
+    public void MapEntryDistance_StartsWhereTheWayFirstLiesOnTheMap_AndSaysWhenItNeverDoes()
     {
-        // The same bluffs; the straight way goes on north from the meeting instead of east along the entry.
-        bool High(Vector2 f) => f.x > 0.2f && Mathf.Abs(f.y - 0.3f) > 0.05f;
-        float s = DeltaRegionMath.ConfinementExit(new Vector2(0f, 0.3f), new Vector2(0f, 1f), new Vector2(0f, -0.5f), Size, OnMap, High,
-            out bool confined, out _);
-        Assert.False(confined);
-        Assert.InRange(s, 0.99f, 1.01f); // to the north edge
+        // The shore lies 0.2 beyond the south edge; the way runs straight north across the map.
+        Vector2 North(float d) => new Vector2(0f, -0.7f + d);
+        float s = DeltaRegionMath.MapEntryDistance(North, Size, OnMap, out bool reachesMap);
+        Assert.True(reachesMap);
+        Assert.InRange(s, 1.19f, 1.21f);
+        DeltaRegionMath.MapEntryDistance(d => new Vector2(2f, d), Size, OnMap, out bool never);
+        Assert.False(never);
+    }
+
+    [Fact]
+    public void ARegionGivesWayWhereAnotherTakesOver()
+    {
+        // A disc of weight 1; another region takes over east of x = 0: the disc keeps its weight west of it and has none east.
+        var disc = new RegionShape { kind = ShapeKind.Area, size = 0.3f, edge = 0.01f, reach = (at, warp) => at.x < 0f ? 1f : 0f };
+        Assert.Equal(1f, FeatureShapeMath.WarpedWeight(disc, new Vector2(-0.1f, 0f), Vector2.zero), 3);
+        Assert.Equal(0f, FeatureShapeMath.WarpedWeight(disc, new Vector2(0.1f, 0f), Vector2.zero), 3);
+        Assert.Equal(0f, FeatureShapeMath.Reach(disc, new Vector2(0.1f, 0f), Vector2.zero));
+    }
+
+    [Fact]
+    public void ARegionsMaskBoundsItsWeight()
+    {
+        // The delta's fan, land and map margin reach the weight through the mask: half kept where the mask says half.
+        var fan = new RegionShape { kind = ShapeKind.Area, size = 0.3f, edge = 0.01f, mask = (at, warp) => at.y < 0f ? 0.5f : 0f };
+        Assert.Equal(0.5f, FeatureShapeMath.WarpedWeight(fan, new Vector2(0f, -0.1f), Vector2.zero), 3);
+        Assert.Equal(0f, FeatureShapeMath.WarpedWeight(fan, new Vector2(0f, 0.1f), Vector2.zero), 3);
     }
 
     [Fact]
@@ -102,7 +118,7 @@ public class DeltaRegionMathTests
     }
 
     [Fact]
-    public void TipDistance_IsNoFartherThanTheHighGroundOrTheMapEntry()
+    public void TipDistance_IsNoFartherThanTheMapEntry()
     {
         Assert.Equal(0.2f, DeltaRegionMath.TipDistance(10f, 24f, 250, limit: 0.2f), 5);
     }

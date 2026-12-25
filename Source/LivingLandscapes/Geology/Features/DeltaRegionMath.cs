@@ -83,30 +83,21 @@ public static class DeltaRegionMath
     }
 
     /// <summary>
-    /// How far up the river from the shore it leaves the high ground that holds it in: walking up the river a cell at a time
-    /// (<see cref="BackAlong"/>), the first point with high ground (<paramref name="isHigh"/>) on both sides of it, looking
-    /// straight across the river as far as the map goes. The walk starts where the river's way first lies on the map (the shore
-    /// can lie beyond its edge). With no such point before the way leaves the map, the distance to the map's edge and
-    /// <paramref name="confined"/> false; <paramref name="reachesMap"/> false if the way never crosses the map. Shares of the map width.
+    /// How far up the river from the shore the map goes: walking up the river a cell at a time along
+    /// <paramref name="backAlong"/> (the point a distance up the river from the shore, such as the world river's bent course,
+    /// <see cref="UpTheCourse"/>), the last point on the map before the way leaves it. The walk starts where the way first lies
+    /// on the map (the shore can lie beyond its edge); <paramref name="reachesMap"/> false if the way never crosses the map.
+    /// Shares of the map width.
     /// </summary>
-    public static float ConfinementExit(Vector2 centre, Vector2 upstream, Vector2 shore, int sizeX, System.Func<Vector2, bool> onMap,
-        System.Func<Vector2, bool> isHigh, out bool confined, out bool reachesMap) =>
-        ConfinementExit(s => BackAlong(centre, upstream, shore, s), sizeX, onMap, isHigh, out confined, out reachesMap);
-
-    /// <summary>
-    /// As the straight-way version, along any way up the river: <paramref name="backAlong"/> gives the point a distance (map-width
-    /// fractions) up the river from the shore, such as the world river's bent course (<see cref="UpTheCourse"/>).
-    /// </summary>
-    public static float ConfinementExit(System.Func<float, Vector2> backAlong, int sizeX, System.Func<Vector2, bool> onMap,
-        System.Func<Vector2, bool> isHigh, out bool confined, out bool reachesMap)
+    public static float MapEntryDistance(System.Func<float, Vector2> backAlong, int sizeX, System.Func<Vector2, bool> onMap,
+        out bool reachesMap)
     {
         float step = 1f / Mathf.Max(1, sizeX);
         float last = 0f;
         reachesMap = false;
         for (float s = 0f; s <= 3f; s += step)
         {
-            Vector2 at = backAlong(s);
-            if (!onMap(at))
+            if (!onMap(backAlong(s)))
             {
                 if (reachesMap)
                     break;
@@ -114,17 +105,7 @@ public static class DeltaRegionMath
             }
             reachesMap = true;
             last = s;
-            Vector2 along = backAlong(s + step) - at;
-            if (along.sqrMagnitude < 1e-12f)
-                continue;
-            Vector2 across = new Vector2(-along.y, along.x).normalized * step;
-            if (HighOnSide(at, across, onMap, isHigh) && HighOnSide(at, -across, onMap, isHigh))
-            {
-                confined = true;
-                return s;
-            }
         }
-        confined = false;
         return last;
     }
 
@@ -179,16 +160,6 @@ public static class DeltaRegionMath
         }
         Vector2 end = way[way.Count - 1];
         return last.sqrMagnitude > 0f ? end + last.normalized * distance : end;
-    }
-
-    private static bool HighOnSide(Vector2 at, Vector2 step, System.Func<Vector2, bool> onMap, System.Func<Vector2, bool> isHigh)
-    {
-        for (Vector2 q = at + step; onMap(q); q += step)
-        {
-            if (isHigh(q))
-                return true;
-        }
-        return false;
     }
 
     /// <summary>Directions round the apex the sea is looked for in (<see cref="SeaAlongRays"/>).</summary>
