@@ -40,6 +40,16 @@ public class ReliefSourceTests
     }
 
     [Fact]
+    public void HighGroundWhereTheRockRoseLeastRunsAgainstTheUplift()
+    {
+        float[] risen = { 40f, 30f, 20f, 10f };
+        float[] height = { 1f, 2f, 3f, 4f };
+        ReliefSource.Result r = ReliefSource.Measure(height, risen, null);
+        Assert.Equal(-1f, r.UpliftShare, 4);
+        Assert.Contains("100 % of the differences in land height run against uneven uplift", ReliefSource.Line(r));
+    }
+
+    [Fact]
     public void SeaCellsAreLeftOut()
     {
         float[] risen = { 10f, 20f, 500f };

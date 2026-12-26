@@ -9,6 +9,8 @@ namespace LivingLandscapes.Geology;
 /// surface uplift = uplift of rock - rock removed (England and Molnar 1990). The erosion model knows all three per cell: how
 /// far the rock rose, how high the surface stands, and the difference. It only counts and reports (issue 401, step 0 of
 /// Docs/RELIEF-FROM-EROSION.md in the knowledge repository): no pass or fail, no threshold, and nothing in generation reads it.
+/// "Rock removed" is everything that leaves the surface below where the rock rose to: stream cutting, soil creep, outlets
+/// held at their level and a world river's bed pushed down along its course; sediment that stays on a cell counts against it.
 /// Game-free so it can be unit tested.
 /// </summary>
 public static class ReliefSource
@@ -26,6 +28,7 @@ public static class ReliefSource
         /// Share of the differences in land height that the differences in rock rise account for (the squared correlation of
         /// height with rise over the land cells): 1 when the hills are the uplift pattern, 0 when the land rose evenly and
         /// every difference in height was carved. NaN when the land is level or rose evenly to the last digit.
+        /// Negative when the ground that rose most stands lowest (height runs against the rise): the share with a minus sign.
         /// </summary>
         public readonly float UpliftShare;
 
@@ -89,7 +92,7 @@ public static class ReliefSource
             hr += dh * dr;
         }
         float relief = high - low;
-        float share = hh > 0.0 && rr > 0.0 ? (float)(hr * hr / (hh * rr)) : float.NaN;
+        float share = hh > 0.0 && rr > 0.0 ? (float)(Math.Sign(hr) * hr * hr / (hh * rr)) : float.NaN;
         float topRemoved = risen[top] > 0f ? (risen[top] - height[top]) / risen[top] : float.NaN;
         float meanRemoved = relief > 0f ? (float)(removed / cells) / relief : float.NaN;
         float stage = relief > 0f ? mostRisen / relief : float.NaN;
@@ -102,7 +105,7 @@ public static class ReliefSource
         // Adding 0 turns a rounded "-0" into "0".
         string Share(float v) => float.IsNaN(v) ? "n/a" : ((float)Math.Round(v * 100f) + 0f).ToString("F0", CultureInfo.InvariantCulture) + " %";
         string Number(float v) => float.IsNaN(v) ? "n/a" : v.ToString("F2", CultureInfo.InvariantCulture);
-        return $"[LivingLandscapes] Relief source (report only): {Share(r.UpliftShare)} of the differences in land height follow uneven uplift; " +
+        return $"[LivingLandscapes] Relief source (report only): {Share(Math.Abs(r.UpliftShare))} of the differences in land height {(r.UpliftShare < 0f ? "run against" : "follow")} uneven uplift; " +
                $"the highest point lost {Share(r.TopRemoved)} of the rock that rose under it; rock removed averages {Number(r.MeanRemoved)} of the relief; " +
                $"rise over relief {Number(r.RiseOverRelief)} ({r.Cells} land cells of the erosion model).";
     }
