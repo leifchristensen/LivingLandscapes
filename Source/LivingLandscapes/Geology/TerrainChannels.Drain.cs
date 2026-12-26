@@ -143,7 +143,9 @@ public static partial class TerrainChannels
 
         /// <summary>
         /// The river's drawn reach from the round's channel widths and bank unevenness (see <see cref="Reach"/>); only where
-        /// water runs.
+        /// water runs. A course cell keeps the reach it was first given: the cut gathers the water beside the river onto it,
+        /// which widens it a little, and a reach that followed that would widen the cut again, round after round. A cell the
+        /// course comes to later (its bends grew) takes the round's width then.
         /// </summary>
         public void TakeWidths(float[] width, float[] bankAmplitude, bool[] moving)
         {
@@ -151,7 +153,10 @@ public static partial class TerrainChannels
             foreach (IReadOnlyList<int> leg in Legs)
             {
                 foreach (int c in leg)
-                    Reach[c] = moving[c] ? width[c] * 0.5f * (1f + bankAmplitude[c]) : 0f;
+                {
+                    if (Reach[c] <= 0f && moving[c])
+                        Reach[c] = width[c] * 0.5f * (1f + bankAmplitude[c]);
+                }
             }
         }
 
