@@ -234,6 +234,16 @@ public static partial class TerrainChannels
                     impactCells += cutCells;
                 }
             }
+            // A world river is as wide as this round drew it. The surface the water is routed on knew it only as its course's
+            // line; where that surface stands above the river inside the river's width, it comes down and the water is routed
+            // again (issue #403). After the round's deposits and bank cuts, which read the routing the round ran on. The last
+            // round's routing is the one the channels are drawn from, so it is left as it is.
+            if (pass < passes - 1 && worldCourse.Legs.Count > 0)
+            {
+                worldCourse.TakeWidths(width, bankAmplitude, moving);
+                if (worldCourse.CutAcrossWidth(filled, sizeX, sizeZ, p.fillGradient) > 0)
+                    reroute = true;
+            }
             if (reroute)
                 receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
             if (pass == 0 && p.riverInfillDepths > 0f)

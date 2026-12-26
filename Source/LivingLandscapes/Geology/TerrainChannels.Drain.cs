@@ -134,6 +134,37 @@ public static partial class TerrainChannels
         /// <summary>The cell each course cell drains to (-1: not on a course, or the last cell).</summary>
         public int[] Receivers { get; private set; }
 
+        /// <summary>
+        /// How far the river reaches to either side of each course cell as the last round drew it (cells): half its width with
+        /// its bank's unevenness, the reach the drawing step digs to (<see cref="Paint"/>). Null until a round has given the
+        /// river its width.
+        /// </summary>
+        public float[] Reach;
+
+        /// <summary>
+        /// The river's drawn reach from the round's channel widths and bank unevenness (see <see cref="Reach"/>); only where
+        /// water runs.
+        /// </summary>
+        public void TakeWidths(float[] width, float[] bankAmplitude, bool[] moving)
+        {
+            Reach ??= new float[cellCount];
+            foreach (IReadOnlyList<int> leg in Legs)
+            {
+                foreach (int c in leg)
+                    Reach[c] = moving[c] ? width[c] * 0.5f * (1f + bankAmplitude[c]) : 0f;
+            }
+        }
+
+        /// <summary>
+        /// Brings the routing surface beside the course down to the river's level across its drawn reach
+        /// (<see cref="PrescribedCourse.CutAcrossWidth"/>, issue #403); nothing before a round has given the river its width.
+        /// </summary>
+        public int CutAcrossWidth(float[] filled, int sizeX, int sizeZ, float tilt)
+        {
+            float[] reach = Reach;
+            return reach == null ? 0 : PrescribedCourse.CutAcrossWidth(filled, sizeX, sizeZ, Receivers, c => reach[c], tilt);
+        }
+
         /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
         public bool[] Cells(int cellCount)
         {
@@ -552,12 +583,20 @@ public static partial class TerrainChannels
     private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null)
     {
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
+        // The river is as wide as the last round drew it, and its surface is level across that width: the surface beside the
+        // course comes down with it, so a tributary reaches the river's level at its bank (issue #403).
         if (worldCourse != null)
+        {
             PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
+            worldCourse.CutAcrossWidth(filled, sizeX, sizeZ, p.fillGradient);
+        }
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
         if (worldCourse != null)
+        {
             PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
+            worldCourse.CutAcrossWidth(filled, sizeX, sizeZ, p.fillGradient);
+        }
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {
