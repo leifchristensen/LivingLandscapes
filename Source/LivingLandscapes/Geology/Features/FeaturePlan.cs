@@ -269,8 +269,10 @@ public class FeaturePlan
         // Owner, 2026-12-25: the apex lies a number of the river's drawn widths up the river from the shore (the type's
         // lengthInRiverWidths, a tracked rule: issue 388's "delta length is a proportion of river width"), and no farther than
         // where the river enters the map.
-        float riverWidthCells = p.network.worldRiverWidth.Evaluate(world.RiverExitWidth);
-        float apexDistance = DeltaRegionMath.TipDistance(type.shape.lengthInRiverWidths, riverWidthCells, sizeX, entryDistance);
+        // The delta's length follows river width, so it stops at the landscape scale's ceiling on such lengths (issue 391).
+        float riverWidthCells = p.WorldRiverWidth().Evaluate(world.RiverExitWidth);
+        float ceilingCells = p.FollowingLengthCeilingCells();
+        float apexDistance = DeltaRegionMath.TipDistance(type.shape.lengthInRiverWidths, riverWidthCells, sizeX, entryDistance, ceilingCells);
         bool byWidths = apexDistance < entryDistance;
         Vector2 apex = BackAlong(apexDistance);
         Vector2 below = BackAlong(Mathf.Max(0f, apexDistance - 1f / sizeX));
@@ -278,10 +280,7 @@ public class FeaturePlan
 
         // The backwater law's apex, reported for comparison: the river's depth where it leaves (from its world width, as the
         // channels compute it) over the world slope, as a share of the backwater length drawn in the law's range.
-        float discharge = Principles.HydraulicGeometry.DischargeForWidthFloat(p.network.worldRiverWidth.Evaluate(world.RiverExitWidth),
-            p.terrainChannels.widthPerSqrtDischarge);
-        float depth = p.terrainChannels.depthPerDischarge
-            * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(discharge, 0f), depthCoefficient: 1.0, p.terrainChannels.depthExponent);
+        float depth = p.terrainChannels.Geometry.DepthOfMapWidth(riverWidthCells);
         Rand.PushState(Gen.HashCombineInt(Gen.HashCombineInt(Find.World.info.Seed, map.Tile.tileId), type.shortHash));
         float nodeFraction = Rand.Range(DeltaRegionMath.NodeFractionMin, DeltaRegionMath.NodeFractionMax);
         Rand.PopState();
@@ -322,7 +321,7 @@ public class FeaturePlan
             other.reach = (at, warp) => 1f - Below(at, warp);
         regions.Add(delta);
         Log.Message(System.FormattableString.Invariant(
-            $"[LivingLandscapes] Delta region: apex {apexDistance * sizeX:F0} cells up the river from the shore, {(byWidths ? $"{type.shape.lengthInRiverWidths:0.#} widths of the river's drawn {riverWidthCells:0.#} cells" : "where it enters the map")} (map entry at {entryDistance * sizeX:F0}); lobes reach {type.shape.lobeReach:0.##} times the apex's distance to the shore; {givingWay.Count} regions give way inside it. Backwater law (reported, not used): river depth {depth:F2} m, world slope {world.RegionalGradient:0.00000}, backwater length {backwater / 1000f:F1} km, apex at {nodeFraction:F2} of it = {lawApex * sizeX:F0} cells."));
+            $"[LivingLandscapes] Delta region: apex {apexDistance * sizeX:F0} cells up the river from the shore, {(!byWidths ? "where it enters the map" : type.shape.lengthInRiverWidths * riverWidthCells > ceilingCells ? $"the ceiling on lengths that follow river width ({type.shape.lengthInRiverWidths:0.#} widths of the river's drawn {riverWidthCells:0.#} cells would be {type.shape.lengthInRiverWidths * riverWidthCells:F0})" : $"{type.shape.lengthInRiverWidths:0.#} widths of the river's drawn {riverWidthCells:0.#} cells")} (map entry at {entryDistance * sizeX:F0}); lobes reach {type.shape.lobeReach:0.##} times the apex's distance to the shore; {givingWay.Count} regions give way inside it. Backwater law (reported, not used): river depth {depth:F2} m, world slope {world.RegionalGradient:0.00000}, backwater length {backwater / 1000f:F1} km, apex at {nodeFraction:F2} of it = {lawApex * sizeX:F0} cells."));
     }
 
     /// <summary>

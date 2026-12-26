@@ -50,10 +50,11 @@ public static class DeltaRegionMath
     /// <summary>
     /// A delta apex's distance up the river from the shore, as a share of the map width: <paramref name="riverWidths"/> widths
     /// of the river as drawn (<paramref name="riverWidthCells"/>), and no farther than <paramref name="limit"/> (where the
-    /// river enters the map).
+    /// river enters the map). A length that follows river width: never more than <paramref name="ceilingCells"/> cells (the
+    /// landscape scale's ceiling on such lengths, issue 391; none by default).
     /// </summary>
-    public static float TipDistance(float riverWidths, float riverWidthCells, int sizeX, float limit) =>
-        Mathf.Min(Mathf.Max(0f, riverWidths * riverWidthCells) / Mathf.Max(1, sizeX), limit);
+    public static float TipDistance(float riverWidths, float riverWidthCells, int sizeX, float limit, float ceilingCells = float.PositiveInfinity) =>
+        Mathf.Min(Mathf.Min(Mathf.Max(0f, riverWidths * riverWidthCells), ceilingCells) / Mathf.Max(1, sizeX), limit);
 
     /// <summary>
     /// The first point from <paramref name="start"/> along <paramref name="direction"/> that is sea, stepping one map cell at a time,

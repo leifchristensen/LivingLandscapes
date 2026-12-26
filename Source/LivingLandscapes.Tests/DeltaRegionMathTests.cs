@@ -176,4 +176,14 @@ public class DeltaRegionMathTests
         Assert.Equal(0f, DeltaRegionMath.LobeReach(rays, Vector2.zero, at, 0.2f, 0.01f, lobeReach: 1.5f), 3);
         Assert.Equal(1f, DeltaRegionMath.LobeReach(rays, Vector2.zero, at, 0.2f, 0.01f, lobeReach: 2.5f), 3);
     }
+
+    [Fact]
+    public void TipDistance_StopsAtTheCeilingOnLengthsThatFollowRiverWidth()
+    {
+        // A huge river drawn 41 cells wide: 10 widths are 410 cells, the ceiling is 150 of a 250-cell map.
+        Assert.Equal(150f / 250f, DeltaRegionMath.TipDistance(10f, 41f, 250, limit: 0.9f, ceilingCells: 150f), 5);
+        // Below the ceiling nothing changes, and the map entry still limits it.
+        Assert.Equal(104f / 250f, DeltaRegionMath.TipDistance(10f, 10.4f, 250, limit: 0.9f, ceilingCells: 150f), 5);
+        Assert.Equal(0.3f, DeltaRegionMath.TipDistance(10f, 41f, 250, limit: 0.3f, ceilingCells: 150f), 5);
+    }
 }
