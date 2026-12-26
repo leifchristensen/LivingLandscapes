@@ -48,7 +48,7 @@ public static partial class TerrainChannels
         grains.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare,
-            grains);
+            grains, realWater: p.Geometry.RealWater);
         // This pass stands for its share of the accumulation time, so it lays that share of the load: the metres one budget unit makes
         // (kappa) shrink with the time, and the room each deposit has is measured against what this pass lays.
         // The ground rises by every deposit laid, traces thinner than the alluvium layer's minThickness included (L14b review: a
@@ -67,7 +67,7 @@ public static partial class TerrainChannels
         LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
             out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater, roomCap, books,
             // Water running over ground no channel is shaped for (a full lake's overflow): the depth its discharge makes (P3).
-            i => depth[i] > 0f ? depth[i] : p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(discharge[i] * dischargeScale, depthCoefficient: 1.0, p.depthExponent),
+            i => depth[i] > 0f ? depth[i] : p.Geometry.Depth(discharge[i] * dischargeScale),
             // Open water is the water the world's coast makes (the sea, a large lake on a lakeshore tile), not any water at the map's edge.
             standing.IsSea);
         ledger.LastLaid = new LaidPass { Grains = grains, Books = books }; // the last pass's replaces the one before

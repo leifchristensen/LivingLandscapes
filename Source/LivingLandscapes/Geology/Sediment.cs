@@ -73,22 +73,29 @@ public class SedimentSettings
     /// Calibration constant (the one tuning value of the real units). Plainly: an empirical scale factor for the model budget, not a
     /// measured intermittency. It stands for everything the conversion leaves out: the budget's capacity k q S is a stream-power
     /// index, not a flux, so Bagnold's suspended-load factor u / w_s (10 to 1000 for sand and fines) is dropped, and the model's
-    /// discharge units per m^3/s vary with slope (about 1500 at S = 0.01 against 4000 to 4900 at S = 0.001) while M is one number.
-    /// 1.7e-5 of the Holocene is about 73 days of sustained transport. Fitted once, never per map, so that the 90th percentile of the
+    /// discharge units per m^3/s were taken as one number. Restated 2026-12-25 (owner: "Restate in 396") from 1.7e-5 to 1.377e-4,
+    /// 8.1 times larger, together with <see cref="dischargePerCubicMetre"/> (4000 to 32,400, 8.1 times larger): the deposit
+    /// thickness depends only on their quotient, which is unchanged, so the calibration below still stands. 1.377e-4 of the
+    /// Holocene is about 590 days of sustained transport. Fitted once, never per map, so that the 90th percentile of the
     /// covered ground on the stack's flat maps with a large lowland river lies in the published range of Holocene floodplain
     /// alluvium of lowland rivers, 1 to 3 m of overbank fines (Brown 1997, Alluvial Geoarchaeology, Cambridge University Press,
     /// chapter 2; Notebaert and Verstraeten 2010, Earth-Science Reviews 103, 163-182; both cited from memory). Measured at the layer
     /// 14 review (battery st14-exp3, kappa 15.85 m per budget unit): 90th percentile of covered ground d1 2.61 m, r1 1.58 m,
     /// f1 1.71 m, h1 1.03 m (median 1.65 m).
     /// </summary>
-    public float activeShare = 1.7e-5f;
+    public float activeShare = 1.377e-4f;
 
     /// <summary>
-    /// The model's discharge units per m^3/s (M): the hydraulic geometry (TerrainChannelSettings: width 0.04 sqrt(q) cells, depth
-    /// 0.045 q^0.3 m) with Manning's speed (n 0.035) gives Q = u d w of about q / 3800 at a channel head and q / 4900 for a 15-cell
-    /// river at slope 0.001; 4000 is the round middle. A model fact, not a tuning value.
+    /// The model's discharge units per m^3/s (M). The model's water is tied to real flow by the width relation alone: a channel
+    /// is 0.04 sqrt(q) cells wide (<see cref="TerrainChannelSettings.widthPerSqrtDischarge"/>) and a real river 7.2 sqrt(Q) m, so
+    /// M = (7.2 / 0.04)^2 = 32,400 (<see cref="Principles.HydraulicGeometry.ModelDischargePerCubicMetre"/>). A model fact, not a
+    /// tuning value: it changes only with those two, and is set from them when a map's generation starts
+    /// (<see cref="ChannelGeometry.ModelDischargePerCubicMetre"/>); the value here is the shipped settings' result. It is listed on the
+    /// Generation tuning page like every number of the tuning, but a value typed there is overwritten when the next map starts:
+    /// change the channel width setting instead. Unit tests and tools that start no map use the value here. Until 2026-12-25 it was 4000, worked out with the depth rule that has since
+    /// been replaced by real depths (issue 388); restated together with <see cref="activeShare"/>.
     /// </summary>
-    public float dischargePerCubicMetre = 4000f;
+    public float dischargePerCubicMetre = 32400f;
 
     /// <summary>Pore fraction of a fresh alluvial deposit, 0.4 (sand and gravel 0.25-0.45, Wu and Wang 2006, J. Hydraulic Engineering 132, 1015-1016).</summary>
     public float porosity = 0.4f;
@@ -266,16 +273,21 @@ public static partial class Sediment
     /// flow takes up as much as it can carry. Where the water divides (<paramref name="secondary"/>), the load divides with it,
     /// by the same share (#118). Conservation (P28): <paramref name="eroded"/> (the supply) equals <paramref name="total"/> (deposited)
     /// plus <paramref name="exits"/> (the load that leaves the network where a channel has no receiver), up to rounding.
+    /// <paramref name="realWater"/> turns a channel's relative discharge into the water the real river carries through its drawn
+    /// width (<see cref="ChannelGeometry.RealWater"/>, issue 388): capacity, supply and the load a river brings in are worked out
+    /// from that, so a river drawn narrower than it is carries a real river's sediment through each cell of its width. Without
+    /// one every channel is taken at its real size.
     /// </summary>
     public static void Deposits(List<int> cells, int[] receiver, float[] discharge, float dischargeScale, float[] filled,
         float[] inflow, float[] rockStrength, bool[] baseLevel, int sizeX, SedimentSettings p,
         out float[] deposit, out float[] depositGrain, out float total, out float atBase, out float eroded, out float exits, float[] gouged = null,
-        bool[] sand = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null)
+        bool[] sand = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null,
+        System.Func<float, float> realWater = null)
     {
         if (grains == null)
             throw new System.ArgumentNullException(nameof(grains), "the sediment walk carries its load per grain class: make the loads with GrainLoads.Create");
         DepositsByClass(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p, out deposit, out depositGrain,
-            out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains);
+            out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains, realWater);
     }
 
     /// <summary>

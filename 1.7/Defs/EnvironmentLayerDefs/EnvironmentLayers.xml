@@ -62,6 +62,12 @@
              a world river the map's water is vanilla's world flow through the tile as a share of a creek's. Channels lose
              water into their bed (transmissionLoss x the biome's absorption, per cell of length and width). -->
         <terrainChannels>
+          <!-- A real river's mean depth (m) = realDepthCoefficient x Q^realDepthExponent, Q its real discharge in m3/s
+               (Principles.HydraulicGeometry; Moody and Troutman 2002 as quoted by Andreadis et al. 2013; owner 2026-12-25,
+               issue 398). Every channel's depth and a world river's bed slope use it. At exponent 0.3 every river falls at
+               the same rate; above it bigger rivers fall more gently (issue 399). -->
+          <realDepthCoefficient>0.27</realDepthCoefficient>
+          <realDepthExponent>0.30</realDepthExponent>
           <transmissionLoss>6</transmissionLoss>
           <absorption>0.3</absorption>
           <seepCapacityWidth>2</seepCapacityWidth>
@@ -90,6 +96,18 @@
           </sediment>
         </terrainChannels>
         <cellSize>1</cellSize>
+        <!-- Landscape scale (issue 388, Principles.LandscapeScale): the one place its values are set. Real lengths up to
+             trueScaleMetres are drawn at their real size and longer ones are shortened (a rule, authorized 2026-12-24,
+             tracked in issue 391). The mod-options slider runs from true scale (1:1) to 1:strongestRatio; defaultRatio
+             applies until the player moves it. followingLengthTileShare is the ceiling on a length that follows river
+             width (bend spacing, a delta's length), as a share of the drawn length of a world tile: 0.6 of the 250 cells a
+             tile is drawn at 1:120 is 150 cells (a rule, tracked in issue 391; 0 switches the ceiling off). -->
+        <scale>
+          <trueScaleMetres>8</trueScaleMetres>
+          <strongestRatio>120</strongestRatio>
+          <defaultRatio>120</defaultRatio>
+          <followingLengthTileShare>0.6</followingLengthTileShare>
+        </scale>
         <strata>
           <bedThickness>8~30</bedThickness>
           <dip>5~35</dip>
@@ -139,19 +157,20 @@
         <areaExponent>0.5</areaExponent>
         <hillslopeDiffusion>0.12</hillslopeDiffusion>
         <regionalUpliftBias>0.5</regionalUpliftBias>
-        <!-- Channel network (rules V1-V3): channels first, valleys follow; widths compressed to map scale. -->
+        <!-- Channel network (rules V1-V3): channels first, valleys follow; widths drawn at the landscape scale. -->
         <network>
           <sourceShare>0.02</sourceShare>
           <minLengthInside>20</minLengthInside>
-          <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to map width. -->
-          <worldRiverWidth>
+          <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to the river's real width in metres; the
+               landscape scale turns it into cells. A rule, authorized 2026-12-24, tracked in issue 391. -->
+          <worldRiverMetres>
             <points>
-              <li>(4, 3)</li>
-              <li>(6, 6)</li>
-              <li>(14, 12)</li>
-              <li>(30, 24)</li>
+              <li>(4, 4)</li>
+              <li>(6, 15)</li>
+              <li>(14, 80)</li>
+              <li>(30, 400)</li>
             </points>
-          </worldRiverWidth>
+          </worldRiverMetres>
         </network>
         <microRelief>0.3</microRelief>
         <microWavelength>6</microWavelength>

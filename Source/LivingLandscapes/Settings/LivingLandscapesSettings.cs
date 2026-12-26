@@ -50,6 +50,17 @@ public class LivingLandscapesSettings : ModSettings
     /// </summary>
     public WatershedMode watershedRivers = WatershedMode.WithRealisticPlanets2;
 
+    /// <summary>
+    /// The landscape scale the player chose: R of 1 : R (issue 388), how much large features are shortened so one map holds
+    /// several distinct areas. <see cref="LandscapeScaleNotChosen"/> until the slider is moved: the default then applies.
+    /// The range, the default and the law's other values are in <see cref="Geology.LandscapeScaleSettings"/> (XML).
+    /// Applies to maps generated afterwards.
+    /// </summary>
+    public float landscapeScale = LandscapeScaleNotChosen;
+
+    /// <summary>The slider has not been moved: the default scale applies.</summary>
+    public const float LandscapeScaleNotChosen = 0f;
+
     public Dictionary<string, string> tuning = new();
 
     public override void ExposeData()
@@ -61,6 +72,7 @@ public class LivingLandscapesSettings : ModSettings
         Scribe_Values.Look(ref slopeMovement, "slopeMovement", true);
         Scribe_Values.Look(ref fireRainDelayHours, "fireRainDelayHours", 0f);
         Scribe_Values.Look(ref watershedRivers, "watershedRivers", WatershedMode.WithRealisticPlanets2);
+        Scribe_Values.Look(ref landscapeScale, "landscapeScale", LandscapeScaleNotChosen);
         Scribe_Collections.Look(ref tuning, "tuning", LookMode.Value, LookMode.Value);
         tuning ??= new Dictionary<string, string>();
     }

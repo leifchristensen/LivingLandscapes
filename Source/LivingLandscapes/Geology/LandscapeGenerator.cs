@@ -15,6 +15,46 @@ public class GeologyGenerationExtension : DefModExtension
     /// <summary>Metres per map cell. A twin bed is 2 x 1 cells, so a cell is about 1 m.</summary>
     public float cellSize = 1f;
 
+    /// <summary>The landscape scale's values: the true-scale length and the slider's range and default (issue 388).</summary>
+    public LandscapeScaleSettings scale = new LandscapeScaleSettings();
+
+    /// <summary>
+    /// Cells on the map of a feature whose real length is <paramref name="realMetres"/>, at the scale the player chose
+    /// (<see cref="LandscapeScaleSettings.MapMetres"/> over <see cref="cellSize"/>). Meant to become the one place a real
+    /// length becomes map cells: world river width reads it; valley and region sizes, the coastal shelf and the erosion
+    /// step's world-river catchment still convert on their own (later changes of issue 388).
+    /// </summary>
+    public float MapCells(float realMetres) => MapCells(realMetres, scale.Ratio);
+
+    /// <summary>Cells on the map of a real length at the scale 1 : <paramref name="ratio"/>.</summary>
+    public float MapCells(float realMetres, float ratio) => scale.MapMetres(realMetres, tileSpacingMetres, ratio) / cellSize;
+
+    /// <summary>
+    /// The longest a length that follows river width is drawn (cells) at the scale the player chose
+    /// (<see cref="LandscapeScaleSettings.FollowingLengthCeiling"/> over <see cref="cellSize"/>).
+    /// </summary>
+    public float FollowingLengthCeilingCells() => scale.FollowingLengthCeiling(tileSpacingMetres, scale.Ratio) / cellSize;
+
+    /// <summary>
+    /// Binds the channel geometry to this map (<see cref="TerrainChannelSettings.Geometry"/>): its landscape scale, which the
+    /// player can change from one map to the next, and the width its largest world river is drawn. Called when a map's
+    /// generation starts.
+    /// </summary>
+    /// <param name="largestRiverVanillaWidth">Vanilla's width of the tile's largest world river; 0 without one.</param>
+    public void BindChannelGeometry(float largestRiverVanillaWidth)
+    {
+        terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
+            largestRiverVanillaWidth > 0f ? WorldRiverWidth().Evaluate(largestRiverVanillaWidth) : 0f,
+            terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent);
+        // Lengths that follow river width stop at the scale's ceiling (issue 391): bend spacing reads it here.
+        terrainChannels.meander.growth.LongestFollowingLength = FollowingLengthCeilingCells();
+        // The sediment conversion's water unit is a model fact that follows the channel width setting (issue 395).
+        terrainChannels.sediment.dischargePerCubicMetre = terrainChannels.Geometry.ModelDischargePerCubicMetre;
+    }
+
+    /// <summary>Width of a world river on the map (cells) by vanilla's width for its class, at the landscape scale.</summary>
+    public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(MapCells);
+
     /// <summary>Height difference between the lowest and highest ground on a map, by tile hilliness.</summary>
     public float reliefFlat = 4f;
     public float reliefSmallHills = 20f;
@@ -206,10 +246,13 @@ public static class LandscapeGenerator
         GenerationWatch = System.Diagnostics.Stopwatch.StartNew();
         Coastline.OriginalWater = null;
         LastLedger = null;
+        ModelWater = null;
         water = WaterRegimes.Select(map, world);
         int sizeX = map.Size.x, sizeZ = map.Size.z;
         float metresPerModelCell = Mathf.Max(p.erosionCellSize, p.cellSize);
         float mapCellsPerModelCell = metresPerModelCell / p.cellSize;
+        // The landscape scale the player chose and this tile's largest world river apply to this map's channels from here on.
+        p.BindChannelGeometry(world.RiverExitWidth);
         float regionScale = Mathf.Max(1f, p.regionScale);
         int gx = Mathf.Max(8, Mathf.CeilToInt(sizeX * regionScale / mapCellsPerModelCell) + 1);
         int gz = Mathf.Max(8, Mathf.CeilToInt(sizeZ * regionScale / mapCellsPerModelCell) + 1);
@@ -271,7 +314,7 @@ public static class LandscapeGenerator
             SeaOnModel();
             Ends();
             band = WorldRiverBand.Draw(map, world, entries, entryInflows, riverCentre, exitOnWindow, riverExit, seaDepth, modelGrid,
-                p.network.worldRiverWidth);
+                p.WorldRiverWidth());
         }
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
@@ -354,14 +397,14 @@ public static class LandscapeGenerator
                 reach["Discharge"] = Mathf.Log10(Mathf.Max(1f, Principles.HydraulicGeometry.DischargeForWidthFloat(channel, p.terrainChannels.widthPerSqrtDischarge)));
                 reach["Slope"] = 0f;
                 reach["BankStrength"] = StrengthAt(m);
-                reach["Confinement"] = band.TileValleyInChannelWidths(p, tile.Hilliness, p.network.worldRiverWidth, modelGrid, channel);
+                reach["Confinement"] = band.TileValleyInChannelWidths(p, tile.Hilliness, p.WorldRiverWidth(), modelGrid, channel);
                 return WaterRegimes.Nudges(reach, regime, out _).sinuosity;
             }
             bool centreFeature = regime != null && (regime.basinUpliftDrop > 0f || regime.knobErodibility < 1f);
             band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK, SinuosityAt);
             foreach (FeatureRegion along in plan.Regions.Where(r => r.kind == ShapeKind.Polyline))
                 FeaturePlan.LayBand(along, band.FractionPieces);
-            string widths = band.SetValleyWidths(valley, others, land, modelGrid, p, world.Hilliness, p.network.worldRiverWidth);
+            string widths = band.SetValleyWidths(valley, others, land, modelGrid, p, world.Hilliness, p.WorldRiverWidth());
             // The water regime's basin or knob at the river centre is sized from the valley's width there (design 5.1).
             if (valley != null)
                 plan.ResizeRegimeCentre(map, water, WorldRiverBand.OuterExtentNear(valley, modelGrid, riverCentre) * mapCellsPerModelCell
@@ -453,6 +496,7 @@ public static class LandscapeGenerator
         long erosionStart = System.Diagnostics.Stopwatch.GetTimestamp();
         float[] h = Erode(uplift, erodibility, baseLevels, inflow, sea, relief, gx, gz, p, strata, sites, reliefCells, out int[] receiver,
             out float[] area, out float modelTop, out float[] baseLevel, out float[] deposited, out ErosionKeepsOutput keeps, out ErosionLedger ledger,
+            out bool[] modelClosed,
             floor, observe, WaterBalance.LakeShare(map, out _), courseFlow, courseReceiver, courseBed,
             conditions.ChangeDuringRun ? conditions : null);
         LastLedger = ledger;
@@ -461,10 +505,10 @@ public static class LandscapeGenerator
         Log.Message($"[LivingLandscapes] Erosion model base levels (#97), edge cells draining per side: {Outlets.EdgeSummary(baseLevel, h, gx, gz)}.");
         // The map's edge drains where the model's water there flows on out of the map (#97, ADR 0001).
         Vector2 ToMap(int c) => new Vector2((c % gx - originX) * mapCellsPerModelCell, (c / gx - originZ) * mapCellsPerModelCell);
-        MapEdgeOpen = Outlets.MapEdgesFromModel(sizeX, sizeZ, receiver,
-            (x, z) => Mathf.Clamp(Mathf.RoundToInt(originZ + z / mapCellsPerModelCell), 0, gz - 1) * gx
-                      + Mathf.Clamp(Mathf.RoundToInt(originX + x / mapCellsPerModelCell), 0, gx - 1),
-            ToMap);
+        // The model cell a map cell lies in.
+        int ModelCellAt(int x, int z) => Mathf.Clamp(Mathf.RoundToInt(originZ + z / mapCellsPerModelCell), 0, gz - 1) * gx
+                                         + Mathf.Clamp(Mathf.RoundToInt(originX + x / mapCellsPerModelCell), 0, gx - 1);
+        MapEdgeOpen = Outlets.MapEdgesFromModel(sizeX, sizeZ, receiver, ModelCellAt, ToMap);
         // The map's edge toward a tile a world river comes from never drains (owner-authorized rule, 2026-12-12; the
         // same rule as the model's border in ModelBaseLevels). The water the world brings in there must run on over the map.
         MapEdgeUpstream = null;
@@ -493,9 +537,12 @@ public static class LandscapeGenerator
         // Each course's river width on the map (cells): its entry's world width; a river that rises on the map has no entry and takes
         // the width the world gives it where it leaves.
         List<float> courseStartWidths = entries.Count > 0
-            ? entries.Select(e => p.network.worldRiverWidth.Evaluate(e.width)).ToList()
-            : Enumerable.Repeat(p.network.worldRiverWidth.Evaluate(world.RiverExitWidth), courseStarts.Count).ToList();
+            ? entries.Select(e => p.WorldRiverWidth().Evaluate(e.width)).ToList()
+            : Enumerable.Repeat(p.WorldRiverWidth().Evaluate(world.RiverExitWidth), courseStarts.Count).ToList();
         WorldCourses = WorldCoursesOnMap(courseStarts, courseReceiver, ToMap, sizeX, sizeZ, courseStartWidths, out List<float> courseWidths);
+        // Only a test run (-ll-export) writes the report that reads this; a player's game does not keep it.
+        if (GenCommandLine.CommandLineArgPassed("ll-export"))
+            ModelWater = ModelWaterOn(channels, modelClosed, ModelCellAt, mapCellsPerModelCell, sizeX, sizeZ);
         if (entries.Count > 0)
             Log.Message($"[LivingLandscapes] World rivers enter the erosion model at {entries.Count} edge cell(s); " +
                         $"{channels.Count} channels extracted, {channels.Count(c => c.VanillaWidth > 0f)} carrying world rivers.");
@@ -607,9 +654,9 @@ public static class LandscapeGenerator
                 return seaWater != null && cx >= 0 && cz >= 0 && cx < sizeX && cz < sizeZ && seaWater[cz * sizeX + cx];
             }
             List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths,
-                w => Principles.FlowResistance.GradedSlopeForWidthFloat(w * p.cellSize, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
+                w => p.terrainChannels.Geometry.GradedSlopeOfMapWidth(w, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
             riverRise = GridMath.Blur(GradedPlain.RiseField(coursePoints, rises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
-            Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {Principles.FlowResistance.GradedSlopeForWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
+            Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {p.terrainChannels.Geometry.GradedSlopeOfMapWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
         }
         for (int z = 0; z < sizeZ; z++)
         {
@@ -807,6 +854,37 @@ public static class LandscapeGenerator
     /// <see cref="Generate"/>; null before. Map size, edge cells only.
     /// </summary>
     public static bool[] MapEdgeOpen { get; private set; }
+
+    /// <summary>
+    /// What the model decided about water, on the map's cells, from the last <see cref="Generate"/>: the lines of the channels it
+    /// handed on and the hollows it kept closed. For the test-run report that compares the two river stages (issue 400, stage 0);
+    /// generation does not read it. Null outside a test run (-ll-export), and cleared when a generation starts.
+    /// </summary>
+    public static ModelWaterOnMap ModelWater { get; private set; }
+
+    /// <summary>The model's channel lines and closed hollows on the map's cells (<see cref="ModelWater"/>).</summary>
+    private static ModelWaterOnMap ModelWaterOn(List<ChannelCourse> channels, bool[] closed, System.Func<int, int, int> modelCellAt,
+        float mapCellsPerModelCell, int sizeX, int sizeZ)
+    {
+        var water = new ModelWaterOnMap
+        {
+            Stream = new bool[sizeX * sizeZ], WorldRiver = new bool[sizeX * sizeZ], Closed = new bool[sizeX * sizeZ],
+            Reach = Mathf.CeilToInt(mapCellsPerModelCell), SizeX = sizeX, SizeZ = sizeZ,
+        };
+        foreach (ChannelCourse channel in channels)
+        {
+            bool[] mask = channel.VanillaWidth > 0f ? water.WorldRiver : water.Stream;
+            for (int k = 1; k < channel.Points.Count; k++)
+                StageAgreement.MarkLine(mask, channel.Points[k - 1].x, channel.Points[k - 1].y, channel.Points[k].x, channel.Points[k].y, sizeX, sizeZ);
+        }
+        // A map cell reads the model cell it lies in, by the one function the map's edge uses.
+        for (int z = 0; z < sizeZ; z++)
+        {
+            for (int x = 0; x < sizeX; x++)
+                water.Closed[z * sizeX + x] = closed[modelCellAt(x, z)];
+        }
+        return water;
+    }
 
     /// <summary>Map edge cells toward a tile a world river comes from (R51); null if none. Their water never leaves the map.</summary>
     public static bool[] MapEdgeUpstream { get; private set; }
@@ -1168,7 +1246,7 @@ public static class LandscapeGenerator
     private static float[] Erode(float[] uplift, float[] erodibility, System.Action<float[], float[]> baseLevels, float[] inflow, bool[] sea,
         float relief, int gx, int gz, GeologyGenerationExtension p, RockStrata strata, RockStrata.Site[] sites, float reliefCells,
         out int[] receiverOut, out float[] areaOut, out float modelTop, out float[] baseLevelOut, out float[] depositedOut,
-        out ErosionKeepsOutput keepsOut, out ErosionLedger ledgerOut, float[] initialFloor = null,
+        out ErosionKeepsOutput keepsOut, out ErosionLedger ledgerOut, out bool[] closedOut, float[] initialFloor = null,
         System.Action<int, float[], int[], float[], float[]> observe = null, float lakeShare = float.PositiveInfinity, float[] courseFlow = null,
         int[] courseReceiver = null, float[] courseBed = null, ConditionFields changing = null)
     {
@@ -1528,6 +1606,7 @@ public static class LandscapeGenerator
                         $"+ dropped by the outlet clamp and bed cap {ledger.Dropped:G5} (closure {ledger.Closure:F6}; against the eroded ground alone {ledger.ErodedClosure:F6}).");
         receiverOut = receiver;
         areaOut = area;
+        closedOut = sink;
         baseLevelOut = baseLevel;
         depositedOut = deposited;
         modelTop = Mathf.Max(1e-6f, h.Max());
