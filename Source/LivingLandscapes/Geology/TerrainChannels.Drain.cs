@@ -158,9 +158,10 @@ public static partial class TerrainChannels
         /// <summary>
         /// Brings the routing surface beside the course down to the river's level across its drawn reach
         /// (<see cref="PrescribedCourse.CutAcrossWidth"/>, issue #403); nothing before a round has given the river its width.
-        /// Across the river the surface rises from the course at least as fast as the course falls along itself
-        /// (<see cref="Fall"/>), and no slower than level ground is made to fall (<paramref name="levelGroundFall"/>): a cell
-        /// beside the course then lies above the course cells next to it, and the course stays the river's lowest line.
+        /// Across the river the surface rises from the course by the larger of the least fall the course has along itself
+        /// (<see cref="Fall"/>) and the fall level ground is given (<paramref name="levelGroundFall"/>). Where the land makes
+        /// the course fall faster than that, the surface beside it falls downstream faster than towards it, and water inside
+        /// the river's width runs along the river before it reaches the line (architect review of pull request 414).
         /// </summary>
         /// <param name="land">The land's own height per cell (the surface follows the river's level up as well as down, never
         /// above the land), or null to lower only.</param>

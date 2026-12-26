@@ -111,7 +111,8 @@ public static class PrescribedCourse
     /// makes it, so without this the surface water is routed on stays at the height of the land inside the river, and a stream
     /// crossing it is left standing above the river it lies in.
     /// <para>
-    /// A cell within <paramref name="halfWidth"/> of a course cell is lowered to the level of the course cell nearest to it
+    /// A cell whose centre lies within <paramref name="halfWidth"/> plus <see cref="ChannelReach.HalfCell"/> of a course cell is
+    /// lowered to the level of the course cell nearest to it
     /// (the cross-section it lies in), plus <paramref name="tilt"/> per cell of distance. The course stays the lowest line of
     /// its river: a cell that touches the course is no lower than any course cell it touches, so the river's own water has no
     /// lower way beside its course. Course cells keep their own level (their fall along the course is
@@ -122,7 +123,7 @@ public static class PrescribedCourse
     /// Without <paramref name="land"/> heights only go down. With it the surface follows the river both ways: the river's
     /// deposits raise its course, and a cell inside the river that was brought down to an earlier, lower level comes up again
     /// with it, as far as the river's level there and never above the land itself (where the land lies below the river's
-    /// level the cell is a hollow, and the fill's). Returns how many cells were changed.
+    /// level the cell is a hollow, and the fill's). Returns how many cells were changed, down or up.
     /// </para>
     /// </summary>
     /// <param name="receivers">Each course cell's bound receiver, -1 elsewhere (<see cref="PrescribedReceivers"/>).</param>
@@ -150,7 +151,7 @@ public static class PrescribedCourse
             float half = halfWidth(c);
             if (!(half > 0f))
                 continue;
-            float edge = half + 0.5f;
+            float edge = half + ChannelReach.HalfCell;
             int reach = (int)Math.Ceiling(edge), cx = c % sizeX, cz = c / sizeX;
             for (int dz = -reach; dz <= reach; dz++)
             {
@@ -182,7 +183,7 @@ public static class PrescribedCourse
         }
         if (distance == null)
             return 0;
-        int lowered = 0;
+        int changed = 0;
         for (int i = 0; i < n; i++)
         {
             if (float.IsPositiveInfinity(distance[i]))
@@ -206,10 +207,10 @@ public static class PrescribedCourse
             if (target < ground[i] || (land != null && target > ground[i] && land[i] >= target))
             {
                 ground[i] = target;
-                lowered++;
+                changed++;
             }
         }
-        return lowered;
+        return changed;
     }
 
     /// <summary>
@@ -466,5 +467,91 @@ public static class ChannelTree
             }
         }
         return result;
+    }
+}
+
+/// <summary>
+/// Which channel cells lie inside the water of a wider channel (issue #403). Pure, no game types, so unit tests link this file.
+/// One definition for the routing surface, the drawing step and the reports.
+/// </summary>
+public static class ChannelReach
+{
+    /// <summary>
+    /// Half a cell: a cell lies within a reach when its centre is closer than the reach plus this, so the cell the reach ends
+    /// in counts. One figure for the routing surface (<see cref="PrescribedCourse.CutAcrossWidth"/>), the drawing step and
+    /// <see cref="InsideWider"/>.
+    /// </summary>
+    public const float HalfCell = 0.5f;
+
+    /// <summary>
+    /// The stream each channel cell belongs to: a stream starts at a cell no other cell names as its main donor's receiver,
+    /// and runs down through every junction where it is the main donor. -1 off the channels.
+    /// </summary>
+    /// <param name="cells">The channel cells, every donor before its receiver.</param>
+    /// <param name="receiver">The cell each cell drains to, -1 for none.</param>
+    /// <param name="main">The main donor of each cell, -1 for none.</param>
+    public static int[] Streams(IReadOnlyList<int> cells, int[] receiver, int[] main)
+    {
+        var stream = new int[receiver.Length];
+        for (int i = 0; i < stream.Length; i++)
+            stream[i] = -1;
+        int count = 0;
+        foreach (int c in cells)
+        {
+            if (stream[c] < 0)
+                stream[c] = count++;
+            int r = receiver[c];
+            if (r >= 0 && main[r] == c)
+                stream[r] = stream[c];
+        }
+        return stream;
+    }
+
+    /// <summary>
+    /// The wider river each channel cell lies inside (issue #403: a tributary ends at the bank of the river it joins). A
+    /// channel cell lies inside another stream's water when its centre is closer to one of that stream's cells than that
+    /// cell's <paramref name="reach"/> plus <see cref="HalfCell"/>, and that cell is wider than it: a river's water covers
+    /// the narrower channel, never the other way round. Gives the nearest such cell (of two equally near, the wider), or -1.
+    /// Cells of the same stream never hold each other.
+    /// </summary>
+    /// <param name="stream">The stream of each channel cell (<see cref="Streams"/>).</param>
+    /// <param name="width">Channel width per cell (cells).</param>
+    /// <param name="reach">How far a cell's water reaches to either side of it (cells); 0 or less: no water of its own.</param>
+    public static int[] InsideWider(IReadOnlyList<int> cells, int[] stream, float[] width, Func<int, float> reach, int sizeX, int sizeZ)
+    {
+        int n = stream.Length;
+        var host = new int[n];
+        var distance = new float[n];
+        for (int i = 0; i < n; i++)
+            host[i] = -1;
+        foreach (int c in cells)
+        {
+            float own = reach(c);
+            if (!(own > 0f))
+                continue;
+            float edge = own + HalfCell;
+            int span = (int)Math.Ceiling(edge), cx = c % sizeX, cz = c / sizeX;
+            for (int dz = -span; dz <= span; dz++)
+            {
+                for (int dx = -span; dx <= span; dx++)
+                {
+                    int x = cx + dx, z = cz + dz;
+                    if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
+                        continue;
+                    int i = z * sizeX + x;
+                    if (stream[i] < 0 || stream[i] == stream[c] || !(width[c] > width[i]))
+                        continue;
+                    float r = MathF.Sqrt(dx * dx + dz * dz);
+                    if (r >= edge)
+                        continue;
+                    if (host[i] < 0 || r < distance[i] || (r == distance[i] && width[c] > width[host[i]]))
+                    {
+                        host[i] = c;
+                        distance[i] = r;
+                    }
+                }
+            }
+        }
+        return host;
     }
 }

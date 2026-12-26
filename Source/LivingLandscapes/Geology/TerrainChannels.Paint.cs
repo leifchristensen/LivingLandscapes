@@ -218,7 +218,7 @@ public static partial class TerrainChannels
             }
             int cx = c % sizeX, cz = c / sizeX;
             float half = width[c] * 0.5f;
-            int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + 0.5f);
+            int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell);
             for (int dz = -reach; dz <= reach; dz++)
             {
                 for (int dx = -reach; dx <= reach; dx++)
@@ -226,7 +226,7 @@ public static partial class TerrainChannels
                     int x = cx + dx, z = cz + dz;
                     if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
                         continue;
-                    float edge = half * (1f + bankAmplitude[c] * (float)bank.GetValue(x, 0.0, z)) + 0.5f;
+                    float edge = half * (1f + bankAmplitude[c] * (float)bank.GetValue(x, 0.0, z)) + ChannelReach.HalfCell;
                     float r = Mathf.Sqrt(dx * dx + dz * dz);
                     if (r >= edge)
                         continue;

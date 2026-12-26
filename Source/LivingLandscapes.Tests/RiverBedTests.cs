@@ -459,4 +459,81 @@ public class ChannelTreeTests
         ChannelTree.Channels channels = ChannelTree.Assign(receiver, area, c => area[c] >= 5f);
         Assert.Equal(new[] { 1, 2 }, channels.Courses.Single().ToArray());
     }
+
+    /// <summary>A river along z = 5 (x from 0 to 10) and a tributary coming down x = 5 from z = 10 to join it at (5, 5); 11 by 11 cells.</summary>
+    private static void RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, float riverWidth, float tributaryWidth)
+    {
+        const int size = 11;
+        receiver = Enumerable.Repeat(-1, size * size).ToArray();
+        main = Enumerable.Repeat(-1, size * size).ToArray();
+        width = new float[size * size];
+        cells = new List<int>();
+        for (int z = 10; z >= 6; z--)
+        {
+            int c = z * size + 5;
+            cells.Add(c);
+            receiver[c] = c - size;
+            if (z < 10)
+                main[c] = c + size;
+            width[c] = tributaryWidth;
+        }
+        for (int x = 0; x <= 10; x++)
+        {
+            int c = 5 * size + x;
+            cells.Add(c);
+            receiver[c] = x < 10 ? c + 1 : -1;
+            if (x > 0)
+                main[c] = c - 1;
+            width[c] = riverWidth;
+        }
+    }
+
+    [Fact]
+    public void AStreamRunsThroughTheJunctionsWhereItIsTheMainDonor()
+    {
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out _, 7f, 1f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        int tributary = stream[10 * 11 + 5], river = stream[5 * 11];
+        Assert.NotEqual(tributary, river);
+        for (int z = 6; z <= 10; z++)
+            Assert.Equal(tributary, stream[z * 11 + 5]);
+        // The junction cell and everything below it belong to the river: the tributary is not its main donor.
+        for (int x = 0; x <= 10; x++)
+            Assert.Equal(river, stream[5 * 11 + x]);
+        Assert.Equal(-1, stream[0]);
+    }
+
+    [Fact]
+    public void ATributaryLiesInsideTheWiderRiverAsFarAsTheRiversWaterReaches()
+    {
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        int[] host = ChannelReach.InsideWider(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        // Reach 3.5 plus half a cell: the cells 1, 2 and 3 away lie inside, the cell 4 away is the bank.
+        for (int z = 6; z <= 8; z++)
+            Assert.Equal(5 * 11 + 5, host[z * 11 + 5]);
+        Assert.Equal(-1, host[9 * 11 + 5]);
+        Assert.Equal(-1, host[10 * 11 + 5]);
+        // The river lies inside nothing: the tributary is narrower, and its own cells never hold each other.
+        for (int x = 0; x <= 10; x++)
+            Assert.Equal(-1, host[5 * 11 + x]);
+    }
+
+    [Fact]
+    public void AChannelIsNeverInsideOneNoWiderThanItself()
+    {
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 7f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        int[] host = ChannelReach.InsideWider(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        Assert.All(host, h => Assert.Equal(-1, h));
+    }
+
+    [Fact]
+    public void WaterWithNoReachHoldsNothing()
+    {
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        int[] host = ChannelReach.InsideWider(cells, stream, width, c => 0f, 11, 11);
+        Assert.All(host, h => Assert.Equal(-1, h));
+    }
 }
