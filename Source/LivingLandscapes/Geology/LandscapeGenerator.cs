@@ -1299,9 +1299,12 @@ public static class LandscapeGenerator
         }
 
 
+        // Report only (ReliefSource, issue 401): how far the rock under each land cell has risen. Nothing below reads it.
+        var risen = new float[n];
         for (int i = 0; i < n; i++)
         {
             h[i] = sea != null && sea[i] ? 0f : uplift[i] * 0.01f;
+            risen[i] = h[i];
             // A world river's antecedent course (it starts below the ground around it).
             if (initialFloor != null && !float.IsNaN(initialFloor[i]))
                 h[i] = Mathf.Min(h[i], initialFloor[i]);
@@ -1420,7 +1423,10 @@ public static class LandscapeGenerator
             for (int i = 0; i < n; i++)
             {
                 if (sea == null || !sea[i])
+                {
                     h[i] += uplift[i];
+                    risen[i] += uplift[i];
+                }
             }
             CapAtBed();
             // Outlets erode down to their base level; one standing below it is not raised (water ponds up to it instead).
@@ -1567,6 +1573,7 @@ public static class LandscapeGenerator
         closedOut = sink;
         baseLevelOut = baseLevel;
         depositedOut = deposited;
+        Log.Message(ReliefSource.Line(ReliefSource.Measure(h, risen, sea)));
         modelTop = Mathf.Max(1e-6f, h.Max());
         return h;
     }
