@@ -153,6 +153,20 @@ public class PrescribedCourseTests
     }
 
     [Fact]
+    public void CutAcrossWidthMarksTheCourseAndTheCellsWithinItsReachAsInsideTheRiver()
+    {
+        float[] g = PlainWithCourse(out int[] receivers);
+        g[1 * 7 + 3] = 5f; // ground already below the river is inside it all the same
+        var inside = new bool[g.Length];
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f, inside);
+        for (int x = 0; x < 7; x++)
+        {
+            Assert.True(inside[1 * 7 + x] && inside[2 * 7 + x] && inside[3 * 7 + x]);
+            Assert.False(inside[0 * 7 + x] || inside[4 * 7 + x]);
+        }
+    }
+
+    [Fact]
     public void CutAcrossWidthDoesNothingWhereTheRiverHasNoWidth()
     {
         float[] g = PlainWithCourse(out int[] receivers);
