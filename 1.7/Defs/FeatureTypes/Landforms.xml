@@ -160,7 +160,7 @@
       <lobeReach>1.5</lobeReach>
       <size>0.01</size>
       <edge>0.03</edge>
-      <warp>0.05</warp>
+      <warp>0.1</warp>
     </shape>
     <contributions>
       <li><condition>Uplift</condition><inside>-1</inside></li>
