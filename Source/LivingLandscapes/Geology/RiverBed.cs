@@ -109,10 +109,15 @@ public static class PrescribedCourse
     /// downhill at its surface, and a river's surface is level across its width: a tributary reaches the river's level at the
     /// river's bank. <see cref="CutDownhill"/> cuts only the line the course runs along; the river is drawn as wide as its water
     /// makes it, so without this the surface water is routed on stays at the height of the land inside the river, and a stream
-    /// crossing it is left standing above the river it lies in. A cell within <paramref name="halfWidth"/> of a course cell is
-    /// lowered to that cell's level plus <paramref name="tilt"/> per cell of distance (so it drains to the course, not along
-    /// its bank), to the lowest of the course cells that reach it. Course cells keep their own level (their fall along the
-    /// course is <see cref="CutDownhill"/>'s). Heights only go down. Returns how many cells were lowered.
+    /// crossing it is left standing above the river it lies in.
+    /// <para>
+    /// A cell within <paramref name="halfWidth"/> of a course cell is lowered to the level of the course cell nearest to it
+    /// (the cross-section it lies in), plus <paramref name="tilt"/> per cell of distance. The course stays the lowest line of
+    /// its river: a cell that touches the course is no lower than any course cell it touches, so the river's own water has no
+    /// lower way beside its course. Course cells keep their own level (their fall along the course is
+    /// <see cref="CutDownhill"/>'s). Heights only go down. Small hollows a cut may leave between two cross-sections are the
+    /// fill's to close, so it is run before the fill. Returns how many cells were lowered.
+    /// </para>
     /// </summary>
     /// <param name="receivers">Each course cell's bound receiver, -1 elsewhere (<see cref="PrescribedReceivers"/>).</param>
     /// <param name="halfWidth">Half the river's drawn width at a course cell (cells); 0 or less: no river there.</param>
@@ -128,7 +133,8 @@ public static class PrescribedCourse
             onCourse[c] = true;
             onCourse[receivers[c]] = true;
         }
-        float[] level = null;
+        // The nearest course cell that reaches each cell, and its level (of two equally near, the higher).
+        float[] distance = null, level = null;
         for (int c = 0; c < n; c++)
         {
             if (!onCourse[c])
@@ -151,26 +157,47 @@ public static class PrescribedCourse
                     float r = MathF.Sqrt(dx * dx + dz * dz);
                     if (r >= edge)
                         continue;
-                    float reached = ground[c] + tilt * r;
-                    if (level == null)
+                    if (distance == null)
                     {
+                        distance = new float[n];
                         level = new float[n];
                         for (int k = 0; k < n; k++)
-                            level[k] = float.PositiveInfinity;
+                            distance[k] = float.PositiveInfinity;
                     }
-                    if (reached < level[i])
-                        level[i] = reached;
+                    if (r < distance[i] || (r == distance[i] && ground[c] > level[i]))
+                    {
+                        distance[i] = r;
+                        level[i] = ground[c];
+                    }
                 }
             }
         }
-        if (level == null)
+        if (distance == null)
             return 0;
         int lowered = 0;
         for (int i = 0; i < n; i++)
         {
-            if (level[i] < ground[i])
+            if (float.IsPositiveInfinity(distance[i]))
+                continue;
+            float from = level[i];
+            // A cell that touches the course is no lower than any course cell it touches.
+            int x = i % sizeX, z = i / sizeX;
+            for (int dz = -1; dz <= 1; dz++)
             {
-                ground[i] = level[i];
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = x + dx, nz = z + dz;
+                    if (nx < 0 || nz < 0 || nx >= sizeX || nz >= sizeZ)
+                        continue;
+                    int nb = nz * sizeX + nx;
+                    if (onCourse[nb] && ground[nb] > from)
+                        from = ground[nb];
+                }
+            }
+            float target = from + tilt * distance[i];
+            if (target < ground[i])
+            {
+                ground[i] = target;
                 lowered++;
             }
         }
