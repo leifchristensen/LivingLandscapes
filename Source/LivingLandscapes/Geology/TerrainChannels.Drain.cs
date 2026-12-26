@@ -158,11 +158,14 @@ public static partial class TerrainChannels
         /// <summary>
         /// Brings the routing surface beside the course down to the river's level across its drawn reach
         /// (<see cref="PrescribedCourse.CutAcrossWidth"/>, issue #403); nothing before a round has given the river its width.
+        /// Across the river the surface rises from the course at least as fast as the course falls along itself
+        /// (<see cref="Fall"/>), and no slower than level ground is made to fall (<paramref name="levelGroundFall"/>): a cell
+        /// beside the course then lies above the course cells next to it, and the course stays the river's lowest line.
         /// </summary>
-        public int CutAcrossWidth(float[] filled, int sizeX, int sizeZ, float tilt)
+        public int CutAcrossWidth(float[] filled, int sizeX, int sizeZ, float levelGroundFall)
         {
             float[] reach = Reach;
-            return reach == null ? 0 : PrescribedCourse.CutAcrossWidth(filled, sizeX, sizeZ, Receivers, c => reach[c], tilt);
+            return reach == null ? 0 : PrescribedCourse.CutAcrossWidth(filled, sizeX, sizeZ, Receivers, c => reach[c], Mathf.Max(levelGroundFall, Fall));
         }
 
         /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
@@ -593,10 +596,7 @@ public static partial class TerrainChannels
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
         if (worldCourse != null)
-        {
             PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
-            worldCourse.CutAcrossWidth(filled, sizeX, sizeZ, p.fillGradient);
-        }
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {

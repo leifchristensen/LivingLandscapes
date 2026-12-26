@@ -73,15 +73,17 @@ public class PrescribedCourseTests
     }
 
     [Fact]
-    public void CutAcrossWidthLeavesNoCellInsideTheRiverAboveItsCourse()
+    public void CutAcrossWidthBringsTheCellsInsideTheRiverDownToItsLevel()
     {
         float[] g = PlainWithCourse(out int[] receivers);
         int lowered = PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f);
         // Half a width of 1 reaches the rows beside the course (z = 1 and 3), not the outer rows.
         for (int x = 0; x < 7; x++)
         {
-            Assert.True(g[1 * 7 + x] <= 8f - 0.1f * System.Math.Max(0, x - 1) + 1e-6f, $"the cell beside the course at x = {x} stands at {g[1 * 7 + x]}");
-            Assert.True(g[3 * 7 + x] <= 8f - 0.1f * System.Math.Max(0, x - 1) + 1e-6f);
+            // Beside the course a cell is as high as the highest course cell it touches: the one a step upstream.
+            float beside = 8f - 0.1f * System.Math.Max(0, x - 1);
+            Assert.Equal(beside, g[1 * 7 + x], 5);
+            Assert.Equal(beside, g[3 * 7 + x], 5);
             Assert.Equal(10f, g[0 * 7 + x]);
             Assert.Equal(10f, g[4 * 7 + x]);
             Assert.Equal(8f - 0.1f * x, g[2 * 7 + x], 5);
@@ -93,7 +95,7 @@ public class PrescribedCourseTests
     public void CutAcrossWidthTiltsTheSurfaceTowardTheCourse()
     {
         float[] g = PlainWithCourse(out int[] receivers);
-        // A level course: with no fall along it, the nearest course cell is the lowest that reaches a cell.
+        // A level course, so only the tilt shows.
         for (int x = 0; x < 7; x++)
             g[2 * 7 + x] = 8f;
         PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 2f, tilt: 0.01f);
@@ -105,41 +107,35 @@ public class PrescribedCourseTests
         }
     }
 
-    [Fact]
-    public void CutAcrossWidthLeavesEveryCellInsideTheRiverAWayDownToTheCourse()
+    /// <summary>The river's own water must have no lower way beside its course (the first build of issue 403 gave it one, and the river split into the cut).</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.01f)]
+    [InlineData(0.1f)]
+    public void CutAcrossWidthLeavesNoCellThatTouchesTheCourseBelowACourseCellItTouches(float tilt)
     {
-        // A course that falls faster than the surface tilts (a real river's case): a cell beside it takes the level of a
-        // course cell farther down, and every lowered cell still has a lower neighbour, down to the course itself.
         float[] g = PlainWithCourse(out int[] receivers);
-        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 2f, tilt: 0.01f);
-        for (int z = 0; z < 5; z++)
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 2f, tilt);
+        for (int x = 0; x < 7; x++)
         {
-            for (int x = 0; x < 7; x++)
+            foreach (int z in new[] { 1, 3 })
             {
-                int i = z * 7 + x;
-                if (z == 2 || g[i] >= 10f)
-                    continue;
-                bool lower = false;
-                for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
                 {
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        int nx = x + dx, nz = z + dz;
-                        lower |= nx >= 0 && nz >= 0 && nx < 7 && nz < 5 && g[nz * 7 + nx] < g[i];
-                    }
+                    if (x + dx >= 0 && x + dx < 7)
+                        Assert.True(g[z * 7 + x] >= g[2 * 7 + x + dx], $"the cell ({x}, {z}) at {g[z * 7 + x]} lies below the course cell at x = {x + dx}");
                 }
-                Assert.True(lower, $"the cell ({x}, {z}) at {g[i]} has no lower neighbour");
             }
         }
     }
 
     [Fact]
-    public void CutAcrossWidthTakesTheLowestCourseCellThatReachesACell()
+    public void CutAcrossWidthTakesTheNearestCourseCellFartherOut()
     {
         float[] g = PlainWithCourse(out int[] receivers);
-        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f);
-        // The cell beside x = 3 is reached by the course cells at x = 2, 3 and 4 (the diagonals are 1.41 cells away, inside 1.5): it takes x = 4's level.
-        Assert.Equal(8f - 0.1f * 4, g[1 * 7 + 3], 5);
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 2f, tilt: 0f);
+        // Two rows out, a cell lies in the cross-section of the course cell straight across from it.
+        Assert.Equal(8f - 0.1f * 3, g[0 * 7 + 3], 5);
     }
 
     [Fact]
