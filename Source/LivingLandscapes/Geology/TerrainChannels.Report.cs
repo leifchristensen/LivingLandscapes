@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
@@ -266,6 +267,64 @@ public static partial class TerrainChannels
         }
         lines.Add("water energy entry load: " + (entries.Count == 0 ? "no world river enters" : $"{entries.Count} world-river entries: " + string.Join("; ", entries)));
         return lines;
+    }
+
+    /// <summary>
+    /// Report only (issue #403, owner 2026-12-26: the junction is at the bank): where a tributary reaches a bigger river, how
+    /// far inside the river's drawn width its own channel runs before the routing joins it to the river's line, how high its
+    /// water stands above the river's where it reaches the bank, and the angle it arrives at, read at the bank and read at
+    /// the river's line (where the junction laws read it today). Changes nothing.
+    /// </summary>
+    private static string BankJunctionReport(List<int> cells, int[] receiver, int[] main, float[] width, float[] bankAmplitude, bool[] moving,
+        float[] filled, Vector2[] direction, int sizeX)
+    {
+        var steps = new List<float>();
+        var inside = new List<float>();
+        var atBank = new List<float>();
+        var atLine = new List<float>();
+        string worst = "";
+        float worstStep = 0f;
+        foreach (int j in cells)
+        {
+            int r = receiver[j];
+            // A tributary's last cell: it runs, and the cell it drains to has another cell as its main donor.
+            if (r < 0 || !moving[j] || !moving[r] || main[r] == j || main[r] < 0)
+                continue;
+            float reach = DrawnReach(width[r], bankAmplitude[r]);
+            // Only a river wide enough to have water beside its line.
+            if (reach < 2f || width[j] >= width[r])
+                continue;
+            var at = new Vector2(r % sizeX, r / sizeX);
+            // Up the tributary to the first of its cells outside the river's reach: the bank.
+            int b = j, within = 0;
+            while (b >= 0 && (new Vector2(b % sizeX, b / sizeX) - at).magnitude < reach + 0.5f)
+            {
+                within++;
+                b = main[b];
+            }
+            if (b < 0)
+                continue;
+            float step = filled[b] - filled[r];
+            steps.Add(step);
+            inside.Add(within);
+            atBank.Add(Vector2.Angle(direction[b], direction[r]));
+            atLine.Add(Vector2.Angle(direction[j], direction[r]));
+            if (step > worstStep)
+            {
+                worstStep = step;
+                worst = FormattableString.Invariant($"; highest step {step:F2} m at ({b % sizeX}, {b / sizeX}), tributary {width[b]:F1} cells wide into a river {width[r]:F1} cells wide");
+            }
+        }
+        if (steps.Count == 0)
+            return "no tributary reaches a river wide enough to have a bank inside the map";
+        float Middle(List<float> v, float share)
+        {
+            var sorted = new List<float>(v);
+            sorted.Sort();
+            return sorted[Mathf.Min(sorted.Count - 1, (int)(sorted.Count * share))];
+        }
+        return FormattableString.Invariant(
+            $"{steps.Count} tributaries reach a wider river; step down to the river's level at the bank: median {Middle(steps, 0.5f):F2} m, nine in ten under {Middle(steps, 0.9f):F2} m, highest {Middle(steps, 1f):F2} m, {steps.FindAll(v => v > 0.3f).Count} over 0.3 m; cells of the tributary's own channel inside the river's width: median {Middle(inside, 0.5f):F0}, most {Middle(inside, 1f):F0}; angle to the river read at the bank: median {Middle(atBank, 0.5f):F0} degrees, read at the river's line: median {Middle(atLine, 0.5f):F0} degrees{worst}");
     }
 
     /// <summary>The cell <paramref name="steps"/> main-donor steps upstream of <paramref name="c"/> (fewer where the river rises sooner); <paramref name="taken"/> says how many.</summary>
