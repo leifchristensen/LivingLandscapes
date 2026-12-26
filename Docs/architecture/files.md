@@ -41,6 +41,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/ConfluencesTests.cs` | 2-model-and-rivers | `R10` | Unit tests for river junctions |
 | `Source/LivingLandscapes.Tests/CoverReferenceTests.cs` | 4-plants-and-colony | `P21` | Unit tests for plant refill-rate arithmetic |
 | `Source/LivingLandscapes.Tests/DeltaMathTests.cs` | 2-model-and-rivers | `R10` | Unit tests for delta arithmetic |
+| `Source/LivingLandscapes.Tests/DeltaRegionMathTests.cs` | 1-world-and-plan | `H5` | Unit tests for the delta region's position arithmetic |
 | `Source/LivingLandscapes.Tests/DepositLedgerTests.cs` | 2-model-and-rivers | `S10` | Unit tests for the ledger of deposited sediment |
 | `Source/LivingLandscapes.Tests/DerivedHabitatRulesTests.cs` | 4-plants-and-colony | `P18` | Unit tests for habitat curves derived for plants without their own |
 | `Source/LivingLandscapes.Tests/DryHollowBalanceTests.cs` | 3-layers-ground-terrain | `L12` | Unit tests for the dry-hollow water-balance check |
@@ -176,12 +177,13 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/ErosionLedger.cs` | 2-model-and-rivers | `S7` | Landscape model's sediment ledger over the whole erosion run |
 | `Source/LivingLandscapes/Geology/ErosionStep.cs` | 2-model-and-rivers | `H7` | Landscape model's routing and stream-power erosion step, in single precision |
 | `Source/LivingLandscapes/Geology/Features/ConditionCombine.cs` | 1-world-and-plan | `H5` | Combines overlapping feature regions' contributions to each natural condition |
+| `Source/LivingLandscapes/Geology/Features/DeltaRegionMath.cs` | 1-world-and-plan | `H5` | Game-free arithmetic for where a delta region lies: the walk up the river from the shore, the tip's distance, and how far the fan reaches to the sea |
 | `Source/LivingLandscapes/Geology/Features/FeatureConditions.cs` | 1-world-and-plan | `H5` | List of natural conditions a feature type may change |
 | `Source/LivingLandscapes/Geology/Features/FeaturePlan.cs` | 1-world-and-plan | `H5` | Places feature regions on a map and resolves their contributions |
 | `Source/LivingLandscapes/Geology/Features/FeatureRequirements.cs` | 1-world-and-plan | `H5` | World facts a feature type requires before it is planned |
-| `Source/LivingLandscapes/Geology/Features/FeatureShapeMath.cs` | 1-world-and-plan | `H5` | Game-free shapes and smooth falloff of feature regions |
+| `Source/LivingLandscapes/Geology/Features/FeatureShapeMath.cs` | 1-world-and-plan | `H5` | Game-free shapes and smooth falloff of feature regions; a region's mask, its giving way to another region, and its uplift share |
 | `Source/LivingLandscapes/Geology/Features/FeatureSwitches.cs` | 1-world-and-plan | `H5` | Test-run switches that change what feature regions are planned from |
-| `Source/LivingLandscapes/Geology/Features/FeatureTypeDef.cs` | 1-world-and-plan | `H5` | XML definition of a feature type: anchor, placement, contributions |
+| `Source/LivingLandscapes/Geology/Features/FeatureTypeDef.cs` | 1-world-and-plan | `H5` | XML definition of a feature type: anchor, placement, stage, contributions |
 | `Source/LivingLandscapes/Geology/Features/PlannedRegions.cs` | 1-world-and-plan | `H5` | Numbered table of a map's feature regions, handed to layers |
 | `Source/LivingLandscapes/Geology/Features/RegionExpectationMath.cs` | 1-world-and-plan | `H5` | Where a cell lies relative to a feature region, for reports |
 | `Source/LivingLandscapes/Geology/Features/TimeWindow.cs` | 1-world-and-plan | `H5` | When during the erosion run a feature contribution acts |
@@ -220,7 +222,8 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/RiverBed.cs` | 2-model-and-rivers | `RW7` | Never-rising starting bed and forced course of a world river |
 | `Source/LivingLandscapes/Geology/RiverCourse.cs` | 1-world-and-plan | `RW4` | World river's painted width and polyline reduction to segments |
 | `Source/LivingLandscapes/Geology/RiverEntryRules.cs` | 2-model-and-rivers | `RW10` | Where rivers enter the map and whether tributaries join the exit river |
-| `Source/LivingLandscapes/Geology/RiverExitRule.cs` | 2-model-and-rivers | `RW10` | Independent yardstick for where the world river should leave, for checks |
+| `Source/LivingLandscapes/Geology/RiverExitFacts.cs` | 1-world-and-plan | `RW4` | Raw world facts (coast, the river-delta trait, river links) and the yardstick's answer on whether the river ends in the sea; read by the delta region and by the map check |
+| `Source/LivingLandscapes/Geology/RiverExitRule.cs` | 2-model-and-rivers | `RW10` | Yardstick for where the world river should leave; read by the map checks and, through RiverExitFacts, by the delta region |
 | `Source/LivingLandscapes/Geology/RiverNetwork.cs` | 2-model-and-rivers | `R7` | Landscape model's channel network settings and channel courses |
 | `Source/LivingLandscapes/Geology/RiverSystem.cs` | 2-model-and-rivers | `R11` | River step's result: channels, water level, flow, deposits, handed on |
 | `Source/LivingLandscapes/Geology/RockProperties.cs` | 1-world-and-plan | `K6` | XML properties of each rock type used by the geology |

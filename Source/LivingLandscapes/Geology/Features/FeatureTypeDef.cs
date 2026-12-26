@@ -27,6 +27,12 @@ public enum AnchorKind
     /// those whose requirements hold. Types that do not fit are simply not candidates (not logged).
     /// </summary>
     PlainsChoice,
+
+    /// <summary>
+    /// Where the tile's world river meets the sea (<see cref="WorldContext.Mouth"/>): the type is laid once, where the river
+    /// reaches the shore (a delta, issue #274).
+    /// </summary>
+    RiverMouth,
 }
 
 /// <summary>Where a region lies on the map.</summary>
@@ -37,6 +43,12 @@ public enum Placement
 
     /// <summary>Once per world river link, from where the rivers meet toward that river's side, and once toward the exit (paths).</summary>
     AlongWorldRivers,
+
+    /// <summary>
+    /// Up the world river from where it reaches the shore, widening to the coast (<see cref="DeltaRegionMath"/>): a delta's apex
+    /// sits <see cref="FeatureShape.lengthInRiverWidths"/> river widths up the river.
+    /// </summary>
+    RiverMouth,
 
     /// <summary>At where the world rivers meet.</summary>
     RiverCentre,
@@ -84,6 +96,19 @@ public class FeatureShape
 
     /// <summary>Half-width (band, path, ring), radius (area), transition half-width (front) or reach (point, each scatter point).</summary>
     public float size = 0.15f;
+
+    /// <summary>
+    /// A river-mouth region's length up the river from the shore, in widths of the river as drawn on the map (a delta's apex;
+    /// owner 2026-12-25, a tracked rule from the target pictures' 7 to 10 widths, issue 402). 0 puts the apex at the shore.
+    /// </summary>
+    public float lengthInRiverWidths;
+
+    /// <summary>
+    /// A river-mouth region's fan: no lobe from the apex to the sea is longer than this many times the apex's distance to the
+    /// shore, which sets how wide the fan opens (1.5: about 2.2 times as wide at a straight coast as it is long). A tracked
+    /// rule (issue 402).
+    /// </summary>
+    public float lobeReach = DeltaRegionMath.LobeReachFactor;
 
     /// <summary>Softness of the edge.</summary>
     public float edge = 0.05f;
@@ -205,6 +230,14 @@ public class FeatureScale
 /// </summary>
 public class FeatureTypeDef : Def
 {
+    /// <summary>
+    /// Which regions a region that takes over where it lies (a delta) takes over from (owner, 2026-12-25, "order of
+    /// operations"): the uplift of regions of its own or a lower stage only; a type of a higher stage keeps its uplift inside
+    /// it and so stands in it (isolated rock hills in a delta plain). Uplift contributions add, so this is not the order the
+    /// regions are placed in. 0: the broad landforms.
+    /// </summary>
+    public int stage;
+
     /// <summary>Which world fact calls it.</summary>
     public FeatureAnchor anchor = new FeatureAnchor();
 

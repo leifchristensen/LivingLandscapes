@@ -318,7 +318,7 @@ public static class LandscapeGenerator
         }
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
-        var plan = new FeaturePlan(map, world, water, band?.FractionPieces);
+        var plan = new FeaturePlan(map, world, water, p, band?.FractionPieces);
         Vector2 MapPosition(int x, int z) => new Vector2((x - originX) * mapCellsPerModelCell, (z - originZ) * mapCellsPerModelCell);
         Vector2 Fraction(int x, int z)
         {

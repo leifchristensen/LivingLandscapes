@@ -1104,25 +1104,11 @@ public static class Invariants
     {
         sea = false;
         heading = Vector2.zero;
-        if (!(map.TileInfo is SurfaceTile surface) || surface.Rivers.NullOrEmpty())
+        if (!RiverExitFacts.TryExpected(map, out sea, out float degrees, out bool coastal, out bool delta,
+                out List<RiverExitRule.Link> links))
             return false;
         var neighbours = new List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(map.Tile, neighbours);
-        bool coastal = neighbours.Exists(n => Find.WorldGrid[n].WaterCovered);
-        bool delta = surface.Mutators.Any(m => m.defName == "RiverDelta");
-        var links = new List<RiverExitRule.Link>();
-        foreach (SurfaceTile.RiverLink link in surface.Rivers)
-        {
-            var other = (SurfaceTile)Find.WorldGrid[link.neighbor];
-            links.Add(new RiverExitRule.Link
-            {
-                Heading = Find.WorldGrid.GetHeadingFromTo(map.Tile, link.neighbor),
-                RiverDist = other.riverDist,
-                Water = other.WaterCovered,
-            });
-        }
-        if (!RiverExitRule.TryExpected(links, delta, coastal, out sea, out float degrees))
-            return false;
         heading = sea ? Vector2.zero : new Vector2(Mathf.Sin(degrees * Mathf.Deg2Rad), Mathf.Cos(degrees * Mathf.Deg2Rad));
         var seaHeadings = neighbours.FindAll(n => Find.WorldGrid[n].WaterCovered).ConvertAll(n => Find.WorldGrid.GetHeadingFromTo(map.Tile, n));
         summary.AppendLine(FormattableString.Invariant(

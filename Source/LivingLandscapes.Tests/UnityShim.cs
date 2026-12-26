@@ -26,6 +26,8 @@ public static class Mathf
     public static float Atan2(float y, float x) => (float)Math.Atan2(y, x);
     public static int CeilToInt(float v) => (int)Math.Ceiling(v);
     public static int RoundToInt(float v) => (int)Math.Round(v);
+    public static int FloorToInt(float v) => (int)Math.Floor(v);
+    public static float Floor(float v) => (float)Math.Floor(v);
     public const float Deg2Rad = (float)(Math.PI / 180.0);
     public const float Rad2Deg = (float)(180.0 / Math.PI);
     public static float Sin(float v) => (float)Math.Sin(v);
@@ -59,6 +61,7 @@ public struct Vector2 : IEquatable<Vector2>
         return denominator < 1E-15f ? 0f : (float)(Math.Acos(Mathf.Clamp(Vector2.Dot(a, b) / denominator, -1f, 1f)) * 180.0 / Math.PI);
     }
     public float magnitude => (float)Math.Sqrt(x * x + y * y);
+    public float sqrMagnitude => x * x + y * y;
     public Vector2 normalized
     {
         get
@@ -71,6 +74,8 @@ public struct Vector2 : IEquatable<Vector2>
     public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y);
     public static Vector2 operator -(Vector2 a, Vector2 b) => new Vector2(a.x - b.x, a.y - b.y);
     public static Vector2 operator *(Vector2 a, float d) => new Vector2(a.x * d, a.y * d);
+    public static Vector2 operator *(float d, Vector2 a) => new Vector2(a.x * d, a.y * d);
+    public static Vector2 operator /(Vector2 a, float d) => new Vector2(a.x / d, a.y / d);
     public static bool operator ==(Vector2 a, Vector2 b) => a.x == b.x && a.y == b.y;
     public static bool operator !=(Vector2 a, Vector2 b) => !(a == b);
     public bool Equals(Vector2 other) => this == other;

@@ -134,6 +134,40 @@
   </LivingLandscapes.Geology.FeatureTypeDef>
 
   <!--
+    A delta where the world river meets the sea (issue #274; Docs DELTA-REGION-DESIGN.md): the low ground the river opens onto.
+    A fan from its apex, 10 widths of the river as drawn up the river from the shore (lengthInRiverWidths; owner 2026-12-25, a
+    tracked rule, issue 402) and no farther than where the river enters the map, as far as its lobes reach the sea (lobeReach:
+    no lobe longer than 1.5 times the apex's distance to the shore, a tracked rule); kept on land and 15 cells inside the map,
+    faded in over its soft edge (DeltaRegionMath). The size here is a placeholder (the code sizes the fan from the apex's
+    distance to the shore); edge and warp are read: they soften the fan's outline. The river's sediment decides how much of it
+    becomes delta. Its own uplift is -1 (owner 2026-12-25: "Yes, flat"), which takes the strongest background uplift (1) down to the model's floor: a delta lies on ground
+    that is not rising (design note section 2), so no hills grow in it. Every region laid before it that changes uplift (valley, bluffs, hills) gives
+    way inside it, so hills form round the delta and not in it (owner 2026-12-25). Their rock stays: a region that hardens
+    rock still does so inside the delta (owner 2026-12-25, "Keep the rock"). Order of operations (stage): the delta is stage 1
+    and takes over from stages 0 and 1; isolated rock hills (LL_Inselbergs, LL_Buttes, stage 2) keep their uplift inside it and stand
+    in it, as old hills stand in real delta plains (owner 2026-12-25).
+  -->
+  <LivingLandscapes.Geology.FeatureTypeDef>
+    <defName>LL_Delta</defName>
+    <stage>1</stage>
+    <label>delta</label>
+    <debugColor>(1.0, 0.55, 0.0)</debugColor>
+    <anchor><kind>RiverMouth</kind></anchor>
+    <shape>
+      <kind>Area</kind>
+      <placement>RiverMouth</placement>
+      <lengthInRiverWidths>10</lengthInRiverWidths>
+      <lobeReach>1.5</lobeReach>
+      <size>0.01</size>
+      <edge>0.03</edge>
+      <warp>0.1</warp>
+    </shape>
+    <contributions>
+      <li><condition>Uplift</condition><inside>-1</inside></li>
+    </contributions>
+  </LivingLandscapes.Geology.FeatureTypeDef>
+
+  <!--
     The water regime's feature where the world rivers meet: a headwater basin (lower uplift) or a river island's knob (harder
     rock), Docs/WATER-REGIMES.md W5. Its size and contributions come from the regime's own numbers (WaterFeatureMath.Disk).
   -->
