@@ -14,6 +14,13 @@ namespace LivingLandscapes.Geology;
 public static partial class TerrainChannels
 {
     /// <summary>
+    /// How far a channel reaches to either side of its centre line at its most (cells): half its width with its bank's
+    /// unevenness at full swing. The drawing step digs within this reach, and the routing surface beside a world river's
+    /// course is brought to the river's level within it (issue #403): one figure for both.
+    /// </summary>
+    internal static float DrawnReach(float width, float bankAmplitude) => width * 0.5f * (1f + bankAmplitude);
+
+    /// <summary>
     /// Bars where the sediment budget deposits in the channel (<see cref="Sediment"/>): where the flow loses the power to carry
     /// its load (an easing slope, a widening, below a confluence whose tributary brings more than the joined flow carries) the bed
     /// rises into mid-channel bars; cells raised above the water become dry (islands). The channel regimes' deposition nudge
@@ -211,7 +218,7 @@ public static partial class TerrainChannels
             }
             int cx = c % sizeX, cz = c / sizeX;
             float half = width[c] * 0.5f;
-            int reach = Mathf.CeilToInt(half * (1f + bankAmplitude[c]) + 0.5f);
+            int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + 0.5f);
             for (int dz = -reach; dz <= reach; dz++)
             {
                 for (int dx = -reach; dx <= reach; dx++)
