@@ -55,6 +55,116 @@ public class PrescribedCourseTests
 {
     private static int[] Receivers(int n, params int[][] legs) => PrescribedCourse.PrescribedReceivers(n, legs);
 
+    /// <summary>A 7 x 5 plain at 10 m with a course along the middle row (z = 2), flowing toward higher x, already cut to fall 0.1 m a cell.</summary>
+    private static float[] PlainWithCourse(out int[] receivers)
+    {
+        const int sizeX = 7, sizeZ = 5;
+        var ground = new float[sizeX * sizeZ];
+        for (int i = 0; i < ground.Length; i++)
+            ground[i] = 10f;
+        var leg = new int[sizeX];
+        for (int x = 0; x < sizeX; x++)
+        {
+            leg[x] = 2 * sizeX + x;
+            ground[leg[x]] = 8f - 0.1f * x;
+        }
+        receivers = Receivers(sizeX * sizeZ, leg);
+        return ground;
+    }
+
+    [Fact]
+    public void CutAcrossWidthLeavesNoCellInsideTheRiverAboveItsCourse()
+    {
+        float[] g = PlainWithCourse(out int[] receivers);
+        int lowered = PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f);
+        // Half a width of 1 reaches the rows beside the course (z = 1 and 3), not the outer rows.
+        for (int x = 0; x < 7; x++)
+        {
+            Assert.True(g[1 * 7 + x] <= 8f - 0.1f * System.Math.Max(0, x - 1) + 1e-6f, $"the cell beside the course at x = {x} stands at {g[1 * 7 + x]}");
+            Assert.True(g[3 * 7 + x] <= 8f - 0.1f * System.Math.Max(0, x - 1) + 1e-6f);
+            Assert.Equal(10f, g[0 * 7 + x]);
+            Assert.Equal(10f, g[4 * 7 + x]);
+            Assert.Equal(8f - 0.1f * x, g[2 * 7 + x], 5);
+        }
+        Assert.Equal(14, lowered);
+    }
+
+    [Fact]
+    public void CutAcrossWidthTiltsTheSurfaceTowardTheCourse()
+    {
+        float[] g = PlainWithCourse(out int[] receivers);
+        // A level course: with no fall along it, the nearest course cell is the lowest that reaches a cell.
+        for (int x = 0; x < 7; x++)
+            g[2 * 7 + x] = 8f;
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 2f, tilt: 0.01f);
+        for (int x = 0; x < 7; x++)
+        {
+            // Each row out from the course lies a little higher than the row inside it, so water runs to the course.
+            Assert.Equal(8.01f, g[1 * 7 + x], 5);
+            Assert.Equal(8.02f, g[0 * 7 + x], 5);
+        }
+    }
+
+    [Fact]
+    public void CutAcrossWidthLeavesEveryCellInsideTheRiverAWayDownToTheCourse()
+    {
+        // A course that falls faster than the surface tilts (a real river's case): a cell beside it takes the level of a
+        // course cell farther down, and every lowered cell still has a lower neighbour, down to the course itself.
+        float[] g = PlainWithCourse(out int[] receivers);
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 2f, tilt: 0.01f);
+        for (int z = 0; z < 5; z++)
+        {
+            for (int x = 0; x < 7; x++)
+            {
+                int i = z * 7 + x;
+                if (z == 2 || g[i] >= 10f)
+                    continue;
+                bool lower = false;
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = x + dx, nz = z + dz;
+                        lower |= nx >= 0 && nz >= 0 && nx < 7 && nz < 5 && g[nz * 7 + nx] < g[i];
+                    }
+                }
+                Assert.True(lower, $"the cell ({x}, {z}) at {g[i]} has no lower neighbour");
+            }
+        }
+    }
+
+    [Fact]
+    public void CutAcrossWidthTakesTheLowestCourseCellThatReachesACell()
+    {
+        float[] g = PlainWithCourse(out int[] receivers);
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f);
+        // The cell beside x = 3 is reached by the course cells at x = 2, 3 and 4 (the diagonals are 1.41 cells away, inside 1.5): it takes x = 4's level.
+        Assert.Equal(8f - 0.1f * 4, g[1 * 7 + 3], 5);
+    }
+
+    [Fact]
+    public void CutAcrossWidthNeverRaisesGroundAndLeavesTheCourseAlone()
+    {
+        float[] g = PlainWithCourse(out int[] receivers);
+        g[1 * 7 + 3] = 5f; // lower ground beside the course stays as it is
+        float[] before = (float[])g.Clone();
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 3f, tilt: 0.01f);
+        for (int i = 0; i < g.Length; i++)
+            Assert.True(g[i] <= before[i]);
+        Assert.Equal(5f, g[1 * 7 + 3]);
+        for (int x = 0; x < 7; x++)
+            Assert.Equal(before[2 * 7 + x], g[2 * 7 + x]);
+    }
+
+    [Fact]
+    public void CutAcrossWidthDoesNothingWhereTheRiverHasNoWidth()
+    {
+        float[] g = PlainWithCourse(out int[] receivers);
+        float[] before = (float[])g.Clone();
+        Assert.Equal(0, PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 0f, tilt: 0.01f));
+        Assert.Equal(before, g);
+    }
+
     [Fact]
     public void CutDownhillWithAFallLeavesEveryCellStrictlyBelowTheOneBefore()
     {
