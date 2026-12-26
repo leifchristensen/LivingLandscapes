@@ -115,17 +115,22 @@ public static class PrescribedCourse
     /// (the cross-section it lies in), plus <paramref name="tilt"/> per cell of distance. The course stays the lowest line of
     /// its river: a cell that touches the course is no lower than any course cell it touches, so the river's own water has no
     /// lower way beside its course. Course cells keep their own level (their fall along the course is
-    /// <see cref="CutDownhill"/>'s). Heights only go down. Small hollows a cut may leave between two cross-sections are the
-    /// fill's to close, so it is run before the fill. Returns how many cells were lowered.
+    /// <see cref="CutDownhill"/>'s). Small hollows a cut may leave between two cross-sections are the fill's to close, so it
+    /// is run before the fill.
+    /// </para>
+    /// <para>
+    /// Without <paramref name="land"/> heights only go down. With it the surface follows the river both ways: the river's
+    /// deposits raise its course, and a cell inside the river that was brought down to an earlier, lower level comes up again
+    /// with it, as far as the river's level there and never above the land itself (where the land lies below the river's
+    /// level the cell is a hollow, and the fill's). Returns how many cells were changed.
     /// </para>
     /// </summary>
     /// <param name="receivers">Each course cell's bound receiver, -1 elsewhere (<see cref="PrescribedReceivers"/>).</param>
     /// <param name="halfWidth">Half the river's drawn width at a course cell (cells); 0 or less: no river there.</param>
     /// <param name="tilt">Rise of the surface per cell of distance from the course (m per cell), at least 0.</param>
-    /// <param name="inside">If given, set true for every cell inside the river: a course cell that has a width, and each
-    /// cell within its reach (whether or not it was lowered). Other cells are left as they are.</param>
+    /// <param name="land">The land's own height per cell, or null: see above.</param>
     public static int CutAcrossWidth(float[] ground, int sizeX, int sizeZ, int[] receivers, System.Func<int, float> halfWidth, float tilt,
-        bool[] inside = null)
+        float[] land = null)
     {
         int n = receivers.Length;
         var onCourse = new bool[n];
@@ -147,8 +152,6 @@ public static class PrescribedCourse
                 continue;
             float edge = half + 0.5f;
             int reach = (int)Math.Ceiling(edge), cx = c % sizeX, cz = c / sizeX;
-            if (inside != null)
-                inside[c] = true;
             for (int dz = -reach; dz <= reach; dz++)
             {
                 for (int dx = -reach; dx <= reach; dx++)
@@ -162,8 +165,6 @@ public static class PrescribedCourse
                     float r = MathF.Sqrt(dx * dx + dz * dz);
                     if (r >= edge)
                         continue;
-                    if (inside != null)
-                        inside[i] = true;
                     if (distance == null)
                     {
                         distance = new float[n];
@@ -202,7 +203,7 @@ public static class PrescribedCourse
                 }
             }
             float target = from + tilt * distance[i];
-            if (target < ground[i])
+            if (target < ground[i] || (land != null && target > ground[i] && land[i] >= target))
             {
                 ground[i] = target;
                 lowered++;

@@ -123,7 +123,7 @@ public static partial class TerrainChannels
         for (int pass = 0; pass < passes; pass++)
         {
             discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
-                out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt, worldCourse.Inside);
+                out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt);
             // A closed basin keeps only what its own catchment collects (P23). Once a world river's water runs into one, it holds water
             // from beyond the map (P3): it fills and spills over its rim, as in the erosion model (FedBasinRules, #83). The basins were
             // judged before any pass, on the river's planned course; the passes move the river, so they are judged again on the
@@ -135,9 +135,9 @@ public static partial class TerrainChannels
                 if (lifted == 0)
                     break;
                 fedBasinsLifted += lifted;
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
+                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height);
                 discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
-                    out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt, worldCourse.Inside);
+                    out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt);
             }
 
             // Where channels start; the water regime nudges it (a denser or sparser network).
@@ -234,18 +234,8 @@ public static partial class TerrainChannels
                     impactCells += cutCells;
                 }
             }
-            // A world river is as wide as this round drew it. The surface the water is routed on knew it only as its course's
-            // line; where that surface stands above the river inside the river's width, it comes down and the water is routed
-            // again (issue #403). After the round's deposits and bank cuts, which read the routing the round ran on. The last
-            // round's routing is the one the channels are drawn from, so it is left as it is.
-            if (pass < passes - 1 && worldCourse.Legs.Count > 0)
-            {
-                worldCourse.TakeWidths(width, bankAmplitude, moving);
-                if (worldCourse.CutAcrossWidth(filled, sizeX, sizeZ, p.fillGradient) > 0)
-                    reroute = true;
-            }
             if (reroute)
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
+                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height);
             if (pass == 0 && p.riverInfillDepths > 0f)
                 infilled = InfillRiverHollows(height, filled, cells, world, depth, sizeX, sizeZ, p, sea);
             if (pass == 0 && p.meander.enabled)
@@ -265,8 +255,19 @@ public static partial class TerrainChannels
                     int opened = PrescribedCourse.OpenBasinsOnCourse(basin, system.Sink, outletLevel, worldCourse.Legs);
                     if (opened > 0)
                         Log.Message($"[LivingLandscapes] Map closed basins (#99): {opened} opened, a world river's course runs through them since its bends grew.");
-                    receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
+                    receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height);
                 }
+            }
+            // A world river is as wide as this round drew it. The surface the water is routed on knew it only as its course's
+            // line; inside the river's width that surface is brought to the river's level, and the water is routed again if that
+            // changed anything (issue #403). Last in the round: after its deposits and bank cuts, which read the routing the round
+            // ran on, and after the bends have moved the course, so the surface is never lowered along a line the river then
+            // leaves. The last round's routing is the one the channels are drawn from, so it is left as it is.
+            if (pass < passes - 1 && worldCourse.Legs.Count > 0)
+            {
+                worldCourse.TakeWidths(width, bankAmplitude, moving);
+                if (worldCourse.CutAcrossWidth(filled, sizeX, sizeZ, p.fillGradient, height) > 0)
+                    receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height);
             }
         }
 

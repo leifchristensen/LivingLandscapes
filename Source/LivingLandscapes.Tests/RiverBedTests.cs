@@ -153,17 +153,38 @@ public class PrescribedCourseTests
     }
 
     [Fact]
-    public void CutAcrossWidthMarksTheCourseAndTheCellsWithinItsReachAsInsideTheRiver()
+    public void CutAcrossWidthFollowsTheRiverUpAgainButNeverAboveTheLand()
     {
-        float[] g = PlainWithCourse(out int[] receivers);
-        g[1 * 7 + 3] = 5f; // ground already below the river is inside it all the same
-        var inside = new bool[g.Length];
-        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f, inside);
+        float[] land = PlainWithCourse(out int[] receivers);
+        float[] g = (float[])land.Clone();
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f, land);
+        // The river's deposits raise its course by 0.5 m; beside it the land is 10 m, except one cell of low ground at 8.2 m.
+        for (int x = 0; x < 7; x++)
+            g[2 * 7 + x] += 0.5f;
+        land[1 * 7 + 3] = 8.2f;
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f, land);
         for (int x = 0; x < 7; x++)
         {
-            Assert.True(inside[1 * 7 + x] && inside[2 * 7 + x] && inside[3 * 7 + x]);
-            Assert.False(inside[0 * 7 + x] || inside[4 * 7 + x]);
+            float beside = 8.5f - 0.1f * System.Math.Max(0, x - 1);
+            Assert.Equal(beside, g[3 * 7 + x], 5);
+            if (x != 3)
+                Assert.Equal(beside, g[1 * 7 + x], 5);
         }
+        // The low cell would have to rise above its own land to reach the river's level: it is left for the fill.
+        Assert.Equal(8f - 0.1f * 2, g[1 * 7 + 3], 5);
+    }
+
+    [Fact]
+    public void CutAcrossWidthWithoutTheLandOnlyLowers()
+    {
+        float[] g = PlainWithCourse(out int[] receivers);
+        PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f);
+        float[] after = (float[])g.Clone();
+        for (int x = 0; x < 7; x++)
+            g[2 * 7 + x] += 0.5f;
+        Assert.Equal(0, PrescribedCourse.CutAcrossWidth(g, 7, 5, receivers, c => 1f, tilt: 0f));
+        for (int x = 0; x < 7; x++)
+            Assert.Equal(after[1 * 7 + x], g[1 * 7 + x]);
     }
 
     [Fact]

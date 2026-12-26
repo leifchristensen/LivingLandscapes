@@ -136,16 +136,14 @@ public static partial class TerrainChannels
 
         /// <summary>
         /// How far the river reaches to either side of each course cell as the last round drew it (cells): half its width with
-        /// its bank's unevenness, the reach the drawing step digs to (<see cref="Paint"/>). Null until a round has given the
-        /// river its width.
+        /// its bank's unevenness, the reach the drawing step digs to (<see cref="DrawnReach"/>). Null until a round has given
+        /// the river its width.
         /// </summary>
         public float[] Reach;
 
         /// <summary>
-        /// The river's drawn reach from the round's channel widths and bank unevenness (see <see cref="Reach"/>); only where
-        /// water runs. A course cell keeps the reach it was first given: the cut gathers the water beside the river onto it,
-        /// which widens it a little, and a reach that followed that would widen the cut again, round after round. A cell the
-        /// course comes to later (its bends grew) takes the round's width then.
+        /// The river's drawn reach from the round's channel widths and bank unevenness (see <see cref="Reach"/>); none where
+        /// no water runs, or where the course has come to a cell the round did not yet know as channel (its bends grew).
         /// </summary>
         public void TakeWidths(float[] width, float[] bankAmplitude, bool[] moving)
         {
@@ -153,10 +151,7 @@ public static partial class TerrainChannels
             foreach (IReadOnlyList<int> leg in Legs)
             {
                 foreach (int c in leg)
-                {
-                    if (Reach[c] <= 0f && moving[c])
-                        Reach[c] = width[c] * 0.5f * (1f + bankAmplitude[c]);
-                }
+                    Reach[c] = moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f;
             }
         }
 
@@ -167,22 +162,13 @@ public static partial class TerrainChannels
         /// (<see cref="Fall"/>), and no slower than level ground is made to fall (<paramref name="levelGroundFall"/>): a cell
         /// beside the course then lies above the course cells next to it, and the course stays the river's lowest line.
         /// </summary>
-        public int CutAcrossWidth(float[] filled, int sizeX, int sizeZ, float levelGroundFall)
+        /// <param name="land">The land's own height per cell (the surface follows the river's level up as well as down, never
+        /// above the land), or null to lower only.</param>
+        public int CutAcrossWidth(float[] filled, int sizeX, int sizeZ, float levelGroundFall, float[] land = null)
         {
             float[] reach = Reach;
-            if (reach == null)
-                return 0;
-            Inside ??= new bool[cellCount];
-            System.Array.Clear(Inside, 0, Inside.Length);
-            return PrescribedCourse.CutAcrossWidth(filled, sizeX, sizeZ, Receivers, c => reach[c], Mathf.Max(levelGroundFall, Fall), Inside);
+            return reach == null ? 0 : PrescribedCourse.CutAcrossWidth(filled, sizeX, sizeZ, Receivers, c => reach[c], Mathf.Max(levelGroundFall, Fall), land);
         }
-
-        /// <summary>
-        /// The cells inside the world rivers as the routing surface was last cut for them (their courses and the cells within
-        /// their reach); null until a round has given the rivers their width. Inside its own width a river is one body of
-        /// water: the routing does not divide it there (<see cref="Route"/>).
-        /// </summary>
-        public bool[] Inside { get; private set; }
 
         /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
         public bool[] Cells(int cellCount)
@@ -599,7 +585,8 @@ public static partial class TerrainChannels
     /// Fills hollows of the (changed) surface toward their spill levels and returns the steepest-descent receivers, outlets
     /// draining off the map: at first, and again after meanders or distributaries were carved into it.
     /// </summary>
-    private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null)
+    private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null,
+        float[] land = null)
     {
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
         // The river is as wide as the last round drew it, and its surface is level across that width: the surface beside the
@@ -607,7 +594,7 @@ public static partial class TerrainChannels
         if (worldCourse != null)
         {
             PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
-            worldCourse.CutAcrossWidth(filled, sizeX, sizeZ, p.fillGradient);
+            worldCourse.CutAcrossWidth(filled, sizeX, sizeZ, p.fillGradient, land);
         }
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
