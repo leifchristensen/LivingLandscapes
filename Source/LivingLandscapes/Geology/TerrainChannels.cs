@@ -123,7 +123,7 @@ public static partial class TerrainChannels
         for (int pass = 0; pass < passes; pass++)
         {
             discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
-                out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt);
+                out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt, worldCourse.Inside);
             // A closed basin keeps only what its own catchment collects (P23). Once a world river's water runs into one, it holds water
             // from beyond the map (P3): it fills and spills over its rim, as in the erosion model (FedBasinRules, #83). The basins were
             // judged before any pass, on the river's planned course; the passes move the river, so they are judged again on the
@@ -137,7 +137,7 @@ public static partial class TerrainChannels
                 fedBasinsLifted += lifted;
                 receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
                 discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
-                    out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt);
+                    out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt, worldCourse.Inside);
             }
 
             // Where channels start; the water regime nudges it (a denser or sparser network).

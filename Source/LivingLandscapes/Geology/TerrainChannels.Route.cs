@@ -27,7 +27,7 @@ public static partial class TerrainChannels
     /// </summary>
     private static float[] Route(float[] filled, int[] receiver, float[] inflow, bool[] worldSource, float runoff, float threshold,
         float[] spread, float mapSpread, int sizeX, int sizeZ, TerrainChannelSettings p,
-        out bool[] world, out int[] secondary, out float[] secondaryShare, out int[] branchFrom, out int splits, out float[] water, out Vector2[] momentum, float loss = 0f, float scale = 1f, float[] lakeLoss = null, float[] runoffAt = null)
+        out bool[] world, out int[] secondary, out float[] secondaryShare, out int[] branchFrom, out int splits, out float[] water, out Vector2[] momentum, float loss = 0f, float scale = 1f, float[] lakeLoss = null, float[] runoffAt = null, bool[] insideRiver = null)
     {
         int n = filled.Length;
         var order = new int[n];
@@ -102,6 +102,14 @@ public static partial class TerrainChannels
                         share = 0f;
                     }
                 }
+            }
+            // Inside a world river's own width the water is one body: a way that only leads to another cell of the same river
+            // divides nothing, so the water stays on its main way there (issue #403; the surface is level across the river, and
+            // on level ground every neighbour looks like a second way).
+            if (second >= 0 && insideRiver != null && insideRiver[c] && insideRiver[second])
+            {
+                second = -1;
+                share = 0f;
             }
             if (second >= 0)
             {

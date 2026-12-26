@@ -170,8 +170,19 @@ public static partial class TerrainChannels
         public int CutAcrossWidth(float[] filled, int sizeX, int sizeZ, float levelGroundFall)
         {
             float[] reach = Reach;
-            return reach == null ? 0 : PrescribedCourse.CutAcrossWidth(filled, sizeX, sizeZ, Receivers, c => reach[c], Mathf.Max(levelGroundFall, Fall));
+            if (reach == null)
+                return 0;
+            Inside ??= new bool[cellCount];
+            System.Array.Clear(Inside, 0, Inside.Length);
+            return PrescribedCourse.CutAcrossWidth(filled, sizeX, sizeZ, Receivers, c => reach[c], Mathf.Max(levelGroundFall, Fall), Inside);
         }
+
+        /// <summary>
+        /// The cells inside the world rivers as the routing surface was last cut for them (their courses and the cells within
+        /// their reach); null until a round has given the rivers their width. Inside its own width a river is one body of
+        /// water: the routing does not divide it there (<see cref="Route"/>).
+        /// </summary>
+        public bool[] Inside { get; private set; }
 
         /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
         public bool[] Cells(int cellCount)

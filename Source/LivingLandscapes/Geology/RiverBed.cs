@@ -122,7 +122,10 @@ public static class PrescribedCourse
     /// <param name="receivers">Each course cell's bound receiver, -1 elsewhere (<see cref="PrescribedReceivers"/>).</param>
     /// <param name="halfWidth">Half the river's drawn width at a course cell (cells); 0 or less: no river there.</param>
     /// <param name="tilt">Rise of the surface per cell of distance from the course (m per cell), at least 0.</param>
-    public static int CutAcrossWidth(float[] ground, int sizeX, int sizeZ, int[] receivers, System.Func<int, float> halfWidth, float tilt)
+    /// <param name="inside">If given, set true for every cell inside the river: a course cell that has a width, and each
+    /// cell within its reach (whether or not it was lowered). Other cells are left as they are.</param>
+    public static int CutAcrossWidth(float[] ground, int sizeX, int sizeZ, int[] receivers, System.Func<int, float> halfWidth, float tilt,
+        bool[] inside = null)
     {
         int n = receivers.Length;
         var onCourse = new bool[n];
@@ -144,6 +147,8 @@ public static class PrescribedCourse
                 continue;
             float edge = half + 0.5f;
             int reach = (int)Math.Ceiling(edge), cx = c % sizeX, cz = c / sizeX;
+            if (inside != null)
+                inside[c] = true;
             for (int dz = -reach; dz <= reach; dz++)
             {
                 for (int dx = -reach; dx <= reach; dx++)
@@ -157,6 +162,8 @@ public static class PrescribedCourse
                     float r = MathF.Sqrt(dx * dx + dz * dz);
                     if (r >= edge)
                         continue;
+                    if (inside != null)
+                        inside[i] = true;
                     if (distance == null)
                     {
                         distance = new float[n];
