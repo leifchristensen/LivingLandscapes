@@ -430,13 +430,16 @@ public class ChannelTreeTests
         RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
         Assert.True(bodies.Level(ground) > 0);
         Assert.True(bodies.Bind(ground, receiver) > 0);
-        // Straight across from the river cell at x = 2: exactly its level, and its water goes straight to it.
+        // Across from the river cell at x = 2: the cells that touch the line lie with the lowest line cell they touch (the next
+        // one downstream, at x = 3); the cells farther out with the cell straight across. Each takes that cell's level exactly
+        // and hands its water straight to it.
         for (int z = 2; z <= 8; z++)
         {
             if (z == 5)
                 continue;
-            Assert.Equal(ground[5 * 11 + 2], ground[z * 11 + 2]);
-            Assert.Equal(5 * 11 + 2, receiver[z * 11 + 2]);
+            int with = z == 4 || z == 6 ? 5 * 11 + 3 : 5 * 11 + 2;
+            Assert.Equal(ground[with], ground[z * 11 + 2]);
+            Assert.Equal(with, receiver[z * 11 + 2]);
             Assert.True(bodies.Bound[z * 11 + 2]);
         }
         // The plain outside the reach keeps its height, and the river's own line its fall.
@@ -508,7 +511,7 @@ public class ChannelTreeTests
     }
 
     [Fact]
-    public void OfTwoEquallyNearCellsOfTheRiversLineACellLiesWithTheLower()
+    public void ACellThatTouchesTheRiversLineLiesWithTheLowestLineCellItTouches()
     {
         // A river's line turns a corner at a fall: (4, 5) at 4 m, then (5, 6) at 3 m. The cell (5, 5) touches both, equally near.
         var host = Enumerable.Repeat(-1, 121).ToArray();
@@ -543,7 +546,8 @@ public class ChannelTreeTests
         RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
         bodies.Level(ground);
         bodies.Bind(ground, receiver);
-        int river = 5 * 11 + 2, beside = 4 * 11 + 2;
+        int river = 5 * 11 + 3, beside = 4 * 11 + 2;
+        Assert.Equal(river, bodies.Host[beside]);
         Assert.Equal(ground[river], ground[beside]);
         Assert.True(RiverBodies.HighestFirst(ground, bodies, beside, river) < 0);
         Assert.True(RiverBodies.HighestFirst(ground, bodies, river, beside) > 0);
