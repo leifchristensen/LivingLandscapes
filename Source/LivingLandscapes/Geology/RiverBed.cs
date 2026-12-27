@@ -527,34 +527,15 @@ public sealed class RiverBodies
     }
 
     /// <summary>
-    /// Cuts every cell that lies in a channel cell's water down to that cell's level (never raises), a host before the cells
-    /// it holds. Run before the hollow fill, so the ground beside a river sees the river's level. <paramref name="keep"/>
-    /// names cells whose level is not touched (outlets). Marks the cells it lowers in <paramref name="lowered"/>.
+    /// Before the hollow fill: decides which cells are in a body and brings each to the level of the channel cell it lies
+    /// with, a host before the cells it holds: cut down to it, or under water up to it where the ground lies lower (the
+    /// river's bed there). In the body: a cell in a channel cell's water (<see cref="Host"/>) that is joined to it (the cell
+    /// next to it towards its host is the host or in the body), and that is not a channel lying below it (water does not run
+    /// uphill into a river). The fill that follows then sees the river's level, and raises whatever drains into the body to
+    /// suit. <paramref name="keep"/> names cells never touched. Marks the cells whose level it changes in
+    /// <paramref name="changed"/>. Returns how many cells are in a body.
     /// </summary>
-    public int Level(float[] ground, Func<int, bool> keep = null, bool[] lowered = null)
-    {
-        int changed = 0;
-        foreach (int i in hostsFirst)
-        {
-            if (ground[i] > ground[Host[i]] && (keep == null || !keep(i)))
-            {
-                ground[i] = ground[Host[i]];
-                if (lowered != null)
-                    lowered[i] = true;
-                changed++;
-            }
-        }
-        return changed;
-    }
-
-    /// <summary>
-    /// After the hollow fill: a cell in a channel cell's water takes its level exactly (cut down to it, or under water up to
-    /// it where the ground lies lower) and hands its water straight to it (<paramref name="receiver"/>). Not a channel cell
-    /// that lies below it (water does not run uphill into a river), nor a cell cut off from it: a cell is in the body only
-    /// through the cell next to it towards its host. <paramref name="keep"/> names cells whose level and receiver are not
-    /// touched. Marks the cells whose level it changes in <paramref name="changed"/>. Returns how many cells were bound.
-    /// </summary>
-    public int Bind(float[] ground, int[] receiver, Func<int, bool> keep = null, bool[] changed = null)
+    public int Level(float[] ground, Func<int, bool> keep = null, bool[] changed = null)
     {
         int bound = 0;
         rims = null;
@@ -568,6 +549,41 @@ public sealed class RiverBodies
             River[i] = i;
             if (!Bound[i])
                 continue;
+            if (ground[i] != ground[h])
+            {
+                ground[i] = ground[h];
+                if (changed != null)
+                    changed[i] = true;
+            }
+            Rank[i] = Rank[h] + 1;
+            River[i] = River[h];
+            bound++;
+        }
+        return bound;
+    }
+
+    /// <summary>
+    /// After the hollow fill: each cell in a body takes its host's level exactly and hands its water straight to it
+    /// (<paramref name="receiver"/>). A cell the fill left below its host (inside a filled hollow, whose surface falls toward
+    /// its spill) leaves the body and keeps the fill's own way: nothing is raised after the fill, so no cell ever drains to a
+    /// higher one. Returns how many cells hand over.
+    /// </summary>
+    public int Bind(float[] ground, int[] receiver, bool[] changed = null)
+    {
+        int bound = 0;
+        rims = null;
+        foreach (int i in hostsFirst)
+        {
+            if (!Bound[i])
+                continue;
+            int h = Host[i];
+            if (ground[i] < ground[h])
+            {
+                Bound[i] = false;
+                Rank[i] = 0;
+                River[i] = i;
+                continue;
+            }
             if (ground[i] != ground[h])
             {
                 ground[i] = ground[h];

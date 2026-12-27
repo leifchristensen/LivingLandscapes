@@ -587,7 +587,7 @@ public static partial class TerrainChannels
             else if (worldCourse != null && worldCourse.Receivers[i] >= 0)
                 receiver[i] = worldCourse.Receivers[i];
         }
-        bodies?.Bind(filled, receiver, null, cut);
+        bodies?.Bind(filled, receiver, cut);
         return receiver;
     }
 }

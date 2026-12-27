@@ -454,8 +454,9 @@ public class ChannelTreeTests
         int low = 3 * 11 + 2;
         ground[low] = 1f;
         receiver[low] = 2 * 11 + 2;
+        // Before the fill the low ground is already under the river's water, so the fill sees it there.
         bodies.Level(ground);
-        Assert.Equal(1f, ground[low]);
+        Assert.Equal(ground[5 * 11 + 2], ground[low]);
         bodies.Bind(ground, receiver);
         // The river's bed there: the water stands at the river's level over it, and it is the river's water.
         Assert.Equal(ground[5 * 11 + 2], ground[low]);
@@ -482,6 +483,28 @@ public class ChannelTreeTests
         // The other bank is untouched by it.
         Assert.True(bodies.Bound[4 * 11 + 5]);
         Assert.True(bodies.Bound[3 * 11 + 5]);
+    }
+
+    [Fact]
+    public void ACellTheFillLeavesBelowItsHostLeavesTheBodyAndNothingIsRaisedAfterTheFill()
+    {
+        RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
+        bodies.Level(ground);
+        // As after a fill that left this cell lower than the river cell it lies with (a filled hollow falling to its spill).
+        int cell = 4 * 11 + 2;
+        ground[cell] -= 0.05f;
+        receiver[cell] = 4 * 11 + 3;
+        float left = ground[cell];
+        bodies.Bind(ground, receiver);
+        Assert.False(bodies.Bound[cell]);
+        Assert.Equal(left, ground[cell]);
+        Assert.Equal(4 * 11 + 3, receiver[cell]);
+        // Every cell that hands over lies exactly at the level of the cell it hands to: no cell drains to a higher one.
+        for (int i = 0; i < 121; i++)
+        {
+            if (bodies.Bound[i])
+                Assert.Equal(ground[bodies.Host[i]], ground[i]);
+        }
     }
 
     [Fact]
