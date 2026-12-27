@@ -67,6 +67,9 @@
           <seepCapacityWidth>2</seepCapacityWidth>
           <!-- Standing water needs the level to lie this much (metres) deeper above the bed than the channel is deep. -->
           <standingTolerance>0.05</standingTolerance>
+          <!-- A river leaves its bed over its bank where its water stands this many of its own depths above the lowest ground
+               just outside (superelevation; about 1, 0.5 to 1 in the literature the equations file cites). -->
+          <avulsionSuperelevation>1</avulsionSuperelevation>
           <biomeAbsorption>
             <li><biome>TemperateSwamp</biome><absorption>0</absorption></li>
             <li><biome>TropicalSwamp</biome><absorption>0</absorption></li>

@@ -162,9 +162,11 @@ public static partial class TerrainChannels
     }
 
     /// <summary>Labels the connected areas where the filled surface lies above the ground (hollows) and finds each one's floor (its lowest ground).</summary>
-    private static void LabelHollows(float[] height, float[] filled, int sizeX, int sizeZ, out int[] hollowOf, out float[] hollowFloor)
+    /// <param name="riverBed">Cells that are a running river's bed under its water (<see cref="RiverBodies"/>), no hollow.</param>
+    private static void LabelHollows(float[] height, float[] filled, int sizeX, int sizeZ, out int[] hollowOf, out float[] hollowFloor,
+        System.Func<int, bool> riverBed)
     {
-        int hollowCount = GridMath.LabelRegions(i => filled[i] - height[i] > 1e-4f, sizeX, sizeZ, out hollowOf);
+        int hollowCount = GridMath.LabelRegions(i => filled[i] - height[i] > 1e-4f && !riverBed(i), sizeX, sizeZ, out hollowOf);
         hollowFloor = new float[hollowCount];
         for (int k = 0; k < hollowCount; k++)
             hollowFloor[k] = float.MaxValue;
@@ -185,7 +187,7 @@ public static partial class TerrainChannels
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, RiverBodies bodies = null, int[] branchFrom = null)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, RiverBodies bodies = null, int[] branchFrom = null)
     {
         int n = height.Length;
         var best = new float[n];
@@ -200,7 +202,7 @@ public static partial class TerrainChannels
         int inHollows = 0;
         // Each hollow's floor (the lowest ground in its connected filled area), to ask whether it can hold a lake.
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
-        LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor);
+        LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
         var bank = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var shoalNoise = new Perlin(1.0 / p.shoalWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         // The wider channel of another course each channel cell lies inside, as this round draws them (ChannelReach.Hosts).

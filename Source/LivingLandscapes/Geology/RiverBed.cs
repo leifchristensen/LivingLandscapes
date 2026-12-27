@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LivingLandscapes.Geology;
 
@@ -455,7 +456,7 @@ public static class ChannelReach
 /// from <see cref="ChannelReach.Hosts"/>) is cut down to that cell's level and hands its water straight to it
 /// (<see cref="Bound"/>): no water gathers inside a river's width and no channel begins there. Ground inside the width
 /// that lies below the river's level is the river's bed there, under water at the river's level. A lower channel is not:
-/// water does not run uphill into a river. A river leaves its bed at the edge of its body (<see cref="WaysOut"/>).
+/// water does not run uphill into a river. A river leaves its bed at the edge of its body (<see cref="BankCells"/>).
 /// Pure, no game types.
 /// </summary>
 public sealed class RiverBodies
@@ -515,23 +516,16 @@ public sealed class RiverBodies
             if (host[i] >= 0)
                 held.Add(i);
         }
-        // Of the cells one host holds, the nearer first: a cell is in the body only through the cell next to it towards its host.
-        held.Sort((a, b) =>
-        {
-            if (depth[a] != depth[b])
-                return depth[a].CompareTo(depth[b]);
-            int da = Far(a, host[a]), db = Far(b, host[b]);
-            return da != db ? da.CompareTo(db) : a.CompareTo(b);
-        });
+        held.Sort((a, b) => depth[a] != depth[b] ? depth[a].CompareTo(depth[b]) : a.CompareTo(b));
         hostsFirst = held.ToArray();
     }
 
     /// <summary>
     /// Before the hollow fill: decides which cells are in a body and brings each to the level of the channel cell it lies
     /// with, a host before the cells it holds: cut down to it, or under water up to it where the ground lies lower (the
-    /// river's bed there). In the body: a cell in a channel cell's water (<see cref="Host"/>) that is joined to it (the cell
-    /// next to it towards its host is the host or in the body), and that is not a channel lying below it (water does not run
-    /// uphill into a river). The fill that follows then sees the river's level, and raises whatever drains into the body to
+    /// river's bed there). In the body: a cell in a channel cell's water (<see cref="Host"/>) that is joined to it: neither it
+    /// nor any cell on the straight line to its host is another channel running below the host's level (water does not run
+    /// uphill into a river, and ground beyond such a channel is cut off from it). The fill that follows then sees the river's level, and raises whatever drains into the body to
     /// suit. <paramref name="keep"/> names cells never touched. Marks the cells whose level it changes in
     /// <paramref name="changed"/>. Returns how many cells are in a body.
     /// </summary>
@@ -539,14 +533,12 @@ public sealed class RiverBodies
     {
         int bound = 0;
         rims = null;
+        // The levels the channels ran at before any cell is brought to its host's.
+        var ran = (float[])ground.Clone();
         foreach (int i in hostsFirst)
         {
-            // A cell that touches the river's line lies with the lowest cell of the line it touches: it is in the cross-section
-            // next downstream, and beside a fall the water does not stand at the upper reach's level over the lower reach.
-            int h = Host[i] = LowestTouching(i, Host[i], ground);
-            int towards = Towards(i, h);
-            bool lowerChannel = stream != null && stream[i] >= 0 && ground[i] < ground[h];
-            Bound[i] = !lowerChannel && (towards == h || Bound[towards]) && (keep == null || !keep(i));
+            int h = Host[i];
+            Bound[i] = (keep == null || !keep(i)) && Joined(i, h, ran, ground[h]);
             Rank[i] = 0;
             River[i] = i;
             if (!Bound[i])
@@ -612,31 +604,45 @@ public sealed class RiverBodies
     }
 
     /// <summary>
-    /// The cells where the water of the river at <paramref name="c"/> can leave its body: the cells next to <paramref name="c"/>
-    /// or next to a cell that hands its water to it, that are not in the body of its stream (the cells bound to any cell of
-    /// the stream). For a channel cell with no body these are its eight neighbours. A cell that is itself bound has none: its
-    /// water is the river's.
+    /// The neighbours of the river's line at <paramref name="c"/> its water can run on to: not the cells in the body of its own
+    /// stream, which hold its own water. For a channel with no body these are its eight neighbours. A cell that is itself bound
+    /// has none: its water is the river's.
     /// </summary>
-    public IReadOnlyList<int> WaysOut(int c)
+    public IReadOnlyList<int> WaysOn(int c)
     {
         var ways = new List<int>(8);
         if (Bound[c])
             return ways;
+        int own = StreamOf(c);
+        Around(c, j =>
+        {
+            if (!(Bound[j] && StreamOf(River[j]) == own))
+                ways.Add(j);
+        });
+        return ways;
+    }
+
+    /// <summary>
+    /// The cells just outside the bank of the river at <paramref name="c"/>: next to a cell that hands its water to it, and
+    /// neither in the body of its stream (the cells bound to any cell of the stream) nor on that stream's line. Empty for a
+    /// channel with no body and for a bound cell.
+    /// </summary>
+    public IReadOnlyList<int> BankCells(int c)
+    {
         if (rims == null)
         {
             rims = new Dictionary<int, List<int>>();
             var seenFor = new int[Host.Length];
             for (int i = 0; i < seenFor.Length; i++)
                 seenFor[i] = -1;
-            foreach (int i in hostsFirst)
+            foreach (int i in Enumerable.OrderBy(hostsFirst, i => River[i]))
             {
                 if (!Bound[i])
                     continue;
                 int river = River[i], body = StreamOf(river);
                 Around(i, j =>
                 {
-                    // Not the river's own body, nor its own line beyond the cells next to this one (those it reaches itself).
-                    if (j == river || seenFor[j] == river || Next(j, river) || StreamOf(River[j]) == body)
+                    if (seenFor[j] == river || StreamOf(River[j]) == body)
                         return;
                     seenFor[j] = river;
                     if (!rims.TryGetValue(river, out List<int> rim))
@@ -645,44 +651,25 @@ public sealed class RiverBodies
                 });
             }
         }
-        int own = StreamOf(c);
-        Around(c, j =>
+        return rims.TryGetValue(c, out List<int> bank) ? bank : (IReadOnlyList<int>)Array.Empty<int>();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="i"/> is joined to its host's water at <paramref name="level"/>: no cell from it along the straight
+    /// line to <paramref name="host"/> is a channel of another stream that ran (<paramref name="ran"/>) below that level.
+    /// </summary>
+    private bool Joined(int i, int host, float[] ran, float level)
+    {
+        for (int at = i; at != host; at = Towards(at, host))
         {
-            if (!(Bound[j] && StreamOf(River[j]) == own))
-                ways.Add(j);
-        });
-        if (rims.TryGetValue(c, out List<int> more))
-            ways.AddRange(more);
-        return ways;
+            if (stream != null && stream[at] >= 0 && stream[at] != stream[host] && ran[at] < level)
+                return false;
+        }
+        return true;
     }
 
     /// <summary>The stream a cell belongs to; a cell on no stream is its own.</summary>
     private int StreamOf(int cell) => stream != null && stream[cell] >= 0 ? stream[cell] : -2 - cell;
-
-    /// <summary>
-    /// Of <paramref name="host"/> and the cells of its stream's own line that <paramref name="i"/> touches, the lowest; only
-    /// where <paramref name="host"/> itself touches <paramref name="i"/>. Only cells of the line itself count (cells that hand
-    /// to nobody), and only with streams known.
-    /// </summary>
-    private int LowestTouching(int i, int host, float[] ground)
-    {
-        if (stream == null || stream[host] < 0 || !Next(i, host))
-            return host;
-        int best = host, river = stream[host];
-        Around(i, j =>
-        {
-            if (stream[j] == river && Host[j] < 0 && ground[j] < ground[best])
-                best = j;
-        });
-        return best;
-    }
-
-    /// <summary>Squared distance in cells between two cells.</summary>
-    private int Far(int a, int b)
-    {
-        int dx = a % sizeX - b % sizeX, dz = a / sizeX - b / sizeX;
-        return dx * dx + dz * dz;
-    }
 
     /// <summary>The neighbour of <paramref name="from"/> on the straight line towards <paramref name="to"/>.</summary>
     private int Towards(int from, int to)
@@ -695,7 +682,8 @@ public sealed class RiverBodies
         return (from / sizeX + sz) * sizeX + from % sizeX + sx;
     }
 
-    private bool Next(int a, int b) => Math.Abs(a % sizeX - b % sizeX) <= 1 && Math.Abs(a / sizeX - b / sizeX) <= 1;
+    /// <summary>Whether two cells of a map <paramref name="sizeX"/> cells wide are the same or touch, corners included.</summary>
+    public static bool Adjacent(int a, int b, int sizeX) => Math.Abs(a % sizeX - b % sizeX) <= 1 && Math.Abs(a / sizeX - b / sizeX) <= 1;
 
     private void Around(int c, Action<int> visit)
     {

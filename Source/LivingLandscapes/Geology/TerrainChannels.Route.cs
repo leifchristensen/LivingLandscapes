@@ -81,7 +81,10 @@ public static partial class TerrainChannels
             int second = -1;
             // Water handed over to the river it lies in is the river's: it takes no second way of its own (issue #403).
             bool handedOver = bodies != null && bodies.Bound[c];
-            if (!handedOver && p.tolerantRouting && discharge[c] * 0.5f >= threshold)
+            // A river leaves its bed over its bank where its water stands about a flow depth above the ground outside.
+            if (!handedOver && bodies != null && discharge[c] * 0.5f >= threshold)
+                second = OverTheBank(filled, c, r, discharge[c] * scale, sizeX, p, out share, bodies);
+            if (!handedOver && second < 0 && p.tolerantRouting && discharge[c] * 0.5f >= threshold)
                 second = TolerantWay(filled, c, r, momentum[c], discharge[c] * scale, filled[c] - baseLevel[c], sizeX, sizeZ, p, out share, bodies);
             // A rejected split gives its share back to the main way, so no water is lost. Both ways must stay channels: a
             // remainder below the threshold would leave the main way's channel ending on land.
@@ -132,6 +135,40 @@ public static partial class TerrainChannels
     private static bool BothChannels(float q, float share, float threshold) =>
         q * share >= threshold && q * (1f - share) >= threshold;
 
+    /// <summary>The depth (m) a channel of discharge <paramref name="q"/> runs at (P3); coefficient applied in float as before (#262 rounding).</summary>
+    private static float RunningDepth(float q, TerrainChannelSettings p) =>
+        p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(q, 0f), depthCoefficient: 1.0, p.depthExponent);
+
+    /// <summary>
+    /// Where the river at <paramref name="c"/> leaves its bed over its bank (issue #403, owner 2026-12-28): to the lowest ground just
+    /// outside its body (<see cref="RiverBodies.BankCells"/>), once its water stands
+    /// <see cref="TerrainChannelSettings.avulsionSuperelevation"/> of its own depths above it (<see cref="Principles.Backwater.Avulses"/>);
+    /// anywhere along its course. The two ways share the water by how well each carries it (Manning conveyance): the river its own
+    /// depth on its own fall, the way out the depth that stands over the ground outside on the fall to it. -1 if it keeps its bed.
+    /// </summary>
+    private static int OverTheBank(float[] h, int c, int primary, float q, int sizeX, TerrainChannelSettings p, out float share, RiverBodies bodies)
+    {
+        share = 0f;
+        int lowest = -1;
+        foreach (int j in bodies.BankCells(c))
+        {
+            if (lowest < 0 || h[j] < h[lowest])
+                lowest = j;
+        }
+        if (lowest < 0)
+            return -1;
+        float depth = RunningDepth(q, p);
+        float superelevation = Principles.Backwater.SuperelevationFloat(h[c] - depth, depth, h[lowest]);
+        if (h[lowest] >= h[c] || !Principles.Backwater.Avulses(superelevation, p.avulsionSuperelevation))
+            return -1;
+        float Carries(float deep, int to) => (float)Principles.FlowResistance.Conveyance(deep, (h[c] - h[to]) / Hydraulics.StepLength(c, to, sizeX), 1);
+        float river = Carries(depth, primary), way = Carries(Principles.Backwater.OverbankDepthFloat(depth, superelevation), lowest);
+        if (!(way > 0f))
+            return -1;
+        share = way / (river + way);
+        return lowest;
+    }
+
     /// <summary>
     /// The best other way a river can take besides the steepest (<see cref="TerrainChannelSettings.tolerantRouting"/>), within the
     /// backwater of the water it drains to (<paramref name="aboveBase"/>, metres above that level): a lower
@@ -142,8 +179,7 @@ public static partial class TerrainChannels
         TerrainChannelSettings p, out float share, RiverBodies bodies = null)
     {
         share = 0f;
-        // P3 depth; coefficient applied in float as before (#262 rounding).
-        float depth = p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(q, 0f), depthCoefficient: 1.0, p.depthExponent);
+        float depth = RunningDepth(q, p);
         // Upstream of the backwater the river runs in its channel.
         if (aboveBase > p.backwaterDepths * depth)
             return -1;
@@ -156,9 +192,7 @@ public static partial class TerrainChannels
         int cx = c % sizeX, cz = c / sizeX;
         float Conveyance(int j, float run)
         {
-            // A way that is no neighbour leaves over the river's bank (RiverBodies, issue #403): the water running over the bank
-            // is as deep as the river's level stands above the ground outside, and never deeper than the river itself.
-            float over = run > 1.5f ? Mathf.Min(depth, h[c] - h[j]) : depth - (h[j] - h[primary]);
+            float over = depth - (h[j] - h[primary]);
             float slope = (h[c] - h[j]) / run;
             // P4 conveyance (Manning at unit roughness); returns 0 for depth <= 0 or slope <= 0, as the old inline check did.
             return (float)Principles.FlowResistance.Conveyance(over, slope, 1);
@@ -166,7 +200,7 @@ public static partial class TerrainChannels
         float mainK = Conveyance(primary, Hydraulics.Step(c, primary, sizeX) == Vector2.zero ? 1f : new Vector2(primary % sizeX - cx, primary / sizeX - cz).magnitude);
         int best = -1;
         float bestK = 0f;
-        foreach (int j in WaysOut(c, sizeX, sizeZ, bodies))
+        foreach (int j in WaysOn(c, sizeX, sizeZ, bodies))
         {
             if (j == primary || h[j] >= h[c] || h[j] - h[primary] > tolerance)
                 continue;
@@ -195,13 +229,9 @@ public static partial class TerrainChannels
         mainSlope = (h[c] - h[primary]) / toPrimary.magnitude;
         slope = 0f;
         int best = -1;
-        foreach (int nb in WaysOut(c, sizeX, sizeZ, bodies))
+        foreach (int nb in WaysOn(c, sizeX, sizeZ, bodies))
         {
             int dx = nb % sizeX - cx, dz = nb / sizeX - cz;
-            // Ground falling away two ways divides the water of the cell it falls away from. A way over the bank of a river with
-            // a body is no such ground: what leaves there goes by how deep it runs over the bank (TolerantWay's conveyance).
-            if (dx > 1 || dx < -1 || dz > 1 || dz < -1)
-                continue;
             if (Vector2.Dot(new Vector2(dx, dz), toPrimary) > 0f)
                 continue;
             float s = (h[c] - h[nb]) / Mathf.Sqrt(dx * dx + dz * dz);
@@ -215,15 +245,14 @@ public static partial class TerrainChannels
     }
 
     /// <summary>
-    /// Where the water at <paramref name="c"/> could take a second way (issue #403, owner 2026-12-27: a river divides at its
-    /// bank). A river is one body of water across its width, so its water can leave it only at the edge of that body: the
-    /// cells next to <paramref name="c"/> or next to a cell that hands its water to it, not themselves in its body
-    /// (<see cref="RiverBodies.WaysOut"/>). A channel with no body has its eight neighbours, in the order they were always tried.
+    /// The neighbours the water at <paramref name="c"/> could take a second way to. Not the cells in its own river's body
+    /// (<see cref="RiverBodies.WaysOn"/>; issue #403, owner 2026-12-27): a river is one body of water across its width and leaves it
+    /// only at its bank (<see cref="OverTheBank"/>). A channel with no body has its eight neighbours, in the order they were always tried.
     /// </summary>
-    private static IReadOnlyList<int> WaysOut(int c, int sizeX, int sizeZ, RiverBodies bodies)
+    private static IReadOnlyList<int> WaysOn(int c, int sizeX, int sizeZ, RiverBodies bodies)
     {
         if (bodies != null)
-            return bodies.WaysOut(c);
+            return bodies.WaysOn(c);
         var ways = new List<int>(8);
         int cx = c % sizeX, cz = c / sizeX;
         for (int dz = -1; dz <= 1; dz++)

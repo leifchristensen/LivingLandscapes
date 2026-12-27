@@ -349,7 +349,8 @@ public class GrainLoadsTests
     /// load is known by construction: the only supply is <c>gouged</c> (rock = 1 erodes nothing, inflow = 0 brings nothing), shared
     /// over the classes by the supply's mix, and the mix follows from the reach's slope (grainSupply = slope / coarseSlope at rock 1,
     /// Sediment.Grains.cs:243, since Lerp(0.7, 1, 1) = 1). Cell 0 (slope (0.15 - 0) / 2 = 0.075 → index 0.6) brings 1.0 as gravel
-    /// 0.4737 + sand 0.5263; cell 1 (slope 0.0375 / 2 = 0.01875 → index 0.3) brings 0.5 as sand 0.2778 + fines 0.2222. The water
+    /// 0.4737 + sand 0.5263; cell 1 (slope 0.0452625 / 2.414 = 0.01875 → index 0.3) brings 0.5 as sand 0.2778 + fines 0.2222. The
+    /// cells lie two to a row, so every link runs to a true neighbour (cell 1 to 2 diagonally, 1.414 cells long). The water
     /// above the base-level cells is fast and deep (discharge 100), so its capacity is more than the load on it and nothing settles
     /// on the way: the load at the probes is the load at the join.
     /// </summary>
@@ -360,14 +361,14 @@ public class GrainLoadsTests
         var secondary = new[] { -1, -1, 4, -1, -1 };
         var share = new[] { 0f, 0f, splitShare, 0f, 0f };
         var discharge = new[] { 100f, 100f, 100f, 0f, 0f };
-        var filled = new[] { 0.15f, 0.0375f, 0.8f, 0f, 0f };
+        var filled = new[] { 0.15f, 0.0452625f, 0.8f, 0f, 0f };
         var inflow = new float[5];
         var rock = new[] { 1f, 1f, 1f, 1f, 1f };
         var gouged = new[] { steepBranch ? 1f : 0f, gentleBranch ? 0.5f : 0f, 0f, 0f, 0f };
         var baseLevel = new[] { false, false, false, true, true };
         var p = Classes();
         var grains = new GrainLoads(p, new[] { 1.2f, 1.2f, 1.2f, 1.2f, 1.2f }, new[] { 1f, 1f, 1f, 1f, 1f });
-        Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, rock, baseLevel, 5, p, out _, out _, out _, out _, out _, out _,
+        Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, rock, baseLevel, 2, p, out _, out _, out _, out _, out _, out _,
             gouged: gouged, secondary: secondary, secondaryShare: share, grains: grains);
         return grains;
     }

@@ -32,12 +32,20 @@ public static class Hydraulics
     /// that does not rise with it, so its deposit cannot dam the reach above: its surface stays where it is for the cells below
     /// it, and its own rise is not capped here (the room under the still water limits it).
     /// </summary>
-    public static void GradeRises(List<int> cells, int[] receiver, int[] secondary, float[] surface, float[] rises, bool[] underWater = null)
+    /// <param name="handOver">Cells whose water is a river's (<see cref="RiverBodies"/>), or null: their surface is that river's own,
+    /// so they limit nothing themselves; the reach above the bank limits them and the river they hand to.</param>
+    public static void GradeRises(List<int> cells, int[] receiver, int[] secondary, float[] surface, float[] rises, bool[] underWater = null,
+        bool[] handOver = null)
     {
         foreach (int c in cells)
         {
+            if (handOver != null && handOver[c])
+                continue;
             float top = underWater != null && underWater[c] ? surface[c] : surface[c] + rises[c];
-            CapRise(receiver[c], top, surface, rises, underWater);
+            int r = receiver[c];
+            CapRise(r, top, surface, rises, underWater);
+            for (; handOver != null && r >= 0 && handOver[r]; r = receiver[r])
+                CapRise(receiver[r], top, surface, rises, underWater);
             if (secondary != null)
                 CapRise(secondary[c], top, surface, rises, underWater);
         }
@@ -51,9 +59,17 @@ public static class Hydraulics
             rises[r] = Principles.SedimentBudget.GradedRiseFloat(top, surface[r]);
     }
 
-    /// <summary>Length of the step from <paramref name="from"/> to its neighbour <paramref name="to"/>, in cells (diagonals 1.414).</summary>
-    public static float StepLength(int from, int to, int sizeX) =>
-        (to % sizeX != from % sizeX && to / sizeX != from / sizeX) ? 1.414f : 1f;
+    /// <summary>
+    /// Length of the step from <paramref name="from"/> to <paramref name="to"/>, in cells: 1 to a neighbour side by side, 1.414 to a
+    /// diagonal one, the straight distance where the water is handed over a river's width or leaves over its bank (<see cref="RiverBodies"/>).
+    /// </summary>
+    public static float StepLength(int from, int to, int sizeX)
+    {
+        int dx = to % sizeX - from % sizeX, dz = to / sizeX - from / sizeX;
+        if (RiverBodies.Adjacent(from, to, sizeX))
+            return dx != 0 && dz != 0 ? 1.414f : 1f;
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
 
     /// <summary>The unit vector of the step from <paramref name="from"/> to its neighbour <paramref name="to"/>.</summary>
     public static Vector2 Step(int from, int to, int sizeX) =>

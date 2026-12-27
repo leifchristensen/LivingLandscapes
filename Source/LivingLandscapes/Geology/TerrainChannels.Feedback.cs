@@ -24,23 +24,22 @@ public static partial class TerrainChannels
     private static int Aggrade(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float dischargeScale, float threshold,
         float[] height, float[] filled, float[] inflow, float[] rockStrength, bool[] moving, float[] width, float[] depth, bool[] sand, Standing standing,
         System.Func<int, bool> isOutlet, int sizeX, int sizeZ, TerrainChannelSettings p, DepositLedger ledger, AccommodationTally accom,
-        out float raisedVolume, AggradationTrace trace = null, int[] channelOf = null, float[] gougedUnits = null, bool[] handOver = null)
+        out float raisedVolume, AggradationTrace trace = null, int[] channelOf = null, float[] gougedUnits = null, RiverBodies bodies = null)
     {
         int n = height.Length;
+        bool[] handOver = bodies?.Bound;
         raisedVolume = 0f;
         // Still water as it stands now, of any kind: the sea, the network's outlets inside the map, and every lake, pond or hollow
         // on the way (owner 2026-12-18). Running water that meets it loses its momentum (the jet, Principles.SedimentTransport.JetSpeed),
         // so each grain class travels a shorter distance while it falls (SettlingLength = speed x depth / fall speed) and the load
         // settles there by the jet; what a lake has no room for leaves by its outlet (the accommodation cap below). One mask for the
         // walk, the spread and the graded-bed limit, so the three cannot disagree about where the water stands.
-        var stillNow = new bool[n];
-        for (int i = 0; i < n; i++)
-            stillNow[i] = standing.Is(i, height[i], depth[i]);
+        bool[] stillNow = StillWater(standing, height, depth, bodies);
         var baseLevel = new bool[n];
         for (int i = 0; i < n; i++)
             baseLevel[i] = stillNow[i] || standing.IsSea(i) || (isOutlet(i) && !Outlets.IsEdge(i, sizeX, sizeZ));
         // The junction zones and the flow direction, from the receivers as they stand (Impact may have changed them this pass).
-        int[] main = MainDonors(cells, receiver, discharge, threshold, n);
+        int[] main = MainDonors(cells, receiver, discharge, inflow, threshold, n);
         Vector2[] direction = Hydraulics.Directions(cells, receiver, main, sizeX, p.flowSmoothingSteps, handOver);
         JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _, handOver);
         ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillNow, sizeX, p.confluences, push);
@@ -69,12 +68,12 @@ public static partial class TerrainChannels
             // Water running over ground no channel is shaped for (a full lake's overflow): the depth its discharge makes (P3).
             i => depth[i] > 0f ? depth[i] : p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(discharge[i] * dischargeScale, depthCoefficient: 1.0, p.depthExponent),
             // Open water is the water the world's coast makes (the sea, a large lake on a lakeshore tile), not any water at the map's edge.
-            standing.IsSea);
+            standing.IsSea, handOver);
         ledger.LastLaid = new LaidPass { Grains = grains, Books = books }; // the last pass's replaces the one before
         // The same two laws once more over the finished laying: they should find nothing to trim, and anything they do trim is
         // booked as held back (the log shows it), never silently dropped.
         float[] rises = DepositLedger.Rises(alluvium, 1f, roomCap);
-        Hydraulics.GradeRises(cells, receiver, secondary, filled, rises, underWater);
+        Hydraulics.GradeRises(cells, receiver, secondary, filled, rises, underWater, handOver);
         // The one record (owner 2026-12-17): what the ground rises by now is what the rivers laid, with its grain. The alluvium and
         // grain layers are read from it; the load is not laid again on the finished ground.
         raisedVolume = ledger.Keep(rises, laid, passLedger, totals);
@@ -104,6 +103,21 @@ public static partial class TerrainChannels
             raised++;
         }
         return raised;
+    }
+
+    /// <summary>
+    /// Which cells lie under still water (<see cref="Standing.Is"/>). A cell in a river's body (<see cref="RiverBodies"/>, issue #403) is
+    /// that river's bed under its water, however low the ground: it is still only where the river itself is, or in the sea.
+    /// </summary>
+    private static bool[] StillWater(Standing standing, float[] bed, float[] depth, RiverBodies bodies)
+    {
+        var still = new bool[bed.Length];
+        for (int i = 0; i < still.Length; i++)
+        {
+            int river = bodies?.River[i] ?? i;
+            still[i] = standing.IsSea(i) || standing.Deep(river, bed[river], depth[river]);
+        }
+        return still;
     }
 
     /// <summary>

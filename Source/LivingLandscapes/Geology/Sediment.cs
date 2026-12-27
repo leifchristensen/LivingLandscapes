@@ -578,7 +578,7 @@ public static partial class Sediment
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, out float[] onGround, float[] discharge = null, bool[] still = null,
         ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
         ChannelDeposit byChannel = null, bool[] gradeBedsNotUnder = null, float[] riseCap = null, LaidBooks books = null,
-        System.Func<int, float> overflowDepth = null, System.Func<int, bool> coastWater = null)
+        System.Func<int, float> overflowDepth = null, System.Func<int, bool> coastWater = null, bool[] handOver = null)
     {
         int n = filled.Length;
         // Budget units laid on the ground; the ledger converts them to metres (one kappa for the map).
@@ -614,7 +614,7 @@ public static partial class Sediment
         if (grains == null || grains.Deposit == null)
             throw new System.ArgumentException("the spread lays each grain class: pass the loads Sediment.Deposits filled", nameof(grains));
         // The momentum each cell's water carries (cells are ordered highest first, so donors come before receivers).
-        Vector2[] momentum = discharge != null && still != null ? Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare) : null;
+        Vector2[] momentum = discharge != null && still != null ? Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare, handOver) : null;
         int classes = grains.Count;
         // Measurement only (issue 379): what each source cell was offered, laid and sent on, per grain class.
         books?.Start(classes, n);
@@ -633,10 +633,13 @@ public static partial class Sediment
             // Who runs into whom, along both ways the walk divides its load by.
             int[] second = grains.WalkSecondary ?? secondary;
             var start = new int[n + 1];
+            // A cell handed over to the river it lies in (RiverBodies, issue #403) has the river's own surface and limits nothing: the
+            // reach above the bank limits it and the river it hands to (as Hydraulics.GradeRises does).
+            bool Over(int c) => handOver != null && handOver[c];
             foreach (int c in cells)
             {
-                if (receiver[c] >= 0 && inNetwork[receiver[c]])
-                    start[receiver[c] + 1]++;
+                for (int d = c; !Over(c) && receiver[d] >= 0 && inNetwork[receiver[d]] && (d == c || Over(d)); d = receiver[d])
+                    start[receiver[d] + 1]++;
                 if (second != null && second[c] >= 0 && inNetwork[second[c]])
                     start[second[c] + 1]++;
             }
@@ -646,8 +649,8 @@ public static partial class Sediment
             var at = (int[])start.Clone();
             foreach (int c in cells)
             {
-                if (receiver[c] >= 0 && inNetwork[receiver[c]])
-                    donors[at[receiver[c]]++] = c;
+                for (int d = c; !Over(c) && receiver[d] >= 0 && inNetwork[receiver[d]] && (d == c || Over(d)); d = receiver[d])
+                    donors[at[receiver[d]]++] = c;
                 if (second != null && second[c] >= 0 && inNetwork[second[c]])
                     donors[at[second[c]]++] = c;
             }

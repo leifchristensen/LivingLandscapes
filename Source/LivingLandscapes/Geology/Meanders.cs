@@ -61,15 +61,8 @@ public static class Meanders
         cutoffs = 0;
         int n = height.Length;
         var inSet = new bool[n];
-        var hasDonor = new bool[n];
         foreach (int c in cells)
             inSet[c] = true;
-        foreach (int c in cells)
-        {
-            int r = receiver[c];
-            if (r >= 0 && inSet[r])
-                hasDonor[r] = true;
-        }
         var trench = new float[n];
         for (int i = 0; i < n; i++)
             trench[i] = float.MaxValue;
@@ -77,7 +70,8 @@ public static class Meanders
         var stems = new List<List<int>>();
         foreach (int head in cells)
         {
-            if (hasDonor[head])
+            // A stem starts where no channel brings the most water: a channel's head, or a river's entry on the map.
+            if (main[head] >= 0)
                 continue;
             var stem = new List<int> { head };
             int c = head;

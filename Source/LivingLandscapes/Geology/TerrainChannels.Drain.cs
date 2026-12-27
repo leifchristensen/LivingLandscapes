@@ -26,7 +26,8 @@ public static partial class TerrainChannels
         out float[] inflow, out bool[] worldSource, out float vanillaWidth, out float[] baseLevel, out float yield, out float[] lakeLoss, out WorldCourse worldCourse,
         List<WorldContext.RiverInflow> worldInflows = null, bool[] sea = null, float seaLevel = float.NaN,
         bool[] edgeOpen = null, float lakeShare = float.PositiveInfinity, bool[] sink = null,
-        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null, bool[] upstreamEdge = null, int[] basin = null)
+        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null, bool[] upstreamEdge = null, int[] basin = null,
+        float[] routingRelief = null)
     {
         int n = sizeX * sizeZ;
         float sourceRadius = (water?.centreRadiusShare ?? 0f) * Mathf.Max(sizeX, sizeZ) * p.sourceRadiusShare;
@@ -48,6 +49,9 @@ public static partial class TerrainChannels
                 trenched.Add(course);
             }
         }
+        // What only the routing surface holds (the micro-relief, the world river's trench), so a cell can go back to it (Refill).
+        for (int i = 0; routingRelief != null && i < n; i++)
+            routingRelief[i] = filled[i] - height[i];
         // The world rivers' courses as the erosion model laid them, entry to meeting to exit (P-boundary-first, #186); without
         // them (no antecedent course) the world rivers' extracted channels laid as rivers stand in; a world river that brings no
         // water (a dry regime) is laid nowhere and binds nothing.
@@ -553,12 +557,12 @@ public static partial class TerrainChannels
     /// inside each channel's water is cut down to that channel's level before the fill, so the ground beside a river sees the
     /// river's level, and after the fill each such cell takes the level exactly and hands its water straight to the channel
     /// cell it lies with (<see cref="RiverBodies"/>). A cell whose level an earlier round set to a river's goes back to the
-    /// ground first (<paramref name="cut"/>, <paramref name="land"/>) and is filled again from there, so nothing keeps a
-    /// river's level where no river lies any more.
+    /// ground first (<paramref name="cut"/>; <paramref name="land"/> with the <paramref name="relief"/> only the routing surface
+    /// holds) and is filled again from there, so nothing keeps a river's level where no river lies any more.
     /// </para>
     /// </summary>
     private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null,
-        float[] land = null, RiverBodies bodies = null, bool[] cut = null)
+        float[] land = null, RiverBodies bodies = null, bool[] cut = null, float[] relief = null)
     {
         if (cut != null && land != null)
         {
@@ -566,7 +570,7 @@ public static partial class TerrainChannels
             {
                 if (!cut[i])
                     continue;
-                filled[i] = land[i];
+                filled[i] = land[i] + (relief?[i] ?? 0f);
                 cut[i] = false;
             }
         }

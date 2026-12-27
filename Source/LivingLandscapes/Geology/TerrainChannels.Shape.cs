@@ -51,13 +51,14 @@ public static partial class TerrainChannels
     /// Width and depth of each channel cell from its discharge, stream power and noise, nudged by the channel regimes
     /// its data matches (Docs/WATER-AUDIT.md, step 4). Fields: Discharge (log10), Slope (water drop per cell over a few
     /// cells), BankStrength (rock strength 0..1), Confinement (valley floor width over channel width). Returns the bank
-    /// noise amplitude per cell and counts the dominant regime per cell for the log.
+    /// noise amplitude per cell and counts the dominant regime per cell for the log. The noise is the map's own, the same in every
+    /// round: a river's width changes only with its water and its ground, so the widths the water was routed on hold (issue #403).
     /// </summary>
     private static float[] Shape(List<int> cells, float[] natural, float[] filled, float[] rockStrength, int[] receiver, float[] discharge,
         float dischargeScale,
         Vector2[] direction, int sizeX, int sizeZ, WaterRegimeDef water, TerrainChannelSettings p, float[] width, float[] depth,
         float[] spread, bool[] moving, float[] power, float[] deposition, Dictionary<string, int> regimes, float[] sinuosity, float[] valley,
-        float[] seepCapacity)
+        float[] seepCapacity, Perlin widthNoise, Perlin depthNoise)
     {
         // Slope over a few cells downstream (single D8 steps across filled flats are nearly zero).
         var slope = new float[cells.Count];
@@ -70,8 +71,6 @@ public static partial class TerrainChannels
         float seepAtReference = Principles.HydraulicGeometry.DischargeForWidthFloat(p.seepCapacityWidth, p.widthPerSqrtDischarge);
 
         var bankAmplitude = new float[natural.Length];
-        var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        var depthNoise = new Perlin(1.0 / p.depthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var fields = new Dictionary<string, float>();
         for (int k = 0; k < cells.Count; k++)
         {

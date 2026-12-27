@@ -430,14 +430,12 @@ public class ChannelTreeTests
         RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
         Assert.True(bodies.Level(ground) > 0);
         Assert.True(bodies.Bind(ground, receiver) > 0);
-        // Across from the river cell at x = 2: the cells that touch the line lie with the lowest line cell they touch (the next
-        // one downstream, at x = 3); the cells farther out with the cell straight across. Each takes that cell's level exactly
-        // and hands its water straight to it.
+        // Across from the river cell at x = 2: each cell takes that cell's level exactly and hands its water straight to it.
         for (int z = 2; z <= 8; z++)
         {
             if (z == 5)
                 continue;
-            int with = z == 4 || z == 6 ? 5 * 11 + 3 : 5 * 11 + 2;
+            const int with = 5 * 11 + 2;
             Assert.Equal(ground[with], ground[z * 11 + 2]);
             Assert.Equal(with, receiver[z * 11 + 2]);
             Assert.True(bodies.Bound[z * 11 + 2]);
@@ -511,33 +509,26 @@ public class ChannelTreeTests
     }
 
     [Fact]
-    public void ACellThatTouchesTheRiversLineLiesWithTheLowestLineCellItTouches()
+    public void WhetherACellIsInABodyDoesNotDependOnAChainOfHostsNearerTheRiver()
     {
-        // A river's line turns a corner at a fall: (4, 5) at 4 m, then (5, 6) at 3 m. The cell (5, 5) touches both, equally near.
+        // The tributary's water (its cell two off the river) holds the cell beside it, a chain of two hosts; the cell beyond that one
+        // lies straight with the river. It is joined to the river whichever of the two is looked at first.
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out _, 7f, 1f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        var ground = Enumerable.Repeat(10f, 121).ToArray();
+        for (int x = 0; x <= 10; x++)
+            ground[5 * 11 + x] = 4f;
+        int river = 5 * 11 + 5, tributary = 6 * 11 + 5, between = 6 * 11 + 6, beyond = 7 * 11 + 6;
         var host = Enumerable.Repeat(-1, 121).ToArray();
-        var stream = Enumerable.Repeat(-1, 121).ToArray();
-        int upper = 5 * 11 + 4, lower = 6 * 11 + 5, cell = 5 * 11 + 5;
-        stream[upper] = stream[lower] = 0;
-        host[cell] = upper;
-        float[] ground = Enumerable.Repeat(10f, 121).ToArray();
-        ground[upper] = 4f;
-        ground[lower] = 3f;
-        var receiver = Enumerable.Repeat(-1, 121).ToArray();
+        host[tributary] = river;
+        host[between] = tributary;
+        host[beyond] = river + 1;
         var bodies = new RiverBodies(host, 11, 11, stream);
         bodies.Level(ground);
-        bodies.Bind(ground, receiver);
-        Assert.Equal(3f, ground[cell]);
-        Assert.Equal(lower, receiver[cell]);
-        // Without a nearer or equally near lower cell nothing changes: the cell on the other side of the upper cell keeps it.
-        host = Enumerable.Repeat(-1, 121).ToArray();
-        int other = 5 * 11 + 3;
-        host[other] = upper;
-        ground = Enumerable.Repeat(10f, 121).ToArray();
-        ground[upper] = 4f;
-        ground[lower] = 3f;
-        bodies = new RiverBodies(host, 11, 11, stream);
-        bodies.Level(ground);
-        Assert.Equal(4f, ground[other]);
+        Assert.True(bodies.Bound[tributary]);
+        Assert.True(bodies.Bound[between]);
+        Assert.True(bodies.Bound[beyond]);
+        Assert.Equal(river, bodies.River[between]);
     }
 
     [Fact]
@@ -546,7 +537,7 @@ public class ChannelTreeTests
         RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
         bodies.Level(ground);
         bodies.Bind(ground, receiver);
-        int river = 5 * 11 + 3, beside = 4 * 11 + 2;
+        int river = 5 * 11 + 2, beside = 4 * 11 + 2;
         Assert.Equal(river, bodies.Host[beside]);
         Assert.Equal(ground[river], ground[beside]);
         Assert.True(RiverBodies.HighestFirst(ground, bodies, beside, river) < 0);
@@ -563,27 +554,29 @@ public class ChannelTreeTests
         bodies.Level(ground);
         bodies.Bind(ground, receiver);
         int river = 5 * 11 + 2;
-        var ways = bodies.WaysOut(river);
-        // The cells next to the line are in the body: no way out. The river's own line up and down is.
-        Assert.DoesNotContain(4 * 11 + 2, ways);
-        Assert.DoesNotContain(6 * 11 + 2, ways);
-        Assert.Contains(5 * 11 + 1, ways);
-        Assert.Contains(5 * 11 + 3, ways);
-        // The first cells of the plain beyond the body, on both sides, are.
-        Assert.Contains(1 * 11 + 2, ways);
-        Assert.Contains(9 * 11 + 2, ways);
-        // No cell of the river's own body is a way out, whichever cell of its line holds it: stepping into the cross-section
-        // next downstream is not leaving the river.
-        Assert.All(ways, j => Assert.False(bodies.Bound[j]));
-        // A cell handed over to the river has no way out of its own: its water is the river's.
-        Assert.Empty(bodies.WaysOut(4 * 11 + 2));
+        var on = bodies.WaysOn(river);
+        // The cells next to the line are in the body: no way on. The river's own line up and down is.
+        Assert.DoesNotContain(4 * 11 + 2, on);
+        Assert.DoesNotContain(6 * 11 + 2, on);
+        Assert.Contains(5 * 11 + 1, on);
+        Assert.Contains(5 * 11 + 3, on);
+        // The first cells of the plain beyond the body, on both sides, are its banks; no cell of the body or of the river's line is.
+        var bank = bodies.BankCells(river);
+        Assert.Contains(1 * 11 + 2, bank);
+        Assert.Contains(9 * 11 + 2, bank);
+        Assert.All(bank, j => Assert.False(bodies.Bound[j]));
+        Assert.All(bank, j => Assert.NotEqual(5, j / 11));
+        Assert.Equal(bank.Count, bank.Distinct().Count());
+        // A cell handed over to the river has no way of its own: its water is the river's.
+        Assert.Empty(bodies.WaysOn(4 * 11 + 2));
+        Assert.Empty(bodies.BankCells(4 * 11 + 2));
     }
 
     [Fact]
     public void AChannelWithNoBodyKeepsItsEightNeighboursAsWaysOut()
     {
         var bodies = new RiverBodies(Enumerable.Repeat(-1, 121).ToArray(), 11, 11);
-        Assert.Equal(8, bodies.WaysOut(5 * 11 + 5).Count);
-        Assert.Equal(3, bodies.WaysOut(0).Count);
+        Assert.Equal(8, bodies.WaysOn(5 * 11 + 5).Count);
+        Assert.Equal(3, bodies.WaysOn(0).Count);
     }
 }
