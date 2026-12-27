@@ -156,7 +156,9 @@ public static partial class TerrainChannels
         int cx = c % sizeX, cz = c / sizeX;
         float Conveyance(int j, float run)
         {
-            float over = depth - (h[j] - h[primary]);
+            // A way that is no neighbour leaves over the river's bank (RiverBodies, issue #403): the water running over the bank
+            // is as deep as the river's level stands above the ground outside, and never deeper than the river itself.
+            float over = run > 1.5f ? Mathf.Min(depth, h[c] - h[j]) : depth - (h[j] - h[primary]);
             float slope = (h[c] - h[j]) / run;
             // P4 conveyance (Manning at unit roughness); returns 0 for depth <= 0 or slope <= 0, as the old inline check did.
             return (float)Principles.FlowResistance.Conveyance(over, slope, 1);
@@ -196,6 +198,10 @@ public static partial class TerrainChannels
         foreach (int nb in WaysOut(c, sizeX, sizeZ, bodies))
         {
             int dx = nb % sizeX - cx, dz = nb / sizeX - cz;
+            // Ground falling away two ways divides the water of the cell it falls away from. A way over the bank of a river with
+            // a body is no such ground: what leaves there goes by how deep it runs over the bank (TolerantWay's conveyance).
+            if (dx > 1 || dx < -1 || dz > 1 || dz < -1)
+                continue;
             if (Vector2.Dot(new Vector2(dx, dz), toPrimary) > 0f)
                 continue;
             float s = (h[c] - h[nb]) / Mathf.Sqrt(dx * dx + dz * dz);
