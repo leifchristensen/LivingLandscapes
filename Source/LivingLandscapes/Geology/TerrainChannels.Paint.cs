@@ -203,6 +203,8 @@ public static partial class TerrainChannels
         LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor);
         var bank = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var shoalNoise = new Perlin(1.0 / p.shoalWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        // The wider channel of another course each channel cell lies inside, as this round draws them (ChannelReach.Hosts).
+        int[] drawnInside = ChannelReach.Hosts(cells, planOf, width, c => moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f, sizeX, sizeZ);
         foreach (int c in cells)
         {
             if (hollowOf[c] >= 0 && standing.HandedToLake(c, height[c], depthBeforeScour[c], lake.HoldsLake(hollowFloor[hollowOf[c]], filled[c])))
@@ -219,9 +221,12 @@ public static partial class TerrainChannels
             // A channel cell handed over to the river it lies in (RiverBodies, issue #403) is the river's water: wherever the
             // river's water reaches, the river's wins. The drawn bank is uneven and only known here, so the narrower channel
             // is drawn on along its hand-over until the river's water takes over, and a branch back to where it left the river.
-            bool yields = bodies != null && bodies.Bound[c];
+            // The same holds for a channel cell inside a wider channel's water as this last round draws it (the bodies the
+            // water was routed on are the round before's, and a river can be drawn wider than that).
+            bool handedOver = bodies != null && bodies.Bound[c];
+            bool yields = handedOver || drawnInside[c] >= 0;
             Lay(c, c % sizeX, c / sizeX, yields);
-            if (yields)
+            if (handedOver)
                 LayAlong(c, bodies.Host[c]);
             if (branchFrom != null && branchFrom[c] >= 0)
                 LayAlong(c, branchFrom[c]);
