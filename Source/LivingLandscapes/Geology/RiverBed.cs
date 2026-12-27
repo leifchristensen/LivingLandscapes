@@ -541,7 +541,9 @@ public sealed class RiverBodies
         rims = null;
         foreach (int i in hostsFirst)
         {
-            int h = Host[i];
+            // Of the cells of the river's line equally near to it, a cell lies with the lowest (as the drawing step gives a cell
+            // the lower of two equally near channel cells): beside a fall the water does not stand at the upper reach's level.
+            int h = Host[i] = LowestEquallyNear(i, Host[i], ground);
             int towards = Towards(i, h);
             bool lowerChannel = stream != null && stream[i] >= 0 && ground[i] < ground[h];
             Bound[i] = !lowerChannel && (towards == h || Bound[towards]) && (keep == null || !keep(i));
@@ -656,6 +658,26 @@ public sealed class RiverBodies
 
     /// <summary>The stream a cell belongs to; a cell on no stream is its own.</summary>
     private int StreamOf(int cell) => stream != null && stream[cell] >= 0 ? stream[cell] : -2 - cell;
+
+    /// <summary>
+    /// Of <paramref name="host"/> and the cells of its stream's own line that touch <paramref name="i"/> and lie as near to
+    /// it as <paramref name="host"/> does, the lowest. Only cells of the line itself count (cells that hand to nobody), and
+    /// only with streams known.
+    /// </summary>
+    private int LowestEquallyNear(int i, int host, float[] ground)
+    {
+        if (stream == null || stream[host] < 0)
+            return host;
+        int best = host, river = stream[host], far = Far(i, host);
+        if (far > 2)
+            return host;
+        Around(i, j =>
+        {
+            if (stream[j] == river && Host[j] < 0 && Far(i, j) == far && ground[j] < ground[best])
+                best = j;
+        });
+        return best;
+    }
 
     /// <summary>Squared distance in cells between two cells.</summary>
     private int Far(int a, int b)

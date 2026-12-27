@@ -508,6 +508,36 @@ public class ChannelTreeTests
     }
 
     [Fact]
+    public void OfTwoEquallyNearCellsOfTheRiversLineACellLiesWithTheLower()
+    {
+        // A river's line turns a corner at a fall: (4, 5) at 4 m, then (5, 6) at 3 m. The cell (5, 5) touches both, equally near.
+        var host = Enumerable.Repeat(-1, 121).ToArray();
+        var stream = Enumerable.Repeat(-1, 121).ToArray();
+        int upper = 5 * 11 + 4, lower = 6 * 11 + 5, cell = 5 * 11 + 5;
+        stream[upper] = stream[lower] = 0;
+        host[cell] = upper;
+        float[] ground = Enumerable.Repeat(10f, 121).ToArray();
+        ground[upper] = 4f;
+        ground[lower] = 3f;
+        var receiver = Enumerable.Repeat(-1, 121).ToArray();
+        var bodies = new RiverBodies(host, 11, 11, stream);
+        bodies.Level(ground);
+        bodies.Bind(ground, receiver);
+        Assert.Equal(3f, ground[cell]);
+        Assert.Equal(lower, receiver[cell]);
+        // Without a nearer or equally near lower cell nothing changes: the cell on the other side of the upper cell keeps it.
+        host = Enumerable.Repeat(-1, 121).ToArray();
+        int other = 5 * 11 + 3;
+        host[other] = upper;
+        ground = Enumerable.Repeat(10f, 121).ToArray();
+        ground[upper] = 4f;
+        ground[lower] = 3f;
+        bodies = new RiverBodies(host, 11, 11, stream);
+        bodies.Level(ground);
+        Assert.Equal(4f, ground[other]);
+    }
+
+    [Fact]
     public void ABoundCellIsWorkedBeforeTheCellItHandsTo()
     {
         RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
