@@ -96,7 +96,8 @@ public static class Hydraulics
     /// second way the share of its water that takes it, re-aimed along that way's own step, and the receiver the rest (S2b);
     /// without them every cell sends all its water down its receiver (the form Spread used before S2b).
     /// </summary>
-    public static Vector2[] Momentum(List<int> cells, int[] receiver, float[] discharge, int sizeX, int[] secondary = null, float[] secondaryShare = null)
+    public static Vector2[] Momentum(List<int> cells, int[] receiver, float[] discharge, int sizeX, int[] secondary = null, float[] secondaryShare = null,
+        bool[] handOver = null)
     {
         var momentum = new Vector2[receiver.Length];
         foreach (int c in cells)
@@ -110,14 +111,20 @@ public static class Hydraulics
                 share = secondaryShare[c];
                 Carry(momentum, c, secondary[c], discharge[c] * share, sizeX);
             }
-            Carry(momentum, c, r, discharge[c] * (1f - share), sizeX);
+            Carry(momentum, c, r, discharge[c] * (1f - share), sizeX, handOver != null && handOver[c]);
         }
         return momentum;
     }
 
     /// <summary>Adds the momentum the water of <paramref name="from"/> carries into its neighbour <paramref name="to"/>: its step, averaged with what arrived at <paramref name="from"/>, times <paramref name="weight"/>.</summary>
-    private static void Carry(Vector2[] momentum, int from, int to, float weight, int sizeX)
+    /// <param name="keeps">The water is handed over to the river it lies in (<see cref="RiverBodies"/>): it keeps the direction it arrived with.</param>
+    private static void Carry(Vector2[] momentum, int from, int to, float weight, int sizeX, bool keeps = false)
     {
+        if (keeps && momentum[from] != Vector2.zero)
+        {
+            momentum[to] += momentum[from].normalized * weight;
+            return;
+        }
         Vector2 step = Step(from, to, sizeX);
         Vector2 carried = momentum[from] == Vector2.zero ? step : momentum[from].normalized;
         momentum[to] += (carried + step).normalized * weight;
@@ -134,7 +141,7 @@ public static class Hydraulics
     /// <see cref="Momentum"/> of the same network. A cell's main stem is the donor <paramref name="main"/> names.
     /// </summary>
     public static Vector2[] JoinPush(List<int> cells, int[] receiver, int[] main, float[] discharge, int sizeX, int[] secondary, float[] secondaryShare,
-        Vector2[] total, out Vector2[] mainDirection)
+        Vector2[] total, out Vector2[] mainDirection, bool[] handOver = null)
     {
         var stem = new Vector2[receiver.Length];
         var brought = new Vector2[receiver.Length];
@@ -143,6 +150,9 @@ public static class Hydraulics
             Vector2 step = Step(from, to, sizeX);
             if (isMain)
                 stem[to] = ((stem[from] == Vector2.zero ? step : stem[from]) + step).normalized;
+            // Water handed over to the river it lies in brings the direction it arrived with, not the hand-over's (issue #403).
+            else if (handOver != null && handOver[from] && total[from] != Vector2.zero)
+                brought[to] += total[from].normalized * weight;
             else
                 brought[to] += ((total[from] == Vector2.zero ? step : total[from].normalized) + step).normalized * weight;
         }
@@ -212,7 +222,7 @@ public static class Hydraulics
     }
 
     /// <summary>Downstream direction of each channel cell, averaged over a few steps up and down the channel.</summary>
-    public static Vector2[] Directions(List<int> cells, int[] receiver, int[] main, int sizeX, int steps)
+    public static Vector2[] Directions(List<int> cells, int[] receiver, int[] main, int sizeX, int steps, bool[] handOver = null)
     {
         var direction = new Vector2[receiver.Length];
         Vector2 At(int c) => new Vector2(c % sizeX, c / sizeX);
@@ -221,7 +231,8 @@ public static class Hydraulics
             int down = c, up = c;
             for (int s = 0; s < steps; s++)
             {
-                if (receiver[down] >= 0)
+                // Not across a hand-over into a river (RiverBodies): that link is no stretch of this channel's course.
+                if (receiver[down] >= 0 && (handOver == null || !handOver[down]))
                     down = receiver[down];
                 if (main[up] >= 0)
                     up = main[up];

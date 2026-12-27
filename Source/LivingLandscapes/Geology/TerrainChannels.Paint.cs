@@ -185,7 +185,7 @@ public static partial class TerrainChannels
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, RiverBodies bodies = null, int[] branchFrom = null)
     {
         int n = height.Length;
         var best = new float[n];
@@ -216,7 +216,19 @@ public static partial class TerrainChannels
                 system.Seep[c] = true;
                 continue;
             }
-            int cx = c % sizeX, cz = c / sizeX;
+            // A channel cell handed over to the river it lies in (RiverBodies, issue #403) is the river's water: wherever the
+            // river's water reaches, the river's wins. The drawn bank is uneven and only known here, so the narrower channel
+            // is drawn on along its hand-over until the river's water takes over, and a branch back to where it left the river.
+            bool yields = bodies != null && bodies.Bound[c];
+            Lay(c, c % sizeX, c / sizeX, yields);
+            if (yields)
+                LayAlong(c, bodies.Host[c]);
+            if (branchFrom != null && branchFrom[c] >= 0)
+                LayAlong(c, branchFrom[c]);
+        }
+        // The channel cell's water laid as a disc around (cx, cz); a yielding disc loses every cell another channel's water reaches.
+        void Lay(int c, int cx, int cz, bool yields)
+        {
             float half = width[c] * 0.5f;
             int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell);
             for (int dz = -reach; dz <= reach; dz++)
@@ -249,15 +261,25 @@ public static partial class TerrainChannels
                     int i = z * sizeX + x;
                     // A cell takes the water of the channel cell it lies nearest to across the channel (distance over
                     // the channel's own edge): a centre-line cell always keeps its own, never-rising level, and a
-                    // river keeps the cells within its width against a creek joining it.
-                    if (t < ownerT[i] || (t == ownerT[i] && filled[c] < filled[owner[i]]))
+                    // river keeps the cells within its width against a creek joining it. A yielding disc counts as
+                    // farther than any other channel's edge.
+                    float rank = yields ? 1f + t : t;
+                    if (rank < ownerT[i] || (rank == ownerT[i] && filled[c] < filled[owner[i]]))
                     {
                         best[i] = d;
                         owner[i] = c;
-                        ownerT[i] = t;
+                        ownerT[i] = rank;
                     }
                 }
             }
+        }
+        // The channel cell's water laid along the straight line from it towards another cell (not that cell itself), yielding.
+        void LayAlong(int c, int to)
+        {
+            int cx = c % sizeX, cz = c / sizeX, dx = to % sizeX - cx, dz = to / sizeX - cz;
+            int steps = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz));
+            for (int s = 1; s < steps; s++)
+                Lay(c, cx + Mathf.RoundToInt(dx * (float)s / steps), cz + Mathf.RoundToInt(dz * (float)s / steps), true);
         }
         // A single cell of water touching no other water is not a channel: bank noise and the bank-height test leave such specks
         // along the edge. The channel's own centre line keeps its cells.

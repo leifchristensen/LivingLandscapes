@@ -105,115 +105,6 @@ public static class PrescribedCourse
     }
 
     /// <summary>
-    /// Brings the ground beside a course down to the course's own level across the river's width (issue #403). Water flows
-    /// downhill at its surface, and a river's surface is level across its width: a tributary reaches the river's level at the
-    /// river's bank. <see cref="CutDownhill"/> cuts only the line the course runs along; the river is drawn as wide as its water
-    /// makes it, so without this the surface water is routed on stays at the height of the land inside the river, and a stream
-    /// crossing it is left standing above the river it lies in.
-    /// <para>
-    /// A cell whose centre lies within <paramref name="halfWidth"/> plus <see cref="ChannelReach.HalfCell"/> of a course cell is
-    /// lowered to the level of the course cell nearest to it
-    /// (the cross-section it lies in), plus <paramref name="tilt"/> per cell of distance. The course stays the lowest line of
-    /// its river: a cell that touches the course is no lower than any course cell it touches, so the river's own water has no
-    /// lower way beside its course. Course cells keep their own level (their fall along the course is
-    /// <see cref="CutDownhill"/>'s). Small hollows a cut may leave between two cross-sections are the fill's to close, so it
-    /// is run before the fill.
-    /// </para>
-    /// <para>
-    /// Without <paramref name="land"/> heights only go down. With it the surface follows the river both ways: the river's
-    /// deposits raise its course, and a cell inside the river that was brought down to an earlier, lower level comes up again
-    /// with it, as far as the river's level there and never above the land itself (where the land lies below the river's
-    /// level the cell is a hollow, and the fill's). Returns how many cells were changed, down or up.
-    /// </para>
-    /// </summary>
-    /// <param name="receivers">Each course cell's bound receiver, -1 elsewhere (<see cref="PrescribedReceivers"/>).</param>
-    /// <param name="halfWidth">Half the river's drawn width at a course cell (cells); 0 or less: no river there.</param>
-    /// <param name="tilt">Rise of the surface per cell of distance from the course (m per cell), at least 0.</param>
-    /// <param name="land">The land's own height per cell, or null: see above.</param>
-    public static int CutAcrossWidth(float[] ground, int sizeX, int sizeZ, int[] receivers, System.Func<int, float> halfWidth, float tilt,
-        float[] land = null)
-    {
-        int n = receivers.Length;
-        var onCourse = new bool[n];
-        for (int c = 0; c < n; c++)
-        {
-            if (receivers[c] < 0)
-                continue;
-            onCourse[c] = true;
-            onCourse[receivers[c]] = true;
-        }
-        // The nearest course cell that reaches each cell, and its level (of two equally near, the higher).
-        float[] distance = null, level = null;
-        for (int c = 0; c < n; c++)
-        {
-            if (!onCourse[c])
-                continue;
-            float half = halfWidth(c);
-            if (!(half > 0f))
-                continue;
-            float edge = half + ChannelReach.HalfCell;
-            int reach = (int)Math.Ceiling(edge), cx = c % sizeX, cz = c / sizeX;
-            for (int dz = -reach; dz <= reach; dz++)
-            {
-                for (int dx = -reach; dx <= reach; dx++)
-                {
-                    int x = cx + dx, z = cz + dz;
-                    if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
-                        continue;
-                    int i = z * sizeX + x;
-                    if (onCourse[i])
-                        continue;
-                    float r = MathF.Sqrt(dx * dx + dz * dz);
-                    if (r >= edge)
-                        continue;
-                    if (distance == null)
-                    {
-                        distance = new float[n];
-                        level = new float[n];
-                        for (int k = 0; k < n; k++)
-                            distance[k] = float.PositiveInfinity;
-                    }
-                    if (r < distance[i] || (r == distance[i] && ground[c] > level[i]))
-                    {
-                        distance[i] = r;
-                        level[i] = ground[c];
-                    }
-                }
-            }
-        }
-        if (distance == null)
-            return 0;
-        int changed = 0;
-        for (int i = 0; i < n; i++)
-        {
-            if (float.IsPositiveInfinity(distance[i]))
-                continue;
-            float from = level[i];
-            // A cell that touches the course is no lower than any course cell it touches.
-            int x = i % sizeX, z = i / sizeX;
-            for (int dz = -1; dz <= 1; dz++)
-            {
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int nx = x + dx, nz = z + dz;
-                    if (nx < 0 || nz < 0 || nx >= sizeX || nz >= sizeZ)
-                        continue;
-                    int nb = nz * sizeX + nx;
-                    if (onCourse[nb] && ground[nb] > from)
-                        from = ground[nb];
-                }
-            }
-            float target = from + tilt * distance[i];
-            if (target < ground[i] || (land != null && target > ground[i] && land[i] >= target))
-            {
-                ground[i] = target;
-                changed++;
-            }
-        }
-        return changed;
-    }
-
-    /// <summary>
     /// The receiver each course cell is bound to: the next cell along its leg (-1 elsewhere). <paramref name="legs"/> are cell paths
     /// in flow order, the exit leg first: where legs share a cell, the leg listed first decides (the way toward the exit), so
     /// tributaries join the exit river by construction. A leg that returns to a cell it already passed drops the loop in between
@@ -478,7 +369,7 @@ public static class ChannelReach
 {
     /// <summary>
     /// Half a cell: a cell lies within a reach when its centre is closer than the reach plus this, so the cell the reach ends
-    /// in counts. One figure for the routing surface (<see cref="PrescribedCourse.CutAcrossWidth"/>), the drawing step and
+    /// in counts. One figure for the bodies of water the water is routed on (<see cref="RiverBodies"/>), the drawing step and
     /// <see cref="Hosts"/>.
     /// </summary>
     public const float HalfCell = 0.5f;

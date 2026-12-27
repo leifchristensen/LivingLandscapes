@@ -134,43 +134,6 @@ public static partial class TerrainChannels
         /// <summary>The cell each course cell drains to (-1: not on a course, or the last cell).</summary>
         public int[] Receivers { get; private set; }
 
-        /// <summary>
-        /// How far the river reaches to either side of each course cell as the last round drew it (cells): half its width with
-        /// its bank's unevenness, the reach the drawing step digs to (<see cref="DrawnReach"/>). Null until a round has given
-        /// the river its width.
-        /// </summary>
-        public float[] Reach;
-
-        /// <summary>
-        /// The river's drawn reach from the round's channel widths and bank unevenness (see <see cref="Reach"/>); none where
-        /// no water runs, or where the course has come to a cell the round did not yet know as channel (its bends grew).
-        /// </summary>
-        public void TakeWidths(float[] width, float[] bankAmplitude, bool[] moving)
-        {
-            Reach ??= new float[cellCount];
-            foreach (IReadOnlyList<int> leg in Legs)
-            {
-                foreach (int c in leg)
-                    Reach[c] = moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f;
-            }
-        }
-
-        /// <summary>
-        /// Brings the routing surface beside the course down to the river's level across its drawn reach
-        /// (<see cref="PrescribedCourse.CutAcrossWidth"/>, issue #403); nothing before a round has given the river its width.
-        /// Across the river the surface rises from the course by the larger of the least fall the course has along itself
-        /// (<see cref="Fall"/>) and the fall level ground is given (<paramref name="levelGroundFall"/>). Where the land makes
-        /// the course fall faster than that, the surface beside it falls downstream faster than towards it, and water inside
-        /// the river's width runs along the river before it reaches the line (architect review of pull request 414).
-        /// </summary>
-        /// <param name="land">The land's own height per cell (the surface follows the river's level up as well as down, never
-        /// above the land), or null to lower only.</param>
-        public int CutAcrossWidth(float[] filled, int sizeX, int sizeZ, float levelGroundFall, float[] land = null)
-        {
-            float[] reach = Reach;
-            return reach == null ? 0 : PrescribedCourse.CutAcrossWidth(filled, sizeX, sizeZ, Receivers, c => reach[c], Mathf.Max(levelGroundFall, Fall), land);
-        }
-
         /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
         public bool[] Cells(int cellCount)
         {
@@ -418,7 +381,7 @@ public static partial class TerrainChannels
         for (int round = 0; round < 4; round++)
         {
             Route(filled, receiver, inflow, worldSource, runoff, threshold, null, mapSpread, sizeX, sizeZ, p,
-                out _, out _, out _, out _, out _, out float[] carried, out _, round == 0 ? 0f : loss, scale, null, runoffAt);
+                out _, out _, out _, out _, out _, out float[] carried, out _, null, round == 0 ? 0f : loss, scale, null, runoffAt);
             float largest = 1f;
             foreach (float q in carried)
                 largest = Mathf.Max(largest, q);
@@ -585,18 +548,32 @@ public static partial class TerrainChannels
     /// <summary>
     /// Fills hollows of the (changed) surface toward their spill levels and returns the steepest-descent receivers, outlets
     /// draining off the map: at first, and again after meanders or distributaries were carved into it.
+    /// <para>
+    /// With <paramref name="bodies"/> (issue #403, owner 2026-12-27) a river is one body of water across its width: the surface
+    /// inside each channel's water is cut down to that channel's level before the fill, so the ground beside a river sees the
+    /// river's level, and after the fill each such cell takes the level exactly and hands its water straight to the channel
+    /// cell it lies with (<see cref="RiverBodies"/>). A cell an earlier round cut down comes back up to the ground first
+    /// (<paramref name="cut"/>, <paramref name="land"/>), so nothing stays lowered where no river lies any more.
+    /// </para>
     /// </summary>
     private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null,
-        float[] land = null)
+        float[] land = null, RiverBodies bodies = null, bool[] cut = null)
     {
-        // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
-        // The river is as wide as the last round drew it, and its surface is level across that width: the surface beside the
-        // course comes down with it, so a tributary reaches the river's level at its bank (issue #403).
-        if (worldCourse != null)
+        if (cut != null && land != null)
         {
-            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
-            worldCourse.CutAcrossWidth(filled, sizeX, sizeZ, p.fillGradient, land);
+            for (int i = 0; i < cut.Length; i++)
+            {
+                if (!cut[i])
+                    continue;
+                if (filled[i] < land[i])
+                    filled[i] = land[i];
+                cut[i] = false;
+            }
         }
+        // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
+        if (worldCourse != null)
+            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
+        bodies?.Level(filled, null, cut);
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
         if (worldCourse != null)
@@ -610,6 +587,7 @@ public static partial class TerrainChannels
             else if (worldCourse != null && worldCourse.Receivers[i] >= 0)
                 receiver[i] = worldCourse.Receivers[i];
         }
+        bodies?.Bind(filled, receiver, null, cut);
         return receiver;
     }
 }

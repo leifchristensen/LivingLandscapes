@@ -27,13 +27,14 @@ public static partial class TerrainChannels
     /// </summary>
     private static float[] Route(float[] filled, int[] receiver, float[] inflow, bool[] worldSource, float runoff, float threshold,
         float[] spread, float mapSpread, int sizeX, int sizeZ, TerrainChannelSettings p,
-        out bool[] world, out int[] secondary, out float[] secondaryShare, out int[] branchFrom, out int splits, out float[] water, out Vector2[] momentum, float loss = 0f, float scale = 1f, float[] lakeLoss = null, float[] runoffAt = null)
+        out bool[] world, out int[] secondary, out float[] secondaryShare, out int[] branchFrom, out int splits, out float[] water, out Vector2[] momentum, RiverBodies bodies = null, float loss = 0f, float scale = 1f, float[] lakeLoss = null, float[] runoffAt = null)
     {
         int n = filled.Length;
         var order = new int[n];
         for (int i = 0; i < n; i++)
             order[i] = i;
-        System.Array.Sort(order, (a, b) => filled[b].CompareTo(filled[a]));
+        // Highest first; a cell handed over to the river it lies in has exactly that river's height, and is done before it.
+        System.Array.Sort(order, (a, b) => RiverBodies.HighestFirst(filled, bodies, a, b));
         var discharge = new float[n];
         water = new float[n];
         world = new bool[n];
@@ -79,7 +80,7 @@ public static partial class TerrainChannels
             float share = 0f;
             int second = -1;
             if (p.tolerantRouting && discharge[c] * 0.5f >= threshold)
-                second = TolerantWay(filled, c, r, momentum[c], discharge[c] * scale, filled[c] - baseLevel[c], sizeX, sizeZ, p, out share);
+                second = TolerantWay(filled, c, r, momentum[c], discharge[c] * scale, filled[c] - baseLevel[c], sizeX, sizeZ, p, out share, bodies);
             // A rejected split gives its share back to the main way, so no water is lost. Both ways must stay channels: a
             // remainder below the threshold would leave the main way's channel ending on land.
             if (second >= 0 && !BothChannels(discharge[c], share, threshold))
@@ -90,7 +91,7 @@ public static partial class TerrainChannels
             if (second < 0 && discharge[c] * 0.5f >= threshold)
             {
                 float factor = spread != null && spread[c] > 0f ? spread[c] : mapSpread;
-                second = SecondWay(filled, c, r, sizeX, sizeZ, out float main, out float other);
+                second = SecondWay(filled, c, r, sizeX, sizeZ, out float main, out float other, bodies);
                 if (second >= 0)
                 {
                     float e = p.spreadExponent / Mathf.Max(factor, 0.1f);
@@ -117,7 +118,9 @@ public static partial class TerrainChannels
             }
             discharge[r] += discharge[c] * (1f - share);
             water[r] += water[c] * (1f - share);
-            momentum[r] += Hydraulics.Step(c, r, sizeX) * (discharge[c] * (1f - share));
+            // Water handed over to the river it lies in keeps the direction it arrived with (issue #403).
+            Vector2 heading = bodies != null && bodies.Bound[c] && momentum[c] != Vector2.zero ? momentum[c].normalized : Hydraulics.Step(c, r, sizeX);
+            momentum[r] += heading * (discharge[c] * (1f - share));
             world[r] |= world[c];
         }
         return discharge;
@@ -134,7 +137,7 @@ public static partial class TerrainChannels
     /// the share of the water it takes by Manning conveyance against the steepest way; -1 if none.
     /// </summary>
     private static int TolerantWay(float[] h, int c, int primary, Vector2 momentum, float q, float aboveBase, int sizeX, int sizeZ,
-        TerrainChannelSettings p, out float share)
+        TerrainChannelSettings p, out float share, RiverBodies bodies = null)
     {
         share = 0f;
         // P3 depth; coefficient applied in float as before (#262 rounding).
@@ -159,26 +162,19 @@ public static partial class TerrainChannels
         float mainK = Conveyance(primary, Hydraulics.Step(c, primary, sizeX) == Vector2.zero ? 1f : new Vector2(primary % sizeX - cx, primary / sizeX - cz).magnitude);
         int best = -1;
         float bestK = 0f;
-        for (int dz = -1; dz <= 1; dz++)
+        foreach (int j in WaysOut(c, sizeX, sizeZ, bodies))
         {
-            for (int dx = -1; dx <= 1; dx++)
+            if (j == primary || h[j] >= h[c] || h[j] - h[primary] > tolerance)
+                continue;
+            var step = new Vector2(j % sizeX - cx, j / sizeX - cz);
+            float run = step.magnitude;
+            if (Vector2.Dot(step / run, heading) < cone)
+                continue;
+            float k = Conveyance(j, run);
+            if (k > bestK)
             {
-                int x = cx + dx, z = cz + dz;
-                if ((dx == 0 && dz == 0) || x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
-                    continue;
-                int j = z * sizeX + x;
-                if (j == primary || h[j] >= h[c] || h[j] - h[primary] > tolerance)
-                    continue;
-                var step = new Vector2(dx, dz);
-                float run = step.magnitude;
-                if (Vector2.Dot(step / run, heading) < cone)
-                    continue;
-                float k = Conveyance(j, run);
-                if (k > bestK)
-                {
-                    bestK = k;
-                    best = j;
-                }
+                bestK = k;
+                best = j;
             }
         }
         if (best < 0 || mainK + bestK <= 0f)
@@ -188,31 +184,49 @@ public static partial class TerrainChannels
     }
 
     /// <summary>The steepest downhill neighbour at least 90 degrees from the main way, with both slopes; -1 if none.</summary>
-    private static int SecondWay(float[] h, int c, int primary, int sizeX, int sizeZ, out float mainSlope, out float slope)
+    private static int SecondWay(float[] h, int c, int primary, int sizeX, int sizeZ, out float mainSlope, out float slope, RiverBodies bodies = null)
     {
         int cx = c % sizeX, cz = c / sizeX;
         var toPrimary = new Vector2(primary % sizeX - cx, primary / sizeX - cz);
         mainSlope = (h[c] - h[primary]) / toPrimary.magnitude;
         slope = 0f;
         int best = -1;
+        foreach (int nb in WaysOut(c, sizeX, sizeZ, bodies))
+        {
+            int dx = nb % sizeX - cx, dz = nb / sizeX - cz;
+            if (Vector2.Dot(new Vector2(dx, dz), toPrimary) > 0f)
+                continue;
+            float s = (h[c] - h[nb]) / Mathf.Sqrt(dx * dx + dz * dz);
+            if (s > slope)
+            {
+                slope = s;
+                best = nb;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Where the water at <paramref name="c"/> could take a second way (issue #403, owner 2026-12-27: a river divides at its
+    /// bank). A river is one body of water across its width, so its water can leave it only at the edge of that body: the
+    /// cells next to <paramref name="c"/> or next to a cell that hands its water to it, not themselves in its body
+    /// (<see cref="RiverBodies.WaysOut"/>). A channel with no body has its eight neighbours, in the order they were always tried.
+    /// </summary>
+    private static IReadOnlyList<int> WaysOut(int c, int sizeX, int sizeZ, RiverBodies bodies)
+    {
+        if (bodies != null)
+            return bodies.WaysOut(c);
+        var ways = new List<int>(8);
+        int cx = c % sizeX, cz = c / sizeX;
         for (int dz = -1; dz <= 1; dz++)
         {
             for (int dx = -1; dx <= 1; dx++)
             {
                 int x = cx + dx, z = cz + dz;
-                if ((dx == 0 && dz == 0) || x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
-                    continue;
-                if (Vector2.Dot(new Vector2(dx, dz), toPrimary) > 0f)
-                    continue;
-                int nb = z * sizeX + x;
-                float s = (h[c] - h[nb]) / Mathf.Sqrt(dx * dx + dz * dz);
-                if (s > slope)
-                {
-                    slope = s;
-                    best = nb;
-                }
+                if ((dx != 0 || dz != 0) && x >= 0 && z >= 0 && x < sizeX && z < sizeZ)
+                    ways.Add(z * sizeX + x);
             }
         }
-        return best;
+        return ways;
     }
 }
