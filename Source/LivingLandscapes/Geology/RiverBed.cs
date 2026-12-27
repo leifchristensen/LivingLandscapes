@@ -514,7 +514,14 @@ public sealed class RiverBodies
             if (host[i] >= 0)
                 held.Add(i);
         }
-        held.Sort((a, b) => depth[a] != depth[b] ? depth[a].CompareTo(depth[b]) : a.CompareTo(b));
+        // Of the cells one host holds, the nearer first: a cell is in the body only through the cell next to it towards its host.
+        held.Sort((a, b) =>
+        {
+            if (depth[a] != depth[b])
+                return depth[a].CompareTo(depth[b]);
+            int da = Far(a, host[a]), db = Far(b, host[b]);
+            return da != db ? da.CompareTo(db) : a.CompareTo(b);
+        });
         hostsFirst = held.ToArray();
     }
 
@@ -552,7 +559,10 @@ public sealed class RiverBodies
         foreach (int i in hostsFirst)
         {
             int h = Host[i];
-            Bound[i] = ground[i] >= ground[h] && (keep == null || !keep(i));
+            // In the body: not below the river, and joined to it: the cell next to it towards its host is the host or in the body.
+            // Ground beyond a low that drains another way is not the river's, however near its line it lies.
+            int towards = Towards(i, h);
+            Bound[i] = ground[i] >= ground[h] && (towards == h || Bound[towards]) && (keep == null || !keep(i));
             Rank[i] = 0;
             River[i] = i;
             if (!Bound[i])
@@ -629,6 +639,24 @@ public sealed class RiverBodies
 
     /// <summary>The stream a cell belongs to; a cell on no stream is its own.</summary>
     private int StreamOf(int cell) => stream != null && stream[cell] >= 0 ? stream[cell] : -2 - cell;
+
+    /// <summary>Squared distance in cells between two cells.</summary>
+    private int Far(int a, int b)
+    {
+        int dx = a % sizeX - b % sizeX, dz = a / sizeX - b / sizeX;
+        return dx * dx + dz * dz;
+    }
+
+    /// <summary>The neighbour of <paramref name="from"/> on the straight line towards <paramref name="to"/>.</summary>
+    private int Towards(int from, int to)
+    {
+        int dx = to % sizeX - from % sizeX, dz = to / sizeX - from / sizeX;
+        int longest = Math.Max(Math.Abs(dx), Math.Abs(dz));
+        if (longest <= 1)
+            return to;
+        int sx = (int)Math.Round(dx / (double)longest, MidpointRounding.AwayFromZero), sz = (int)Math.Round(dz / (double)longest, MidpointRounding.AwayFromZero);
+        return (from / sizeX + sz) * sizeX + from % sizeX + sx;
+    }
 
     private bool Next(int a, int b) => Math.Abs(a % sizeX - b % sizeX) <= 1 && Math.Abs(a / sizeX - b / sizeX) <= 1;
 

@@ -325,6 +325,45 @@ public static partial class TerrainChannels
             $"{steps.Count} channels are handed over to a wider river at its bank; step down to the river's level at the bank: median {Middle(steps, 0.5f):F2} m, nine in ten under {Middle(steps, 0.9f):F2} m, highest {Middle(steps, 1f):F2} m, {steps.Count(s => s > CountedStep)} over {CountedStep:F1} m; angle to the river at the bank: median {Middle(atBank, 0.5f):F0} degrees{worst}{counts}");
     }
 
+    /// <summary>
+    /// Report only (issue #403, owner 2026-12-27: a river divides at its bank): the places where the final routing divides a
+    /// channel's water, how many of them leave over the bank of a river with a body (the second way is no neighbour of the
+    /// dividing cell), and for those the drop from the river's level to the ground it leaves onto, against the river's depth
+    /// there, and the share of the water that leaves. Changes nothing.
+    /// </summary>
+    private static string DivisionReport(List<int> cells, int[] secondary, float[] secondaryShare, float[] filled, float[] depth, int sizeX)
+    {
+        int all = 0;
+        var drops = new List<float>();
+        var depths = new List<float>();
+        var shares = new List<float>();
+        var runs = new List<float>();
+        foreach (int c in cells)
+        {
+            int s = secondary[c];
+            if (s < 0)
+                continue;
+            all++;
+            int dx = s % sizeX - c % sizeX, dz = s / sizeX - c / sizeX;
+            if (Mathf.Abs(dx) <= 1 && Mathf.Abs(dz) <= 1)
+                continue;
+            drops.Add(filled[c] - filled[s]);
+            depths.Add(depth[c]);
+            shares.Add(secondaryShare[c]);
+            runs.Add(Mathf.Sqrt(dx * dx + dz * dz));
+        }
+        if (drops.Count == 0)
+            return FormattableString.Invariant($"{all} divisions, none over the bank of a river wider than its line");
+        float Middle(List<float> v, float share)
+        {
+            var sorted = new List<float>(v);
+            sorted.Sort();
+            return sorted[Mathf.Min(sorted.Count - 1, (int)(sorted.Count * share))];
+        }
+        return FormattableString.Invariant(
+            $"{all} divisions, {drops.Count} over the bank of a river wider than its line; there the ground outside lies below the river's level by: median {Middle(drops, 0.5f):F3} m, one in ten under {Middle(drops, 0.1f):F3} m, most {Middle(drops, 1f):F2} m; the river's depth there: median {Middle(depths, 0.5f):F2} m; share of the water that leaves: median {Middle(shares, 0.5f):P0}, most {Middle(shares, 1f):P0}; distance from the river's line to the way out: median {Middle(runs, 0.5f):F0} cells");
+    }
+
     /// <summary>The cell <paramref name="steps"/> main-donor steps upstream of <paramref name="c"/> (fewer where the river rises sooner); <paramref name="taken"/> says how many.</summary>
     private static int StepUp(int[] mainDonor, int c, int steps, out int taken)
     {

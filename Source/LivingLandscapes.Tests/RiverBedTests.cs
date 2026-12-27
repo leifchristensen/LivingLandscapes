@@ -462,6 +462,26 @@ public class ChannelTreeTests
     }
 
     [Fact]
+    public void GroundBeyondALowIsNotInTheRiversBody()
+    {
+        RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
+        // Next to the river at x = 2 the ground lies below the river: the cells beyond it, though within reach, are cut off.
+        int low = 4 * 11 + 2, beyond = 3 * 11 + 2, farther = 2 * 11 + 2;
+        ground[low] = 1f;
+        receiver[low] = 4 * 11 + 1;
+        receiver[beyond] = low;
+        bodies.Level(ground);
+        bodies.Bind(ground, receiver);
+        Assert.False(bodies.Bound[low]);
+        Assert.False(bodies.Bound[beyond]);
+        Assert.False(bodies.Bound[farther]);
+        Assert.Equal(low, receiver[beyond]);
+        // The other bank is untouched by it.
+        Assert.True(bodies.Bound[6 * 11 + 2]);
+        Assert.True(bodies.Bound[7 * 11 + 2]);
+    }
+
+    [Fact]
     public void ABoundCellIsWorkedBeforeTheCellItHandsTo()
     {
         RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
