@@ -479,7 +479,7 @@ public static class ChannelReach
     /// <summary>
     /// Half a cell: a cell lies within a reach when its centre is closer than the reach plus this, so the cell the reach ends
     /// in counts. One figure for the routing surface (<see cref="PrescribedCourse.CutAcrossWidth"/>), the drawing step and
-    /// <see cref="InsideWider"/>.
+    /// <see cref="Hosts"/>.
     /// </summary>
     public const float HalfCell = 0.5f;
 
@@ -508,16 +508,18 @@ public static class ChannelReach
     }
 
     /// <summary>
-    /// The wider river each channel cell lies inside (issue #403: a tributary ends at the bank of the river it joins). A
-    /// channel cell lies inside another stream's water when its centre is closer to one of that stream's cells than that
-    /// cell's <paramref name="reach"/> plus <see cref="HalfCell"/>, and that cell is wider than it: a river's water covers
-    /// the narrower channel, never the other way round. Gives the nearest such cell (of two equally near, the wider), or -1.
-    /// Cells of the same stream never hold each other.
+    /// The channel cell whose water each cell lies in (issue #403: a river is one body of water across its width). A cell
+    /// lies in the water of a channel cell when its centre is closer to it than that cell's <paramref name="reach"/> plus
+    /// <see cref="HalfCell"/>. A cell that is no channel takes the nearest such cell (of two equally near, the wider). A
+    /// channel cell lies only in the water of a cell of another stream that is wider than it: a river's water covers the
+    /// narrower channel, never the other way round, and cells of one stream never hold each other. -1: in no other water.
     /// </summary>
-    /// <param name="stream">The stream of each channel cell (<see cref="Streams"/>).</param>
+    /// <param name="stream">The stream of each channel cell (<see cref="Streams"/>), -1 off the channels.</param>
     /// <param name="width">Channel width per cell (cells).</param>
     /// <param name="reach">How far a cell's water reaches to either side of it (cells); 0 or less: no water of its own.</param>
-    public static int[] InsideWider(IReadOnlyList<int> cells, int[] stream, float[] width, Func<int, float> reach, int sizeX, int sizeZ)
+    /// <param name="held">Cells that never lie in another's water (a prescribed course, an outlet), or null.</param>
+    public static int[] Hosts(IReadOnlyList<int> cells, int[] stream, float[] width, Func<int, float> reach, int sizeX, int sizeZ,
+        Func<int, bool> held = null)
     {
         int n = stream.Length;
         var host = new int[n];
@@ -539,10 +541,10 @@ public static class ChannelReach
                     if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
                         continue;
                     int i = z * sizeX + x;
-                    if (stream[i] < 0 || stream[i] == stream[c] || !(width[c] > width[i]))
+                    if (i == c || (stream[i] >= 0 && (stream[i] == stream[c] || !(width[c] > width[i]))))
                         continue;
                     float r = MathF.Sqrt(dx * dx + dz * dz);
-                    if (r >= edge)
+                    if (r >= edge || (held != null && held(i)))
                         continue;
                     if (host[i] < 0 || r < distance[i] || (r == distance[i] && width[c] > width[host[i]]))
                     {
@@ -553,5 +555,190 @@ public static class ChannelReach
             }
         }
         return host;
+    }
+}
+
+/// <summary>
+/// The bodies of water of a map's channels (issue #403, owner 2026-12-27): across its width a river's water is level, and
+/// water that reaches a river's width is the river's from there on. A cell in a channel cell's water (<see cref="Host"/>,
+/// from <see cref="ChannelReach.Hosts"/>) is cut down to that cell's level and hands its water straight to it
+/// (<see cref="Bound"/>): no water gathers inside a river's width and no channel begins there. Ground the hollow fill
+/// leaves below the river's level is not in the body: water does not run uphill into a river, and that is where a river
+/// can leave its bed. Pure, no game types.
+/// </summary>
+public sealed class RiverBodies
+{
+    /// <summary>The channel cell whose water each cell lies in, -1 for none.</summary>
+    public int[] Host { get; }
+
+    /// <summary>Whether a cell hands its water straight to its <see cref="Host"/> (<see cref="Bind"/>).</summary>
+    public bool[] Bound { get; }
+
+    /// <summary>How many hand-overs a cell's water takes to reach a cell that hands on to nobody (0 for a cell not bound).</summary>
+    public int[] Rank { get; }
+
+    /// <summary>The cell a bound cell's water reaches at the end of its hand-overs; the cell itself where not bound.</summary>
+    public int[] River { get; }
+
+    private readonly int[] hostsFirst;
+    private readonly int sizeX, sizeZ;
+    private Dictionary<int, List<int>> rims;
+
+    public RiverBodies(int[] host, int sizeX, int sizeZ)
+    {
+        Host = host;
+        this.sizeX = sizeX;
+        this.sizeZ = sizeZ;
+        int n = host.Length;
+        Bound = new bool[n];
+        Rank = new int[n];
+        River = new int[n];
+        // Cells in the order of their distance from the end of their chain of hosts: a host always before the cells it holds.
+        var depth = new int[n];
+        var chain = new List<int>();
+        var held = new List<int>();
+        for (int i = 0; i < n; i++)
+        {
+            River[i] = i;
+            if (host[i] < 0 || depth[i] > 0)
+                continue;
+            chain.Clear();
+            int c = i;
+            while (host[c] >= 0 && depth[c] == 0 && chain.Count <= n)
+            {
+                chain.Add(c);
+                c = host[c];
+            }
+            int d = host[c] >= 0 ? depth[c] : 0;
+            for (int k = chain.Count - 1; k >= 0; k--)
+                depth[chain[k]] = ++d;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            if (host[i] >= 0)
+                held.Add(i);
+        }
+        held.Sort((a, b) => depth[a] != depth[b] ? depth[a].CompareTo(depth[b]) : a.CompareTo(b));
+        hostsFirst = held.ToArray();
+    }
+
+    /// <summary>
+    /// Cuts every cell that lies in a channel cell's water down to that cell's level (never raises), a host before the cells
+    /// it holds. Run before the hollow fill, so the ground beside a river sees the river's level. <paramref name="keep"/>
+    /// names cells whose level is not touched (outlets). Marks the cells it lowers in <paramref name="lowered"/>.
+    /// </summary>
+    public int Level(float[] ground, Func<int, bool> keep = null, bool[] lowered = null)
+    {
+        int changed = 0;
+        foreach (int i in hostsFirst)
+        {
+            if (ground[i] > ground[Host[i]] && (keep == null || !keep(i)))
+            {
+                ground[i] = ground[Host[i]];
+                if (lowered != null)
+                    lowered[i] = true;
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// After the hollow fill: a cell in a channel cell's water that is not below it takes its level exactly and hands its
+    /// water straight to it (<paramref name="receiver"/>); a cell left below it is not in the body and keeps its own way.
+    /// <paramref name="keep"/> names cells whose level and receiver are not touched (outlets, a prescribed course).
+    /// Returns how many cells were bound.
+    /// </summary>
+    public int Bind(float[] ground, int[] receiver, Func<int, bool> keep = null, bool[] lowered = null)
+    {
+        int bound = 0;
+        rims = null;
+        foreach (int i in hostsFirst)
+        {
+            int h = Host[i];
+            Bound[i] = ground[i] >= ground[h] && (keep == null || !keep(i));
+            Rank[i] = 0;
+            River[i] = i;
+            if (!Bound[i])
+                continue;
+            if (ground[i] > ground[h])
+            {
+                ground[i] = ground[h];
+                if (lowered != null)
+                    lowered[i] = true;
+            }
+            receiver[i] = h;
+            Rank[i] = Rank[h] + 1;
+            River[i] = River[h];
+            bound++;
+        }
+        return bound;
+    }
+
+    /// <summary>
+    /// Order for working through cells highest first when a bound cell has exactly its host's height: of two cells of the
+    /// same height, the one with more hand-overs still to make comes first, so a cell is always done before the cell it
+    /// hands its water to. No height is changed.
+    /// </summary>
+    public static int HighestFirst(float[] ground, RiverBodies bodies, int a, int b)
+    {
+        int byHeight = ground[b].CompareTo(ground[a]);
+        return byHeight != 0 || bodies == null ? byHeight : bodies.Rank[b].CompareTo(bodies.Rank[a]);
+    }
+
+    /// <summary>
+    /// The cells where the water of the river at <paramref name="c"/> can leave its body: the cells next to <paramref name="c"/>
+    /// or next to a cell bound to it, that are not themselves in its body. For a channel cell with no body these are its
+    /// eight neighbours.
+    /// </summary>
+    public IReadOnlyList<int> WaysOut(int c)
+    {
+        if (rims == null)
+        {
+            rims = new Dictionary<int, List<int>>();
+            var seenFor = new int[Host.Length];
+            for (int i = 0; i < seenFor.Length; i++)
+                seenFor[i] = -1;
+            foreach (int i in hostsFirst)
+            {
+                if (!Bound[i])
+                    continue;
+                int river = River[i];
+                Around(i, j =>
+                {
+                    if (j == river || (Bound[j] && River[j] == river) || seenFor[j] == river || Next(j, river))
+                        return;
+                    seenFor[j] = river;
+                    if (!rims.TryGetValue(river, out List<int> rim))
+                        rims[river] = rim = new List<int>();
+                    rim.Add(j);
+                });
+            }
+        }
+        var ways = new List<int>(8);
+        Around(c, j =>
+        {
+            if (!(Bound[j] && River[j] == c))
+                ways.Add(j);
+        });
+        if (rims.TryGetValue(c, out List<int> more))
+            ways.AddRange(more);
+        return ways;
+    }
+
+    private bool Next(int a, int b) => Math.Abs(a % sizeX - b % sizeX) <= 1 && Math.Abs(a / sizeX - b / sizeX) <= 1;
+
+    private void Around(int c, Action<int> visit)
+    {
+        int cx = c % sizeX, cz = c / sizeX;
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int x = cx + dx, z = cz + dz;
+                if ((dx != 0 || dz != 0) && x >= 0 && z >= 0 && x < sizeX && z < sizeZ)
+                    visit(z * sizeX + x);
+            }
+        }
     }
 }

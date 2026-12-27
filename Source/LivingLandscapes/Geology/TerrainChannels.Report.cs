@@ -273,7 +273,7 @@ public static partial class TerrainChannels
 
     /// <summary>
     /// Report only (issue #403, owner 2026-12-26: the junction is at the bank): where a tributary reaches a wider river, how
-    /// many cells of its own channel lie inside the river's water (<see cref="ChannelReach.InsideWider"/>) before the routing
+    /// many cells of its own channel lie inside the river's water (<see cref="ChannelReach.Hosts"/>) before the routing
     /// joins it to another channel's line, how high the routing surface stands at the bank (the tributary's last cell outside
     /// the river) above the river's line where it enters, and the angle it arrives at, read at the bank and read where the
     /// junction laws read it today (its last cell). Changes nothing.
@@ -282,7 +282,7 @@ public static partial class TerrainChannels
         float[] filled, Vector2[] direction, int sizeX, int sizeZ)
     {
         int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.InsideWider(cells, stream, width, c => moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f, sizeX, sizeZ);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f, sizeX, sizeZ);
         var steps = new List<float>();
         var inside = new List<float>();
         var atBank = new List<float>();
