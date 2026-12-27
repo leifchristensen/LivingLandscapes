@@ -127,6 +127,10 @@ public static partial class TerrainChannels
         // The unevenness of the channels' width and depth, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var depthNoise = new Perlin(1.0 / p.depthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        // The width and the bank's unevenness each channel cell was given first in this round (NaN: none yet): they hold until the
+        // round ends, so the map is drawn with the widths its water was routed on (owner 2026-12-28).
+        var heldWidth = new float[n];
+        var heldBank = new float[n];
         // Stages 2 and 3 once: the water routed over the surface as it stands, its channels, their widths and depths.
         // False when no water gathers into a channel.
         bool Network()
@@ -186,6 +190,21 @@ public static partial class TerrainChannels
             }
             // Below a junction the channel carries both arms' water: it is not narrower than its widest arm (#220).
             Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax);
+            foreach (int c in cells)
+            {
+                if (!moving[c])
+                    continue;
+                if (float.IsNaN(heldWidth[c]))
+                {
+                    heldWidth[c] = width[c];
+                    heldBank[c] = bankAmplitude[c];
+                    continue;
+                }
+                // The same water over the held width: its power per unit width follows.
+                power[c] *= Mathf.Max(width[c], 1f) / Mathf.Max(heldWidth[c], 1f);
+                width[c] = heldWidth[c];
+                bankAmplitude[c] = heldBank[c];
+            }
             return true;
         }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the surface there is
@@ -229,6 +248,8 @@ public static partial class TerrainChannels
         }
         for (int pass = 0; pass < passes; pass++)
         {
+            for (int i = 0; i < n; i++)
+                heldWidth[i] = float.NaN;
             if (!Network())
                 return system;
             // The water is routed on the widths it is drawn with (owner 2026-12-28): the bodies follow the widths and the water is
