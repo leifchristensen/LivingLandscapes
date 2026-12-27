@@ -453,9 +453,10 @@ public static class ChannelReach
 /// The bodies of water of a map's channels (issue #403, owner 2026-12-27): across its width a river's water is level, and
 /// water that reaches a river's width is the river's from there on. A cell in a channel cell's water (<see cref="Host"/>,
 /// from <see cref="ChannelReach.Hosts"/>) is cut down to that cell's level and hands its water straight to it
-/// (<see cref="Bound"/>): no water gathers inside a river's width and no channel begins there. Ground the hollow fill
-/// leaves below the river's level is not in the body: water does not run uphill into a river, and that is where a river
-/// can leave its bed. Pure, no game types.
+/// (<see cref="Bound"/>): no water gathers inside a river's width and no channel begins there. Ground inside the width
+/// that lies below the river's level is the river's bed there, under water at the river's level. A lower channel is not:
+/// water does not run uphill into a river. A river leaves its bed at the edge of its body (<see cref="WaysOut"/>).
+/// Pure, no game types.
 /// </summary>
 public sealed class RiverBodies
 {
@@ -547,31 +548,31 @@ public sealed class RiverBodies
     }
 
     /// <summary>
-    /// After the hollow fill: a cell in a channel cell's water that is not below it takes its level exactly and hands its
-    /// water straight to it (<paramref name="receiver"/>); a cell left below it is not in the body and keeps its own way.
-    /// <paramref name="keep"/> names cells whose level and receiver are not touched (outlets, a prescribed course).
-    /// Returns how many cells were bound.
+    /// After the hollow fill: a cell in a channel cell's water takes its level exactly (cut down to it, or under water up to
+    /// it where the ground lies lower) and hands its water straight to it (<paramref name="receiver"/>). Not a channel cell
+    /// that lies below it (water does not run uphill into a river), nor a cell cut off from it: a cell is in the body only
+    /// through the cell next to it towards its host. <paramref name="keep"/> names cells whose level and receiver are not
+    /// touched. Marks the cells whose level it changes in <paramref name="changed"/>. Returns how many cells were bound.
     /// </summary>
-    public int Bind(float[] ground, int[] receiver, Func<int, bool> keep = null, bool[] lowered = null)
+    public int Bind(float[] ground, int[] receiver, Func<int, bool> keep = null, bool[] changed = null)
     {
         int bound = 0;
         rims = null;
         foreach (int i in hostsFirst)
         {
             int h = Host[i];
-            // In the body: not below the river, and joined to it: the cell next to it towards its host is the host or in the body.
-            // Ground beyond a low that drains another way is not the river's, however near its line it lies.
             int towards = Towards(i, h);
-            Bound[i] = ground[i] >= ground[h] && (towards == h || Bound[towards]) && (keep == null || !keep(i));
+            bool lowerChannel = stream != null && stream[i] >= 0 && ground[i] < ground[h];
+            Bound[i] = !lowerChannel && (towards == h || Bound[towards]) && (keep == null || !keep(i));
             Rank[i] = 0;
             River[i] = i;
             if (!Bound[i])
                 continue;
-            if (ground[i] > ground[h])
+            if (ground[i] != ground[h])
             {
                 ground[i] = ground[h];
-                if (lowered != null)
-                    lowered[i] = true;
+                if (changed != null)
+                    changed[i] = true;
             }
             receiver[i] = h;
             Rank[i] = Rank[h] + 1;

@@ -448,37 +448,40 @@ public class ChannelTreeTests
     }
 
     [Fact]
-    public void GroundBelowTheRiversLevelIsNotInItsBody()
+    public void GroundBelowTheRiversLevelInsideItsWidthIsUnderTheRiversWater()
     {
         RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
         int low = 3 * 11 + 2;
         ground[low] = 1f;
         receiver[low] = 2 * 11 + 2;
         bodies.Level(ground);
-        bodies.Bind(ground, receiver);
         Assert.Equal(1f, ground[low]);
-        Assert.Equal(2 * 11 + 2, receiver[low]);
-        Assert.False(bodies.Bound[low]);
+        bodies.Bind(ground, receiver);
+        // The river's bed there: the water stands at the river's level over it, and it is the river's water.
+        Assert.Equal(ground[5 * 11 + 2], ground[low]);
+        Assert.Equal(5 * 11 + 2, receiver[low]);
+        Assert.True(bodies.Bound[low]);
     }
 
     [Fact]
-    public void GroundBeyondALowIsNotInTheRiversBody()
+    public void AChannelBelowTheRiversLevelIsNotInItsBodyNorTheGroundBeyondIt()
     {
         RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
-        // Next to the river at x = 2 the ground lies below the river: the cells beyond it, though within reach, are cut off.
-        int low = 4 * 11 + 2, beyond = 3 * 11 + 2, farther = 2 * 11 + 2;
+        // The tributary's cell next to the river at x = 5 lies below the river: water does not run uphill into a river, and
+        // the tributary's cells beyond it, though within reach, are cut off from the river.
+        int low = 6 * 11 + 5, beyond = 7 * 11 + 5, farther = 8 * 11 + 5;
         ground[low] = 1f;
-        receiver[low] = 4 * 11 + 1;
-        receiver[beyond] = low;
+        receiver[low] = 6 * 11 + 4;
         bodies.Level(ground);
         bodies.Bind(ground, receiver);
         Assert.False(bodies.Bound[low]);
+        Assert.Equal(1f, ground[low]);
+        Assert.Equal(6 * 11 + 4, receiver[low]);
         Assert.False(bodies.Bound[beyond]);
         Assert.False(bodies.Bound[farther]);
-        Assert.Equal(low, receiver[beyond]);
         // The other bank is untouched by it.
-        Assert.True(bodies.Bound[6 * 11 + 2]);
-        Assert.True(bodies.Bound[7 * 11 + 2]);
+        Assert.True(bodies.Bound[4 * 11 + 5]);
+        Assert.True(bodies.Bound[3 * 11 + 5]);
     }
 
     [Fact]

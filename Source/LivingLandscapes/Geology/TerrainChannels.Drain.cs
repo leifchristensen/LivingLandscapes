@@ -552,8 +552,9 @@ public static partial class TerrainChannels
     /// With <paramref name="bodies"/> (issue #403, owner 2026-12-27) a river is one body of water across its width: the surface
     /// inside each channel's water is cut down to that channel's level before the fill, so the ground beside a river sees the
     /// river's level, and after the fill each such cell takes the level exactly and hands its water straight to the channel
-    /// cell it lies with (<see cref="RiverBodies"/>). A cell an earlier round cut down comes back up to the ground first
-    /// (<paramref name="cut"/>, <paramref name="land"/>), so nothing stays lowered where no river lies any more.
+    /// cell it lies with (<see cref="RiverBodies"/>). A cell whose level an earlier round set to a river's goes back to the
+    /// ground first (<paramref name="cut"/>, <paramref name="land"/>) and is filled again from there, so nothing keeps a
+    /// river's level where no river lies any more.
     /// </para>
     /// </summary>
     private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null,
@@ -565,8 +566,7 @@ public static partial class TerrainChannels
             {
                 if (!cut[i])
                     continue;
-                if (filled[i] < land[i])
-                    filled[i] = land[i];
+                filled[i] = land[i];
                 cut[i] = false;
             }
         }
