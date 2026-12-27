@@ -526,10 +526,9 @@ public sealed class RiverBodies
     /// river's bed there). In the body: a cell in a channel cell's water (<see cref="Host"/>) that is joined to it: neither it
     /// nor any cell on the straight line to its host is another channel running below the host's level (water does not run
     /// uphill into a river, and ground beyond such a channel is cut off from it). The fill that follows then sees the river's level, and raises whatever drains into the body to
-    /// suit. <paramref name="keep"/> names cells never touched. Marks the cells whose level it changes in
-    /// <paramref name="changed"/>. Returns how many cells are in a body.
+    /// suit. <paramref name="keep"/> names cells never touched. Returns how many cells are in a body.
     /// </summary>
-    public int Level(float[] ground, Func<int, bool> keep = null, bool[] changed = null)
+    public int Level(float[] ground, Func<int, bool> keep = null)
     {
         int bound = 0;
         rims = null;
@@ -543,12 +542,7 @@ public sealed class RiverBodies
             River[i] = i;
             if (!Bound[i])
                 continue;
-            if (ground[i] != ground[h])
-            {
-                ground[i] = ground[h];
-                if (changed != null)
-                    changed[i] = true;
-            }
+            ground[i] = ground[h];
             Rank[i] = Rank[h] + 1;
             River[i] = River[h];
             bound++;
@@ -562,7 +556,7 @@ public sealed class RiverBodies
     /// its spill) leaves the body and keeps the fill's own way: nothing is raised after the fill, so no cell ever drains to a
     /// higher one. Returns how many cells hand over.
     /// </summary>
-    public int Bind(float[] ground, int[] receiver, bool[] changed = null)
+    public int Bind(float[] ground, int[] receiver)
     {
         int bound = 0;
         rims = null;
@@ -578,12 +572,7 @@ public sealed class RiverBodies
                 River[i] = i;
                 continue;
             }
-            if (ground[i] != ground[h])
-            {
-                ground[i] = ground[h];
-                if (changed != null)
-                    changed[i] = true;
-            }
+            ground[i] = ground[h];
             receiver[i] = h;
             Rank[i] = Rank[h] + 1;
             River[i] = River[h];

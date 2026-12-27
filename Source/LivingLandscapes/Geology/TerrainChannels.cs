@@ -123,9 +123,7 @@ public static partial class TerrainChannels
         var accomTally = new AccommodationTally(n);
         // The bodies of water of the channels (issue #403, owner 2026-12-27): across its width a river is level and one body, water
         // reaching it is handed over at its bank, and it divides at its bank. None in the first round, whose bends move the courses.
-        // cutToRiver marks the cells brought to a river's level.
         RiverBodies bodies = null;
-        var cutToRiver = new bool[n];
         // The unevenness of the channels' width and depth, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var depthNoise = new Perlin(1.0 / p.depthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
@@ -146,7 +144,7 @@ public static partial class TerrainChannels
                 if (lifted == 0)
                     break;
                 fedBasinsLifted += lifted;
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, bodies, cutToRiver, routingRelief);
+                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
                 discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
                     out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, bodies, loss, dischargeScale, lakeLoss, runoffAt);
             }
@@ -193,23 +191,41 @@ public static partial class TerrainChannels
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the surface there is
         // brought to the channel's level and the cells hand their water straight to it. True when that changed which water a cell
         // lies in, so the water must be routed again.
-        bool LayBodies(out int moved)
+        bool LayBodies(out int moved, out int unmatched)
         {
             bool[] course = worldCourse.Cells(n);
             int[] stream = ChannelReach.Streams(cells, receiver, main);
             int[] host = ChannelReach.Hosts(cells, stream, width, c => moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f, sizeX, sizeZ,
                 i => course[i] || isOutlet(i));
             moved = 0;
+            unmatched = 0;
             for (int i = 0; i < n; i++)
             {
                 if (host[i] != (bodies?.Host[i] ?? -1))
                     moved++;
             }
+            foreach (int c in cells)
+            {
+                if (host[c] >= 0 && !(bodies != null && bodies.Bound[c]))
+                    unmatched++;
+            }
             if (moved == 0)
                 return false;
             bodies = new RiverBodies(host, sizeX, sizeZ, stream);
-            receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, bodies, cutToRiver, routingRelief);
+            receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
             return true;
+        }
+        // A step that carves channels into the ground lays their water surface with them: the routing surface stands that far above
+        // the ground it cut (Refill makes the surface from the ground again).
+        void Carve(System.Action carve)
+        {
+            var before = (float[])height.Clone();
+            carve();
+            for (int i = 0; i < n; i++)
+            {
+                if (height[i] < before[i])
+                    routingRelief[i] = filled[i] - height[i];
+            }
         }
         for (int pass = 0; pass < passes; pass++)
         {
@@ -217,10 +233,10 @@ public static partial class TerrainChannels
                 return system;
             // The water is routed on the widths it is drawn with (owner 2026-12-28): the bodies follow the widths and the water is
             // routed again.
-            var settling = new List<int>();
-            for (int round = 0; pass > 0 && round < 12 && LayBodies(out int moved); round++)
+            var settling = new List<string>();
+            for (int round = 0; pass > 0 && round < 12 && LayBodies(out int moved, out int unmatched); round++)
             {
-                settling.Add(moved);
+                settling.Add($"{moved}/{unmatched}");
                 if (!Network())
                     return system;
             }
@@ -276,8 +292,9 @@ public static partial class TerrainChannels
             bool layingFollows = p.feedback.passes <= 0 || pass < passes - 2;
             if (pass < passes - 1 && layingFollows && p.impact.enabled)
             {
-                int cuts = Impact(cells, height, filled, receiver, main, secondary, secondaryShare, discharge, width, depth, moving, rockStrength, sand,
-                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out int cutCells, impactTally, bodies?.Bound);
+                int cuts = 0, cutCells = 0;
+                Carve(() => cuts = Impact(cells, height, filled, receiver, main, secondary, secondaryShare, discharge, width, depth, moving, rockStrength, sand,
+                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out cutCells, impactTally, bodies?.Bound));
                 if (cuts > 0)
                 {
                     reroute = true;
@@ -286,7 +303,7 @@ public static partial class TerrainChannels
                 }
             }
             if (reroute)
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, bodies, cutToRiver, routingRelief);
+                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
             if (pass == 0 && p.riverInfillDepths > 0f)
                 infilled = InfillRiverHollows(height, filled, cells, world, depth, sizeX, sizeZ, p, sea);
             if (pass == 0 && p.meander.enabled)
@@ -295,8 +312,8 @@ public static partial class TerrainChannels
                 var grownStems = new List<Meanders.GrownStem>();
                 // The world river's line already grew its bends (before the land): they count toward what it asks for.
                 worldCourse.CountBends(sinuosity, sizeX);
-                carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p.meander,
-                    grownStems, out cutoffs);
+                Carve(() => carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p.meander,
+                    grownStems, out cutoffs));
                 if (carvedMeanders > 0)
                 {
                     // A world river is pinned at its entry and exit only: between them its course follows the bends that grew (#293).
@@ -306,7 +323,7 @@ public static partial class TerrainChannels
                     int opened = PrescribedCourse.OpenBasinsOnCourse(basin, system.Sink, outletLevel, worldCourse.Legs);
                     if (opened > 0)
                         Log.Message($"[LivingLandscapes] Map closed basins (#99): {opened} opened, a world river's course runs through them since its bends grew.");
-                    receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, bodies, cutToRiver, routingRelief);
+                    receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
                 }
             }
         }

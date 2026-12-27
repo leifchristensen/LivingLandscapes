@@ -556,28 +556,22 @@ public static partial class TerrainChannels
     /// With <paramref name="bodies"/> (issue #403, owner 2026-12-27) a river is one body of water across its width: the surface
     /// inside each channel's water is cut down to that channel's level before the fill, so the ground beside a river sees the
     /// river's level, and after the fill each such cell takes the level exactly and hands its water straight to the channel
-    /// cell it lies with (<see cref="RiverBodies"/>). A cell whose level an earlier round set to a river's goes back to the
-    /// ground first (<paramref name="cut"/>; <paramref name="land"/> with the <paramref name="relief"/> only the routing surface
-    /// holds) and is filled again from there, so nothing keeps a river's level where no river lies any more.
+    /// cell it lies with (<see cref="RiverBodies"/>).
+    /// </para>
+    /// <para>
+    /// With <paramref name="land"/> the surface is made afresh from the ground and what only the routing surface holds above it
+    /// (<paramref name="relief"/>), so it follows from the ground and the rivers as they are now, not from where they ran before.
     /// </para>
     /// </summary>
     private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null,
-        float[] land = null, RiverBodies bodies = null, bool[] cut = null, float[] relief = null)
+        float[] land = null, float[] relief = null, RiverBodies bodies = null)
     {
-        if (cut != null && land != null)
-        {
-            for (int i = 0; i < cut.Length; i++)
-            {
-                if (!cut[i])
-                    continue;
-                filled[i] = land[i] + (relief?[i] ?? 0f);
-                cut[i] = false;
-            }
-        }
+        for (int i = 0; land != null && i < filled.Length; i++)
+            filled[i] = land[i] + relief[i];
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
         if (worldCourse != null)
             PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
-        bodies?.Level(filled, null, cut);
+        bodies?.Level(filled);
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
         if (worldCourse != null)
@@ -591,7 +585,7 @@ public static partial class TerrainChannels
             else if (worldCourse != null && worldCourse.Receivers[i] >= 0)
                 receiver[i] = worldCourse.Receivers[i];
         }
-        bodies?.Bind(filled, receiver, cut);
+        bodies?.Bind(filled, receiver);
         return receiver;
     }
 }
