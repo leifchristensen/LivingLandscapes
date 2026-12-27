@@ -281,7 +281,7 @@ public static partial class TerrainChannels
                 float[] w = width, amplitude = bankAmplitude;
                 bool[] runs = moving;
                 bodies = new RiverBodies(ChannelReach.Hosts(cells, stream, width, c => runs[c] ? DrawnReach(w[c], amplitude[c]) : 0f, sizeX, sizeZ,
-                    i => course[i] || isOutlet(i)), sizeX, sizeZ);
+                    i => course[i] || isOutlet(i)), sizeX, sizeZ, stream);
                 receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, bodies, cutToRiver);
             }
         }
@@ -321,7 +321,7 @@ public static partial class TerrainChannels
             depth[c] *= zones.Scour[c];
         // Only a test run (-ll-export) writes this report; it changes nothing.
         if (GenCommandLine.CommandLineArgPassed("ll-export"))
-            Log.Message($"[LivingLandscapes] Junctions at the bank (report, issue 403): {BankJunctionReport(cells, receiver, main, width, bankAmplitude, moving, filled, direction, sizeX, sizeZ)}.");
+            Log.Message($"[LivingLandscapes] Junctions at the bank (report, issue 403): {BankJunctionReport(cells, receiver, main, width, moving, filled, direction, sizeX, bodies)}.");
         List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] planOf,
             worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null);
         var natural = (float[])height.Clone();

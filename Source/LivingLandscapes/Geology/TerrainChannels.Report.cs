@@ -272,58 +272,49 @@ public static partial class TerrainChannels
     private const float CountedStep = 0.3f;
 
     /// <summary>
-    /// Report only (issue #403, owner 2026-12-26: the junction is at the bank): where a tributary reaches a wider river, how
-    /// many cells of its own channel lie inside the river's water (<see cref="ChannelReach.Hosts"/>) before the routing
-    /// joins it to another channel's line, how high the routing surface stands at the bank (the tributary's last cell outside
-    /// the river) above the river's line where it enters, and the angle it arrives at, read at the bank and read where the
-    /// junction laws read it today (its last cell). Changes nothing.
+    /// Report only (issue #403, owner 2026-12-27: a channel that reaches a wider river's water ends at its bank and hands its
+    /// water over there): for every channel handed over to another channel's water (<see cref="RiverBodies"/>), how high the
+    /// routing surface stands at the bank (the channel's last cell outside the river's water) above the river's level, the
+    /// angle it arrives at there, and how many channel cells in all lie inside another channel's water. Changes nothing.
     /// </summary>
-    private static string BankJunctionReport(List<int> cells, int[] receiver, int[] main, float[] width, float[] bankAmplitude, bool[] moving,
-        float[] filled, Vector2[] direction, int sizeX, int sizeZ)
+    private static string BankJunctionReport(List<int> cells, int[] receiver, int[] main, float[] width, bool[] moving,
+        float[] filled, Vector2[] direction, int sizeX, RiverBodies bodies)
     {
-        int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f, sizeX, sizeZ);
+        if (bodies == null)
+            return "no round has laid the channels' bodies of water";
         var steps = new List<float>();
-        var inside = new List<float>();
         var atBank = new List<float>();
-        var atLine = new List<float>();
         string worst = "";
         float worstStep = 0f;
-        int begunInside = 0;
-        foreach (int j in cells)
+        int inside = 0, begunInside = 0;
+        foreach (int e in cells)
         {
-            int r = receiver[j];
-            // A tributary's last cell: it runs inside a wider river's water, and the cell it drains to has another cell as its main donor.
-            if (r < 0 || !moving[j] || !moving[r] || main[r] == j || main[r] < 0 || host[j] < 0)
+            if (!bodies.Bound[e])
                 continue;
-            // Up the tributary to the first of its cells outside every wider river's water: the bank. The cell before it is where it enters.
-            int b = j, entry = j, within = 0;
-            while (b >= 0 && host[b] >= 0)
+            inside++;
+            int b = main[e];
+            // The channel's water comes in over the bank: its last cell outside the river's water is its main donor.
+            if (b < 0 || bodies.Bound[b])
             {
-                entry = b;
-                within++;
-                b = main[b];
-            }
-            if (b < 0)
-            {
-                begunInside++;
+                if (b < 0)
+                    begunInside++;
                 continue;
             }
-            int river = host[entry];
+            if (!moving[b])
+                continue;
+            int river = bodies.River[e];
             float step = filled[b] - filled[river];
             steps.Add(step);
-            inside.Add(within);
             atBank.Add(Vector2.Angle(direction[b], direction[river]));
-            atLine.Add(Vector2.Angle(direction[j], direction[r]));
             if (step > worstStep)
             {
                 worstStep = step;
-                worst = FormattableString.Invariant($"; highest step {step:F2} m at ({b % sizeX}, {b / sizeX}), tributary {width[b]:F1} cells wide into a river {width[river]:F1} cells wide");
+                worst = FormattableString.Invariant($"; highest step {step:F2} m at ({b % sizeX}, {b / sizeX}), channel {width[b]:F1} cells wide into a river {width[river]:F1} cells wide");
             }
         }
-        string begun = begunInside > 0 ? FormattableString.Invariant($"; {begunInside} more channels begin inside a wider river's water") : "";
+        string counts = FormattableString.Invariant($"; {inside} channel cells lie inside another channel's water, {begunInside} of them with no channel coming in");
         if (steps.Count == 0)
-            return "no tributary reaches the water of a wider river inside the map" + begun;
+            return "no channel is handed over to a wider river inside the map" + counts;
         float Middle(List<float> v, float share)
         {
             var sorted = new List<float>(v);
@@ -331,7 +322,7 @@ public static partial class TerrainChannels
             return sorted[Mathf.Min(sorted.Count - 1, (int)(sorted.Count * share))];
         }
         return FormattableString.Invariant(
-            $"{steps.Count} tributaries reach a wider river; step down to the river's level at the bank: median {Middle(steps, 0.5f):F2} m, nine in ten under {Middle(steps, 0.9f):F2} m, highest {Middle(steps, 1f):F2} m, {steps.Count(s => s > CountedStep)} over {CountedStep:F1} m; cells of the tributary's own channel inside the river's water: median {Middle(inside, 0.5f):F0}, most {Middle(inside, 1f):F0}; angle to the river read at the bank: median {Middle(atBank, 0.5f):F0} degrees, read at its last cell: median {Middle(atLine, 0.5f):F0} degrees{worst}{begun}");
+            $"{steps.Count} channels are handed over to a wider river at its bank; step down to the river's level at the bank: median {Middle(steps, 0.5f):F2} m, nine in ten under {Middle(steps, 0.9f):F2} m, highest {Middle(steps, 1f):F2} m, {steps.Count(s => s > CountedStep)} over {CountedStep:F1} m; angle to the river at the bank: median {Middle(atBank, 0.5f):F0} degrees{worst}{counts}");
     }
 
     /// <summary>The cell <paramref name="steps"/> main-donor steps upstream of <paramref name="c"/> (fewer where the river rises sooner); <paramref name="taken"/> says how many.</summary>

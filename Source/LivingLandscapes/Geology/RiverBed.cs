@@ -472,12 +472,17 @@ public sealed class RiverBodies
     public int[] River { get; }
 
     private readonly int[] hostsFirst;
+    private readonly int[] stream;
     private readonly int sizeX, sizeZ;
     private Dictionary<int, List<int>> rims;
 
-    public RiverBodies(int[] host, int sizeX, int sizeZ)
+    /// <param name="host">The channel cell whose water each cell lies in (<see cref="ChannelReach.Hosts"/>).</param>
+    /// <param name="stream">The stream of each channel cell (<see cref="ChannelReach.Streams"/>), or null: every cell its own.
+    /// A river's body is the water of all the cells of its stream.</param>
+    public RiverBodies(int[] host, int sizeX, int sizeZ, int[] stream = null)
     {
         Host = host;
+        this.stream = stream;
         this.sizeX = sizeX;
         this.sizeZ = sizeZ;
         int n = host.Length;
@@ -579,11 +584,15 @@ public sealed class RiverBodies
 
     /// <summary>
     /// The cells where the water of the river at <paramref name="c"/> can leave its body: the cells next to <paramref name="c"/>
-    /// or next to a cell bound to it, that are not themselves in its body. For a channel cell with no body these are its
-    /// eight neighbours.
+    /// or next to a cell that hands its water to it, that are not in the body of its stream (the cells bound to any cell of
+    /// the stream). For a channel cell with no body these are its eight neighbours. A cell that is itself bound has none: its
+    /// water is the river's.
     /// </summary>
     public IReadOnlyList<int> WaysOut(int c)
     {
+        var ways = new List<int>(8);
+        if (Bound[c])
+            return ways;
         if (rims == null)
         {
             rims = new Dictionary<int, List<int>>();
@@ -594,10 +603,11 @@ public sealed class RiverBodies
             {
                 if (!Bound[i])
                     continue;
-                int river = River[i];
+                int river = River[i], body = StreamOf(river);
                 Around(i, j =>
                 {
-                    if (j == river || (Bound[j] && River[j] == river) || seenFor[j] == river || Next(j, river))
+                    // Not the river's own body, nor its own line beyond the cells next to this one (those it reaches itself).
+                    if (j == river || seenFor[j] == river || Next(j, river) || StreamOf(River[j]) == body)
                         return;
                     seenFor[j] = river;
                     if (!rims.TryGetValue(river, out List<int> rim))
@@ -606,16 +616,19 @@ public sealed class RiverBodies
                 });
             }
         }
-        var ways = new List<int>(8);
+        int own = StreamOf(c);
         Around(c, j =>
         {
-            if (!(Bound[j] && River[j] == c))
+            if (!(Bound[j] && StreamOf(River[j]) == own))
                 ways.Add(j);
         });
         if (rims.TryGetValue(c, out List<int> more))
             ways.AddRange(more);
         return ways;
     }
+
+    /// <summary>The stream a cell belongs to; a cell on no stream is its own.</summary>
+    private int StreamOf(int cell) => stream != null && stream[cell] >= 0 ? stream[cell] : -2 - cell;
 
     private bool Next(int a, int b) => Math.Abs(a % sizeX - b % sizeX) <= 1 && Math.Abs(a / sizeX - b / sizeX) <= 1;
 

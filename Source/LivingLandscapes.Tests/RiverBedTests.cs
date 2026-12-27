@@ -421,7 +421,7 @@ public class ChannelTreeTests
             ground[5 * 11 + x] = 4f - 0.01f * x;
         int[] stream = ChannelReach.Streams(cells, receiver, main);
         float[] w = width;
-        return new RiverBodies(ChannelReach.Hosts(cells, stream, width, c => w[c] * 0.5f, 11, 11), 11, 11);
+        return new RiverBodies(ChannelReach.Hosts(cells, stream, width, c => w[c] * 0.5f, 11, 11), 11, 11, stream);
     }
 
     [Fact]
@@ -492,7 +492,11 @@ public class ChannelTreeTests
         // The first cells of the plain beyond the body, on both sides, are.
         Assert.Contains(1 * 11 + 2, ways);
         Assert.Contains(9 * 11 + 2, ways);
-        Assert.All(ways, j => Assert.False(bodies.Bound[j] && bodies.River[j] == river));
+        // No cell of the river's own body is a way out, whichever cell of its line holds it: stepping into the cross-section
+        // next downstream is not leaving the river.
+        Assert.All(ways, j => Assert.False(bodies.Bound[j]));
+        // A cell handed over to the river has no way out of its own: its water is the river's.
+        Assert.Empty(bodies.WaysOut(4 * 11 + 2));
     }
 
     [Fact]

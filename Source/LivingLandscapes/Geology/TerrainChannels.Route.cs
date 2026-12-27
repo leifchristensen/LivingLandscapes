@@ -79,7 +79,9 @@ public static partial class TerrainChannels
             }
             float share = 0f;
             int second = -1;
-            if (p.tolerantRouting && discharge[c] * 0.5f >= threshold)
+            // Water handed over to the river it lies in is the river's: it takes no second way of its own (issue #403).
+            bool handedOver = bodies != null && bodies.Bound[c];
+            if (!handedOver && p.tolerantRouting && discharge[c] * 0.5f >= threshold)
                 second = TolerantWay(filled, c, r, momentum[c], discharge[c] * scale, filled[c] - baseLevel[c], sizeX, sizeZ, p, out share, bodies);
             // A rejected split gives its share back to the main way, so no water is lost. Both ways must stay channels: a
             // remainder below the threshold would leave the main way's channel ending on land.
@@ -88,7 +90,7 @@ public static partial class TerrainChannels
                 second = -1;
                 share = 0f;
             }
-            if (second < 0 && discharge[c] * 0.5f >= threshold)
+            if (!handedOver && second < 0 && discharge[c] * 0.5f >= threshold)
             {
                 float factor = spread != null && spread[c] > 0f ? spread[c] : mapSpread;
                 second = SecondWay(filled, c, r, sizeX, sizeZ, out float main, out float other, bodies);
