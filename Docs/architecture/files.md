@@ -208,6 +208,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/JetKernel.cs` | 2-model-and-rivers | `S10` | Where a river entering still water lays its load |
 | `Source/LivingLandscapes/Geology/JetProfile.cs` | 2-model-and-rivers | `S10` | River jet spreading and slowing as it enters still water |
 | `Source/LivingLandscapes/Geology/LandscapeGenerator.cs` | 2-model-and-rivers | `H7` | Landscape model: erosion on the coarse grid, heights to metres, hand-offs |
+| `Source/LivingLandscapes/Geology/LandscapeScaleRules.cs` | 5-shared | `X1` | The landscape scale's rules that are not laws, as plain arithmetic: the ceiling on lengths that follow river width |
 | `Source/LivingLandscapes/Geology/LandscapeScaleSettings.cs` | 5-shared | `X1` | The landscape scale's values from XML and the scale that applies to the next map |
 | `Source/LivingLandscapes/Geology/LooseGround.cs` | 2-model-and-rivers | `K8` | Blends exported rock erodibility toward loose sediment where deposits lie |
 | `Source/LivingLandscapes/Geology/MeanderGrowth.cs` | 2-model-and-rivers | `R10` | Game-free growth of river bends by bank scour and point bars |
