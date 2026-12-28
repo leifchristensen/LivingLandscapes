@@ -724,6 +724,28 @@ public sealed class RiverBodies
     }
 
     /// <summary>
+    /// The cell at the edge of the body of the river at <paramref name="c"/> through which its water reaches
+    /// <paramref name="bank"/>, a cell just outside (<see cref="BankCells"/>): next to that cell, and of those the nearest to the
+    /// river's line. <paramref name="c"/> itself where the two are neighbours or no such cell is left. The straight line between
+    /// them is not the water's way: beside a fall it crosses the lower water of the river's next cells.
+    /// </summary>
+    public int WayOut(int c, int bank)
+    {
+        int best = c, nearest = int.MaxValue;
+        if (Adjacent(c, bank, sizeX))
+            return c;
+        Around(bank, j =>
+        {
+            int dx = j % sizeX - c % sizeX, dz = j / sizeX - c / sizeX, distance = dx * dx + dz * dz;
+            if (!Bound[j] || River[j] != c || distance >= nearest)
+                return;
+            nearest = distance;
+            best = j;
+        });
+        return best;
+    }
+
+    /// <summary>
     /// Whether <paramref name="i"/> is joined to its host's water at <paramref name="level"/>: no cell from it along the straight
     /// line to <paramref name="host"/> is a channel of another stream that ran (<paramref name="ran"/>) below that level.
     /// </summary>

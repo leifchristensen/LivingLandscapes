@@ -172,6 +172,27 @@ public class RiverHandOverTests
         Assert.Equal(before, bodies.Outside);
     }
 
+    [Fact]
+    public void WaterLeavingOverTheBankPassesTheEdgeOfTheReachItLeavesAndNotTheLowerOne()
+    {
+        // A river running north down a fall: (2, 6) stands high, (2, 5) and (2, 4) low; each holds the cells beside it.
+        int high = At(2, 6), low = At(2, 5), bank = At(5, 5);
+        int[] host = Enumerable.Repeat(-1, Size * Size).ToArray();
+        host[At(3, 6)] = host[At(4, 6)] = high;
+        host[At(3, 5)] = host[At(4, 5)] = low;
+        var bodies = new RiverBodies(host, Size, Size);
+        foreach (int i in new[] { At(3, 6), At(4, 6), At(3, 5), At(4, 5) })
+        {
+            bodies.Bound[i] = true;
+            bodies.River[i] = host[i];
+        }
+        Assert.Equal(At(4, 6), bodies.WayOut(high, bank));
+        Assert.Equal(At(4, 5), bodies.WayOut(low, bank));
+        // Next to the river's own line it leaves straight from there; so it does where nothing of the body is left beside the bank.
+        Assert.Equal(high, bodies.WayOut(high, At(3, 7)));
+        Assert.Equal(high, bodies.WayOut(high, At(9, 9)));
+    }
+
     [Theory]
     [InlineData(4f, 1f, 5f, 0f)]
     [InlineData(4f, 1f, 4f, 1f)]

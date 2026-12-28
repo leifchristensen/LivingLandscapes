@@ -232,9 +232,14 @@ public static partial class TerrainChannels
             bool handedOver = bodies != null && bodies.Bound[c];
             Lay(c, c % sizeX, c / sizeX, handedOver);
             if (handedOver)
-                LayAlong(c, bodies.Host[c], true);
+                LayAlong(c, c, bodies.Host[c], true);
             if (branchFrom != null && branchFrom[c] >= 0)
-                LayAlong(c, branchFrom[c], false);
+            {
+                int wayOut = bodies?.WayOut(branchFrom[c], c) ?? branchFrom[c];
+                if (wayOut != branchFrom[c])
+                    Lay(c, wayOut % sizeX, wayOut / sizeX, true);
+                LayAlong(c, wayOut == branchFrom[c] ? c : wayOut, branchFrom[c], false);
+            }
         }
         // The channel cell's water laid as a disc around (cx, cz); a yielding disc loses every cell another channel's water reaches.
         void Lay(int c, int cx, int cz, bool yields)
@@ -285,10 +290,10 @@ public static partial class TerrainChannels
                 }
             }
         }
-        // The channel cell's water laid along the straight line from it towards another cell (not that cell itself), yielding.
-        void LayAlong(int c, int to, bool downstream)
+        // The channel cell's water laid along the straight line between two cells (not those cells themselves), yielding.
+        void LayAlong(int c, int from, int to, bool downstream)
         {
-            int cx = c % sizeX, cz = c / sizeX, dx = to % sizeX - cx, dz = to / sizeX - cz;
+            int cx = from % sizeX, cz = from / sizeX, dx = to % sizeX - cx, dz = to / sizeX - cz;
             int steps = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz));
             for (int s = 1; s < steps; s++)
             {
