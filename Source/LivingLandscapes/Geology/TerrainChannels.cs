@@ -395,8 +395,8 @@ public static partial class TerrainChannels
         // Only a test run (-ll-export) writes this report; it changes nothing.
         if (GenCommandLine.CommandLineArgPassed("ll-export"))
         {
-            Log.Message($"[LivingLandscapes] Junctions at the bank (report, issue 403): {BankJunctionReport(cells, receiver, main, width, moving, filled, direction, sizeX, bodies)}.");
-            Log.Message($"[LivingLandscapes] Divisions at the bank (report, issue 403): {DivisionReport(cells, secondary, secondaryShare, filled, depthBeforeScour, sizeX, bodies, leavesBy)}.");
+            Log.Message($"[LivingLandscapes] Junctions at the bank (report, issue 403): {BankJunctionReport(cells, receiver, main, width, moving, filled, direction, sizeX, bodies, height, depthBeforeScour)}.");
+            Log.Message($"[LivingLandscapes] Divisions at the bank (report, issue 403): {DivisionReport(cells, secondary, secondaryShare, filled, depthBeforeScour, sizeX, bodies, leavesBy, height)}.");
         }
         List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] planOf,
             worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);

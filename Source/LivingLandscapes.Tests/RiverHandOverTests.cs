@@ -346,6 +346,33 @@ public class RiverHandOverTests
         Assert.False(none);
         Assert.Contains(longest, at => at / Size - from / Size > straight.Count + 1);
         Joined(longest);
+        // Within the river's width, ground that stands above the river is dry, also on the straight line; ground level with it is not.
+        var kept = (float[])ground.Clone();
+        void Dry(int at, float height)
+        {
+            bodies.Bound[at] = false;
+            bodies.River[at] = at;
+            ground[at] = height;
+        }
+        foreach (int at in straight)
+            Dry(at, 5f);
+        Assert.Equal(straight, bodies.Between(from, to, ground, 5f, out _));
+        foreach (int at in straight)
+            Dry(at, 5.01f);
+        Assert.Empty(bodies.Between(from, to, ground, 5f, out _).Intersect(straight));
+        // A cell lower by no more than the routing surface's own fall over the way is level; one lower than that is not.
+        var falling = new RiverBodies(Enumerable.Repeat(-1, Size * Size).ToArray(), Size, Size, Enumerable.Repeat(0, Size * Size).ToArray(), null, 0.001f);
+        var nearly = Enumerable.Repeat(5f, Size * Size).ToArray();
+        nearly[straight[1]] = 4.998f;
+        Assert.Equal(straight, falling.Between(from, to, nearly, 5f, out _));
+        nearly[straight[1]] = 4.99f;
+        Assert.DoesNotContain(straight[1], falling.Between(from, to, nearly, 5f, out _));
+        // Dry ground across every way: there is none.
+        for (int z = 0; z < Size; z++)
+            Dry(At(4, z), 9f);
+        bodies.Between(from, to, ground, 5f, out bool closed);
+        Assert.True(closed);
+        kept.CopyTo(ground, 0);
         // Cut off by lower water on every side: the straight line stays.
         foreach (int at in Enumerable.Range(0, Size * Size).Where(i => i != from && i != to))
             ground[at] = 3.6f;

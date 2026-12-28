@@ -272,13 +272,56 @@ public static partial class TerrainChannels
     private const float CountedStep = 0.3f;
 
     /// <summary>
+    /// Report only (issue #403): the ways between a river's bank and its line (<see cref="RiverBodies.Between"/>): how many have none
+    /// over the rivers' water, how many of their cells stand on ground above the channel's bank height (the drawing step's own test for
+    /// ground that stays dry), and the way with the most cells beyond the straight distance. Changes nothing.
+    /// </summary>
+    private sealed class WayTally
+    {
+        private readonly RiverBodies bodies;
+        private readonly float[] filled, height;
+        private readonly int sizeX;
+        private int cut, high, extra;
+        private string where = "", highAt = "";
+
+        public WayTally(RiverBodies bodies, float[] filled, float[] height, int sizeX)
+        {
+            this.bodies = bodies;
+            this.filled = filled;
+            this.height = height;
+            this.sizeX = sizeX;
+        }
+
+        public void Add(int from, int to, float level, float depth)
+        {
+            List<int> way = bodies.Between(from, to, filled, level, out bool cutOff);
+            if (cutOff)
+                cut++;
+            foreach (int i in way)
+            {
+                if (height[i] <= level + depth)
+                    continue;
+                high++;
+                highAt = $" (one at ({i % sizeX}, {i / sizeX}))";
+            }
+            int straight = Mathf.Max(Mathf.Abs(from % sizeX - to % sizeX), Mathf.Abs(from / sizeX - to / sizeX)) - 1;
+            if (way.Count - straight <= extra)
+                return;
+            extra = way.Count - straight;
+            where = $" at ({from % sizeX}, {from / sizeX}), {way.Count} cells for {straight}";
+        }
+
+        public string Said() => $"{cut} with no way over the rivers' own water, {high} cells on the way on ground above bank height{highAt}, longest detour {extra} cells{where}";
+    }
+
+    /// <summary>
     /// Report only (issue #403, owner 2026-12-27: a channel that reaches a wider river's water ends at its bank and hands its
     /// water over there): for every channel handed over to another channel's water (<see cref="RiverBodies"/>), how high the
     /// routing surface stands at the bank (the channel's last cell outside the river's water) above the river's level, the
     /// angle it arrives at there, and how many channel cells in all lie inside another channel's water. Changes nothing.
     /// </summary>
     private static string BankJunctionReport(List<int> cells, int[] receiver, int[] main, float[] width, bool[] moving,
-        float[] filled, Vector2[] direction, int sizeX, RiverBodies bodies)
+        float[] filled, Vector2[] direction, int sizeX, RiverBodies bodies, float[] height, float[] depth)
     {
         if (bodies == null)
             return "no round has laid the channels' bodies of water";
@@ -286,15 +329,14 @@ public static partial class TerrainChannels
         var atBank = new List<float>();
         string worst = "";
         float worstStep = 0f;
-        int inside = 0, begunInside = 0, cut = 0;
+        int inside = 0, begunInside = 0;
+        var ways = new WayTally(bodies, filled, height, sizeX);
         foreach (int e in cells)
         {
             if (!bodies.Bound[e])
                 continue;
             inside++;
-            bodies.Between(e, bodies.Host[e], filled, filled[e], out bool cutOff);
-            if (cutOff)
-                cut++;
+            ways.Add(e, bodies.Host[e], filled[e], depth[e]);
             int b = main[e];
             // The channel's water comes in over the bank: its last cell outside the river's water is its main donor.
             if (b < 0 || bodies.Bound[b])
@@ -315,7 +357,7 @@ public static partial class TerrainChannels
                 worst = FormattableString.Invariant($"; highest step {step:F2} m at ({b % sizeX}, {b / sizeX}), channel {width[b]:F1} cells wide into a river {width[river]:F1} cells wide");
             }
         }
-        string counts = FormattableString.Invariant($"; {inside} channel cells lie inside another channel's water, {begunInside} of them with no channel coming in, {cut} with no way to the river over its own water");
+        string counts = FormattableString.Invariant($"; {inside} channel cells lie inside another channel's water, {begunInside} of them with no channel coming in, {ways.Said()}");
         if (steps.Count == 0)
             return "no channel is handed over to a wider river inside the map" + counts;
         float Middle(List<float> v, float share)
@@ -335,9 +377,10 @@ public static partial class TerrainChannels
     /// there, and the share of the water that leaves. Changes nothing.
     /// </summary>
     private static string DivisionReport(List<int> cells, int[] secondary, float[] secondaryShare, float[] filled, float[] depth, int sizeX,
-        RiverBodies bodies, int[] leavesBy)
+        RiverBodies bodies, int[] leavesBy, float[] height)
     {
-        int all = 0, cut = 0;
+        int all = 0;
+        var ways = new WayTally(bodies, filled, height, sizeX);
         var drops = new List<float>();
         var depths = new List<float>();
         var shares = new List<float>();
@@ -352,11 +395,7 @@ public static partial class TerrainChannels
             if (Mathf.Abs(dx) <= 1 && Mathf.Abs(dz) <= 1)
                 continue;
             if (bodies != null && leavesBy != null && leavesBy[c] >= 0)
-            {
-                bodies.Between(leavesBy[c], c, filled, filled[s], out bool cutOff);
-                if (cutOff)
-                    cut++;
-            }
+                ways.Add(leavesBy[c], c, filled[s], depth[s]);
             drops.Add(filled[c] - filled[s]);
             depths.Add(depth[c]);
             shares.Add(secondaryShare[c]);
@@ -371,7 +410,7 @@ public static partial class TerrainChannels
             return sorted[Mathf.Min(sorted.Count - 1, (int)(sorted.Count * share))];
         }
         return FormattableString.Invariant(
-            $"{all} divisions, {drops.Count} over the bank of a river wider than its line; there the ground outside lies below the river's level by: median {Middle(drops, 0.5f):F3} m, one in ten under {Middle(drops, 0.1f):F3} m, most {Middle(drops, 1f):F2} m; the river's depth there: median {Middle(depths, 0.5f):F2} m; share of the water that leaves: median {Middle(shares, 0.5f):P0}, most {Middle(shares, 1f):P0}; distance from the river's line to the way out: median {Middle(runs, 0.5f):F0} cells; {cut} with no way to the bank over the rivers' own water");
+            $"{all} divisions, {drops.Count} over the bank of a river wider than its line; there the ground outside lies below the river's level by: median {Middle(drops, 0.5f):F3} m, one in ten under {Middle(drops, 0.1f):F3} m, most {Middle(drops, 1f):F2} m; the river's depth there: median {Middle(depths, 0.5f):F2} m; share of the water that leaves: median {Middle(shares, 0.5f):P0}, most {Middle(shares, 1f):P0}; distance from the river's line to the way out: median {Middle(runs, 0.5f):F0} cells; {ways.Said()}");
     }
 
     /// <summary>The cell <paramref name="steps"/> main-donor steps upstream of <paramref name="c"/> (fewer where the river rises sooner); <paramref name="taken"/> says how many.</summary>

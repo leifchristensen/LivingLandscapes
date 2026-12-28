@@ -241,7 +241,8 @@ public static partial class TerrainChannels
                 LayAlong(c, wayOut == branchFrom[c] ? c : wayOut, branchFrom[c], false);
             }
         }
-        // The channel cell's water laid as a disc around (cx, cz); a yielding disc loses every cell another channel's water reaches.
+        // The channel cell's water laid as a disc around (cx, cz); a yielding disc loses every cell another channel's water reaches, but
+        // for the channel's own cell, which only the river's cell it is handed over to takes.
         void Lay(int c, int cx, int cz, bool yields)
         {
             float half = width[c] * 0.5f;
