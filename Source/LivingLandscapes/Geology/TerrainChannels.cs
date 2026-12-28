@@ -19,7 +19,9 @@ namespace LivingLandscapes.Geology;
 ///
 /// The work is split by stage into partial files: Drain (where water enters and runs), Route (how much each cell
 /// carries), Shape (width, depth, regimes), Impact (deflect or erode), Trace (channel plans), Paint (carving, springs,
-/// bars) and Report (log measures). <see cref="Build"/> runs them in order, three routing passes, and logs the result.
+/// bars) and Report (log measures). <see cref="Build"/> runs them in order and logs the result: the routing and shaping in
+/// rounds, two more than the rounds that lay sediment (five by default). From the second round on each river is one
+/// level body of water across its width (<see cref="RiverBodies"/>), and its water is routed on the widths it is drawn with.
 /// </summary>
 public static partial class TerrainChannels
 {
@@ -65,6 +67,7 @@ public static partial class TerrainChannels
         float[] runoffAt = GroundRunoff.Distribute(runoff, climate, p.AbsorptionOf(biome), rockStrength, GridMath.Slope(height, sizeX, sizeZ),
             p.rockAbsorptionLoss, p.slopeAbsorptionHalf);
         // The closed hollow each cell belongs to, so a hollow can be opened again when a river's course moves into it.
+        var routingRelief = new float[n];
         var basin = new int[n];
         for (int i = 0; i < n; i++)
             basin[i] = -1;
@@ -72,7 +75,7 @@ public static partial class TerrainChannels
             out float[] inflow, out bool[] worldSource, out float vanillaWidth, out float[] outletLevel, out float yield, out float[] lakeLoss, out WorldCourse worldCourse,
             worldInflows, sea, seaLevel, edgeOpen, lakeShare, system.Sink, upstreamEdge: upstreamEdge,
             yieldScale: (f, r, inf, ws) => OwnDischargeScale(f, r, inf, ws, runoff, threshold, mapSpread, sizeX, sizeZ, p, worldRiverWidth, worldFlow, loss, runoffAt, lakeShare, out _),
-            worldCourses: worldCourses, basin: basin);
+            worldCourses: worldCourses, basin: basin, routingRelief: routingRelief);
         system.BaseLevel = outletLevel;
         system.YieldScale = yield;
         System.Func<int, bool> isOutlet = i => Outlets.IsOutlet(outletLevel, i);
@@ -120,24 +123,39 @@ public static partial class TerrainChannels
         // D5 accommodation report (#186 step W4): what the passes did to standing-water beds; reported in the
         // export summary (DevTools.Invariants.Accommodation).
         var accomTally = new AccommodationTally(n);
-        for (int pass = 0; pass < passes; pass++)
+        // The bodies of water of the channels (issue #403, owner 2026-12-27): across its width a river is level and one body, water
+        // reaching it is handed over at its bank, and it divides at its bank. None in the first round, whose bends move the courses.
+        RiverBodies bodies = null;
+        // The unevenness of the channels' width and depth, one field for the map: every round reads the same.
+        var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        var depthNoise = new Perlin(1.0 / p.depthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        // Where the round's routing has its rivers divide, while its hand-overs are completed; null while the water is routed afresh.
+        int[] chosenSecond = null;
+        float[] chosenShare = null;
+        // Per dividing cell, the cell at the edge of its water through which it leaves (RiverBodies.WayOut); null before there are bodies.
+        int[] leavesBy = null;
+        // The receivers the listed channel cells were found on: they and the cells' widths belong together.
+        int[] routed = null;
+        // Stages 2 and 3 once: the water routed over the surface as it stands, its channels, their widths and depths.
+        // False when no water gathers into a channel.
+        bool Network()
         {
             discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
-                out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt);
+                out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, bodies, loss, dischargeScale, lakeLoss, runoffAt, chosenSecond, chosenShare, leavesBy);
             // A closed basin keeps only what its own catchment collects (P23). Once a world river's water runs into one, it holds water
             // from beyond the map (P3): it fills and spills over its rim, as in the erosion model (FedBasinRules, #83). The basins were
             // judged before any pass, on the river's planned course; the passes move the river, so they are judged again on the
             // water as it runs now.
-            for (int lift = 0; lift < FedBasinRules.MaxPasses; lift++)
+            for (int lift = 0; chosenSecond == null && lift < FedBasinRules.MaxPasses; lift++)
             {
                 bool[] worldNow = world;
                 int lifted = FedBasinRules.LiftSinks(system.Sink, outletLevel, c => worldNow[c], sizeX, sizeZ);
                 if (lifted == 0)
                     break;
                 fedBasinsLifted += lifted;
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
+                receiver = Fill();
                 discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
-                    out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, loss, dischargeScale, lakeLoss, runoffAt);
+                    out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, bodies, loss, dischargeScale, lakeLoss, runoffAt, chosenSecond, chosenShare, leavesBy);
             }
 
             // Where channels start; the water regime nudges it (a denser or sparser network).
@@ -148,14 +166,17 @@ public static partial class TerrainChannels
                     cells.Add(c);
             }
             if (cells.Count == 0)
-                return system;
-            // Highest first: every receiver lies lower, so donors come before receivers (splits break discharge order).
-            cells.Sort((x, y) => filled[y].CompareTo(filled[x]));
+                return false;
+            // Highest first: every receiver lies lower, or level with a cell handed over to it (then the hand-over comes first), so donors come before receivers (splits break discharge order).
+            cells.Sort((x, y) => RiverBodies.HighestFirst(filled, bodies, x, y));
+            if (bodies != null)
+                cells = bodies.ChannelsOutside(cells, receiver, secondary, inflow);
 
             // The main donor of each channel cell: the channel cell upstream whose steepest descent brings the most water.
-            main = MainDonors(cells, receiver, discharge, threshold, n);
+            main = MainDonors(cells, receiver, discharge, inflow, threshold, n);
+            routed = receiver;
 
-            direction = Hydraulics.Directions(cells, receiver, main, sizeX, p.flowSmoothingSteps);
+            direction = Hydraulics.Directions(cells, receiver, main, sizeX, p.flowSmoothingSteps, bodies?.Bound);
             width = new float[n];
             depth = new float[n];
             spread = new float[n];
@@ -166,7 +187,7 @@ public static partial class TerrainChannels
             regimes = new Dictionary<string, int>();
             // Width and depth from the water the channel still carries after losses into its bed.
             bankAmplitude = Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
-                width, depth, spread, moving = new bool[n], power, deposition, regimes, sinuosity, valley, seepCapacity = new float[n]);
+                width, depth, spread, moving = new bool[n], power, deposition, regimes, sinuosity, valley, seepCapacity = new float[n], widthNoise, depthNoise);
             // Once water runs as a channel it keeps running downstream (cells are ordered highest first).
             foreach (int c in cells)
             {
@@ -175,6 +196,85 @@ public static partial class TerrainChannels
             }
             // Below a junction the channel carries both arms' water: it is not narrower than its widest arm (#220).
             Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax);
+            return true;
+        }
+        // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose
+        // water each cell lies in, by the widths of the last routing. A world river's course, the points where one enters the map and
+        // the outlets lie in no other channel's water, unless asked for all cells. (Also the course of a second world river that joins
+        // the first: owner 2026-12-28, until river mouths are held at sea level by a law, issue #418.)
+        int[] Hosts(out int[] stream, bool[] handedOver, float[] surface = null, bool all = false)
+        {
+            bool[] course = worldCourse.Cells(n);
+            stream = ChannelReach.Streams(cells, routed, main);
+            return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
+                sizeX, sizeZ, i => !all && (course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ))), surface);
+        }
+        // The surface the water is routed over, made afresh with the rivers' bodies in it. Inside a filled hollow the surface falls
+        // toward its spill, so ground across a wide river can come out lower than the stretch it was levelled with: it lies with
+        // the stretch it is level with.
+        int[] Fill()
+        {
+            int[] to = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
+            if (bodies != null)
+            {
+                int[] with = Hosts(out int[] streams, bodies.Bound, filled);
+                bodies.HandOver(with, streams, filled, to);
+            }
+            return to;
+        }
+        // A step that carves channels into the ground lays their water surface with them: the routing surface stands that far above
+        // the ground it cut (Refill makes the surface from the ground again).
+        void Carve(System.Action carve)
+        {
+            var before = (float[])height.Clone();
+            carve();
+            for (int i = 0; i < n; i++)
+            {
+                if (height[i] < before[i])
+                    routingRelief[i] = filled[i] - height[i];
+            }
+        }
+        for (int pass = 0; pass < passes; pass++)
+        {
+            chosenSecond = null;
+            if (!Network())
+                return system;
+            if (pass > 0)
+            {
+                // The rivers' bodies of water by this round's widths: the surface is brought to each river's level across its width
+                // and the water routed afresh over it.
+                int[] host = Hosts(out int[] stream, null);
+                bodies = new RiverBodies(host, sizeX, sizeZ, stream, Hosts(out _, null, all: true), p.fillGradient);
+                receiver = Fill();
+                if (!Network())
+                    return system;
+                // The widths the map is drawn with are the widths its water is routed on (owner 2026-12-28): what that routing's
+                // own widths cover and was not handed over yet is handed over where it lies, until nothing is left. Every
+                // channel keeps its course and gets no new divisions (one the river has since covered is dropped), so this ends.
+                chosenSecond = secondary;
+                chosenShare = secondaryShare;
+                // Where each river leaves over its bank, while the reach it leaves still holds the water at that bank.
+                leavesBy = new int[n];
+                for (int c = 0; c < n; c++)
+                    leavesBy[c] = secondary[c] >= 0 ? bodies.WayOut(c, secondary[c]) : -1;
+                var handed = new List<int>();
+                while (true)
+                {
+                    host = Hosts(out stream, bodies.Bound, filled);
+                    int now = bodies.HandOver(host, stream, filled, receiver);
+                    if (now == 0)
+                        break;
+                    handed.Add(now);
+                    if (!Network())
+                        return system;
+                }
+                // Only a test run (-ll-export) writes this report; it changes nothing.
+                if (GenCommandLine.CommandLineArgPassed("ll-export"))
+                {
+                    int[] within = Hosts(out _, bodies.Bound);
+                    Log.Message($"[LivingLandscapes] Hand-overs (report, issue 403) round {pass}: cells handed over after the routing: {string.Join(" ", handed)}; channel cells {cells.Count}, of them within a wider river's width but lower than its water: {cells.Count(c => within[c] >= 0 && !bodies.Bound[c])}.");
+                }
+            }
             // One routing for the whole pass (owner 2026-12-19): the water was routed above, and both steps below read that routing:
             // the discharge, the list of channel cells and the receivers belong together. The receivers are found again only once
             // both are done. (Before, the bank cuts found new receivers first and the deposits were then laid along them with the
@@ -194,7 +294,7 @@ public static partial class TerrainChannels
                 }
                 // The channels as they stand now, so the record knows what each river laid on its own bed (invariant 9; measurement only).
                 Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] channelNow,
-                    worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null);
+                    worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
                 // Ground the water's impact cut away in the passes before joins this pass's load: a volume in metres, in the budget's
                 // units at this pass's kappa, so it is laid once, as that volume.
                 float[] gougedUnits = null;
@@ -209,7 +309,7 @@ public static partial class TerrainChannels
                     gougedLaid[i] = gouged[i];
                 }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
-                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits);
+                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies);
                 if (raised > 0)
                 {
                     reroute = true;
@@ -225,8 +325,9 @@ public static partial class TerrainChannels
             bool layingFollows = p.feedback.passes <= 0 || pass < passes - 2;
             if (pass < passes - 1 && layingFollows && p.impact.enabled)
             {
-                int cuts = Impact(cells, height, filled, receiver, main, secondary, secondaryShare, discharge, width, depth, moving, rockStrength, sand,
-                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out int cutCells, impactTally);
+                int cuts = 0, cutCells = 0;
+                Carve(() => cuts = Impact(cells, height, filled, receiver, main, secondary, secondaryShare, discharge, width, depth, moving, rockStrength, sand,
+                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out cutCells, impactTally, bodies?.Bound));
                 if (cuts > 0)
                 {
                     reroute = true;
@@ -235,15 +336,15 @@ public static partial class TerrainChannels
                 }
             }
             if (reroute)
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
+                receiver = Fill();
             if (pass == 0 && p.meander.enabled)
             {
                 // Bends: grow them by bank scour and point bars to the sinuosity the regimes ask for, carve the course as a trench, then route again.
                 var grownStems = new List<Meanders.GrownStem>();
                 // The world river's line already grew its bends (before the land): they count toward what it asks for.
                 worldCourse.CountBends(sinuosity, sizeX);
-                carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p.meander,
-                    grownStems, out cutoffs);
+                Carve(() => carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p.meander,
+                    grownStems, out cutoffs));
                 if (carvedMeanders > 0)
                 {
                     // A world river is pinned at its entry and exit only: between them its course follows the bends that grew (#293).
@@ -253,7 +354,7 @@ public static partial class TerrainChannels
                     int opened = PrescribedCourse.OpenBasinsOnCourse(basin, system.Sink, outletLevel, worldCourse.Legs);
                     if (opened > 0)
                         Log.Message($"[LivingLandscapes] Map closed basins (#99): {opened} opened, a world river's course runs through them since its bends grew.");
-                    receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse);
+                    receiver = Fill();
                 }
             }
         }
@@ -262,7 +363,7 @@ public static partial class TerrainChannels
             Log.Message($"[LivingLandscapes] Closed basins a world river's water ran into (P23, #83): {fedBasinsLifted} reopened, so they fill and spill on.");
         // Invariant 14: follow each world river's water down the final routing (report only; changes nothing).
         TraceWorldDischarge(filled, receiver, secondary, secondaryShare, discharge, dischargeScale, inflow, worldSource, worldCourse, sea,
-            sizeX, sizeZ, p, system);
+            sizeX, sizeZ, p, system, bodies);
 
         // D5 accommodation report (#186 step W4): what the passes did to standing-water beds, for the export summary. depth here
         // is the depth the passes used (before junction scour); Standing holds the spill surface by reference and Refill updated
@@ -284,18 +385,22 @@ public static partial class TerrainChannels
         // Junctions in still water (the sea, lakes) have none.
         // Standing water uses the depth BEFORE this scour, here and everywhere after (a bed effect never moves the decision).
         var depthBeforeScour = (float[])depth.Clone();
-        var stillBefore = new bool[n];
-        for (int i = 0; i < n; i++)
-            stillBefore[i] = standing.Is(i, height[i], depthBeforeScour[i]);
-        JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _);
+        bool[] stillBefore = StillWater(standing, height, depthBeforeScour, bodies);
+        JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _, bodies?.Bound);
         ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillBefore, sizeX, p.confluences, push);
         foreach (int c in cells)
             depth[c] *= zones.Scour[c];
+        // Only a test run (-ll-export) writes this report; it changes nothing.
+        if (GenCommandLine.CommandLineArgPassed("ll-export"))
+        {
+            Log.Message($"[LivingLandscapes] Junctions at the bank (report, issue 403): {BankJunctionReport(cells, receiver, main, width, moving, filled, direction, sizeX, bodies, height, depthBeforeScour)}.");
+            Log.Message($"[LivingLandscapes] Divisions at the bank (report, issue 403): {DivisionReport(cells, secondary, secondaryShare, filled, depthBeforeScour, sizeX, bodies, leavesBy, height)}.");
+        }
         List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] planOf,
-            worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null);
+            worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
         var natural = (float[])height.Clone();
         int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, direction, planOf, sizeX, sizeZ, p, system,
-            worldCourse.Cells(n));
+            worldCourse.Cells(n), stillBefore, bodies, branchFrom, leavesBy);
         // How close each seep comes to running: its water as a share of what the seep can hold.
         foreach (int c in cells)
         {
@@ -309,7 +414,7 @@ public static partial class TerrainChannels
         // Base level: the sea, lakes and hollows the water stands in. Rivers drop their load there.
         var baseLevel = new bool[n];
         for (int i = 0; i < n; i++)
-            baseLevel[i] = system.Still[i] || standing.Is(i, natural[i], depthBeforeScour[i]);
+            baseLevel[i] = system.Still[i] || stillBefore[i];
         system.CountedStanding = baseLevel;
         // The sediment budget: in-channel deposits make bars (also below confluences, where a tributary brings more than the
         // joined flow can carry), and the floodplain fields.
@@ -411,14 +516,14 @@ public static partial class TerrainChannels
     /// <summary>Invariant 14's record: where each world river's water ends, and where the world course itself ends.</summary>
     private static void TraceWorldDischarge(float[] filled, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge,
         float dischargeScale, float[] inflow, bool[] worldSource, WorldCourse worldCourse, bool[] sea, int sizeX, int sizeZ,
-        TerrainChannelSettings p, RiverSystem system)
+        TerrainChannelSettings p, RiverSystem system, RiverBodies bodies = null)
     {
         int n = receiver.Length;
         // The level of the water each cell drains to (its outlet's), lowest cells first, as the router reads it.
         var order = new int[n];
         for (int i = 0; i < n; i++)
             order[i] = i;
-        System.Array.Sort(order, (a, b) => filled[a].CompareTo(filled[b]));
+        System.Array.Sort(order, (a, b) => RiverBodies.HighestFirst(filled, bodies, b, a));
         var level = new float[n];
         foreach (int c in order)
             level[c] = receiver[c] < 0 ? filled[c] : level[receiver[c]];
@@ -453,7 +558,8 @@ public static partial class TerrainChannels
     }
 
     /// <summary>The main donor of each channel cell: the channel cell upstream whose steepest descent brings the most water (-1 if none).</summary>
-    private static int[] MainDonors(List<int> cells, int[] receiver, float[] discharge, float threshold, int n)
+    /// <param name="inflow">Water from beyond the map per cell: where it is more than any channel brings, the channel begins there and has no main donor.</param>
+    private static int[] MainDonors(List<int> cells, int[] receiver, float[] discharge, float[] inflow, float threshold, int n)
     {
         var main = new int[n];
         for (int i = 0; i < n; i++)
@@ -461,7 +567,7 @@ public static partial class TerrainChannels
         foreach (int c in cells)
         {
             int r = receiver[c];
-            if (r >= 0 && discharge[r] >= threshold && (main[r] < 0 || discharge[c] > discharge[main[r]]))
+            if (r >= 0 && discharge[r] >= threshold && discharge[c] > inflow[r] && (main[r] < 0 || discharge[c] > discharge[main[r]]))
                 main[r] = c;
         }
         return main;

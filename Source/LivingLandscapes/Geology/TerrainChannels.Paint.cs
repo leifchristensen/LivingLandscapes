@@ -14,6 +14,13 @@ namespace LivingLandscapes.Geology;
 public static partial class TerrainChannels
 {
     /// <summary>
+    /// How far a channel reaches to either side of its centre line at its most (cells): half its width with its bank's
+    /// unevenness at full swing. The drawing step digs within this reach, and the routing surface across every river's width
+    /// is brought to the river's level within it (issue #403): one figure for both.
+    /// </summary>
+    internal static float DrawnReach(float width, float bankAmplitude) => width * 0.5f * (1f + bankAmplitude);
+
+    /// <summary>
     /// Bars where the sediment budget deposits in the channel (<see cref="Sediment"/>): where the flow loses the power to carry
     /// its load (an easing slope, a widening, below a confluence whose tributary brings more than the joined flow carries) the bed
     /// rises into mid-channel bars; cells raised above the water become dry (islands). The channel regimes' deposition nudge
@@ -155,9 +162,11 @@ public static partial class TerrainChannels
     }
 
     /// <summary>Labels the connected areas where the filled surface lies above the ground (hollows) and finds each one's floor (its lowest ground).</summary>
-    private static void LabelHollows(float[] height, float[] filled, int sizeX, int sizeZ, out int[] hollowOf, out float[] hollowFloor)
+    /// <param name="riverBed">Cells that are a running river's bed under its water (<see cref="RiverBodies"/>), no hollow.</param>
+    private static void LabelHollows(float[] height, float[] filled, int sizeX, int sizeZ, out int[] hollowOf, out float[] hollowFloor,
+        System.Func<int, bool> riverBed)
     {
-        int hollowCount = GridMath.LabelRegions(i => filled[i] - height[i] > 1e-4f, sizeX, sizeZ, out hollowOf);
+        int hollowCount = GridMath.LabelRegions(i => filled[i] - height[i] > 1e-4f && !riverBed(i), sizeX, sizeZ, out hollowOf);
         hollowFloor = new float[hollowCount];
         for (int k = 0; k < hollowCount; k++)
             hollowFloor[k] = float.MaxValue;
@@ -178,7 +187,7 @@ public static partial class TerrainChannels
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, RiverBodies bodies = null, int[] branchFrom = null, int[] leavesBy = null)
     {
         int n = height.Length;
         var best = new float[n];
@@ -190,10 +199,18 @@ public static partial class TerrainChannels
             owner[i] = -1;
             ownerT[i] = float.MaxValue;
         }
+        // On its way from the bank to the river it is handed over to, a channel's water has the river's level (issue #403).
+        var handedLevel = new float[n];
+        var handedPlan = new int[n];
+        for (int i = 0; i < n; i++)
+        {
+            handedLevel[i] = float.MaxValue;
+            handedPlan[i] = -1;
+        }
         int inHollows = 0;
         // Each hollow's floor (the lowest ground in its connected filled area), to ask whether it can hold a lake.
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
-        LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor);
+        LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
         var bank = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var shoalNoise = new Perlin(1.0 / p.shoalWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         foreach (int c in cells)
@@ -209,9 +226,27 @@ public static partial class TerrainChannels
                 system.Seep[c] = true;
                 continue;
             }
-            int cx = c % sizeX, cz = c / sizeX;
+            // A channel cell handed over to the river it lies in (RiverBodies, issue #403) is the river's water: wherever the
+            // river's water reaches, the river's wins. The drawn bank is uneven and only known here, so the narrower channel
+            // is drawn on along its hand-over until the river's water takes over, and a branch back to where it left the river.
+            bool handedOver = bodies != null && bodies.Bound[c];
+            Lay(c, c % sizeX, c / sizeX, handedOver);
+            if (handedOver)
+                LayAlong(c, c, bodies.Host[c], true);
+            if (branchFrom != null && branchFrom[c] >= 0)
+            {
+                int wayOut = leavesBy?[branchFrom[c]] ?? branchFrom[c];
+                if (wayOut != branchFrom[c])
+                    Lay(c, wayOut % sizeX, wayOut / sizeX, true);
+                LayAlong(c, wayOut == branchFrom[c] ? c : wayOut, branchFrom[c], false);
+            }
+        }
+        // The channel cell's water laid as a disc around (cx, cz); a yielding disc loses every cell another channel's water reaches, but
+        // for the channel's own cell, which only the river's cell it is handed over to takes.
+        void Lay(int c, int cx, int cz, bool yields)
+        {
             float half = width[c] * 0.5f;
-            int reach = Mathf.CeilToInt(half * (1f + bankAmplitude[c]) + 0.5f);
+            int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell);
             for (int dz = -reach; dz <= reach; dz++)
             {
                 for (int dx = -reach; dx <= reach; dx++)
@@ -219,7 +254,7 @@ public static partial class TerrainChannels
                     int x = cx + dx, z = cz + dz;
                     if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
                         continue;
-                    float edge = half * (1f + bankAmplitude[c] * (float)bank.GetValue(x, 0.0, z)) + 0.5f;
+                    float edge = half * (1f + bankAmplitude[c] * (float)bank.GetValue(x, 0.0, z)) + ChannelReach.HalfCell;
                     float r = Mathf.Sqrt(dx * dx + dz * dz);
                     if (r >= edge)
                         continue;
@@ -242,13 +277,30 @@ public static partial class TerrainChannels
                     int i = z * sizeX + x;
                     // A cell takes the water of the channel cell it lies nearest to across the channel (distance over
                     // the channel's own edge): a centre-line cell always keeps its own, never-rising level, and a
-                    // river keeps the cells within its width against a creek joining it.
-                    if (t < ownerT[i] || (t == ownerT[i] && filled[c] < filled[owner[i]]))
+                    // river keeps the cells within its width against a creek joining it. A yielding disc counts as
+                    // farther than any other channel's edge. A cell in a river's body takes the water of the river's cell the
+                    // water was routed to there, wherever that reaches it (issue #403), before any other's: not the lower water of
+                    // a cell further down the river, below a fall. A channel's own cell handed over there yields to that cell only.
+                    float rank = bodies != null && bodies.Bound[i] && bodies.Host[i] == c ? t - 1f : yields && i != c ? 1f + t : t;
+                    if (rank < ownerT[i] || (rank == ownerT[i] && filled[c] < filled[owner[i]]))
                     {
                         best[i] = d;
                         owner[i] = c;
-                        ownerT[i] = t;
+                        ownerT[i] = rank;
                     }
+                }
+            }
+        }
+        // The channel cell's water laid along the way between two cells of a river's water (not those cells themselves), yielding.
+        void LayAlong(int c, int from, int to, bool downstream)
+        {
+            foreach (int at in bodies?.Between(from, to, filled, filled[c], out _) ?? new List<int>())
+            {
+                Lay(c, at % sizeX, at / sizeX, true);
+                if (downstream && filled[c] < handedLevel[at])
+                {
+                    handedLevel[at] = filled[c];
+                    handedPlan[at] = planOf[c];
                 }
             }
         }
@@ -284,6 +336,8 @@ public static partial class TerrainChannels
             // Water never stands above the surface a cell drains at: below a fall, a cell the upper channel cell's disc reaches
             // (a hollow centre cell left to the lake model, say) keeps its own lower level rather than the water above the fall.
             float level = Mathf.Min(filled[c], filled[i]);
+            if (handedPlan[i] == planOf[c])
+                level = handedLevel[i];
             system.WaterLevel[i] = level;
             system.Flow[i] = direction[c];
             system.ChannelOf[i] = planOf[c];
