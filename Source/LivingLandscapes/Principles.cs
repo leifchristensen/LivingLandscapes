@@ -1505,7 +1505,9 @@ internal static class SedimentTransport
     /// clear-water pickup of that size times the size's own spare room (<see cref="SparePickupShareFloat"/> against the size's share
     /// of the capacity), scaled so that all sizes together lift at most what settles. A river dropping gravel lifts sand from the
     /// same bed, and its load as a whole does not grow (exchange between the load and an active layer of the bed, Hirano 1971; each
-    /// size with its own capacity, its share in the bed times the whole). Single precision for the terrain core (issue #262). Owner
+    /// size with its own capacity, its share in the bed times the whole). It works both ways: on a steep bed a flow full of sand lifts
+    /// gravel. The settling rule shares the capacity by what the load is made of, this one by what the bed is made of, on purpose:
+    /// what settles comes out of the load, what is lifted comes out of the bed. Single precision for the terrain core (issue #262). Owner
     /// 2026-12-28, issue 422. Cited from memory: the paper has not been read.
     /// </summary>
     /// <param name="wanted">What the flow would lift of this size if the bed gave it freely (model units).</param>

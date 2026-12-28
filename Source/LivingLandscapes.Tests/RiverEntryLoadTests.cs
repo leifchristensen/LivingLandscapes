@@ -71,7 +71,7 @@ public class RiverEntryLoadTests
     }
 
     [Fact]
-    public void AMovedBendIsNeverDugBelowTheOldWaterLine()
+    public void TheTrenchOfAMovedBendRisesFromTheWaterLineItIsGiven()
     {
         Assert.Equal(12f, MeanderGrowth.TrenchLevel(12f, 0f));
         for (float across = 0f; across <= 1f; across += 0.1f)
@@ -110,6 +110,28 @@ public class RiverEntryLoadTests
             swapped += g.Added[1][c] + g.Added[2][c];
         }
         Assert.True(swapped > 0f);
+    }
+
+    [Fact]
+    public void AStreamFullOfSandOnASteepBedLiftsGravelAndCarriesNoMoreForIt()
+    {
+        // The exchange works both ways (owner 2026-12-28): far more sand than the flow can carry comes onto a steep bed of gravel.
+        GrainLoads g = Walk(Falling(40, i => i <= 1 ? 0.005f : 0.1f), graded: 0.4f);
+        float gravel = 0f;
+        for (int c = 2; c < 39; c++)
+        {
+            float arrived = 0f, left = 0f;
+            for (int k = 0; k < g.Count; k++)
+            {
+                arrived += g.DropLoad[k][c] - g.Added[k][c];
+                left += g.Onward[k][c];
+            }
+            if (arrived < g.DropCapacity[c])
+                continue;
+            Assert.True(left <= arrived * 1.0001f, $"cell {c}: {arrived} came in and {left} went on");
+            gravel += g.Added[0][c];
+        }
+        Assert.True(gravel > 0f);
     }
 
     [Theory]

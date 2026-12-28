@@ -71,6 +71,7 @@ Kept with the master architecture document. Boxes are named by grid reference: r
 
 ### Not verified
 
+- Known gap, not a check left open: grains a river lifts from its bed (S10) are counted in its load but not taken off the ground height.
 - Nothing was built or run; every statement is from reading the code of the checkout (branch docs/master-architecture-document, last commit f518264).
 - Grid references to other pages are best guesses of the row and stage that last wrote the thing, made before those pages existed in version 2: H4 (tile elevation, ruggedness, tilt), C2 (tile rainfall), L4 (lake share), L5 (sea on the coarse grid and the cached open-sea mask), H2 (the tile's raw ruggedness class), R3 (world flow per tile), R4 (water layout), RW4 (world river entries, sides and size class), H5 and K5 (feature plan: uplift and regional ease of erosion; the regions table), RW5 (world-river corridor), K6 (rock beds), R12, L12, C12 (page 3 drainage, lakes, climate wetness figure), K14 (rock type handed to the game), H17 (guessed height on page 4), T16 (coast terrain patch; game terrain read in the mode without the mod's terrain), RW16 (the game's river graph).
 - Tile facts, the water layout, the feature plan, the world-river corridor and the rock beds are all built inside the landscape model's one call (page 1 code); 'passed directly' for reads of them means local values inside that call.
