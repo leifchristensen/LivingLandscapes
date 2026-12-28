@@ -70,8 +70,11 @@ See [Microsoft's notes on this error](https://github.com/dotnet/runtime/blob/mai
 The mod reads launch arguments that make test maps reproducible:
 - `-quicktest -ll-seed=<text>`: a new colony on a world and tile fixed by the text.
 - The arguments copied from **Debug world seed** (see above) regenerate one particular tile.
-- `-ll-hilliness=...`, `-ll-biome=...`, `-ll-mutators=A+B`, `-ll-coast=North|East|South|West`, `-ll-rivers=...` force a
-  tile's conditions.
+- `-ll-natural-rivers=LargeRiver,LargeRiver` (`~` before a name: into the sea), `-ll-natural-hilliness=...`,
+  `-ll-natural-biome=...`, `-ll-natural-coast=North|any|none`, `-ll-natural-mutators=A+B` start on a tile of the generated
+  world that has all of these (it may have more rivers). If the world has none, the run stops and says so.
+- `-ll-hilliness=...`, `-ll-biome=...`, `-ll-mutators=A+B`, `-ll-coast=North|East|South|West` force a tile's conditions.
+  Rivers and river features (a delta, say) cannot be forced, a coast cannot be forced on a tile with a river, and none of these goes together with `-ll-natural-...`.
 
 ## How the mod is built
 - **Principles first.** Terrain, water and plants come from natural principles (an equation over data the mod already
