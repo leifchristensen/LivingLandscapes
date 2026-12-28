@@ -59,6 +59,16 @@ architecture document (`Docs/architecture/`: the whole codebase as stages by wha
 architect says what must change in it, and the session applies that in the same pull request. A warn-only hook
 (`.claude/hooks/ll-watchdog.ps1`) reminds the session of the same rules while it edits; it never blocks.
 
+### Test maps: a few while building, the full set once (owner decision 2026-12-28)
+- **While building:** run 3 to 6 example tiles that show the fault, plus one that should not change. Do not run the full
+  set after each edit.
+- **Once, when the code is final:** run the full set and the random seeds, before the pull request is called ready.
+  Example tiles alone never prove a change: they cannot show damage elsewhere.
+- **After a review:** if only documents or comments changed, run no maps. If code changed, run the example tiles, then
+  the full set and the random seeds once more before the pull request is called ready.
+- **A repeat review** checks the earlier findings and what changed since the last reviewed commit, not the whole pull
+  request again. A review never runs the game.
+
 ## 6. Working with the owner
 - The owner is an Azure architect, not a game developer. Everything written for the owner is plain English.
 - Never use an internal label alone ("invariant 7", "P23", "kappa", "#NNN"): say what it is in the same sentence.
