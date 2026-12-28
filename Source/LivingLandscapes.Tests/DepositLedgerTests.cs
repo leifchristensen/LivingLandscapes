@@ -60,7 +60,7 @@ public class DepositLedgerTests
         {
             Grains = new GrainLoads(p, Speed, Depth);
             Sediment.Deposits(Cells, Receiver, Discharge, 1f, Filled, Inflow, null, BaseLevel, SizeX, p, out deposit, out grain, out total, out atBase, out eroded,
-                out exits, grains: Grains);
+                out exits, grains: Grains, gradedSlope: RiverSlopes.InBalance(Receiver, Filled, Inflow, BaseLevel, SizeX));
         }
 
         public LayTotals Spread(float[] deposit, float[] grain, SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize)
@@ -830,7 +830,7 @@ public class DepositLedgerTests
         var p = new SedimentSettings();
         var grains = new GrainLoads(p, lake.Speed, lake.Depth);
         Sediment.Deposits(lake.Cells, lake.Receiver, lake.Discharge, 1f, lake.Filled, lake.Inflow, null, lake.BaseLevel, SizeX, p,
-            out float[] deposit, out float[] grain, out float total, out _, out _, out _, grains: grains);
+            out float[] deposit, out float[] grain, out float total, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(lake.Receiver, lake.Filled, lake.Inflow, lake.BaseLevel, SizeX));
         Assert.True(total > 0f, "the river erodes nothing on its fall, so there is no load to follow");
 
         float supplyInLake = 0f;
