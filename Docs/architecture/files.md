@@ -78,6 +78,8 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/RankMathTests.cs` | 3-layers-ground-terrain | `O14` | Unit tests for ranking arithmetic |
 | `Source/LivingLandscapes.Tests/RegionExpectationMathTests.cs` | 1-world-and-plan | `H5` | Unit tests for expected feature-region arithmetic |
 | `Source/LivingLandscapes.Tests/RegionalSlopeMathTests.cs` | 1-world-and-plan | `H4` | Unit tests for regional slope arithmetic |
+| `Source/LivingLandscapes.Tests/DivideReportTests.cs` | 1-world-and-plan | `H4` | Unit tests for the angles and compass headings of the world map reading report |
+| `Source/LivingLandscapes.Tests/ReliefSourceTests.cs` | 2-model-and-rivers | `H7` | Unit tests for the counts behind the report on where the model's height comes from |
 | `Source/LivingLandscapes.Tests/RiverBandTests.cs` | 1-world-and-plan | `RW5` | Unit tests for river band width |
 | `Source/LivingLandscapes.Tests/RiverBedTests.cs` | 2-model-and-rivers | `RW7` | Unit tests for river bed depth and shape |
 | `Source/LivingLandscapes.Tests/RiverEntryLoadTests.cs` | 2-model-and-rivers | `S10` | Unit tests for the sediment a river brings onto the map and takes from its bed |
@@ -114,6 +116,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Climate/MapComponent_LocalClimate.cs` | 4-plants-and-colony | `C21` | Per-cell temperature offset from height, sun-facing slope and cold-air pooling |
 | `Source/LivingLandscapes/Compatibility/MapPreviewCompat.cs` | 1-world-and-plan | `Z1` | Lets the Map Preview mod build the environment component for previews |
 | `Source/LivingLandscapes/Compatibility/RealisticPlanets2Rivers.cs` | 1-world-and-plan | `R3` | Reads Realistic Planets 2's river flow and drainage by reflection |
+| `Source/LivingLandscapes/Compatibility/RealisticPlanets2Terrain.cs` | 1-world-and-plan | `H4` | Reads Realistic Planets 2's divide and roughness of a tile by reflection; report only |
 | `Source/LivingLandscapes/Compatibility/TerrainGenerationMods.cs` | 1-world-and-plan | `Z1` | Detects other mods patching terrain generation and reports unsupported ones |
 | `Source/LivingLandscapes/DevTools/AggradationDiagnosis.cs` | 2-model-and-rivers | `S10` | Measures what the river bed-raising passes did to a patch |
 | `Source/LivingLandscapes/DevTools/BuildStamp.cs` | 5-shared | `X5` | Logs which folder, branch, commit and DLL is running |
@@ -219,6 +222,8 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/Outlets.cs` | 2-model-and-rivers | `R7` | Where water may leave a grid and at what level |
 | `Source/LivingLandscapes/Geology/RankMath.cs` | 3-layers-ground-terrain | `O14` | Maps a score by rank onto vanilla's fertility distribution |
 | `Source/LivingLandscapes/Geology/RegionalSlopeMath.cs` | 1-world-and-plan | `H4` | Which way the map's region slopes, from neighbouring world tiles |
+| `Source/LivingLandscapes/Geology/DivideReport.cs` | 1-world-and-plan | `H4` | Words and angles of the report on what Realistic Planets 2 says about a tile; report only |
+| `Source/LivingLandscapes/Geology/ReliefSource.cs` | 2-model-and-rivers | `H7` | Measures how much of the model land's height differences follow uneven uplift and how much rock was removed; report only |
 | `Source/LivingLandscapes/Geology/RichSoilCap.cs` | 3-layers-ground-terrain | `O13` | Limits rich soil to a share of the map, thickest deposits first |
 | `Source/LivingLandscapes/Geology/RiverBed.cs` | 2-model-and-rivers | `RW7` | Never-rising starting bed and forced course of a world river |
 | `Source/LivingLandscapes/Geology/RiverCourse.cs` | 1-world-and-plan | `RW4` | World river's painted width and polyline reduction to segments |
