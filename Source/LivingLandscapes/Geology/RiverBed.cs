@@ -804,6 +804,55 @@ public sealed class RiverBodies
     }
 
     /// <summary>
+    /// The cells between two cells of a river's water (neither included), each a neighbour of the one before, along which the
+    /// water between them runs: the straight line, unless it crosses water standing below <paramref name="floor"/>; beside a fall
+    /// the corner of the next stretch's water does. Then the shortest way through cells no lower than that, or the straight line
+    /// where there is none.
+    /// </summary>
+    public static List<int> Between(int from, int to, float[] ground, float floor, int sizeX)
+    {
+        var straight = new List<int>();
+        int fx = from % sizeX, fz = from / sizeX, dx = to % sizeX - fx, dz = to / sizeX - fz;
+        int steps = Math.Max(Math.Abs(dx), Math.Abs(dz));
+        bool crosses = false;
+        for (int s = 1; s < steps; s++)
+        {
+            int at = (fz + (int)Math.Round(dz * (double)s / steps)) * sizeX + fx + (int)Math.Round(dx * (double)s / steps);
+            straight.Add(at);
+            crosses |= ground[at] < floor;
+        }
+        if (!crosses)
+            return straight;
+        // Breadth first from the end back, straight steps before diagonal ones, so the way read forward is the shortest.
+        var next = new Dictionary<int, int> { [to] = -1 };
+        var queue = new Queue<int>();
+        queue.Enqueue(to);
+        while (queue.Count > 0 && !next.ContainsKey(from))
+        {
+            int c = queue.Dequeue(), cx = c % sizeX, cz = c / sizeX;
+            foreach ((int ox, int oz) in Steps)
+            {
+                int x = cx + ox, z = cz + oz, i = z * sizeX + x;
+                if (x < 0 || z < 0 || x >= sizeX || i >= ground.Length || next.ContainsKey(i) || (i != from && ground[i] < floor))
+                    continue;
+                // No further round than the two cells lie apart.
+                if (Math.Max(Math.Abs(x - fx), Math.Abs(z - fz)) > steps)
+                    continue;
+                next[i] = c;
+                queue.Enqueue(i);
+            }
+        }
+        if (!next.ContainsKey(from))
+            return straight;
+        var way = new List<int>();
+        for (int c = next[from]; c != to; c = next[c])
+            way.Add(c);
+        return way;
+    }
+
+    private static readonly (int, int)[] Steps = { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
+
+    /// <summary>
     /// Whether <paramref name="i"/> is joined to its host's water at <paramref name="level"/>: no cell from it along the straight
     /// line to <paramref name="host"/> is a channel of another stream that ran (<paramref name="ran"/>) below that level.
     /// </summary>

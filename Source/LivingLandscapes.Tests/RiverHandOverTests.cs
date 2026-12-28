@@ -284,6 +284,31 @@ public class RiverHandOverTests
     }
 
     [Fact]
+    public void TheWayToTheRiverGoesRoundTheCornerOfTheLowerStretchBelowAFall()
+    {
+        var ground = Enumerable.Repeat(5f, Size * Size).ToArray();
+        int from = At(5, 2), to = At(2, 4);
+        List<int> straight = RiverBodies.Between(from, to, ground, 5f, Size);
+        Assert.Equal(2, straight.Count);
+        // The lower stretch's water reaches one of those cells: the way keeps to the river's level.
+        ground[straight[1]] = 3.6f;
+        List<int> way = RiverBodies.Between(from, to, ground, 5f, Size);
+        Assert.DoesNotContain(straight[1], way);
+        int last = from;
+        foreach (int at in way.Append(to))
+        {
+            Assert.True(RiverBodies.Adjacent(last, at, Size));
+            last = at;
+        }
+        Assert.All(way, at => Assert.True(ground[at] >= 5f));
+        // Cut off by lower water on every side: the straight line stays.
+        foreach (int at in Enumerable.Range(0, Size * Size).Where(i => i != from && i != to))
+            ground[at] = 3.6f;
+        Assert.Equal(straight, RiverBodies.Between(from, to, ground, 5f, Size));
+        Assert.Empty(RiverBodies.Between(from, At(4, 3), ground, 5f, Size));
+    }
+
+    [Fact]
     public void WaterLeavingOverTheBankPassesTheEdgeOfTheReachItLeavesAndNotTheLowerOne()
     {
         // A river running north down a fall: (2, 6) stands high, (2, 5) and (2, 4) low; each holds the cells beside it.

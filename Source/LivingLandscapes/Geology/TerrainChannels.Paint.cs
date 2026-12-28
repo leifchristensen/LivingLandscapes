@@ -290,15 +290,12 @@ public static partial class TerrainChannels
                 }
             }
         }
-        // The channel cell's water laid along the straight line between two cells (not those cells themselves), yielding.
+        // The channel cell's water laid along the way between two cells of a river's water (not those cells themselves), yielding.
         void LayAlong(int c, int from, int to, bool downstream)
         {
-            int cx = from % sizeX, cz = from / sizeX, dx = to % sizeX - cx, dz = to / sizeX - cz;
-            int steps = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz));
-            for (int s = 1; s < steps; s++)
+            foreach (int at in RiverBodies.Between(from, to, filled, filled[c], sizeX))
             {
-                int x = cx + Mathf.RoundToInt(dx * (float)s / steps), z = cz + Mathf.RoundToInt(dz * (float)s / steps), at = z * sizeX + x;
-                Lay(c, x, z, true);
+                Lay(c, at % sizeX, at / sizeX, true);
                 if (downstream && filled[c] < handedLevel[at])
                 {
                     handedLevel[at] = filled[c];
@@ -339,7 +336,7 @@ public static partial class TerrainChannels
             // (a hollow centre cell left to the lake model, say) keeps its own lower level rather than the water above the fall.
             float level = Mathf.Min(filled[c], filled[i]);
             if (handedPlan[i] == planOf[c])
-                level = Mathf.Min(level, handedLevel[i]);
+                level = handedLevel[i];
             system.WaterLevel[i] = level;
             system.Flow[i] = direction[c];
             system.ChannelOf[i] = planOf[c];
