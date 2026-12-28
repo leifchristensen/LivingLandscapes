@@ -356,8 +356,8 @@
    "label": "Landform layer runs",
    "sublabel": "Z7",
    "tag": "Z7",
-   "explanation": "1 box(es) on the detail page write this thing in these stages. Z7 Landform layer runs: Nothing on the map. River-size reader and sediment water unit in unsaved tuning fields; three timings; one log line.",
-   "detail": "Boxes on the detail page:\n- Z7 Landform layer runs: Nothing on the map. River-size reader and sediment water unit in unsaved tuning fields; three timings; one log line.",
+   "explanation": "1 box(es) on the detail page write this thing in these stages. Z7 Landform layer runs: Nothing on the map. River-size reader, bend-spacing ceiling and sediment water unit in unsaved tuning fields; three timings; one log line.",
+   "detail": "Boxes on the detail page:\n- Z7 Landform layer runs: Nothing on the map. River-size reader, bend-spacing ceiling and sediment water unit in unsaved tuning fields; three timings; one log line.",
    "width": 165,
    "drilldowns": [
     {

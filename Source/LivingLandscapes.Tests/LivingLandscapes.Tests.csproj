@@ -38,6 +38,7 @@
     <Compile Include="..\LivingLandscapes\Geology\GradedPlain.cs" Link="Linked\GradedPlain.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ChannelGeometry.cs" Link="Linked\ChannelGeometry.cs" />
     <Compile Include="..\LivingLandscapes\Geology\MeanderGrowth.cs" Link="Linked\MeanderGrowth.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\LandscapeScaleRules.cs" Link="Linked\LandscapeScaleRules.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WorldWidthMath.cs" Link="Linked\WorldWidthMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WorldDischarge.cs" Link="Linked\WorldDischarge.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverExitRule.cs" Link="Linked\RiverExitRule.cs" />
