@@ -117,4 +117,49 @@ public class MeanderGrowthTests
         }
         Assert.True(Rate(wavelength) > Rate(wavelength * 0.95) && Rate(wavelength) > Rate(wavelength * 1.05));
     }
+
+    [Theory]
+    [InlineData(4f)]
+    [InlineData(10f)]
+    [InlineData(41f)]
+    public void BendSpacing_WithoutACeilingIsTheNaturalNumberOfWidths(float width)
+    {
+        var settings = new MeanderGrowth.Settings();
+        Assert.Equal(Principles.ChannelPlanform.MeanderWavelength(width), settings.BendSpacing(width));
+    }
+
+    /// <summary>
+    /// The ceiling on lengths that follow river width (issue 391): a creek and a river keep the natural spacing, a large and a
+    /// huge river as drawn at 1 : 120 (21 and 41 cells) stop at the ceiling.
+    /// </summary>
+    [Theory]
+    [InlineData(4f, 44f)]
+    [InlineData(10f, 110f)]
+    [InlineData(21f, 150f)]
+    [InlineData(41f, 150f)]
+    public void BendSpacing_StopsAtTheCeiling(float width, double expected)
+    {
+        var settings = new MeanderGrowth.Settings { LongestFollowingLength = 150f };
+        Assert.Equal(expected, settings.BendSpacing(width), 3);
+    }
+
+    [Fact]
+    public void BendSpacing_IsNeverShorterForAWiderChannel()
+    {
+        var settings = new MeanderGrowth.Settings { LongestFollowingLength = 150f };
+        double last = 0;
+        for (float width = 1f; width <= 60f; width += 0.5f)
+        {
+            double spacing = settings.BendSpacing(width);
+            Assert.True(spacing >= last, $"a channel {width} cells wide has bends {spacing} apart, a narrower one {last}");
+            last = spacing;
+        }
+    }
+
+    [Fact]
+    public void BendSpacing_TheCeilingTravelsWithACopyOfTheSettings()
+    {
+        var settings = new MeanderGrowth.Settings { LongestFollowingLength = 150f };
+        Assert.Equal(150.0, settings.Copy().BendSpacing(41f), 3);
+    }
 }
