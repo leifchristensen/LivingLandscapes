@@ -36,8 +36,8 @@ public sealed class NaturalTileRequest
 
     /// <summary>
     /// <paramref name="rivers"/>: river links the tile must have, in any order; it may have more ("LargeRiver,LargeRiver" wants
-    /// two large links), or "none". To rule the extra ones out, name the feature the world gave the tile: Headwater has one
-    /// link, River two, RiverConfluence and RiverDelta more.
+    /// two large links), or "none". To rule extra ones out, name the feature the world gave the tile: Headwater has one link,
+    /// River two, RiverConfluence more; RiverDelta is a river mouth. All but River need the Odyssey expansion.
     /// <paramref name="coast"/>: a side, "any" or "none". <paramref name="mutators"/>: tile features joined by "+", all of
     /// which the tile must have. Null or empty leaves a condition free.
     /// </summary>
@@ -66,6 +66,21 @@ public sealed class NaturalTileRequest
     public bool Matches(TileFacts tile) => conditions.All(c => c.Holds(tile));
 
     public override string ToString() => string.Join(", ", conditions.Select(c => $"{c.Name} {c.Value}"));
+
+    /// <summary>
+    /// Why a set of launch switches would make up a river tile, or null when it does not. <paramref name="forced"/>: the
+    /// switches given that change the start tile; <paramref name="forcedRiverFeatures"/>: river features among "-ll-mutators".
+    /// </summary>
+    public static string MadeUp(bool riverLinks, bool asksForRealTile, IReadOnlyList<string> forced, IReadOnlyList<string> forcedRiverFeatures)
+    {
+        if (riverLinks)
+            return "-ll-rivers was removed: it made up river tiles no world has. Ask for a real one, such as -ll-natural-rivers=LargeRiver,LargeRiver -ll-natural-hilliness=Flat.";
+        if (forcedRiverFeatures.Count > 0)
+            return $"-ll-mutators cannot force {string.Join(", ", forcedRiverFeatures)}: a river feature belongs to the rivers the world made. Ask for a tile that has it: -ll-natural-mutators={string.Join("+", forcedRiverFeatures)}.";
+        if (asksForRealTile && forced.Count > 0)
+            return $"{string.Join(", ", forced.Select(f => "-" + f))} would change the real tile the -ll-natural-... switches ask for. Ask for it with -ll-natural-hilliness, -ll-natural-biome, -ll-natural-coast or -ll-natural-mutators, or leave it out.";
+        return null;
+    }
 
     /// <summary>Why a request was refused, on one line: what was asked, and how many tiles remain when each condition in turn is dropped.</summary>
     public string Refusal(IReadOnlyList<TileFacts> tiles)

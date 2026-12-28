@@ -61,6 +61,22 @@ public class NaturalTileRequestTests
         Assert.False(new NaturalTileRequest(rivers: "none").Empty);
     }
 
+    [Theory]
+    [InlineData(true, false, "", "", "-ll-rivers was removed")]
+    [InlineData(false, true, "ll-hilliness,ll-tile", "", "-ll-hilliness, -ll-tile would change the real tile")]
+    [InlineData(false, false, "ll-mutators", "RiverDelta", "-ll-natural-mutators=RiverDelta")]
+    [InlineData(false, false, "ll-hilliness,ll-mutators", "", null)]
+    [InlineData(false, true, "", "", null)]
+    public void MadeUp_RefusesInventedRivers_AndChangesToARealTile(bool links, bool asks, string forced, string features, string expected)
+    {
+        string[] List(string names) => names.Split(',', System.StringSplitOptions.RemoveEmptyEntries);
+        string reason = NaturalTileRequest.MadeUp(links, asks, List(forced), List(features));
+        if (expected == null)
+            Assert.Null(reason);
+        else
+            Assert.Contains(expected, reason);
+    }
+
     [Fact]
     public void Refusal_SaysWhatWasAsked_AndWhichConditionStandsInTheWay()
     {

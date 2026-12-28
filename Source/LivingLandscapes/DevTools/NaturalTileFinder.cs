@@ -24,20 +24,23 @@ public static class NaturalTileFinder
 
     private static string Arg(string name) => GenCommandLine.TryGetCommandLineArg(name, out string value) ? value : null;
 
-    // Switches that change the start tile itself: on top of a real river tile they would make a combination no world has.
-    private static readonly string[] Forcing = { "ll-mutators", "ll-hilliness", "ll-biome", "ll-coast", "ll-elevation", "ll-rainfall", "ll-temperature", "ll-neighbour-biome", "ll-roads" };
+    private const string AskPrefix = "ll-natural-";
+    private static readonly string[] Asking = { "rivers", "hilliness", "biome", "coast", "mutators" };
+
+    // Switches that change the start tile itself: on top of a real tile they would make a combination no world has.
+    private static readonly string[] Forcing = { "ll-mutators", "ll-hilliness", "ll-biome", "ll-coast", "ll-elevation", "ll-rainfall", "ll-temperature", "ll-neighbour-biome", "ll-roads", "ll-tile" };
 
     /// <summary>
     /// Refuses switches that make up a river tile: "-ll-rivers" (removed: it wrote river links no world has, owner decision
-    /// 2026-12-28) and forced tile conditions beside "-ll-natural-rivers".
+    /// 2026-12-28), a river feature forced with "-ll-mutators", and forced tile conditions beside any "-ll-natural-..." switch.
     /// </summary>
     public static void RefuseMadeUpRivers()
     {
-        if (Passed("ll-rivers"))
-            Refuse("-ll-rivers was removed: it made up river tiles no world has. Ask for a real one, such as -ll-natural-rivers=LargeRiver,LargeRiver -ll-natural-hilliness=Flat.");
-        string forced = string.Join(", ", Forcing.Where(Passed).Select(f => "-" + f));
-        if (Passed("ll-natural-rivers") && forced.Length > 0)
-            Refuse($"{forced} would change the real tile -ll-natural-rivers asks for. Ask for it with -ll-natural-hilliness, -ll-natural-biome, -ll-natural-coast or -ll-natural-mutators, or leave it out.");
+        // The game's own tile features that shape a river (River, Headwater, RiverDelta, ...) share the category "River".
+        var riverFeatures = (Arg("ll-mutators") ?? "").Split('+').Where(name => DefDatabase<TileMutatorDef>.GetNamedSilentFail(name)?.categories.Contains("River") == true);
+        string reason = NaturalTileRequest.MadeUp(Passed("ll-rivers"), Asking.Any(a => Passed(AskPrefix + a)), Forcing.Where(Passed).ToList(), riverFeatures.ToList());
+        if (reason != null)
+            Refuse(reason);
     }
 
     /// <summary>The bare flag and "flag=value" are matched by different game calls.</summary>
@@ -82,7 +85,7 @@ public static class NaturalTileFinder
     private static string LinkName(SurfaceTile.RiverLink link)
     {
         Tile to = Find.WorldGrid[link.neighbor];
-        string into = to.PrimaryBiome == BiomeDefOf.Ocean ? "~" : to.WaterCovered ? "~lake:" : "";
+        string into = to.PrimaryBiome == BiomeDefOf.Ocean || to.PrimaryBiome == BiomeDefOf.SeaIce ? "~" : to.WaterCovered ? "~lake:" : "";
         return into + link.river.defName;
     }
 

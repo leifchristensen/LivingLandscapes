@@ -74,7 +74,7 @@ The mod reads launch arguments that make test maps reproducible:
   `-ll-natural-biome=...`, `-ll-natural-coast=North|any|none`, `-ll-natural-mutators=A+B` start on a tile of the generated
   world that has all of these (it may have more rivers). If the world has none, the run stops and says so.
 - `-ll-hilliness=...`, `-ll-biome=...`, `-ll-mutators=A+B`, `-ll-coast=North|East|South|West` force a tile's conditions.
-  Rivers cannot be forced.
+  Rivers and river features (a delta, say) cannot be forced, and none of these goes together with `-ll-natural-...`.
 
 ## How the mod is built
 - **Principles first.** Terrain, water and plants come from natural principles (an equation over data the mod already
