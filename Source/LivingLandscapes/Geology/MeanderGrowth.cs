@@ -17,6 +17,13 @@ namespace LivingLandscapes.Geology;
 /// </summary>
 public static class MeanderGrowth
 {
+    /// <summary>
+    /// The level (m) ground on a moved bend is lowered to, <paramref name="across"/> of the way from the new line (0) to the bank (1): the
+    /// old course's water line <paramref name="waterLine"/> on the line itself, never below it, dished up 0.15 m to the bank. The
+    /// river's own depth is dug by the carving stage (owner 2026-12-28, issue 422).
+    /// </summary>
+    public static float TrenchLevel(float waterLine, float across) => waterLine + 0.15f * across * across;
+
     /// <summary>One point of the centre line, with what the flow and ground are there.</summary>
     public struct Node
     {
@@ -76,6 +83,23 @@ public static class MeanderGrowth
         /// time step. Nodes outside it are the river beyond the map, which brings bends in and carries them away.
         /// </summary>
         public float CountFrom = float.NegativeInfinity, CountTo = float.PositiveInfinity;
+
+        /// <summary>
+        /// The longest a length that follows river width is drawn (cells) on the map being generated
+        /// (<see cref="LandscapeScaleSettings.FollowingLengthCeiling"/>), bound when a map's generation starts. Not set (a
+        /// unit test, a tool): no ceiling. A property, so it is no tuning value of its own.
+        /// </summary>
+        public float LongestFollowingLength { get; set; } = float.PositiveInfinity;
+
+        /// <summary>
+        /// The spacing of a river's bends (cells) for a channel <paramref name="width"/> cells wide: the natural number of
+        /// widths (<see cref="Principles.ChannelPlanform.MeanderWavelength"/>), never longer than
+        /// <see cref="LongestFollowingLength"/>. The one place the growth of a river's bends reads its bend spacing. In double
+        /// precision, as the law gives it: where the ceiling does not reach, every caller computes exactly what it did
+        /// before the ceiling existed (bend growth is chaotic, so a rounding step here would change maps the rule leaves alone).
+        /// </summary>
+        public double BendSpacing(float width) =>
+            Math.Min(Principles.ChannelPlanform.MeanderWavelength(width), LongestFollowingLength);
 
         public Settings Copy() => (Settings)MemberwiseClone();
 

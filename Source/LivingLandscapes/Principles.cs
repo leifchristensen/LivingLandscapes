@@ -1507,15 +1507,49 @@ internal static class SedimentTransport
         erosionPerPower * (1f - rockStrength) * discharge * Math.Max(slope, 0f);
 
     /// <summary>
-    /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: the capacity of the mean slope
-    /// of the reach below (a Lane and Mackin graded river).
+    /// Share of the clear-water pickup a flow that already carries sediment still takes from its bed: 1 - L / C (Foster and Meyer
+    /// 1972: pickup / pickup capacity + load / transport capacity = 1). Clear water picks up all it can, a flow loaded to its
+    /// capacity nothing more. Single precision for the terrain core (issue #262). Owner 2026-12-28, issue 422. Cited from memory:
+    /// the paper has not been read.
+    /// </summary>
+    /// <param name="load">L: sediment the water arrives with (model units).</param>
+    /// <param name="capacity">C: transport capacity (model units); 0 or less: nothing is picked up.</param>
+    /// <returns>0..1.</returns>
+    public static float SparePickupShareFloat(float load, float capacity) =>
+        capacity <= 0f ? 0f : Math.Clamp(1f - load / capacity, 0f, 1f);
+
+    /// <summary>
+    /// What a flow with no room for more sediment lifts of one grain size from its bed in exchange for what it drops there: the
+    /// clear-water pickup of that size times the size's own spare room (<see cref="SparePickupShareFloat"/> against the size's share
+    /// of the capacity), scaled so that all sizes together lift at most what settles. A river dropping gravel lifts sand from the
+    /// same bed, and its load as a whole does not grow (exchange between the load and an active layer of the bed, Hirano 1971; each
+    /// size with its own capacity, its share in the bed times the whole). It works both ways: on a steep bed a flow full of sand lifts
+    /// gravel. The settling rule shares the capacity by what the load is made of, this one by what the bed is made of, on purpose:
+    /// what settles comes out of the load, what is lifted comes out of the bed. Single precision for the terrain core (issue #262). Owner
+    /// 2026-12-28, issue 422. Hirano is cited from memory, not read. Read: SRH-2D sediment manual v3.3 (US Bureau of Reclamation 2020),
+    /// sections 4.4.6 and following: each size is exchanged on its own, by its own capacity minus its own load, the capacity taken from
+    /// the size's share in the active layer, so one size can settle while another lifts, either way round. The manual does not hold the
+    /// lift to what settles; that limit is the owner's choice (2026-12-28).
+    /// </summary>
+    /// <param name="wanted">What the flow would lift of this size if the bed gave it freely (model units).</param>
+    /// <param name="wantedAll">The same, all sizes together.</param>
+    /// <param name="settling">What the flow drops here, all sizes together.</param>
+    /// <returns>Lifted of this size (model units).</returns>
+    public static float BedExchangeFloat(float wanted, float wantedAll, float settling) =>
+        wantedAll <= 0f || settling <= 0f ? 0f : wanted * Math.Min(1f, settling / wantedAll);
+
+    /// <summary>
+    /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: its capacity on its own graded
+    /// slope (a Lane and Mackin graded river: the slope is adjusted to carry just the load supplied from upstream). The slope is
+    /// the river's own (<see cref="FlowResistance.GradedSlopeForWidth(double, double, double, double)"/>), not that of the map it
+    /// enters: the land upstream loaded the water before it met this ground (owner 2026-12-28, issue 422).
     /// </summary>
     /// <param name="capacityPerPower">k.</param>
     /// <param name="discharge">Q at the entry.</param>
-    /// <param name="meanReachSlope">Mean slope from the entry to base level (m / m).</param>
+    /// <param name="gradedSlope">The river's own graded slope (m / m).</param>
     /// <param name="entryGrade">Share of the graded load supplied (1 for fully graded).</param>
-    public static double GradedEntryLoad(double capacityPerPower, double discharge, double meanReachSlope, double entryGrade) =>
-        entryGrade * capacityPerPower * discharge * Math.Max(meanReachSlope, 0);
+    public static double GradedEntryLoad(double capacityPerPower, double discharge, double gradedSlope, double entryGrade) =>
+        entryGrade * capacityPerPower * discharge * Math.Max(gradedSlope, 0);
 
     /// <summary>
     /// Fall velocity of a grain in still water (Ferguson and Church 2004, doi 10.1306/051204740933):

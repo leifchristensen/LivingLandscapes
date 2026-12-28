@@ -30,6 +30,12 @@ public class GeologyGenerationExtension : DefModExtension
     public float MapCells(float realMetres, float ratio) => scale.MapMetres(realMetres, tileSpacingMetres, ratio) / cellSize;
 
     /// <summary>
+    /// The longest a length that follows river width is drawn (cells) at the scale the player chose
+    /// (<see cref="LandscapeScaleSettings.FollowingLengthCeiling"/> over <see cref="cellSize"/>).
+    /// </summary>
+    public float FollowingLengthCeilingCells() => scale.FollowingLengthCeiling(tileSpacingMetres, scale.Ratio) / cellSize;
+
+    /// <summary>
     /// Binds the channel geometry to this map (<see cref="TerrainChannelSettings.Geometry"/>): its landscape scale, which the
     /// player can change from one map to the next, and the width its largest world river is drawn. Called when a map's
     /// generation starts.
@@ -40,6 +46,8 @@ public class GeologyGenerationExtension : DefModExtension
         terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
             largestRiverVanillaWidth > 0f ? WorldRiverWidth().Evaluate(largestRiverVanillaWidth) : 0f,
             terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent);
+        // Lengths that follow river width stop at the scale's ceiling (issue 391): bend spacing reads it here.
+        terrainChannels.meander.growth.LongestFollowingLength = FollowingLengthCeilingCells();
         // The sediment conversion's water unit is a model fact that follows the channel width setting (issue 395).
         terrainChannels.sediment.dischargePerCubicMetre = terrainChannels.Geometry.ModelDischargePerCubicMetre;
     }
@@ -238,6 +246,11 @@ public static class LandscapeGenerator
         out List<ChannelCourse> channels, out RockStrata strata, out float[] rockStrength, out ThingDef[] rock, out int[] rockStage, out ErosionFields erosion)
     {
         world = WorldContext.For(map, p.tileSpacingMetres, p);
+        // Report only (issue 401): what Realistic Planets 2's world map says about this tile's divide and roughness.
+        if (Compatibility.RealisticPlanets2Terrain.At(map.Tile) is { } rp2)
+            Log.Message(DivideReport.Line(rp2.onDivide, rp2.divideRank, DivideReport.Compass(rp2.acrossDivide.x, rp2.acrossDivide.y),
+                DivideReport.DegreesBetween(rp2.acrossDivide.x, rp2.acrossDivide.y, world.Downhill.x, world.Downhill.y),
+                rp2.closedBasin, rp2.relief, rp2.prominence, rp2.steepness, rp2.ruggedness, rp2.worldDivideTiles, rp2.worldTiles));
         GenerationWatch = System.Diagnostics.Stopwatch.StartNew();
         Coastline.OriginalWater = null;
         LastLedger = null;
@@ -1336,9 +1349,12 @@ public static class LandscapeGenerator
         }
 
 
+        // Report only (ReliefSource, issue 401): how far the rock under each land cell has risen. Nothing below reads it.
+        var risen = new float[n];
         for (int i = 0; i < n; i++)
         {
             h[i] = sea != null && sea[i] ? 0f : uplift[i] * 0.01f;
+            risen[i] = h[i];
             // A world river's antecedent course (it starts below the ground around it).
             if (initialFloor != null && !float.IsNaN(initialFloor[i]))
                 h[i] = Mathf.Min(h[i], initialFloor[i]);
@@ -1457,7 +1473,10 @@ public static class LandscapeGenerator
             for (int i = 0; i < n; i++)
             {
                 if (sea == null || !sea[i])
+                {
                     h[i] += uplift[i];
+                    risen[i] += uplift[i];
+                }
             }
             CapAtBed();
             // Outlets erode down to their base level; one standing below it is not raised (water ponds up to it instead).
@@ -1604,6 +1623,7 @@ public static class LandscapeGenerator
         closedOut = sink;
         baseLevelOut = baseLevel;
         depositedOut = deposited;
+        Log.Message(ReliefSource.Line(ReliefSource.Measure(h, risen, sea)));
         modelTop = Mathf.Max(1e-6f, h.Max());
         return h;
     }

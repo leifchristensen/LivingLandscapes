@@ -636,7 +636,8 @@ public static partial class Sediment
     private static void DepositsByClass(List<int> cells, int[] receiver, float[] discharge, float dischargeScale, float[] filled,
         float[] inflow, float[] rockStrength, bool[] baseLevel, int sizeX, SedimentSettings p,
         out float[] deposit, out float[] depositGrain, out float total, out float atBase, out float eroded, out float exits, float[] gouged,
-        bool[] sand, ConfluenceZones zones, int[] secondary, float[] secondaryShare, GrainLoads grains, System.Func<float, float> realWater)
+        bool[] sand, ConfluenceZones zones, int[] secondary, float[] secondaryShare, GrainLoads grains, System.Func<float, float> realWater,
+        System.Func<float, float> gradedSlope)
     {
         int n = filled.Length, k = grains.Count;
         grains.MouthSpeed = new float[n];
@@ -706,6 +707,7 @@ public static partial class Sediment
         var motionSlow = new float[k];
         var motionFast = new float[k];
         var addedByClass = new float[k];
+        var wanted = new float[k]; // what the bed would give up of each size in exchange for what settles
         // Overbank floods (we-8): only the finest class floods; the network's own cells are channel, not floodplain.
         System.Array.Clear(grains.Overbanked, 0, grains.Overbanked.Length);
         grains.Overbank = null;
@@ -732,18 +734,24 @@ public static partial class Sediment
             float loadHere = 0f;
             for (int i = 0; i < k; i++)
                 loadHere += load[i][c];
-            float erosion = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, water, slope);
-            float supply = erosion;
             float entry = 0f, entrySlope = 0f;
             if (inflow[c] > 0f && !still)
             {
-                entrySlope = Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel);
+                // The land upstream loaded the river on its own slope: how this map's ground falls says nothing about how much it brings
+                // (issue 422). The grain sizes it brings still follow the ground's slope here (grainSupply below).
+                if (gradedSlope == null)
+                    throw new System.ArgumentNullException(nameof(gradedSlope), "water enters the map: its load needs the river's graded slope");
                 float entering = inflow[c] * dischargeScale;
+                entrySlope = gradedSlope(entering);
                 entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, realWater != null ? realWater(entering) : entering, entrySlope, p.entryGrade);
-                supply += entry;
             }
             float gougedHere = gouged != null ? gouged[c] : 0f;
-            supply += gougedHere;
+            // The bed gives up sediment only to water with room for more: none where what it already carries here (the load that
+            // arrived, what the river brought in, ground the impact cut loose) fills its capacity (P7, issue 422).
+            float clearWaterPickup = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, water, slope);
+            float erosion = clearWaterPickup
+                * Principles.SedimentTransport.SparePickupShareFloat(loadHere + entry + gougedHere, capacity);
+            float supply = erosion + entry + gougedHere;
             // Loose sand is limited only by transport: the flow takes up as much as it can carry (the same rule, on the total). The
             // top-up is kept apart so the threshold of motion can act on it (it is loose, but Shields is the criterion for loose grains).
             float sandTopUp = 0f;
@@ -760,7 +768,7 @@ public static partial class Sediment
                 grains.EntryMix(grainSupply, grains.Speed[c], entryMix);
             // Threshold of motion: the bed, the banks and loose sand give up only the classes the bed stress here can move (excess
             // shear, 1 - tau_c / tau; Shields is the criterion for loose, non-cohesive grains, so loose sand is no exception), and a
-            // graded river entering the map carries only what its stress on the mean slope can move (its plain mix times the factor:
+            // graded river entering the map carries only what its stress on its own graded slope can move (its plain mix times the factor:
             // the factor is its one threshold, so the speed logistic of EntryMix is not applied as well). Only the ground the impact
             // gouged joins with the plain mix: the impact, not the flow, broke it loose. Loose beach sand joins as sand (L19: a grain
             // keeps its size when it is picked up). With the threshold off the supply is split as before, except that a beach top-up
@@ -793,9 +801,7 @@ public static partial class Sediment
                 grains.SuppliedByGouging += gougedHere;
                 grains.SuppliedByEntry += entry;
             }
-            eroded += supply;
             grains.Slope[c] = slope;
-            grains.PickedUp[c] = supply;
             grains.CarriedIn[c] = loadHere;
             for (int i = 0; i < k; i++)
             {
@@ -814,6 +820,32 @@ public static partial class Sediment
             float dx = r >= 0 ? Hydraulics.StepLength(c, r, sizeX) : 1f;
             float a = zones != null && !still ? zones.SlowShare[c] : 0f;
             float slowCap = a > 0f ? (zones.SlowCapacityAt != null ? zones.SlowCapacityAt[c] : zones.SlowCapacity) : 0f;
+            // Where the flow drops part of its load, the bed gives up as much of the sizes the flow still has room for (a stream full of
+            // gravel drops gravel and lifts sand): what would settle is found first, then the exchanged grains join the load.
+            if (!still && clearWaterPickup > 0f)
+            {
+                grains.DropAt(c, avail, capacity, a, slowCap, dx, slope, still, threshold, drop);
+                float settling = 0f, wantedAll = 0f;
+                for (int i = 0; i < k; i++)
+                {
+                    settling += drop[i];
+                    float gives = mix[i] * (threshold ? motion[i] : 1f);
+                    float room = Principles.SedimentTransport.SparePickupShareFloat(avail[i], mix[i] * capacity);
+                    wanted[i] = Mathf.Max(0f, clearWaterPickup * gives * room - erosion * gives);
+                    wantedAll += wanted[i];
+                }
+                for (int i = 0; i < k; i++)
+                {
+                    float lifted = Principles.SedimentTransport.BedExchangeFloat(wanted[i], wantedAll, settling);
+                    avail[i] += lifted;
+                    supply += lifted;
+                    grains.SuppliedByBed += lifted;
+                    grains.Supplied[i] += lifted;
+                    grains.Added[i][c] += lifted;
+                }
+            }
+            eroded += supply;
+            grains.PickedUp[c] = supply;
             // The drop rule (GrainLoads.DropAt, the one definition the bypass in Spread reuses): the excess over each class's share
             // of the capacity settles by 1 - exp(-dx / ell); below a junction each side at its own speed; at base level all of it.
             grains.DropAt(c, avail, capacity, a, slowCap, dx, slope, still, threshold, drop);

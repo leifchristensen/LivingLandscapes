@@ -10,43 +10,10 @@ namespace LivingLandscapes.Geology;
 /// <summary>
 /// Stage 3, channel shape: what the water looks like where it runs. Width and depth from discharge (hydraulic geometry) and
 /// stream power, nudged by the channel regimes the place matches, roughened by noise; flow directions; the valley floor
-/// around each channel; basins a world river runs into are silted up so it crosses them as a channel.
+/// around each channel.
 /// </summary>
 public static partial class TerrainChannels
 {
-    /// <summary>
-    /// Closed hollows the world river runs into are filled with its load up to a few channel depths below their spill level
-    /// (<see cref="TerrainChannelSettings.riverInfillDepths"/>). Returns the number of cells raised.
-    /// </summary>
-    private static int InfillRiverHollows(float[] height, float[] filled, List<int> cells, bool[] world, float[] depth, int sizeX, int sizeZ,
-        TerrainChannelSettings p, bool[] sea = null)
-    {
-        int n = height.Length;
-        // The sea is no closed hollow: it is the base level the river ends in, and its floor is the coast's and the rivers' deposits'. Before,
-        // a world river whose course reached into the sea made the whole sea one "hollow" and raised its entire floor to one level a
-        // few channel depths below the surface, so no deep water and no delta fan was left on the map.
-        GridMath.LabelRegions(i => (sea == null || !sea[i]) && filled[i] - height[i] > 1e-4f, sizeX, sizeZ, out int[] labels);
-        var riverDepth = new Dictionary<int, float>();
-        foreach (int c in cells)
-        {
-            if (labels[c] >= 0 && world[c])
-                riverDepth[labels[c]] = Mathf.Max(riverDepth.TryGetValue(labels[c], out float d) ? d : 0f, depth[c]);
-        }
-        int raised = 0;
-        for (int i = 0; i < n; i++)
-        {
-            if (labels[i] < 0 || !riverDepth.TryGetValue(labels[i], out float d))
-                continue;
-            float floor = filled[i] - Mathf.Max(d, p.minDepth) * p.riverInfillDepths;
-            if (height[i] < floor)
-            {
-                height[i] = floor;
-                raised++;
-            }
-        }
-        return raised;
-    }
-
     /// <summary>
     /// Width and depth of each channel cell from its discharge, stream power and noise, nudged by the channel regimes
     /// its data matches (Docs/WATER-AUDIT.md, step 4). Fields: Discharge (log10), Slope (water drop per cell over a few

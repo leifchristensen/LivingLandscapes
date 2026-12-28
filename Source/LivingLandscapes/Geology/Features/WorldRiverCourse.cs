@@ -66,7 +66,7 @@ public static class WorldRiverCourse
         {
             Vector2 along = line[end] - line[inside];
             along = along.magnitude > 1e-5f ? along * (1f / along.magnitude) : new Vector2(1f, 0f);
-            int cells = (int)Math.Ceiling(BendsBeyond * Principles.ChannelPlanform.MeanderWavelength(Math.Max(width[end], 1f)));
+            int cells = (int)Math.Ceiling(BendsBeyond * growth.BendSpacing(Math.Max(width[end], 1f)));
             for (int k = 1; k <= cells; k++)
             {
                 axis.Add(line[end] + along * (before ? cells + 1 - k : k));
@@ -95,7 +95,7 @@ public static class WorldRiverCourse
                 inWidths += (arc[i] - arc[i - 1]) / w;
             // World rivers run far below the critical speed (F^2 well under 0.1 against a scour factor of 2.89): left out before
             // there is ground to read a slope from.
-            float memory = (float)Principles.ChannelPlanform.AdaptationLength(Principles.ChannelPlanform.MeanderWavelength(w), 0.0, growth.ScourFactor);
+            float memory = (float)Principles.ChannelPlanform.AdaptationLength(growth.BendSpacing(w), 0.0, growth.ScourFactor);
             Vector2 t = axis[Math.Min(count - 1, i + 2)] - axis[Math.Max(0, i - 2)];
             t = t.magnitude > 1e-5f ? t * (1f / t.magnitude) : new Vector2(1f, 0f);
             float free = Smooth(Math.Min(arc[i], length - arc[i]) / Math.Max(memory, 4f));
@@ -135,7 +135,7 @@ public static class WorldRiverCourse
         else
             Lay(grown, 0, grown.Count - 1, line[0], line[n - 1]);
         if (sizeX > 0f)
-            KeepOnMap(grown, kept, split, growth.EdgeWidths, sizeX, sizeZ);
+            KeepOnMap(grown, kept, split, growth, sizeX, sizeZ);
         return grown;
     }
 
@@ -171,8 +171,9 @@ public static class WorldRiverCourse
     /// length either side, so the bend keeps its form. The world map says where the river crosses the edge (invariant 11: world rivers
     /// cross the map on the sides the world says), so it may not leave anywhere else.
     /// </summary>
-    private static void KeepOnMap(List<Vector2> grown, List<MeanderGrowth.Node> nodes, int split, float edgeWidths, float sizeX, float sizeZ)
+    private static void KeepOnMap(List<Vector2> grown, List<MeanderGrowth.Node> nodes, int split, MeanderGrowth.Settings growth, float sizeX, float sizeZ)
     {
+        float edgeWidths = growth.EdgeWidths;
         int n = grown.Count;
         Vector2 a = grown[0], b = grown[n - 1];
         var share = new float[n];
@@ -188,7 +189,7 @@ public static class WorldRiverCourse
             share[i] = Math.Min(1f, Math.Min(Fit(axis.x, off.x, margin, sizeX - margin), Fit(axis.y, off.y, margin, sizeZ - margin)));
         }
         var least = new float[n];
-        int Reach(int i) => Math.Max(1, (int)(0.5 * Principles.ChannelPlanform.MeanderWavelength(nodes[i].Width)));
+        int Reach(int i) => Math.Max(1, (int)(0.5 * growth.BendSpacing(nodes[i].Width)));
         for (int i = 0; i < n; i++)
         {
             least[i] = 1f;

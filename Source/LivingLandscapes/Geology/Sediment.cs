@@ -9,13 +9,16 @@ public class SedimentSettings
     /// <summary>A channel can carry this much sediment per unit of stream power (discharge times slope).</summary>
     public float capacityPerPower = 1f;
 
-    /// <summary>Sediment a channel cell erodes from its bed and banks per unit of stream power, on the weakest rock (none on the strongest).</summary>
+    /// <summary>
+    /// Sediment clear water erodes from a channel cell's bed and banks per unit of stream power, on the weakest rock (none on the
+    /// strongest). Water that arrives loaded takes less, none at its capacity (<see cref="Principles.SedimentTransport.SparePickupShareFloat"/>).
+    /// </summary>
     public float erosionPerPower = 0.08f;
 
     /// <summary>
     /// Water entering the map arrives loaded from the land upstream (P7, a graded river): a river from far away neither builds
-    /// nor cuts its bed on average, so it carries its capacity on the reach it runs down, capacityPerPower x q x S, with S its
-    /// mean slope from the entry to base level or the map's edge. This multiplies that load: above 1 the river arrives
+    /// nor cuts its bed on average, so it carries its capacity on its own graded slope, capacityPerPower x q x S, with S from
+    /// <see cref="ChannelGeometry.GradedSlope"/>. This multiplies that load: above 1 the river arrives
     /// overloaded (it aggrades), below 1 hungry.
     /// </summary>
     public float entryGrade = 1f;
@@ -276,18 +279,20 @@ public static partial class Sediment
     /// <paramref name="realWater"/> turns a channel's relative discharge into the water the real river carries through its drawn
     /// width (<see cref="ChannelGeometry.RealWater"/>, issue 388): capacity, supply and the load a river brings in are worked out
     /// from that, so a river drawn narrower than it is carries a real river's sediment through each cell of its width. Without
-    /// one every channel is taken at its real size.
+    /// one every channel is taken at its real size. <paramref name="gradedSlope"/> gives the slope the river of a relative discharge
+    /// runs at in balance (<see cref="ChannelGeometry.GradedSlope"/>): the load water enters the map with is worked out on it, so it is
+    /// required where <paramref name="inflow"/> brings any in over land.
     /// </summary>
     public static void Deposits(List<int> cells, int[] receiver, float[] discharge, float dischargeScale, float[] filled,
         float[] inflow, float[] rockStrength, bool[] baseLevel, int sizeX, SedimentSettings p,
         out float[] deposit, out float[] depositGrain, out float total, out float atBase, out float eroded, out float exits, float[] gouged = null,
         bool[] sand = null, ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null,
-        System.Func<float, float> realWater = null)
+        System.Func<float, float> realWater = null, System.Func<float, float> gradedSlope = null)
     {
         if (grains == null)
             throw new System.ArgumentNullException(nameof(grains), "the sediment walk carries its load per grain class: make the loads with GrainLoads.Create");
         DepositsByClass(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p, out deposit, out depositGrain,
-            out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains, realWater);
+            out total, out atBase, out eroded, out exits, gouged, sand, zones, secondary, secondaryShare, grains, realWater, gradedSlope);
     }
 
     /// <summary>
