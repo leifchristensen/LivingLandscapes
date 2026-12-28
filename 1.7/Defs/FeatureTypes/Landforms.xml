@@ -115,6 +115,9 @@
     The valley a world river runs in. A map is a slice of a tile that contains the river, so the river's valley crosses it:
     a path from where the rivers meet toward each river's side of the map, and one toward the exit. Its width also sets
     where the model's river ends sit.
+    Uplift -1: the valley is a floor its river has levelled, so no hills rise inside it, whatever the background uplift
+    (0.15 to 1); the generator's uplift floor still holds. The river's own fall is added along it (GradedPlain). A delta
+    is the same kind of floor. Owner decision 2026-12-28, issue 388.
   -->
   <LivingLandscapes.Geology.FeatureTypeDef>
     <defName>LL_WorldRiverValley</defName>
@@ -129,7 +132,7 @@
       <warp>0.1</warp>
     </shape>
     <contributions>
-      <li><condition>Uplift</condition><inside>-0.4</inside></li>
+      <li><condition>Uplift</condition><inside>-1</inside></li>
     </contributions>
   </LivingLandscapes.Geology.FeatureTypeDef>
 

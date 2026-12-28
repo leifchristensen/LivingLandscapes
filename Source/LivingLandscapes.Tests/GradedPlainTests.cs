@@ -125,4 +125,17 @@ public class GradedPlainTests
         Assert.Equal(2f, field[1 * 5 + 3]);
         Assert.Null(GradedPlain.RiseField(new IReadOnlyList<(float, float)>[0], new float[0][], 5, 3));
     }
+
+    /// <summary>
+    /// The land takes the river's fall once (issue 388): beside a world river's grade the regional tilt adds nothing, so two cells
+    /// along the river differ by the river's own slope only. Without a grade the regional tilt is all there is.
+    /// </summary>
+    [Fact]
+    public void LandRise_TakesTheRiversFallOnce()
+    {
+        float[] river = { 0f, 0.4f };
+        Assert.Equal(0.4f, GradedPlain.LandRise(river, 1, 1f, 0.6f) - GradedPlain.LandRise(river, 0, 1f, 0f), 6);
+        Assert.Equal(0.2f, GradedPlain.LandRise(river, 1, 0.5f, 0.6f), 6);
+        Assert.Equal(0.6f, GradedPlain.LandRise(null, 1, 1f, 0.6f), 6);
+    }
 }

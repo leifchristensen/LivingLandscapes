@@ -7,8 +7,8 @@ namespace LivingLandscapes.Geology;
 /// The grade of a world river's valley (issue 352). A river region is laid before the ground exists, so the ground has to be made
 /// with the fall the river needs: a graded river's valley climbs from where the river leaves at the river's own slope
 /// (<see cref="Principles.FlowResistance.GradedSlopeForWidth"/>, Manning's flow law read from flow to slope). The erosion model's
-/// heights are relative (spread over the tile's relief afterwards), so the grade is added where they become metres, beside the
-/// world's regional tilt. Game-free.
+/// heights are relative (spread over the tile's relief afterwards), so the grade is added where they become metres, in place of the
+/// world's regional tilt (<see cref="LandRise"/>). Game-free.
 /// </summary>
 public static class GradedPlain
 {
@@ -59,6 +59,16 @@ public static class GradedPlain
         }
         return result;
     }
+
+    /// <summary>
+    /// Metres the land rises at a cell because water drains across the map, counted once (issue 388). Where a world river crosses,
+    /// the land climbs with the river (<paramref name="riverRise"/>, times <paramref name="riverScale"/>). The regional tilt is the
+    /// same river's fall read from the world tiles (<see cref="WorldContext.RegionalGradient"/>), or the lowland slope its coastal
+    /// plain keeps toward the sea, so adding it as well would make the land fall more steeply than the river that levelled it.
+    /// Without a river's grade the land keeps the regional tilt.
+    /// </summary>
+    public static float LandRise(float[] riverRise, int cell, float riverScale, float regionalTilt) =>
+        riverRise != null ? riverRise[cell] * riverScale : regionalTilt;
 
     /// <summary>
     /// The rise of every map cell: that of the course point nearest to it (the valley climbs with its river, across its whole
