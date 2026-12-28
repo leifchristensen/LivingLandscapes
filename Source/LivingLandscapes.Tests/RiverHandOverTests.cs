@@ -302,6 +302,65 @@ public class RiverHandOverTests
     }
 
     [Fact]
+    public void LevelWaterIsLevelOnTheWayToTheRiverHoweverFarTheFillTiltsIt()
+    {
+        // A flat hollow at 4 m behind a rim of 5 m that spills at the south end: the river along column 2 runs through its water.
+        var ground = Enumerable.Repeat(4f, Size * Size).ToArray();
+        for (int x = 0; x < Size; x++)
+            ground[At(x, 0)] = 5f;
+        int[] host = Enumerable.Repeat(-1, Size * Size).ToArray(), stream = Enumerable.Repeat(-1, Size * Size).ToArray();
+        for (int z = 1; z < Size; z++)
+            stream[At(2, z)] = 0;
+        int from = At(6, 5), to = At(2, 5);
+        host[from] = to;
+        // Every cell lies within the river's width; only the far one is handed over.
+        int[] within = Enumerable.Range(0, Size * Size).Select(i => i % Size == 2 ? -1 : At(2, Math.Max(1, i / Size))).ToArray();
+        List<int> Way(float notch, out float[] tilted, out RiverBodies bodies)
+        {
+            tilted = (float[])ground.Clone();
+            bodies = new RiverBodies((int[])host.Clone(), Size, Size, stream, within);
+            bodies.Level(tilted);
+            var levels = (float[])tilted.Clone();
+            GridMath.FillDepressions(levels, Size, Size, i => i == At(2, 0), 0f, includeEdges: false);
+            GridMath.FillDepressions(tilted, Size, Size, i => i == At(2, 0), 0.001f, includeEdges: false);
+            int[] receiver = Enumerable.Repeat(-1, Size * Size).ToArray();
+            levels[At(4, 5)] -= notch;
+            bodies.Bind(tilted, receiver, levels);
+            return bodies.Between(from, to, to, out _);
+        }
+        List<int> way = Way(0f, out float[] surface, out RiverBodies river);
+        // The fill tilts the surface the water is routed over, but the water itself stands level at the rim.
+        Assert.True(surface[At(2, 6)] > surface[At(2, 4)]);
+        Assert.All(Enumerable.Range(1, Size - 1), z => Assert.Equal(5f, river.Levels[At(2, z)]));
+        Assert.Equal(river.Levels[to], river.Levels[from]);
+        Assert.Equal(new[] { At(5, 5), At(4, 5), At(3, 5) }, way);
+        // No allowance: water lower by far less than the fill's fall is lower, and the way goes round it.
+        List<int> round = Way(0.0001f, out _, out _);
+        Assert.DoesNotContain(At(4, 5), round);
+        Assert.NotEmpty(round);
+        // Ground on that way that stands higher than the river is deep stays dry when the river is drawn: the way does not run through it.
+        Way(0.0001f, out float[] routed, out RiverBodies beside);
+        var land = (float[])ground.Clone();
+        int[] high = round.Where(at => at / Size != 5).ToArray();
+        Assert.NotEmpty(high);
+        foreach (int at in high)
+            land[at] = 9f;
+        beside.LeaveDry(land, routed, Enumerable.Repeat(1f, Size * Size).ToArray());
+        List<int> clear = beside.Between(from, to, to, out bool shut);
+        Assert.False(shut);
+        Assert.Empty(clear.Intersect(high));
+        Assert.DoesNotContain(At(4, 5), clear);
+        // A hand-over after the routing takes the river's exact level too.
+        int late = At(4, 7);
+        var later = Enumerable.Repeat(-1, Size * Size).ToArray();
+        later[late] = At(2, 5);
+        surface[late] = surface[At(2, 5)] + 1f;
+        river.Levels[late] = 6f;
+        Assert.True(river.HandOver(later, stream, surface, Enumerable.Repeat(-1, Size * Size).ToArray()) > 0);
+        Assert.Equal(river.Levels[At(2, 5)], river.Levels[late]);
+    }
+
+    [Fact]
     public void TheWayToTheRiverGoesRoundTheCornerOfTheLowerStretchBelowAFall()
     {
         // A river running along column 2; the cells beside it in rows 1 to 6 out to column 6 are its water, at its level.
@@ -378,13 +437,6 @@ public class RiverHandOverTests
         foreach (int at in straight)
             Dry(at, 5.01f);
         Assert.Empty(bodies.Between(from, to, ground, 5f, out _).Intersect(straight));
-        // A cell lower by no more than the routing surface's own fall over the way is level; one lower than that is not.
-        var falling = new RiverBodies(Enumerable.Repeat(-1, Size * Size).ToArray(), Size, Size, Enumerable.Repeat(0, Size * Size).ToArray(), null, 0.001f);
-        var nearly = Enumerable.Repeat(5f, Size * Size).ToArray();
-        nearly[straight[1]] = 4.998f;
-        Assert.Equal(straight, falling.Between(from, to, nearly, 5f, out _));
-        nearly[straight[1]] = 4.99f;
-        Assert.DoesNotContain(straight[1], falling.Between(from, to, nearly, 5f, out _));
         // Dry ground across every way: there is none.
         for (int z = 0; z < Size; z++)
             Dry(At(4, z), 9f);

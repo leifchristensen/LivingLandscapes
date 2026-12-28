@@ -578,10 +578,18 @@ public static partial class TerrainChannels
             // left here before is not in it: its water is levelled against this bank and is no lower ground to leave by.
             Outlets.Fill(bodies.Outside, sizeX, sizeZ, baseLevel, p.fillGradient);
         }
+        // The same surface with its hollows filled level: how high the water stands, for the ways over the rivers' water.
+        float[] levels = bodies != null ? (float[])filled.Clone() : null;
+        if (levels != null)
+            Outlets.Fill(levels, sizeX, sizeZ, baseLevel, 0f);
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
         if (worldCourse != null)
+        {
             PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
+            if (levels != null)
+                PrescribedCourse.CutDownhill(levels, worldCourse.Receivers, worldCourse.Fall);
+        }
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {
@@ -591,7 +599,7 @@ public static partial class TerrainChannels
             else if (worldCourse != null && worldCourse.Receivers[i] >= 0)
                 receiver[i] = worldCourse.Receivers[i];
         }
-        bodies?.Bind(filled, receiver);
+        bodies?.Bind(filled, receiver, levels);
         return receiver;
     }
 }

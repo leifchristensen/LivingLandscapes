@@ -503,10 +503,18 @@ public sealed class RiverBodies
     /// </summary>
     public float[] Outside { get; private set; }
 
+    /// <summary>
+    /// How high the water stands at each cell: the routing surface without the small fall the hollow fill gives level water so that
+    /// it drains (its hollows filled level, everything else the same). Kept with the routing surface through every hand-over;
+    /// null before the first refill. Two cells of level water have exactly the same height here.
+    /// </summary>
+    public float[] Levels { get; private set; }
+
+    /// <summary>Cells within a river's width whose ground its water does not cover (<see cref="LeaveDry"/>); null before that.</summary>
+    private bool[] dry;
+
     /// <summary>The channel cell within whose drawn width each cell lies, whether or not it is handed over; -1 for none.</summary>
     private readonly int[] within;
-
-    private readonly float levelFall;
 
     private int[] hostsFirst;
     private int[] stream;
@@ -518,10 +526,8 @@ public sealed class RiverBodies
     /// A river's body is the water of all the cells of its stream.</param>
     /// <param name="within">As <paramref name="host"/>, with the cells that are never handed over (exits, a held course) too, or
     /// null where there are none: no ground outside a river's bank lies within its own width.</param>
-    /// <param name="levelFall">How far the filled routing surface falls per cell where its water is level (m; the fill's gradient).</param>
-    public RiverBodies(int[] host, int sizeX, int sizeZ, int[] stream = null, int[] within = null, float levelFall = 0f)
+    public RiverBodies(int[] host, int sizeX, int sizeZ, int[] stream = null, int[] within = null)
     {
-        this.levelFall = levelFall;
         Host = host;
         this.within = (int[])(within ?? host).Clone();
         this.stream = stream;
@@ -604,9 +610,11 @@ public sealed class RiverBodies
     /// its spill) leaves the body and keeps the fill's own way: nothing is raised after the fill, so no cell ever drains to a
     /// higher one. Returns how many cells hand over.
     /// </summary>
-    public int Bind(float[] ground, int[] receiver)
+    /// <param name="levels">The same surface with its hollows filled level (<see cref="Levels"/>), or null.</param>
+    public int Bind(float[] ground, int[] receiver, float[] levels = null)
     {
         int bound = 0;
+        Levels = levels;
         rims = null;
         foreach (int i in hostsFirst)
         {
@@ -621,6 +629,8 @@ public sealed class RiverBodies
                 continue;
             }
             ground[i] = ground[h];
+            if (levels != null)
+                levels[i] = levels[h];
             receiver[i] = h;
             Rank[i] = Rank[h] + 1;
             River[i] = River[h];
@@ -670,6 +680,8 @@ public sealed class RiverBodies
         {
             int h = Host[i];
             ground[i] = ground[h];
+            if (Levels != null)
+                Levels[i] = Levels[h];
             receiver[i] = h;
             Rank[i] = Rank[h] + 1;
             River[i] = River[h];
@@ -831,20 +843,33 @@ public sealed class RiverBodies
     }
 
     /// <summary>
+    /// Notes which cells within a river's width stand above its bank height, by the drawing step's own test: ground higher above the
+    /// river's level than the river is deep. They stay dry when it is drawn. A river on a held course is cut through such ground too,
+    /// but only as far as its uneven bank reaches, which is not known before it is drawn: no way round is laid through it either.
+    /// </summary>
+    public void LeaveDry(float[] height, float[] filled, float[] depth)
+    {
+        dry = new bool[height.Length];
+        for (int i = 0; i < dry.Length; i++)
+        {
+            int river = Bound[i] ? River[i] : within[i];
+            dry[i] = river >= 0 && (stream == null || stream[i] < 0) && height[i] > filled[river] + depth[river];
+        }
+    }
+
+    /// <summary>
     /// The cells between two cells of a river's water (neither included), each a neighbour of the one before, along which the
     /// water between them runs: the straight line, unless it leaves the rivers' water or crosses water standing below
     /// <paramref name="floor"/>; beside a fall the corner of the next stretch's water does. Then the lowest way,
     /// and of those the shortest, through cells of the rivers' water (their lines, the cells handed over to them, and
-    /// cells within their width that stand no higher than the river there; never dry ground) no lower than that, or the straight line where there is none.
+    /// cells within their width that stand no higher than the river there; never ground the river leaves dry, <see cref="LeaveDry"/>) no lower than that, or the straight line where there is none.
     /// </summary>
     /// <param name="cutOff">True where there was no way over the river's water, so the straight line stays.</param>
     public List<int> Between(int from, int to, float[] ground, float floor, out bool cutOff)
     {
         cutOff = false;
         // Any river's water: where rivers meet or divide, the water beside a reach belongs to another stream.
-        // Level water falls by the fill's gradient from cell to cell, so a cell lower by no more than that is level with the reach.
-        float level = floor - levelFall * Math.Max(Math.Abs(to % sizeX - from % sizeX), Math.Abs(to / sizeX - from / sizeX));
-        bool Carries(int i) => ground[i] >= level && (Bound[i] || (within[i] >= 0 && ground[i] <= ground[within[i]]) || (stream != null && stream[i] >= 0));
+        bool Carries(int i) => ground[i] >= floor && (Bound[i] || (within[i] >= 0 && ground[i] <= ground[within[i]]) || (stream != null && stream[i] >= 0));
         var straight = new List<int>();
         int fx = from % sizeX, fz = from / sizeX, dx = to % sizeX - fx, dz = to / sizeX - fz;
         int steps = Math.Max(Math.Abs(dx), Math.Abs(dz));
@@ -873,7 +898,7 @@ public sealed class RiverBodies
             foreach ((int ox, int oz) in Steps)
             {
                 int x = cx + ox, z = cz + oz, i = z * sizeX + x;
-                if (x < 0 || z < 0 || x >= sizeX || i >= ground.Length || next.ContainsKey(i) || (i != from && !Carries(i)))
+                if (x < 0 || z < 0 || x >= sizeX || i >= ground.Length || next.ContainsKey(i) || (i != from && (!Carries(i) || (dry != null && dry[i]))))
                     continue;
                 open.Add((i == from ? at.high : Math.Max(at.high, ground[i]), at.steps + 1, ++order, i, at.cell));
             }
@@ -886,6 +911,12 @@ public sealed class RiverBodies
             way.Add(c);
         return way;
     }
+
+    /// <summary>
+    /// <see cref="Between(int, int, float[], float, out bool)"/> on the height of the water itself (<see cref="Levels"/>), no lower than
+    /// it stands at <paramref name="at"/>: level water is level there, however far it reaches.
+    /// </summary>
+    public List<int> Between(int from, int to, int at, out bool cutOff) => Between(from, to, Levels, Levels[at], out cutOff);
 
     private static readonly (int, int)[] Steps = { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
 

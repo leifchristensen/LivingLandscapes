@@ -21,7 +21,7 @@ public static partial class TerrainChannels
     /// channel carrying world water that leaves the map.
     /// </summary>
     private static List<RiverPlan> Trace(List<int> cells, int[] receiver, int[] main, int[] branchFrom, float[] discharge, float[] inflow, bool[] world, float[] width,
-        int sizeX, float runoff, float vanillaWidth, out int[] planOf, IReadOnlyList<int> worldLeg = null, int[] leavesBy = null, float[] filled = null, RiverBodies bodies = null)
+        int sizeX, float runoff, float vanillaWidth, out int[] planOf, IReadOnlyList<int> worldLeg = null, int[] leavesBy = null, RiverBodies bodies = null)
     {
         int n = receiver.Length;
         planOf = new int[n];
@@ -33,13 +33,13 @@ public static partial class TerrainChannels
         var peak = new List<float>();
         Vector2 Centre(int c) => new Vector2(c % sizeX + 0.5f, c / sizeX + 0.5f);
         // The channel's line between two cells that are no neighbours runs where its water is laid (Paint): over the river's water.
-        void Through(RiverPlan plan, int from, int to, float floor, float across)
+        void Through(RiverPlan plan, int from, int to, int at, float across)
         {
-            if (filled == null || bodies == null || RiverBodies.Adjacent(from, to, sizeX))
+            if (bodies == null || RiverBodies.Adjacent(from, to, sizeX))
                 return;
-            foreach (int at in bodies.Between(from, to, filled, floor, out _))
+            foreach (int cell in bodies.Between(from, to, at, out _))
             {
-                plan.Main.Add(Centre(at));
+                plan.Main.Add(Centre(cell));
                 plan.MainWidth.Add(across);
             }
         }
@@ -59,7 +59,7 @@ public static partial class TerrainChannels
                     int wayOut = leavesBy?[branchFrom[c]] ?? branchFrom[c];
                     if (wayOut != branchFrom[c])
                     {
-                        Through(plan, branchFrom[c], wayOut, filled?[c] ?? 0f, plan.MainWidth[0]);
+                        Through(plan, branchFrom[c], wayOut, c, plan.MainWidth[0]);
                         plan.Main.Add(Centre(wayOut));
                         plan.MainWidth.Add(Mathf.Max(1f, Mathf.Round(width[c])));
                     }
@@ -87,7 +87,7 @@ public static partial class TerrainChannels
             if (r >= 0 && main[r] == c)
             {
                 planOf[r] = k;
-                Through(plans[k], c, r, filled?[r] ?? 0f, plans[k].MainWidth[plans[k].MainWidth.Count - 1]);
+                Through(plans[k], c, r, r, plans[k].MainWidth[plans[k].MainWidth.Count - 1]);
             }
         }
         // Each channel that ends where a larger one passes joins it there.
@@ -96,7 +96,7 @@ public static partial class TerrainChannels
             int r = receiver[ends[k]];
             if (r >= 0 && planOf[r] >= 0 && planOf[r] != k)
             {
-                Through(plans[k], ends[k], r, filled?[r] ?? 0f, plans[k].MainWidth[plans[k].MainWidth.Count - 1]);
+                Through(plans[k], ends[k], r, r, plans[k].MainWidth[plans[k].MainWidth.Count - 1]);
                 plans[k].Main.Add(Centre(r));
                 plans[k].MainWidth.Add(plans[k].MainWidth[plans[k].MainWidth.Count - 1]);
                 parents[k] = planOf[r];

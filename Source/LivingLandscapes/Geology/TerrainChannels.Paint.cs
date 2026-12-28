@@ -294,7 +294,7 @@ public static partial class TerrainChannels
         // The channel cell's water laid along the way between two cells of a river's water (not those cells themselves), yielding.
         void LayAlong(int c, int from, int to, bool downstream)
         {
-            foreach (int at in bodies?.Between(from, to, filled, filled[c], out _) ?? new List<int>())
+            foreach (int at in bodies?.Between(from, to, c, out _) ?? new List<int>())
             {
                 Lay(c, at % sizeX, at / sizeX, true);
                 if (downstream && filled[c] < handedLevel[at])

@@ -244,7 +244,7 @@ public static partial class TerrainChannels
                 // The rivers' bodies of water by this round's widths: the surface is brought to each river's level across its width
                 // and the water routed afresh over it.
                 int[] host = Hosts(out int[] stream, null);
-                bodies = new RiverBodies(host, sizeX, sizeZ, stream, Hosts(out _, null, all: true), p.fillGradient);
+                bodies = new RiverBodies(host, sizeX, sizeZ, stream, Hosts(out _, null, all: true));
                 receiver = Fill();
                 if (!Network())
                     return system;
@@ -292,9 +292,10 @@ public static partial class TerrainChannels
                     system.Aggradation = new AggradationTrace();
                     system.Aggradation.Snapshot(height, filled);
                 }
+                bodies?.LeaveDry(height, filled, depth);
                 // The channels as they stand now, so the record knows what each river laid on its own bed (invariant 9; measurement only).
                 Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] channelNow,
-                    worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
+                    worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, bodies);
                 // Ground the water's impact cut away in the passes before joins this pass's load: a volume in metres, in the budget's
                 // units at this pass's kappa, so it is laid once, as that volume.
                 float[] gougedUnits = null;
@@ -390,6 +391,7 @@ public static partial class TerrainChannels
         ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillBefore, sizeX, p.confluences, push);
         foreach (int c in cells)
             depth[c] *= zones.Scour[c];
+        bodies?.LeaveDry(height, filled, depth);
         // Only a test run (-ll-export) writes this report; it changes nothing.
         if (GenCommandLine.CommandLineArgPassed("ll-export"))
         {
@@ -397,7 +399,7 @@ public static partial class TerrainChannels
             Log.Message($"[LivingLandscapes] Divisions at the bank (report, issue 403): {DivisionReport(cells, secondary, secondaryShare, filled, depthBeforeScour, sizeX, bodies, leavesBy, height)}.");
         }
         List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] planOf,
-            worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
+            worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, bodies);
         var natural = (float[])height.Clone();
         int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, direction, planOf, sizeX, sizeZ, p, system,
             worldCourse.Cells(n), stillBefore, bodies, branchFrom, leavesBy);

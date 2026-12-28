@@ -294,9 +294,10 @@ public static partial class TerrainChannels
             this.sizeX = sizeX;
         }
 
-        public void Add(int from, int to, float level, float depth)
+        public void Add(int from, int to, int at, float depth)
         {
-            List<int> way = bodies.Between(from, to, filled, level, out bool cutOff);
+            float level = filled[at];
+            List<int> way = bodies.Between(from, to, at, out bool cutOff);
             if (cutOff)
                 cut++;
             foreach (int i in way)
@@ -338,7 +339,7 @@ public static partial class TerrainChannels
             if (!bodies.Bound[e])
                 continue;
             inside++;
-            ways.Add(e, bodies.Host[e], filled[e], depth[e]);
+            ways.Add(e, bodies.Host[e], e, depth[e]);
             int b = main[e];
             // The channel's water comes in over the bank: its last cell outside the river's water is its main donor.
             if (b < 0 || bodies.Bound[b])
@@ -397,7 +398,7 @@ public static partial class TerrainChannels
             if (Mathf.Abs(dx) <= 1 && Mathf.Abs(dz) <= 1)
                 continue;
             if (bodies != null && leavesBy != null && leavesBy[c] >= 0)
-                ways.Add(leavesBy[c], c, filled[s], depth[s]);
+                ways.Add(leavesBy[c], c, s, depth[s]);
             drops.Add(filled[c] - filled[s]);
             depths.Add(depth[c]);
             shares.Add(secondaryShare[c]);
