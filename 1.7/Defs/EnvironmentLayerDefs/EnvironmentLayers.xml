@@ -100,7 +100,7 @@
              trueScaleMetres are drawn at their real size and longer ones are shortened (a rule, authorized 2026-12-24,
              tracked in issue 391). The mod-options slider runs from true scale (1:1) to 1:strongestRatio; defaultRatio
              applies until the player moves it. followingLengthTileShare is the ceiling on a length that follows river
-             width (bend spacing, a delta's length), as a share of the drawn length of a world tile: 0.6 of the 250 cells a
+             width (bend spacing; a delta's length once the delta region is merged), as a share of the drawn length of a world tile: 0.6 of the 250 cells a
              tile is drawn at 1:120 is 150 cells (a rule, tracked in issue 391; 0 switches the ceiling off). -->
         <scale>
           <trueScaleMetres>8</trueScaleMetres>
@@ -346,8 +346,6 @@
         <bareSlopeOnWeakRock>1.3</bareSlopeOnWeakRock>
         <bareSlopeOnStrongRock>0.5</bareSlopeOnStrongRock>
         <rockWallDepth>0.15</rockWallDepth>
-        <!-- Flat land is mostly soil: its rock comes from a plains feature (owner 2026-10-21: flat maps had too much rock). -->
-        <rockShareFlat>0.01~0.04</rockShareFlat>
       </li>
     </modExtensions>
   </LivingLandscapes.Environment.EnvironmentLayerDef>

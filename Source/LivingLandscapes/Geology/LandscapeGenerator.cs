@@ -243,6 +243,11 @@ public static class LandscapeGenerator
         out List<ChannelCourse> channels, out RockStrata strata, out float[] rockStrength, out ThingDef[] rock, out int[] rockStage, out ErosionFields erosion)
     {
         world = WorldContext.For(map, p.tileSpacingMetres, p);
+        // Report only (issue 401): what Realistic Planets 2's world map says about this tile's divide and roughness.
+        if (Compatibility.RealisticPlanets2Terrain.At(map.Tile) is { } rp2)
+            Log.Message(DivideReport.Line(rp2.onDivide, rp2.divideRank, DivideReport.Compass(rp2.acrossDivide.x, rp2.acrossDivide.y),
+                DivideReport.DegreesBetween(rp2.acrossDivide.x, rp2.acrossDivide.y, world.Downhill.x, world.Downhill.y),
+                rp2.closedBasin, rp2.relief, rp2.prominence, rp2.steepness, rp2.ruggedness, rp2.worldDivideTiles, rp2.worldTiles));
         GenerationWatch = System.Diagnostics.Stopwatch.StartNew();
         Coastline.OriginalWater = null;
         LastLedger = null;
@@ -1341,9 +1346,12 @@ public static class LandscapeGenerator
         }
 
 
+        // Report only (ReliefSource, issue 401): how far the rock under each land cell has risen. Nothing below reads it.
+        var risen = new float[n];
         for (int i = 0; i < n; i++)
         {
             h[i] = sea != null && sea[i] ? 0f : uplift[i] * 0.01f;
+            risen[i] = h[i];
             // A world river's antecedent course (it starts below the ground around it).
             if (initialFloor != null && !float.IsNaN(initialFloor[i]))
                 h[i] = Mathf.Min(h[i], initialFloor[i]);
@@ -1462,7 +1470,10 @@ public static class LandscapeGenerator
             for (int i = 0; i < n; i++)
             {
                 if (sea == null || !sea[i])
+                {
                     h[i] += uplift[i];
+                    risen[i] += uplift[i];
+                }
             }
             CapAtBed();
             // Outlets erode down to their base level; one standing below it is not raised (water ponds up to it instead).
@@ -1609,6 +1620,7 @@ public static class LandscapeGenerator
         closedOut = sink;
         baseLevelOut = baseLevel;
         depositedOut = deposited;
+        Log.Message(ReliefSource.Line(ReliefSource.Measure(h, risen, sea)));
         modelTop = Mathf.Max(1e-6f, h.Max());
         return h;
     }

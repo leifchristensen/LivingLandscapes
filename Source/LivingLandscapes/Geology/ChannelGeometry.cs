@@ -127,4 +127,8 @@ public sealed class ChannelGeometry
     /// </summary>
     public float GradedSlopeOfMapWidth(float mapWidth, double manningN) =>
         Principles.FlowResistance.GradedSlopeForWidthFloat(RealWidthOfMapWidth(mapWidth), manningN, depthCoefficient, depthExponent);
+
+    /// <summary>The bed slope (m per m) of the river a channel carrying <paramref name="discharge"/> (model units) stands for: what a river entering the map is loaded on.</summary>
+    public float GradedSlope(float discharge) =>
+        GradedSlopeOfMapWidth(MapWidth(discharge), Principles.FlowResistance.DefaultManningN);
 }
