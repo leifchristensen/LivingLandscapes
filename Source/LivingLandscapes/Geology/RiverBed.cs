@@ -78,20 +78,23 @@ public static class PrescribedCourse
     }
 
     /// <summary>
-    /// Holds a course's water at or above the sea it runs to (issue #418, owner 2026-12-29). A river's surface is worked out
-    /// upstream from the water it ends in (Lamb and others 2012, J. Geophys. Res. 117, F01002), and going up the river it climbs at
-    /// least at the river's own slope (<see cref="Principles.FlowResistance.GradedPlainHeightFloat"/>). So no cell of the course lies
-    /// below sea level plus <paramref name="fall"/> per cell on its way to the sea. A course that ends on land (it leaves by the map's
-    /// edge) ends no lower than the sea either. This is a lower bound: water standing higher is left as it is. Run before
-    /// <see cref="CutDownhill"/>, which then never cuts below it: every cell starts at least one fall above the bound of the next.
-    /// Without a sea level (an inland map) nothing changes. Returns how many cells were raised.
+    /// Holds a course's water at or above the sea it runs to (issue #418, owner 2026-12-29, "First part only"). Base level: a river
+    /// cannot run below the water it ends in, so its surface is worked out upstream from there (Lamb and others 2012, J. Geophys.
+    /// Res. 117, F01002). Going up the river the bound climbs at the river's own slope, the graded river of
+    /// <see cref="Principles.FlowResistance.GradedPlainHeightFloat"/>; that climb is the owner's decision, not Lamb's: water held up
+    /// by the sea climbs more gently. A course that leaves by the map's edge ends no lower than the sea either; one that
+    /// ends on land inside the map still has at least a step to go to the sea, and stands that step's fall above it. It is a lower bound:
+    /// water standing higher is left as it is. Run before <see cref="CutDownhill"/>, which then never cuts below it: every cell
+    /// starts at least one fall above the bound of the next. Without a sea level (an inland map) nothing changes. Returns how many
+    /// cells were raised.
     /// </summary>
     /// <param name="surface">Height of the routing surface per cell; only cells of the course change.</param>
     /// <param name="receivers">The cell each course cell drains to (<see cref="PrescribedReceivers"/>), -1 elsewhere.</param>
     /// <param name="seaWater">Which cells are the sea's water: the course ends at the first one.</param>
     /// <param name="seaLevel">Height of the sea's surface; NaN on a map without a sea.</param>
-    /// <param name="fall">Fall of the river's surface per cell along its course.</param>
-    public static int RaiseToSea(float[] surface, int[] receivers, bool[] seaWater, float seaLevel, float fall)
+    /// <param name="fall">The river's own slope: fall of its surface per cell of length.</param>
+    /// <param name="sizeX">Cells per row, for the length of a step (a diagonal one is longer).</param>
+    public static int RaiseToSea(float[] surface, int[] receivers, bool[] seaWater, float seaLevel, float fall, int sizeX)
     {
         if (float.IsNaN(seaLevel))
             return 0;
@@ -108,8 +111,15 @@ public static class PrescribedCourse
         for (int k = order.Count - 1; k >= 0; k--)
         {
             int c = order[k], r = receivers[c];
-            bool end = r < 0 || seaWater[c];
-            least[c] = end ? seaLevel : Principles.FlowResistance.GradedPlainHeightFloat(least[r], fall, 1f);
+            if (seaWater[c])
+                least[c] = seaLevel;
+            else if (r >= 0)
+                least[c] = Principles.FlowResistance.GradedPlainHeightFloat(least[r], fall, Hydraulics.StepLength(c, r, sizeX));
+            else
+            {
+                float cellsToSea = Outlets.IsEdge(c, sizeX, receivers.Length / sizeX) ? 0f : 1f;
+                least[c] = Principles.FlowResistance.GradedPlainHeightFloat(seaLevel, fall, cellsToSea);
+            }
             if (!seaWater[c] && surface[c] < least[c])
             {
                 surface[c] = least[c];
@@ -124,9 +134,11 @@ public static class PrescribedCourse
     /// <see cref="PrescribedReceivers"/> makes it) so every course cell lies at least <paramref name="fall"/> above the cell it drains
     /// to: a course must never step uphill, and with a fall &gt; 0 the drainage's highest-first order keeps every donor before its
     /// receiver. The cut follows the one drainage tree the cells are bound to (donors first), so two legs that pass the same cells
-    /// in different orders cannot contradict each other. Heights only go down. Returns how many cells were lowered.
+    /// in different orders cannot contradict each other. Heights only go down. The river has reached its outlet at a cell of the
+    /// sea's water (<paramref name="seaWater"/>), so the sea's bed cuts nothing further on: land the course reaches beyond the water
+    /// keeps its own height. Returns how many cells were lowered.
     /// </summary>
-    public static int CutDownhill(float[] ground, int[] receivers, float fall = 0f)
+    public static int CutDownhill(float[] ground, int[] receivers, float fall = 0f, bool[] seaWater = null)
     {
         var target = new bool[receivers.Length];
         for (int c = 0; c < receivers.Length; c++)
@@ -138,7 +150,7 @@ public static class PrescribedCourse
         foreach (int c in RiverEntryRules.DonorsFirst(receivers, i => receivers[i] >= 0 || target[i]))
         {
             int r = receivers[c];
-            if (r >= 0 && ground[r] > ground[c] - fall)
+            if (r >= 0 && !(seaWater != null && seaWater[c]) && ground[r] > ground[c] - fall)
             {
                 ground[r] = ground[c] - fall;
                 lowered++;

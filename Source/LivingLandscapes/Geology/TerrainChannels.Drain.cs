@@ -70,7 +70,7 @@ public static partial class TerrainChannels
         for (int i = 0; i < n; i++)
             worldCourse.SeaWater[i] = IsSeaWater(i, height, sea, seaLevel);
         // The course is graded to the sea before the base levels read it (Refill repeats this after every change).
-        worldCourse.Grade(filled);
+        worldCourse.Grade(filled, sizeX);
         baseLevel = MapBaseLevels(height, filled, sizeX, sizeZ, worldCourse.Legs, sea, seaLevel, edgeOpen, inflow, upstreamEdge);
         var ground = (float[])filled.Clone();
         receiver = Refill(filled, sizeX, sizeZ, baseLevel, p, worldCourse);
@@ -148,10 +148,10 @@ public static partial class TerrainChannels
         public int[] Receivers { get; private set; }
 
         /// <summary>Makes a surface fall along the courses at the river's own slope, nowhere below the sea they run to (issue #418).</summary>
-        public void Grade(float[] surface)
+        public void Grade(float[] surface, int sizeX)
         {
-            PrescribedCourse.RaiseToSea(surface, Receivers, SeaWater, SeaLevel, Fall);
-            PrescribedCourse.CutDownhill(surface, Receivers, Fall);
+            PrescribedCourse.RaiseToSea(surface, Receivers, SeaWater, SeaLevel, Fall, sizeX);
+            PrescribedCourse.CutDownhill(surface, Receivers, Fall, SeaWater);
         }
 
         /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
@@ -589,7 +589,7 @@ public static partial class TerrainChannels
         for (int i = 0; land != null && i < filled.Length; i++)
             filled[i] = land[i] + relief[i];
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
-        worldCourse?.Grade(filled);
+        worldCourse?.Grade(filled, sizeX);
         if (bodies != null)
         {
             bodies.Level(filled);
@@ -599,7 +599,7 @@ public static partial class TerrainChannels
         }
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: graded again.
-        worldCourse?.Grade(filled);
+        worldCourse?.Grade(filled, sizeX);
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {

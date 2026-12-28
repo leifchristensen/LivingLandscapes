@@ -69,7 +69,7 @@ public class PrescribedCourseTests
         // Cell 4 is the sea, whose bed is left alone. Cells 1 to 3 lie too low; cell 0 stands higher than it must and stays.
         float[] g = { 3f, -2f, 0.1f, 0.2f, -5f };
         int[] r = Receivers(5, new[] { 0, 1, 2, 3, 4 });
-        Assert.Equal(3, PrescribedCourse.RaiseToSea(g, r, new[] { false, false, false, false, true }, 0f, 0.25f));
+        Assert.Equal(3, PrescribedCourse.RaiseToSea(g, r, new[] { false, false, false, false, true }, 0f, 0.25f, 5));
         Assert.Equal(new[] { 3f, 0.75f, 0.5f, 0.25f, -5f }, g);
     }
 
@@ -79,7 +79,7 @@ public class PrescribedCourseTests
         // Without the bound the dip at cell 1 would cut cells 2 and 3 to -2.25 and -2.5.
         float[] g = { 3f, -2f, 2f, 2f, -5f };
         int[] r = Receivers(5, new[] { 0, 1, 2, 3, 4 });
-        PrescribedCourse.RaiseToSea(g, r, new[] { false, false, false, false, true }, 0f, 0.25f);
+        PrescribedCourse.RaiseToSea(g, r, new[] { false, false, false, false, true }, 0f, 0.25f, 5);
         PrescribedCourse.CutDownhill(g, r, 0.25f);
         Assert.Equal(new[] { 3f, 0.75f, 0.5f, 0.25f, -5f }, g);
     }
@@ -88,7 +88,7 @@ public class PrescribedCourseTests
     public void ACourseThatLeavesBesideTheSeaEndsNoLowerThanTheSea()
     {
         float[] g = { 4f, 1f, 1f };
-        PrescribedCourse.RaiseToSea(g, Receivers(3, new[] { 0, 1, 2 }), new bool[3], 2f, 0.5f);
+        PrescribedCourse.RaiseToSea(g, Receivers(3, new[] { 0, 1, 2 }), new bool[3], 2f, 0.5f, 3);
         Assert.Equal(new[] { 4f, 2.5f, 2f }, g);
     }
 
@@ -96,15 +96,48 @@ public class PrescribedCourseTests
     public void WithoutASeaACourseIsLeftAsItIs()
     {
         float[] g = { 1f, -3f, -9f };
-        Assert.Equal(0, PrescribedCourse.RaiseToSea(g, Receivers(3, new[] { 0, 1, 2 }), new bool[3], float.NaN, 0.5f));
+        Assert.Equal(0, PrescribedCourse.RaiseToSea(g, Receivers(3, new[] { 0, 1, 2 }), new bool[3], float.NaN, 0.5f, 3));
         Assert.Equal(new[] { 1f, -3f, -9f }, g);
+    }
+
+    [Fact]
+    public void LandTheCourseReachesBeyondTheSeaIsNotCutToTheSeaBed()
+    {
+        // Land, land, sea, land, exit: the course crosses a bay and leaves over the far shore.
+        float[] g = { 3f, 1f, -5f, 1f, -1f };
+        bool[] sea = { false, false, true, false, false };
+        int[] r = Receivers(5, new[] { 0, 1, 2, 3, 4 });
+        PrescribedCourse.RaiseToSea(g, r, sea, 0f, 0.25f, 5);
+        PrescribedCourse.CutDownhill(g, r, 0.25f, sea);
+        Assert.Equal(new[] { 3f, 1f, -5f, 1f, 0f }, g);
+    }
+
+    [Fact]
+    public void ADiagonalStepClimbsByItsOwnLength()
+    {
+        // Two by two cells: cell 0 drains diagonally to cell 3, the sea.
+        float[] g = { -1f, 0f, 0f, -5f };
+        PrescribedCourse.RaiseToSea(g, Receivers(4, new[] { 0, 3 }), new[] { false, false, false, true }, 0f, 0.5f, 2);
+        Assert.Equal(0.5f * 1.414f, g[0], 5);
+    }
+
+    [Fact]
+    public void ACourseThatEndsOnLandInsideTheMapStillFallsToTheSeaBesideIt()
+    {
+        // Three by three cells: the course runs from cell 3 to the middle cell 4 and stops there, beside the sea at cell 5. At the
+        // sea's own level the last cell would have no lower neighbour, and the river would end on land.
+        var g = new float[9];
+        g[3] = g[4] = -1f;
+        PrescribedCourse.RaiseToSea(g, Receivers(9, new[] { 3, 4 }), new[] { false, false, false, false, false, true, false, false, false }, 0f, 0.25f, 3);
+        Assert.Equal(0.25f, g[4]);
+        Assert.Equal(0.5f, g[3]);
     }
 
     [Fact]
     public void OnlyCellsOfTheCourseAreRaisedToTheSea()
     {
         float[] g = { -1f, -1f, -1f, -1f };
-        PrescribedCourse.RaiseToSea(g, Receivers(4, new[] { 0, 1 }), new[] { false, true, false, false }, 0f, 0.5f);
+        PrescribedCourse.RaiseToSea(g, Receivers(4, new[] { 0, 1 }), new[] { false, true, false, false }, 0f, 0.5f, 4);
         Assert.Equal(new[] { 0.5f, -1f, -1f, -1f }, g);
     }
 
