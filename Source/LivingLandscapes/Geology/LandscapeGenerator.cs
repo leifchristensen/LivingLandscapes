@@ -203,6 +203,11 @@ public static class LandscapeGenerator
         out List<ChannelCourse> channels, out RockStrata strata, out float[] rockStrength, out ThingDef[] rock, out int[] rockStage, out ErosionFields erosion)
     {
         world = WorldContext.For(map, p.tileSpacingMetres, p);
+        // Report only (issue 401): what Realistic Planets 2's world map says about this tile's divide and roughness.
+        if (Compatibility.RealisticPlanets2Terrain.At(map.Tile) is { } rp2)
+            Log.Message(DivideReport.Line(rp2.onDivide, rp2.divideRank, DivideReport.Compass(rp2.acrossDivide.x, rp2.acrossDivide.y),
+                DivideReport.DegreesBetween(rp2.acrossDivide.x, rp2.acrossDivide.y, world.Downhill.x, world.Downhill.y),
+                rp2.closedBasin, rp2.relief, rp2.prominence, rp2.steepness, rp2.ruggedness, rp2.worldDivideTiles, rp2.worldTiles));
         GenerationWatch = System.Diagnostics.Stopwatch.StartNew();
         Coastline.OriginalWater = null;
         LastLedger = null;

@@ -21,7 +21,7 @@ public static class RealisticPlanets2Rivers
 
     public static bool Loaded => ModsConfig.IsActive(PackageId) && ClimateType != null;
 
-    private static object Climate()
+    internal static object Climate()
         => Find.World?.components?.Find(c => c.GetType() == ClimateType);
 
     private static T Field<T>(object climate, string name) where T : class
