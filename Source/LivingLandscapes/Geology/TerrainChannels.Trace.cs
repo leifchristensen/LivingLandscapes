@@ -21,7 +21,7 @@ public static partial class TerrainChannels
     /// channel carrying world water that leaves the map.
     /// </summary>
     private static List<RiverPlan> Trace(List<int> cells, int[] receiver, int[] main, int[] branchFrom, float[] discharge, float[] inflow, bool[] world, float[] width,
-        int sizeX, float runoff, float vanillaWidth, out int[] planOf, IReadOnlyList<int> worldLeg = null, int[] leavesBy = null, float[] filled = null)
+        int sizeX, float runoff, float vanillaWidth, out int[] planOf, IReadOnlyList<int> worldLeg = null, int[] leavesBy = null, float[] filled = null, RiverBodies bodies = null)
     {
         int n = receiver.Length;
         planOf = new int[n];
@@ -35,9 +35,9 @@ public static partial class TerrainChannels
         // The channel's line between two cells that are no neighbours runs where its water is laid (Paint): over the river's water.
         void Through(RiverPlan plan, int from, int to, float floor, float across)
         {
-            if (filled == null || RiverBodies.Adjacent(from, to, sizeX))
+            if (filled == null || bodies == null || RiverBodies.Adjacent(from, to, sizeX))
                 return;
-            foreach (int at in RiverBodies.Between(from, to, filled, floor, sizeX))
+            foreach (int at in bodies.Between(from, to, filled, floor, out _))
             {
                 plan.Main.Add(Centre(at));
                 plan.MainWidth.Add(across);

@@ -687,7 +687,7 @@ public sealed class RiverBodies
     /// <summary>
     /// The neighbours of the river's line at <paramref name="c"/> its water can run on to: not the cells in the body of its own
     /// stream, which hold its own water. For a channel with no body these are its eight neighbours. A cell that is itself bound
-    /// has none: its water is the river's.
+    /// has none: its water is the river's. A lower channel within the river's width that was not handed over is one of them.
     /// </summary>
     public IReadOnlyList<int> WaysOn(int c)
     {
@@ -707,7 +707,8 @@ public sealed class RiverBodies
     /// The cells just outside the bank of the river at <paramref name="c"/>: next to a cell that hands its water to it, and
     /// neither in the body of its stream (the cells bound to any cell of the stream) nor on that stream's line, nor anywhere
     /// else within its width (the exits at its mouth, a lower channel in its bed): a river leaves its bed at its bank only.
-    /// Empty for a channel with no body and for a bound cell.
+    /// These are for the way out over the bank; the sharing laws for neighbours use <see cref="WaysOn"/>. Empty for a channel with no
+    /// body and for a bound cell.
     /// </summary>
     public IReadOnlyList<int> BankCells(int c)
     {
@@ -805,12 +806,16 @@ public sealed class RiverBodies
 
     /// <summary>
     /// The cells between two cells of a river's water (neither included), each a neighbour of the one before, along which the
-    /// water between them runs: the straight line, unless it crosses water standing below <paramref name="floor"/>; beside a fall
-    /// the corner of the next stretch's water does. Then the shortest way through cells no lower than that, or the straight line
-    /// where there is none.
+    /// water between them runs: the straight line, unless it leaves the river's water or crosses water standing below
+    /// <paramref name="floor"/>; beside a fall the corner of the next stretch's water does. Then the shortest way through cells of
+    /// the river's water (its line and the cells handed over to it) no lower than that, or the straight line where there is none.
     /// </summary>
-    public static List<int> Between(int from, int to, float[] ground, float floor, int sizeX)
+    /// <param name="cutOff">True where there was no way over the river's water, so the straight line stays.</param>
+    public List<int> Between(int from, int to, float[] ground, float floor, out bool cutOff)
     {
+        cutOff = false;
+        int body = StreamOf(River[from]), other = StreamOf(River[to]);
+        bool Carries(int i) => ground[i] >= floor && (StreamOf(River[i]) == body || StreamOf(River[i]) == other);
         var straight = new List<int>();
         int fx = from % sizeX, fz = from / sizeX, dx = to % sizeX - fx, dz = to / sizeX - fz;
         int steps = Math.Max(Math.Abs(dx), Math.Abs(dz));
@@ -819,7 +824,7 @@ public sealed class RiverBodies
         {
             int at = (fz + (int)Math.Round(dz * (double)s / steps)) * sizeX + fx + (int)Math.Round(dx * (double)s / steps);
             straight.Add(at);
-            crosses |= ground[at] < floor;
+            crosses |= !Carries(at);
         }
         if (!crosses)
             return straight;
@@ -833,16 +838,14 @@ public sealed class RiverBodies
             foreach ((int ox, int oz) in Steps)
             {
                 int x = cx + ox, z = cz + oz, i = z * sizeX + x;
-                if (x < 0 || z < 0 || x >= sizeX || i >= ground.Length || next.ContainsKey(i) || (i != from && ground[i] < floor))
-                    continue;
-                // No further round than the two cells lie apart.
-                if (Math.Max(Math.Abs(x - fx), Math.Abs(z - fz)) > steps)
+                if (x < 0 || z < 0 || x >= sizeX || i >= ground.Length || next.ContainsKey(i) || (i != from && !Carries(i)))
                     continue;
                 next[i] = c;
                 queue.Enqueue(i);
             }
         }
-        if (!next.ContainsKey(from))
+        cutOff = !next.ContainsKey(from);
+        if (cutOff)
             return straight;
         var way = new List<int>();
         for (int c = next[from]; c != to; c = next[c])

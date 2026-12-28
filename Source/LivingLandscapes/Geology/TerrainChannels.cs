@@ -167,7 +167,7 @@ public static partial class TerrainChannels
             }
             if (cells.Count == 0)
                 return false;
-            // Highest first: every receiver lies lower, so donors come before receivers (splits break discharge order).
+            // Highest first: every receiver lies lower, or level with a cell handed over to it (then the hand-over comes first), so donors come before receivers (splits break discharge order).
             cells.Sort((x, y) => RiverBodies.HighestFirst(filled, bodies, x, y));
             if (bodies != null)
                 cells = OutsideRivers(cells, receiver, secondary, bodies.Bound);
@@ -294,7 +294,7 @@ public static partial class TerrainChannels
                 }
                 // The channels as they stand now, so the record knows what each river laid on its own bed (invariant 9; measurement only).
                 Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] channelNow,
-                    worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled);
+                    worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
                 // Ground the water's impact cut away in the passes before joins this pass's load: a volume in metres, in the budget's
                 // units at this pass's kappa, so it is laid once, as that volume.
                 float[] gougedUnits = null;
@@ -399,7 +399,7 @@ public static partial class TerrainChannels
             Log.Message($"[LivingLandscapes] Divisions at the bank (report, issue 403): {DivisionReport(cells, secondary, secondaryShare, filled, depthBeforeScour, sizeX)}.");
         }
         List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] planOf,
-            worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled);
+            worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
         var natural = (float[])height.Clone();
         int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, direction, planOf, sizeX, sizeZ, p, system,
             worldCourse.Cells(n), stillBefore, bodies, branchFrom, leavesBy);

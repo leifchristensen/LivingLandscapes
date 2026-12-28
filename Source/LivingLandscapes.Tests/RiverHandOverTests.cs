@@ -286,26 +286,53 @@ public class RiverHandOverTests
     [Fact]
     public void TheWayToTheRiverGoesRoundTheCornerOfTheLowerStretchBelowAFall()
     {
+        // A river running along column 2; the cells beside it in rows 1 to 6 out to column 6 are its water, at its level.
         var ground = Enumerable.Repeat(5f, Size * Size).ToArray();
+        int[] host = Enumerable.Repeat(-1, Size * Size).ToArray(), stream = Enumerable.Repeat(-1, Size * Size).ToArray();
+        for (int z = 1; z <= 6; z++)
+        {
+            stream[At(2, z)] = 0;
+            for (int x = 3; x <= 6; x++)
+                host[At(x, z)] = At(2, z);
+        }
+        var bodies = new RiverBodies((int[])host.Clone(), Size, Size);
+        bodies.HandOver(host, stream, ground, Enumerable.Repeat(-1, Size * Size).ToArray());
         int from = At(5, 2), to = At(2, 4);
-        List<int> straight = RiverBodies.Between(from, to, ground, 5f, Size);
+        List<int> straight = bodies.Between(from, to, ground, 5f, out _);
         Assert.Equal(2, straight.Count);
         // The lower stretch's water reaches one of those cells: the way keeps to the river's level.
         ground[straight[1]] = 3.6f;
-        List<int> way = RiverBodies.Between(from, to, ground, 5f, Size);
-        Assert.DoesNotContain(straight[1], way);
-        int last = from;
-        foreach (int at in way.Append(to))
+        void Joined(List<int> way)
         {
-            Assert.True(RiverBodies.Adjacent(last, at, Size));
-            last = at;
+            int last = from;
+            foreach (int at in way.Append(to))
+            {
+                Assert.True(RiverBodies.Adjacent(last, at, Size));
+                last = at;
+            }
+            Assert.All(way, at => Assert.True(ground[at] >= 5f && (bodies.Bound[at] || stream[at] == 0)));
         }
-        Assert.All(way, at => Assert.True(ground[at] >= 5f));
+        List<int> round = bodies.Between(from, to, ground, 5f, out _);
+        Assert.DoesNotContain(straight[1], round);
+        Joined(round);
+        // High dry ground on that way is not the river's water: the way goes round it too, however far.
+        foreach (int at in round)
+        {
+            if (at % Size == 2)
+                continue;
+            bodies.Bound[at] = false;
+            bodies.River[at] = at;
+            ground[at] = 9f;
+        }
+        List<int> further = bodies.Between(from, to, ground, 5f, out _);
+        Assert.Empty(further.Intersect(round.Where(at => at % Size != 2)));
+        Joined(further);
         // Cut off by lower water on every side: the straight line stays.
         foreach (int at in Enumerable.Range(0, Size * Size).Where(i => i != from && i != to))
             ground[at] = 3.6f;
-        Assert.Equal(straight, RiverBodies.Between(from, to, ground, 5f, Size));
-        Assert.Empty(RiverBodies.Between(from, At(4, 3), ground, 5f, Size));
+        Assert.Equal(straight, bodies.Between(from, to, ground, 5f, out bool cutOff));
+        Assert.True(cutOff);
+        Assert.Empty(bodies.Between(from, At(4, 3), ground, 5f, out _));
     }
 
     [Fact]

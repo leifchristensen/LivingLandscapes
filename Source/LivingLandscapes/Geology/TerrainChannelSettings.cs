@@ -190,7 +190,7 @@ public class TerrainChannelSettings
     public float backwaterDepths = 1f;
 
     /// <summary>
-    /// How far a river's water must stand above the lowest ground just outside its bank, in the river's own depths, before it leaves
+    /// How far a river's water must stand above the lowest ground, or standing water, just outside its bank, in the river's own depths, before it leaves
     /// its bed there (<see cref="Principles.Backwater.Superelevation"/>, <see cref="Principles.Backwater.Avulses"/>): about 1 flow
     /// depth, 0.5 to 1 after Ganti (as cited in the equations file). Lower: rivers break out more readily (owner 2026-12-28, issue #403).
     /// </summary>

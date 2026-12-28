@@ -286,12 +286,15 @@ public static partial class TerrainChannels
         var atBank = new List<float>();
         string worst = "";
         float worstStep = 0f;
-        int inside = 0, begunInside = 0;
+        int inside = 0, begunInside = 0, cut = 0;
         foreach (int e in cells)
         {
             if (!bodies.Bound[e])
                 continue;
             inside++;
+            bodies.Between(e, bodies.Host[e], filled, filled[e], out bool cutOff);
+            if (cutOff)
+                cut++;
             int b = main[e];
             // The channel's water comes in over the bank: its last cell outside the river's water is its main donor.
             if (b < 0 || bodies.Bound[b])
@@ -312,7 +315,7 @@ public static partial class TerrainChannels
                 worst = FormattableString.Invariant($"; highest step {step:F2} m at ({b % sizeX}, {b / sizeX}), channel {width[b]:F1} cells wide into a river {width[river]:F1} cells wide");
             }
         }
-        string counts = FormattableString.Invariant($"; {inside} channel cells lie inside another channel's water, {begunInside} of them with no channel coming in");
+        string counts = FormattableString.Invariant($"; {inside} channel cells lie inside another channel's water, {begunInside} of them with no channel coming in, {cut} with no way to the river over its own water");
         if (steps.Count == 0)
             return "no channel is handed over to a wider river inside the map" + counts;
         float Middle(List<float> v, float share)
