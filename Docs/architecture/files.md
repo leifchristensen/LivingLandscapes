@@ -74,6 +74,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/LooseGroundTests.cs` | 2-model-and-rivers | `K8` | Unit tests for loose ground cover |
 | `Source/LivingLandscapes.Tests/MeanderGrowthTests.cs` | 2-model-and-rivers | `R10` | Unit tests for meander growth |
 | `Source/LivingLandscapes.Tests/MouthLawsTests.cs` | 5-shared | `X6` | Unit tests for river mouth laws |
+| `Source/LivingLandscapes.Tests/NaturalTileRequestTests.cs` | 5-shared | `X6` | Unit tests for asking a test world for a real river tile |
 | `Source/LivingLandscapes.Tests/NoUpstreamSpreadTests.cs` | 2-model-and-rivers | `S10` | Unit tests for water and sediment never spreading upstream |
 | `Source/LivingLandscapes.Tests/PhysicalDepositsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for physical plausibility of deposits |
 | `Source/LivingLandscapes.Tests/RankMathTests.cs` | 3-layers-ground-terrain | `O14` | Unit tests for ranking arithmetic |
@@ -133,6 +134,8 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/DevTools/Invariants.cs` | 2-model-and-rivers | `R10` | Checks water rules on a generated map: rivers never climb, lakes in hollows; reports how far the model and the river step agree about water |
 | `Source/LivingLandscapes/DevTools/LayerImageExporter.cs` | 5-shared | `X5` | Writes every layer to pictures plus a text summary |
 | `Source/LivingLandscapes/DevTools/MapRenderExporter.cs` | 5-shared | `X5` | Writes one picture of the whole map as the game draws it |
+| `Source/LivingLandscapes/DevTools/NaturalTileFinder.cs` | 5-shared | `X5` | Starts a test run on a real tile of the generated world, or ends the run with the reason |
+| `Source/LivingLandscapes/DevTools/NaturalTileRequest.cs` | 5-shared | `X5` | Decides whether a world tile has the rivers and features a test asks for |
 | `Source/LivingLandscapes/DevTools/PlantBenchmark.cs` | 4-plants-and-colony | `P21` | Times the plant spawner and habitat operations |
 | `Source/LivingLandscapes/DevTools/RiverMetrics.cs` | 2-model-and-rivers | `RW10` | Writes numbers describing rivers and valleys for comparing builds |
 | `Source/LivingLandscapes/DevTools/SpawnerTrace.cs` | 4-plants-and-colony | `P21` | Traces each wild-plant spawn attempt in a watched area |
