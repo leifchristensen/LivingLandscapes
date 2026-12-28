@@ -138,4 +138,56 @@ public class GradedPlainTests
         Assert.Equal(0.2f, GradedPlain.LandRise(river, 1, 0.5f, 0.6f), 6);
         Assert.Equal(0.6f, GradedPlain.LandRise(null, 1, 1f, 0.6f), 6);
     }
+
+    /// <summary>
+    /// Land above a spring keeps climbing at the world's fall, from the spring's own height and with no step at it; the land beside
+    /// the river below the spring is untouched (issue 388).
+    /// </summary>
+    [Fact]
+    public void AboveSpring_TheLandKeepsTheWorldsFall()
+    {
+        const int size = 40;
+        const float riverSlope = 0.002f, worldFall = 0.005f;
+        // Rises at x = 20 and runs west to the edge.
+        var course = new List<(float x, float z)>();
+        for (int x = 20; x >= 0; x--)
+            course.Add((x, 20f));
+        float[] rise = GradedPlain.CourseRise(new[] { course }, new[] { 4f }, _ => riverSlope, (_, _) => false)[0];
+        float[] river = GradedPlain.RiseField(new[] { course }, new[] { rise }, size, size);
+        (List<(float x, float z)> land, float[] landRise) = GradedPlain.AboveSpring(course, rise, 1f, 0f, worldFall, size, size);
+        float[] field = GradedPlain.RiseField(new[] { land }, new[] { landRise }, size, size);
+
+        Assert.Equal(river[20 * size + 35], river[20 * size + 20], 6);
+        Assert.Equal(riverSlope * 20 + worldFall * 15, field[20 * size + 35], 5);
+        Assert.Equal(worldFall, field[20 * size + 21] - field[20 * size + 20], 5);
+        for (int z = 0; z < size; z++)
+            for (int x = 0; x <= 20; x++)
+                Assert.Equal(river[z * size + x], field[z * size + x]);
+        Assert.Equal(course.Count, GradedPlain.AboveSpring(course, rise, 0f, 0f, worldFall, size, size).course.Count);
+    }
+
+    /// <summary>
+    /// On a coast with a world river the land follows the river's slope only, also away from the river (owner, 2026-12-29): the
+    /// coastal plain's own slope is not added, and the river's grade alone never puts land below the sea.
+    /// </summary>
+    [Fact]
+    public void LandRise_OnARiverCoast_IsTheRiversSlopeOnlyAndNeverBelowTheSea()
+    {
+        const int size = 60;
+        const float riverSlope = 0.002f;
+        // Enters at the east edge and meets the sea (x < 10) at x = 9.
+        var course = new List<(float x, float z)>();
+        for (int x = size - 1; x >= 0; x--)
+            course.Add((x, 5f));
+        float[] rise = GradedPlain.CourseRise(new[] { course }, new[] { 10f }, _ => riverSlope, (x, _) => x < 10f)[0];
+        float[] field = GradedPlain.RiseField(new[] { course }, new[] { rise }, size, size);
+        for (int x = 10; x < size; x++)
+        {
+            int far = 55 * size + x;
+            float plain = CoastMath.RegionalRise(0.0005f, 1f, x - 9, 1f, 50f, 0.006f);
+            float land = GradedPlain.LandRise(field, far, 1f, plain);
+            Assert.Equal(riverSlope * (x - 9), land, 5);
+            Assert.True(land > 0f && land < plain);
+        }
+    }
 }

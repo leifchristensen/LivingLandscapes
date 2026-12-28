@@ -661,7 +661,13 @@ public static class LandscapeGenerator
             }
             List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths,
                 w => p.terrainChannels.Geometry.GradedSlopeOfMapWidth(w, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
-            riverRise = GridMath.Blur(GradedPlain.RiseField(coursePoints, rises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
+            var landPoints = new List<IReadOnlyList<(float x, float z)>>(coursePoints);
+            var landRises = new List<float[]>(rises);
+            // No river enters: the river rises here, and the land above its spring keeps the world's fall.
+            if (entries.Count == 0)
+                (landPoints[0], landRises[0]) = GradedPlain.AboveSpring(coursePoints[0], rises[0], -world.Downhill.x, -world.Downhill.y,
+                    world.RegionalGradient * p.cellSize, sizeX, sizeZ);
+            riverRise = GridMath.Blur(GradedPlain.RiseField(landPoints, landRises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
             Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {p.terrainChannels.Geometry.GradedSlopeOfMapWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
         }
         for (int z = 0; z < sizeZ; z++)

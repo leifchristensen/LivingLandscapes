@@ -63,12 +63,38 @@ public static class GradedPlain
     /// <summary>
     /// Metres the land rises at a cell because water drains across the map, counted once (issue 388). Where a world river crosses,
     /// the land climbs with the river (<paramref name="riverRise"/>, times <paramref name="riverScale"/>). The regional tilt is the
-    /// same river's fall read from the world tiles (<see cref="WorldContext.RegionalGradient"/>), or the lowland slope its coastal
-    /// plain keeps toward the sea, so adding it as well would make the land fall more steeply than the river that levelled it.
+    /// same river's fall read from the world tiles (<see cref="WorldContext.RegionalGradient"/>), so adding it as well would make
+    /// the land fall more steeply than the river that levelled it. Beside a sea the tilt is also the coastal plain's own slope
+    /// (<see cref="CoastlineExtension.plainGradient"/>); that too gives way to the river's, over the whole map (owner, 2026-12-29).
     /// Without a river's grade the land keeps the regional tilt.
     /// </summary>
     public static float LandRise(float[] riverRise, int cell, float riverScale, float regionalTilt) =>
         riverRise != null ? riverRise[cell] * riverScale : regionalTilt;
+
+    /// <summary>
+    /// A river that rises on the map gives no fall to the land above its spring, so there the land keeps the fall between the world
+    /// tiles: the course and its rise, continued from the spring straight uphill (<paramref name="uphillX"/>, <paramref name="uphillZ"/>,
+    /// a unit direction) to the map's edge, climbing <paramref name="climbPerCell"/> metres per cell from the spring's own height.
+    /// For <see cref="RiseField"/> only: the added points are land, not river. Unchanged without a direction.
+    /// </summary>
+    public static (List<(float x, float z)> course, float[] rise) AboveSpring(IReadOnlyList<(float x, float z)> course, float[] rise,
+        float uphillX, float uphillZ, float climbPerCell, int sizeX, int sizeZ)
+    {
+        var points = new List<(float x, float z)>(course);
+        var heights = new List<float>(rise);
+        if (course.Count == 0 || uphillX == 0f && uphillZ == 0f)
+            return (points, rise);
+        (float x, float z) spring = course[0];
+        for (int step = 1; ; step++)
+        {
+            float x = spring.x + uphillX * step, z = spring.z + uphillZ * step;
+            if (!(x >= 0f && z >= 0f && x < sizeX && z < sizeZ))
+                break;
+            points.Insert(0, (x, z));
+            heights.Insert(0, rise[0] + climbPerCell * step);
+        }
+        return (points, heights.ToArray());
+    }
 
     /// <summary>
     /// The rise of every map cell: that of the course point nearest to it (the valley climbs with its river, across its whole
