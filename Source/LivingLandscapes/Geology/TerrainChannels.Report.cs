@@ -281,7 +281,8 @@ public static partial class TerrainChannels
         private readonly RiverBodies bodies;
         private readonly float[] filled, height;
         private readonly int sizeX;
-        private int cut, high, extra;
+        private int cut, extra;
+        private readonly HashSet<int> high = new HashSet<int>(); // each cell once, however many ways cross it
         private string where = "", highAt = "";
 
         public WayTally(RiverBodies bodies, float[] filled, float[] height, int sizeX)
@@ -301,7 +302,7 @@ public static partial class TerrainChannels
             {
                 if (height[i] <= level + depth)
                     continue;
-                high++;
+                high.Add(i);
                 highAt = $" (one at ({i % sizeX}, {i / sizeX}))";
             }
             int straight = Mathf.Max(Mathf.Abs(from % sizeX - to % sizeX), Mathf.Abs(from / sizeX - to / sizeX)) - 1;
@@ -311,7 +312,7 @@ public static partial class TerrainChannels
             where = $" at ({from % sizeX}, {from / sizeX}), {way.Count} cells for {straight}";
         }
 
-        public string Said() => $"{cut} with no way over the rivers' own water, {high} cells on the way on ground above bank height{highAt}, longest detour {extra} cells{where}";
+        public string Said() => $"{cut} with no way over the rivers' own water, {high.Count} different cells on the ways on ground above bank height{highAt}, longest detour {extra} cells{where}";
     }
 
     /// <summary>
