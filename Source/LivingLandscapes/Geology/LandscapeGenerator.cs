@@ -663,8 +663,8 @@ public static class LandscapeGenerator
                 w => p.terrainChannels.Geometry.GradedSlopeOfMapWidth(w, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
             var landPoints = new List<IReadOnlyList<(float x, float z)>>(coursePoints);
             var landRises = new List<float[]>(rises);
-            // No river enters: the river rises here, and the land above its spring keeps the world's fall.
-            if (entries.Count == 0)
+            // No river enters, and none came in from the sea's side: the river rises here, and the land above its spring keeps the world's fall.
+            if (entries.Count == 0 && InflowsAtSea == 0)
                 (landPoints[0], landRises[0]) = GradedPlain.AboveSpring(coursePoints[0], rises[0], -world.Downhill.x, -world.Downhill.y,
                     world.RegionalGradient * p.cellSize, sizeX, sizeZ);
             riverRise = GridMath.Blur(GradedPlain.RiseField(landPoints, landRises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);

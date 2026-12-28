@@ -45,7 +45,8 @@ public class CoastlineExtension
     /// </summary>
     public float plainShelfRatio = 0.6f;
 
-    /// <summary>Lowest metres per cell the ground climbs from the sea across the coastal plain: a graded plain keeps a lowland river's slope.</summary>
+    /// <summary>Lowest metres per cell the ground climbs from the sea across the coastal plain, on coasts without a world river's
+    /// path: a graded plain keeps a lowland river's slope. With one, the land follows that river's own slope (GradedPlain.LandRise, #388).</summary>
     public float plainGradient = 0.006f;
 
     /// <summary>Width of the coastal plain in map cells.</summary>
