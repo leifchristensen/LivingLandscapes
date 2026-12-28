@@ -19,7 +19,9 @@ namespace LivingLandscapes.Geology;
 ///
 /// The work is split by stage into partial files: Drain (where water enters and runs), Route (how much each cell
 /// carries), Shape (width, depth, regimes), Impact (deflect or erode), Trace (channel plans), Paint (carving, springs,
-/// bars) and Report (log measures). <see cref="Build"/> runs them in order, three routing passes, and logs the result.
+/// bars) and Report (log measures). <see cref="Build"/> runs them in order and logs the result: the routing and shaping in
+/// rounds, two more than the rounds that lay sediment (five by default). From the second round on each river is one
+/// level body of water across its width (<see cref="RiverBodies"/>), and its water is routed on the widths it is drawn with.
 /// </summary>
 public static partial class TerrainChannels
 {

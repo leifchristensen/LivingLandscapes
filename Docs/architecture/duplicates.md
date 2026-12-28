@@ -61,7 +61,6 @@ Kept with the master architecture document. Boxes are named by grid reference: r
 - The climate wetness figure is adjusted by hand for the river step (W10; LandformWorker.cs adds the water layout's offset) because the function that later layers call (W12 on page 3; WetnessWorker.cs) reads that offset from the river result, which does not exist yet at this point.
 - Still water is decided in the river step by one test (L10; Standing.cs) and decided again for lakes by the surface-water layer on page 3 (L12; SurfaceWaterWorkers.cs), which refills hollows itself.
 - The ground height has two unrelated sources in the same saved layer (H11): the landscape model and river step (H7 to H10) on a map with the mod's terrain, and a guess from the game's placed terrain (HeightInference.cs) on a map without it.
-- The comment at the top of Geology/TerrainChannels.cs still says the step runs 'three routing passes'; the code runs the laying rounds plus two (five by default) (R10).
 - What a creek is has two answers inside the map river step (TerrainChannels.Drain.cs): the cap on an outside stream's entry uses a river 4 cells wide typed into the code, while the flow scale on tiles without a world river asks the world river flow class (R3 on page 1) for the narrowest river type.
 - The sea-floor depth is worked out twice by the same profile with two different ruggedness values: on the coarse grid with the tile facts' ruggedness (L5 on page 1; LandscapeGenerator.cs) and on map cells with the tile's raw class from the world grid (H9; Coastline.cs).
 
