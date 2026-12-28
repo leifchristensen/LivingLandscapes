@@ -15,8 +15,8 @@ public static partial class TerrainChannels
 {
     /// <summary>
     /// How far a channel reaches to either side of its centre line at its most (cells): half its width with its bank's
-    /// unevenness at full swing. The drawing step digs within this reach, and the routing surface beside a world river's
-    /// course is brought to the river's level within it (issue #403): one figure for both.
+    /// unevenness at full swing. The drawing step digs within this reach, and the routing surface across every river's width
+    /// is brought to the river's level within it (issue #403): one figure for both.
     /// </summary>
     internal static float DrawnReach(float width, float bankAmplitude) => width * 0.5f * (1f + bankAmplitude);
 
@@ -205,8 +205,6 @@ public static partial class TerrainChannels
         LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
         var bank = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var shoalNoise = new Perlin(1.0 / p.shoalWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        // The wider channel of another course each channel cell lies inside, as this round draws them (ChannelReach.Hosts).
-        int[] drawnInside = ChannelReach.Hosts(cells, planOf, width, c => moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f, sizeX, sizeZ);
         foreach (int c in cells)
         {
             if (hollowOf[c] >= 0 && standing.HandedToLake(c, height[c], depthBeforeScour[c], lake.HoldsLake(hollowFloor[hollowOf[c]], filled[c])))
@@ -223,11 +221,8 @@ public static partial class TerrainChannels
             // A channel cell handed over to the river it lies in (RiverBodies, issue #403) is the river's water: wherever the
             // river's water reaches, the river's wins. The drawn bank is uneven and only known here, so the narrower channel
             // is drawn on along its hand-over until the river's water takes over, and a branch back to where it left the river.
-            // The same holds for a channel cell inside a wider channel's water as this last round draws it (the bodies the
-            // water was routed on are the round before's, and a river can be drawn wider than that).
             bool handedOver = bodies != null && bodies.Bound[c];
-            bool yields = handedOver || drawnInside[c] >= 0;
-            Lay(c, c % sizeX, c / sizeX, yields);
+            Lay(c, c % sizeX, c / sizeX, handedOver);
             if (handedOver)
                 LayAlong(c, bodies.Host[c]);
             if (branchFrom != null && branchFrom[c] >= 0)
