@@ -1,8 +1,9 @@
 namespace LivingLandscapes.Geology;
 
 /// <summary>
-/// The rules of the landscape scale that are not laws (issue 391), as pure arithmetic with no game types, so unit tests link
-/// this file. The values live in <see cref="LandscapeScaleSettings"/>; the law is <see cref="Principles.LandscapeScale"/>.
+/// Arithmetic of the landscape scale's rules (the fixed choices tracked in issue 391, as opposed to the law), with no game
+/// types, so unit tests link this file. It holds the ceiling on lengths that follow river width; the other rules are plain
+/// values. The values live in <see cref="LandscapeScaleSettings"/>; the law is <see cref="Principles.LandscapeScale"/>.
 /// </summary>
 public static class LandscapeScaleRules
 {
