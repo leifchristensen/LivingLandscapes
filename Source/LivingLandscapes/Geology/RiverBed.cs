@@ -497,8 +497,14 @@ public sealed class RiverBodies
     /// <summary>The cell a bound cell's water reaches at the end of its hand-overs; the cell itself where not bound.</summary>
     public int[] River { get; }
 
-    /// <summary>The surface as it stood before any cell was brought to a river's level (<see cref="Level"/>); null before that.</summary>
+    /// <summary>
+    /// The surface without the rivers' bodies: as it stood before any cell was brought to a river's level (<see cref="Level"/>);
+    /// null before that. The refill fills its hollows too, so where water stands it is that water's surface, not the bottom under it.
+    /// </summary>
     public float[] Outside { get; private set; }
+
+    /// <summary>The channel cell within whose drawn width each cell lies, whether or not it is handed over; -1 for none.</summary>
+    private readonly int[] within;
 
     private int[] hostsFirst;
     private int[] stream;
@@ -508,9 +514,12 @@ public sealed class RiverBodies
     /// <param name="host">The channel cell whose water each cell lies in (<see cref="ChannelReach.Hosts"/>).</param>
     /// <param name="stream">The stream of each channel cell (<see cref="ChannelReach.Streams"/>), or null: every cell its own.
     /// A river's body is the water of all the cells of its stream.</param>
-    public RiverBodies(int[] host, int sizeX, int sizeZ, int[] stream = null)
+    /// <param name="within">As <paramref name="host"/>, with the cells that are never handed over (exits, a held course) too, or
+    /// null where there are none: no ground outside a river's bank lies within its own width.</param>
+    public RiverBodies(int[] host, int sizeX, int sizeZ, int[] stream = null, int[] within = null)
     {
         Host = host;
+        this.within = (int[])(within ?? host).Clone();
         this.stream = stream;
         this.sizeX = sizeX;
         this.sizeZ = sizeZ;
@@ -561,9 +570,9 @@ public sealed class RiverBodies
     /// river's bed there). In the body: a cell in a channel cell's water (<see cref="Host"/>) that is joined to it: neither it
     /// nor any cell on the straight line to its host is another channel running below the host's level (water does not run
     /// uphill into a river, and ground beyond such a channel is cut off from it). The fill that follows then sees the river's level, and raises whatever drains into the body to
-    /// suit. <paramref name="keep"/> names cells never touched. Returns how many cells are in a body.
+    /// suit. Returns how many cells are in a body.
     /// </summary>
-    public int Level(float[] ground, Func<int, bool> keep = null)
+    public int Level(float[] ground)
     {
         int bound = 0;
         rims = null;
@@ -572,7 +581,7 @@ public sealed class RiverBodies
         foreach (int i in hostsFirst)
         {
             int h = Host[i];
-            Bound[i] = (keep == null || !keep(i)) && Joined(i, h, ran, ground[h]);
+            Bound[i] = Joined(i, h, ran, ground[h]);
             Rank[i] = 0;
             River[i] = i;
             if (!Bound[i])
@@ -696,8 +705,9 @@ public sealed class RiverBodies
 
     /// <summary>
     /// The cells just outside the bank of the river at <paramref name="c"/>: next to a cell that hands its water to it, and
-    /// neither in the body of its stream (the cells bound to any cell of the stream) nor on that stream's line. Empty for a
-    /// channel with no body and for a bound cell.
+    /// neither in the body of its stream (the cells bound to any cell of the stream) nor on that stream's line, nor anywhere
+    /// else within its width (the exits at its mouth, a lower channel in its bed): a river leaves its bed at its bank only.
+    /// Empty for a channel with no body and for a bound cell.
     /// </summary>
     public IReadOnlyList<int> BankCells(int c)
     {
@@ -714,7 +724,7 @@ public sealed class RiverBodies
                 int river = River[i], body = StreamOf(river);
                 Around(i, j =>
                 {
-                    if (seenFor[j] == river || StreamOf(River[j]) == body)
+                    if (seenFor[j] == river || StreamOf(River[j]) == body || (within[j] >= 0 && StreamOf(within[j]) == body))
                         return;
                     seenFor[j] = river;
                     if (!rims.TryGetValue(river, out List<int> rim))
@@ -724,6 +734,51 @@ public sealed class RiverBodies
             }
         }
         return rims.TryGetValue(c, out List<int> bank) ? bank : (IReadOnlyList<int>)Array.Empty<int>();
+    }
+
+    /// <summary>
+    /// Whether a division chosen at <paramref name="c"/> onto <paramref name="second"/> still stands on the surface
+    /// <paramref name="ground"/> once more cells were handed over: the water still falls to it from the river and from the cell it
+    /// leaves by (<paramref name="wayOut"/>), and the river has not itself taken the ground it left onto (a river divides at its
+    /// bank, not inside its own water).
+    /// </summary>
+    public bool StillDivides(int c, int second, int wayOut, float[] ground) =>
+        ground[second] < ground[c] && ground[wayOut] >= ground[second]
+        && !(Bound[second] && StreamOf(River[second]) == StreamOf(c));
+
+    /// <summary>
+    /// The lowest place just outside the bank of the river at <paramref name="c"/> (<see cref="BankCells"/>) that its water can run
+    /// down to on the surface <paramref name="ground"/>, by <see cref="Outside"/>; -1 for none.
+    /// </summary>
+    public int LowestOutside(int c, float[] ground)
+    {
+        int lowest = -1;
+        foreach (int j in BankCells(c))
+        {
+            if (ground[j] < ground[c] && (lowest < 0 || Outside[j] < Outside[lowest]))
+                lowest = j;
+        }
+        return lowest;
+    }
+
+    /// <summary>
+    /// The share of a river's water that leaves its bed over its bank (owner 2026-12-28): none until its water stands
+    /// <paramref name="critical"/> of its own depths above what lies outside (<see cref="Principles.Backwater.Avulses"/>); then by
+    /// how well each way carries it (Manning conveyance): the river its own depth on its own fall, the way out the depth that
+    /// stands over <paramref name="outside"/> on the fall to it.
+    /// </summary>
+    /// <param name="level">The river's water level (m).</param>
+    /// <param name="depth">The river's depth (m).</param>
+    /// <param name="next">The water level of the river's next cell (m), <paramref name="run"/> metres on.</param>
+    /// <param name="outside">Outside the bank: the ground, or the surface of the water standing there (m), <paramref name="wayRun"/> metres off.</param>
+    public static float ShareOverBank(float level, float depth, float next, float run, float outside, float wayRun, float critical)
+    {
+        float superelevation = Principles.Backwater.SuperelevationFloat(level - depth, depth, outside);
+        if (!Principles.Backwater.Avulses(superelevation, critical))
+            return 0f;
+        float river = (float)Principles.FlowResistance.Conveyance(depth, (level - next) / run, 1);
+        float way = (float)Principles.FlowResistance.Conveyance(Principles.Backwater.OverbankDepthFloat(depth, superelevation), (level - outside) / wayRun, 1);
+        return way > 0f ? way / (river + way) : 0f;
     }
 
     /// <summary>

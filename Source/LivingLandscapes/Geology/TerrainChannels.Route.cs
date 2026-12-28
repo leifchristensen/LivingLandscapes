@@ -16,7 +16,7 @@ public static partial class TerrainChannels
 {
     /// <summary>
     /// Discharge: each cell's own runoff plus inflow, gathered downstream over the filled landform, highest cells
-    /// first (both receivers of a cell lie lower, so its donors are done). Water follows steepest descent, but where
+    /// first (both receivers of a cell lie lower, or level with it where it is handed over to its river, so its donors are done). Water follows steepest descent, but where
     /// the ground also falls away steeply a second way (at least 90 degrees apart) it divides as multiple-flow routing
     /// does: the second way takes slope2^e / (slope1^e + slope2^e), with e the spreading exponent divided by the
     /// cell's spread nudge. A division is kept only where both ways stay channels (each share at least the threshold);
@@ -85,9 +85,9 @@ public static partial class TerrainChannels
             // A river leaves its bed over its bank where its water stands about a flow depth above the ground outside.
             // While the hand-overs of a routing are completed, its rivers divide where it had them divide and nowhere else.
             bool choosing = chosenSecond == null && !handedOver;
-            // Not where a lower stretch has since taken over the bank it left by: the water there would have to climb to the branch.
-            if (!choosing && !handedOver && chosenSecond[c] >= 0 && filled[chosenSecond[c]] < filled[c]
-                && (leavesBy == null || filled[leavesBy[c]] >= filled[chosenSecond[c]]))
+            // Not where a lower stretch has since taken over the bank it left by (the water there would have to climb to the branch),
+            // nor where the river has itself taken the ground it left onto.
+            if (!choosing && !handedOver && chosenSecond[c] >= 0 && bodies.StillDivides(c, chosenSecond[c], leavesBy[c], filled))
             {
                 second = chosenSecond[c];
                 share = chosenShare[c];
@@ -150,8 +150,8 @@ public static partial class TerrainChannels
         p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(q, 0f), depthCoefficient: 1.0, p.depthExponent);
 
     /// <summary>
-    /// Where the river at <paramref name="c"/> leaves its bed over its bank (issue #403, owner 2026-12-28): to the lowest ground just
-    /// outside its body (<see cref="RiverBodies.BankCells"/>), once its water stands
+    /// Where the river at <paramref name="c"/> leaves its bed over its bank (issue #403, owner 2026-12-28): to the lowest ground, or
+    /// standing water, just outside its body (<see cref="RiverBodies.BankCells"/>), once its water stands
     /// <see cref="TerrainChannelSettings.avulsionSuperelevation"/> of its own depths above it (<see cref="Principles.Backwater.Avulses"/>);
     /// anywhere along its course. The two ways share the water by how well each carries it (Manning conveyance): the river its own
     /// depth on its own fall, the way out the depth that stands over the ground outside on the fall to it. -1 if it keeps its bed.
@@ -159,27 +159,12 @@ public static partial class TerrainChannels
     private static int OverTheBank(float[] h, int c, int primary, float q, int sizeX, TerrainChannelSettings p, out float share, RiverBodies bodies)
     {
         share = 0f;
-        // The ground outside as it stands without the rivers' own water: a branch that left here before has its water levelled
-        // against this bank, and that water is no lower ground to leave by.
-        float[] outside = bodies.Outside;
-        int lowest = -1;
-        foreach (int j in bodies.BankCells(c))
-        {
-            if (h[j] < h[c] && (lowest < 0 || outside[j] < outside[lowest]))
-                lowest = j;
-        }
+        int lowest = bodies.LowestOutside(c, h);
         if (lowest < 0)
             return -1;
-        float depth = RunningDepth(q, p);
-        float superelevation = Principles.Backwater.SuperelevationFloat(h[c] - depth, depth, outside[lowest]);
-        if (!Principles.Backwater.Avulses(superelevation, p.avulsionSuperelevation))
-            return -1;
-        float Carries(float deep, int to, float level) => (float)Principles.FlowResistance.Conveyance(deep, (h[c] - level) / Hydraulics.StepLength(c, to, sizeX), 1);
-        float river = Carries(depth, primary, h[primary]), way = Carries(Principles.Backwater.OverbankDepthFloat(depth, superelevation), lowest, outside[lowest]);
-        if (!(way > 0f))
-            return -1;
-        share = way / (river + way);
-        return lowest;
+        share = RiverBodies.ShareOverBank(h[c], RunningDepth(q, p), h[primary], Hydraulics.StepLength(c, primary, sizeX),
+            bodies.Outside[lowest], Hydraulics.StepLength(c, lowest, sizeX), p.avulsionSuperelevation);
+        return share > 0f ? lowest : -1;
     }
 
     /// <summary>

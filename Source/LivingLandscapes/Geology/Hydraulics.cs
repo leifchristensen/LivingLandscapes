@@ -71,7 +71,7 @@ public static class Hydraulics
         return Mathf.Sqrt(dx * dx + dz * dz);
     }
 
-    /// <summary>The unit vector of the step from <paramref name="from"/> to its neighbour <paramref name="to"/>.</summary>
+    /// <summary>The unit vector of the step from <paramref name="from"/> to <paramref name="to"/>: a neighbour, or the river cell it is handed over to.</summary>
     public static Vector2 Step(int from, int to, int sizeX) =>
         new Vector2(to % sizeX - from % sizeX, to / sizeX - from / sizeX).normalized;
 

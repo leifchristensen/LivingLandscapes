@@ -134,6 +134,8 @@ public static partial class TerrainChannels
         float[] chosenShare = null;
         // Per dividing cell, the cell at the edge of its water through which it leaves (RiverBodies.WayOut); null before there are bodies.
         int[] leavesBy = null;
+        // The receivers the listed channel cells were found on: they and the cells' widths belong together.
+        int[] routed = null;
         // Stages 2 and 3 once: the water routed over the surface as it stands, its channels, their widths and depths.
         // False when no water gathers into a channel.
         bool Network()
@@ -172,6 +174,7 @@ public static partial class TerrainChannels
 
             // The main donor of each channel cell: the channel cell upstream whose steepest descent brings the most water.
             main = MainDonors(cells, receiver, discharge, inflow, threshold, n);
+            routed = receiver;
 
             direction = Hydraulics.Directions(cells, receiver, main, sizeX, p.flowSmoothingSteps, bodies?.Bound);
             width = new float[n];
@@ -197,13 +200,13 @@ public static partial class TerrainChannels
         }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose
         // water each cell lies in, by the widths of the last routing. A world river's course, the points where one enters the map and
-        // the outlets lie in no other channel's water.
-        int[] Hosts(out int[] stream, bool[] handedOver, float[] surface = null)
+        // the outlets lie in no other channel's water, unless asked for all cells.
+        int[] Hosts(out int[] stream, bool[] handedOver, float[] surface = null, bool all = false)
         {
             bool[] course = worldCourse.Cells(n);
-            stream = ChannelReach.Streams(cells, receiver, main);
+            stream = ChannelReach.Streams(cells, routed, main);
             return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
-                sizeX, sizeZ, i => course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ)), surface);
+                sizeX, sizeZ, i => !all && (course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ))), surface);
         }
         // The surface the water is routed over, made afresh with the rivers' bodies in it. Inside a filled hollow the surface falls
         // toward its spill, so ground across a wide river can come out lower than the stretch it was levelled with: it lies with
@@ -240,13 +243,13 @@ public static partial class TerrainChannels
                 // The rivers' bodies of water by this round's widths: the surface is brought to each river's level across its width
                 // and the water routed afresh over it.
                 int[] host = Hosts(out int[] stream, null);
-                bodies = new RiverBodies(host, sizeX, sizeZ, stream);
+                bodies = new RiverBodies(host, sizeX, sizeZ, stream, Hosts(out _, null, all: true));
                 receiver = Fill();
                 if (!Network())
                     return system;
                 // The widths the map is drawn with are the widths its water is routed on (owner 2026-12-28): what that routing's
                 // own widths cover and was not handed over yet is handed over where it lies, until nothing is left. Every
-                // channel keeps its course and its divisions, so this ends.
+                // channel keeps its course and gets no new divisions (one the river has since covered is dropped), so this ends.
                 chosenSecond = secondary;
                 chosenShare = secondaryShare;
                 // Where each river leaves over its bank, while the reach it leaves still holds the water at that bank.

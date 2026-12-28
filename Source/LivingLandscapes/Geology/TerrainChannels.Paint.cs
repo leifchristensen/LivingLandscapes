@@ -339,7 +339,7 @@ public static partial class TerrainChannels
             // (a hollow centre cell left to the lake model, say) keeps its own lower level rather than the water above the fall.
             float level = Mathf.Min(filled[c], filled[i]);
             if (handedPlan[i] == planOf[c])
-                level = handedLevel[i];
+                level = Mathf.Min(level, handedLevel[i]);
             system.WaterLevel[i] = level;
             system.Flow[i] = direction[c];
             system.ChannelOf[i] = planOf[c];

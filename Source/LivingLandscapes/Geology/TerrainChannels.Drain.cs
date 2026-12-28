@@ -571,7 +571,13 @@ public static partial class TerrainChannels
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
         if (worldCourse != null)
             PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
-        bodies?.Level(filled);
+        if (bodies != null)
+        {
+            bodies.Level(filled);
+            // What a river's water could leave to over its bank: the ground, or the surface of the water standing on it. A branch that
+            // left here before is not in it: its water is levelled against this bank and is no lower ground to leave by.
+            Outlets.Fill(bodies.Outside, sizeX, sizeZ, baseLevel, p.fillGradient);
+        }
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
         if (worldCourse != null)

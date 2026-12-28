@@ -189,6 +189,100 @@ public class RiverHandOverTests
         Assert.Equal(before, bodies.Outside);
     }
 
+    /// <summary>A river 7 cells wide running north along x = 2 at level 10 on a plain at 9.99, with its body of water.</summary>
+    private static RiverBodies RiverOnAPlain(out float[] ground, out int[] stream, int[] within = null, float plain = 9.99f, params int[] never)
+    {
+        ground = Enumerable.Repeat(plain, Size * Size).ToArray();
+        stream = Enumerable.Repeat(-1, Size * Size).ToArray();
+        int[] host = Enumerable.Repeat(-1, Size * Size).ToArray();
+        for (int z = 0; z < Size; z++)
+        {
+            for (int x = 0; x <= 5; x++)
+            {
+                stream[At(x, z)] = x == 2 ? 0 : -1;
+                ground[At(x, z)] = 10f;
+                if (x != 2)
+                    host[At(x, z)] = At(2, z);
+            }
+        }
+        foreach (int i in never)
+            host[i] = -1;
+        return new RiverBodies(host, Size, Size, stream, within);
+    }
+
+    [Theory]
+    [InlineData(5f, 9.99f)] // a lake five metres deep beside the river, its surface 1 cm below the river's
+    [InlineData(9.5f, 9.99f)]
+    public void ARiverKeepsItsBedBesideWaterThatStandsNearlyLevelWithIt(float bottom, float spill)
+    {
+        RiverBodies bodies = RiverOnAPlain(out float[] ground, out _);
+        int lake = At(6, 4);
+        ground[lake] = bottom;
+        float[] outlets = Enumerable.Repeat(float.NaN, Size * Size).ToArray();
+        outlets[At(Size - 1, 0)] = spill;
+        bodies.Level(ground);
+        bodies.Outside[At(Size - 1, 0)] = spill;
+        GridMath.FillDepressions(bodies.Outside, Size, Size, i => !float.IsNaN(outlets[i]), 0f, includeEdges: false);
+
+        Assert.Equal(spill, bodies.Outside[lake], 3);
+        // Depth 1 m: over the dry bottom the river would stand far more than a depth high; over the water it does not.
+        Assert.Equal(0f, RiverBodies.ShareOverBank(10f, 1f, 9.99f, 1f, bodies.Outside[lake], 4f, 1f));
+        if (bottom <= 9f)
+            Assert.True(RiverBodies.ShareOverBank(10f, 1f, 9.99f, 1f, bottom, 4f, 1f) > 0.5f);
+    }
+
+    [Fact]
+    public void ARiverLeavesItsBedOnceItStandsADepthAboveTheGroundOutside()
+    {
+        Assert.Equal(0f, RiverBodies.ShareOverBank(10f, 1f, 9.9f, 1f, 9.01f, 4f, 1f));
+        float share = RiverBodies.ShareOverBank(10f, 1f, 9.9f, 1f, 9f, 4f, 1f);
+        // Equal depths: the shares go by the square roots of the two slopes, 0.1 and 0.25.
+        Assert.Equal(Math.Sqrt(0.25) / (Math.Sqrt(0.1) + Math.Sqrt(0.25)), share, 4);
+        // A lower critical value lets it leave earlier.
+        Assert.True(RiverBodies.ShareOverBank(10f, 1f, 9.9f, 1f, 9.4f, 4f, 0.5f) > 0f);
+    }
+
+    [Fact]
+    public void AnExitWithinTheRiversOwnWidthIsItsMouthAndNotGroundOutsideItsBank()
+    {
+        int exit = At(4, 0), outside = At(6, 1);
+        int[] within = Enumerable.Range(0, Size * Size).Select(i => i % Size <= 5 && i % Size != 2 ? At(2, i / Size) : -1).ToArray();
+        RiverBodies known = RiverOnAPlain(out float[] ground, out _, within, 9.99f, exit), unknown = RiverOnAPlain(out float[] same, out _, null, 9.99f, exit);
+        foreach ((RiverBodies bodies, float[] g) in new[] { (known, ground), (unknown, same) })
+        {
+            g[exit] = 5f;
+            bodies.Level(g);
+        }
+        Assert.Contains(exit, unknown.BankCells(At(2, 1)));
+        Assert.DoesNotContain(exit, known.BankCells(At(2, 1)));
+        Assert.Contains(outside, known.BankCells(At(2, 1)));
+        Assert.Equal(6, known.LowestOutside(At(2, 1), ground) % Size);
+    }
+
+    [Fact]
+    public void ADivisionEndsWhereTheRiverTakesTheGroundItLeftOnto()
+    {
+        RiverBodies bodies = RiverOnAPlain(out float[] ground, out int[] stream);
+        bodies.Level(ground);
+        int c = At(2, 6), lower = At(2, 3), branch = At(6, 6), way = At(5, 6);
+        ground[branch] = 8f;
+        Assert.True(bodies.StillDivides(c, branch, way, ground));
+        // The bank it left by has gone over to a lower stretch: the water would have to climb.
+        float held = ground[way];
+        ground[way] = 7f;
+        Assert.False(bodies.StillDivides(c, branch, way, ground));
+        ground[way] = held;
+        // The river came out wider and covers the branch's first cell, with a lower stretch of its own line.
+        for (int z = 0; z <= 3; z++)
+            ground[At(2, z)] = 7.5f;
+        int[] host = Enumerable.Repeat(-1, Size * Size).ToArray();
+        host[branch] = lower;
+        int[] receiver = Enumerable.Repeat(-1, Size * Size).ToArray();
+        Assert.Equal(1, bodies.HandOver(host, stream, ground, receiver));
+        Assert.True(ground[branch] < ground[c]);
+        Assert.False(bodies.StillDivides(c, branch, way, ground));
+    }
+
     [Fact]
     public void WaterLeavingOverTheBankPassesTheEdgeOfTheReachItLeavesAndNotTheLowerOne()
     {
