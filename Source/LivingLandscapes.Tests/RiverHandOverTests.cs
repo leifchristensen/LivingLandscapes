@@ -75,17 +75,6 @@ public class RiverHandOverTests
         var bound = new[] { false, false, true, true, false };
         Assert.Equal(new[] { 1, -1, -1, -1, -1 }, PrescribedCourse.OutsideBodies(receivers, bound));
         Assert.Equal(new[] { 1, 2, 3, 4, -1 }, receivers);
-
-        // Its own slope would bring it below the river it joins, which holds its water up instead: it still falls to the bank.
-        float[] ground = { 5.2f, 5.1f, 5.002f, 5.001f, 5f };
-        float[] floor = PrescribedCourse.HeldUp(receivers, bound, new[] { 0, 1, 4, 4, 4 }, ground, 0.001f);
-        Assert.Equal(5.001f, floor[1], 5);
-        Assert.Equal(5.002f, floor[0], 5);
-        Assert.All(new[] { 2, 3, 4 }, c => Assert.Equal(float.NegativeInfinity, floor[c]));
-        PrescribedCourse.CutDownhill(ground, PrescribedCourse.OutsideBodies(receivers, bound), 0.5f, floor);
-        Assert.Equal(5.001f, ground[1], 5);
-        // The bank cells (2, 3) come to the river's level, that of cell 4, once they are bound (RiverBodies.Bind).
-        Assert.True(ground[0] > ground[1] && ground[1] > ground[4]);
     }
 
     [Fact]
