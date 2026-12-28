@@ -12,8 +12,9 @@ namespace LivingLandscapes.Patches;
 /// a change; "-ll-world-seed" and the other world settings (<see cref="Patch_WorldGenerator_GenerateWorld"/>) with
 /// "-ll-tile=7825" (or "7825,0": tile, layer) and "-ll-map-size=250" regenerate a player's world and start on their tile;
 /// "-ll-mutators=A+B" adds tile mutators to the start tile; "-ll-hilliness=Mountainous" sets its hilliness;
-/// "-ll-biome", "-ll-rainfall", "-ll-temperature", "-ll-elevation", "-ll-coast" and "-ll-rivers" set the rest of the
-/// tile's conditions (most tiles have no river or coast, so tests force them).
+/// "-ll-biome", "-ll-rainfall", "-ll-temperature", "-ll-elevation" and "-ll-coast" set the rest of the tile's conditions.
+/// Rivers are never forced: "-ll-natural-rivers" and its companions start on a tile the world itself made
+/// (<see cref="DevTools.NaturalTileFinder"/>).
 /// </summary>
 [HarmonyPatch(typeof(Root_Play), nameof(Root_Play.SetupForQuickTestPlay))]
 public static class Patch_Root_Play_SetupForQuickTestPlay
@@ -38,6 +39,7 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
         if (Active)
             Rand.PopState();
         Active = false;
+        DevTools.NaturalTileFinder.RefuseMadeUpRivers();
         ChooseStartTile();
         ForceStartTile();
     }
@@ -72,27 +74,11 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
                 Log.Warning($"[LivingLandscapes] -ll-tile: {text} is not a settleable tile of this world ({(reason.Length > 0 ? reason.ToString() : "no such tile")}); " +
                             $"keeping the random start tile {Find.GameInitData.startingTile}. Check the world seed and settings match the world the tile came from.");
         }
-        // "-ll-natural-biome=Tundra": start on a tile the world itself gave that biome, so its climate, seasons and
-        // neighbours belong to it (a forced biome keeps the random tile's latitude and seasons). The same tile for a seed.
-        if (GenCommandLine.TryGetCommandLineArg("ll-natural-biome", out string natural) && DefDatabase<BiomeDef>.GetNamedSilentFail(natural) is { } wanted)
-        {
-            int count = Find.WorldGrid.Surface.TilesCount, offset = Rand.RangeSeeded(0, count, Find.World.info.Seed);
-            PlanetTile found = PlanetTile.Invalid;
-            for (int k = 0; k < count && !found.Valid; k++)
-            {
-                var candidate = new PlanetTile((offset + k) % count, Find.WorldGrid.Surface.LayerID);
-                if (Find.WorldGrid[candidate].PrimaryBiome == wanted && TileFinder.IsValidTileForNewSettlement(candidate))
-                    found = candidate;
-            }
-            if (found.Valid)
-            {
-                Find.GameInitData.startingTile = found;
-                Tile tile = Find.WorldGrid[found];
-                Log.Message($"[LivingLandscapes] Quicktest natural {natural} tile {found.tileId}: {tile.hilliness}, {tile.elevation:F0} m, rain {tile.rainfall:F0} mm, {tile.temperature:F0} C.");
-            }
-            else
-                Log.Warning($"[LivingLandscapes] -ll-natural-biome: this world has no settleable {natural} tile; keeping the random start tile.");
-        }
+        // "-ll-natural-...": start on a tile the world itself made, so its rivers, relief, climate and neighbours belong
+        // together. The same tile for a seed; a request the world cannot meet stops the run.
+        DevTools.NaturalTileRequest natural = DevTools.NaturalTileFinder.Request();
+        if (!natural.Empty)
+            DevTools.NaturalTileFinder.ChooseStartTile(natural);
         if (GenCommandLine.TryGetCommandLineArg("ll-map-size", out string size) && int.TryParse(size, out int mapSize) && mapSize >= 50)
             Find.GameInitData.mapSize = mapSize;
     }
@@ -131,8 +117,7 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
 
     /// <summary>
     /// Log only, no behaviour change (stack playtest 1, finding F2): a Warning for each mutator forced with -ll-mutators that the
-    /// re-derived river and coast mutators replaced, saying why; and a Message when -ll-rivers gave one link, so the river
-    /// starts on the map (a headwater) rather than flowing through. Text: <see cref="DevTools.ForcedTileNotes"/>.
+    /// re-derived river and coast mutators replaced, saying why. Text: <see cref="DevTools.ForcedTileNotes"/>.
     /// </summary>
     private static void ExplainForcedTile(Tile tile, System.Collections.Generic.List<TileMutatorDef> forced)
     {
@@ -144,9 +129,6 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
         foreach (TileMutatorDef mutator in forced.Where(m => !tile.Mutators.Contains(m)))
             Log.Warning(DevTools.ForcedTileNotes.MissingMutatorWarning(mutator.defName, coast, links, mouths, tile.Mutators.Select(m => m.defName),
                 mutator.Worker is TileMutatorWorker_MixedBiome));
-        if (GenCommandLine.TryGetCommandLineArg("ll-rivers", out string riverList) && !riverList.NullOrEmpty()
-            && DevTools.ForcedTileNotes.HeadwaterNote(links, mouths) is { } note)
-            Log.Message(note);
     }
 
     /// <summary>"-ll-biome=Desert", "-ll-rainfall=300" (mm), "-ll-temperature=25" (C), "-ll-elevation=500" (m).</summary>
@@ -176,13 +158,11 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
     }
 
     /// <summary>
-    /// "-ll-coast" (or "-ll-coast=North|East|South|West": the sea lies that way) makes a neighbour ocean. "-ll-rivers=
-    /// Creek,River,~HugeRiver" ("-" skips a neighbour) replaces the tile's river links, one per land neighbour in order (with a coast: the neighbours farthest from the sea first); a name prefixed "~"
-    /// links to the ocean (a river mouth; needs -ll-coast). The tile's Coast and river mutators then follow from this as
-    /// world generation assigns them (<c>WorldGenStep_Mutators</c>): Coast for a coastal tile; RiverDelta for a coastal
-    /// tile with more than two links, Headwater for one link, RiverConfluence for more than two, else River. This mirrors
-    /// that step only for test tiles (it cannot be called for one tile); the mod itself reads a tile's real mutators and
-    /// links. Neighbours are the same for a given seed.
+    /// "-ll-coast" (or "-ll-coast=North|East|South|West": the sea lies that way) makes a neighbour ocean. The tile's Coast
+    /// and river mutators then follow from the coast and the tile's own rivers as world generation assigns them
+    /// (<c>WorldGenStep_Mutators</c>): Coast for a coastal tile; RiverDelta for a coastal tile with more than two links,
+    /// Headwater for one link, RiverConfluence for more than two, else River. This mirrors that step only for test tiles (it
+    /// cannot be called for one tile); the mod itself reads a tile's real mutators and links.
     /// </summary>
     private static void ForceNeighbours(PlanetTile start, Tile tile)
     {
@@ -219,13 +199,12 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
         }
         // Either the bare flag or "-ll-coast=North".
         bool coast = GenCommandLine.TryGetCommandLineArg("ll-coast", out string coastSide) || GenCommandLine.CommandLineArgPassed("ll-coast");
-        bool rivers = GenCommandLine.TryGetCommandLineArg("ll-rivers", out string riverList) && !riverList.NullOrEmpty();
-        if (!coast && !rivers)
+        if (!coast)
             return;
         var neighbours = new System.Collections.Generic.List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(start, neighbours);
         PlanetTile ocean = PlanetTile.Invalid;
-        if (coast && neighbours.Count > 0)
+        if (neighbours.Count > 0)
         {
             Rot4 side = coastSide switch { "North" => Rot4.North, "East" => Rot4.East, "South" => Rot4.South, "West" => Rot4.West, _ => Rot4.Invalid };
             int pick = side.IsValid ? neighbours.FindIndex(n => Find.WorldGrid.GetRotFromTo(start, n) == side) : 0;
@@ -233,36 +212,6 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
             Tile sea = Find.WorldGrid[ocean];
             sea.PrimaryBiome = BiomeDefOf.Ocean;
             sea.elevation = -100f;
-            neighbours.Remove(ocean);
-            // Rivers come from inland: the land neighbours are taken farthest from the sea first (ties keep their order). In a
-            // generated world a tile beside the sea sends its river into the sea, not sideways into the next coastal tile, so a
-            // forced river from the neighbour next to the ocean one would enter the map beside the shore with no river behind it.
-            float seaHeading = Find.WorldGrid.GetHeadingFromTo(start, ocean);
-            neighbours = neighbours
-                .Select((n, order) => (n, order, away: UnityEngine.Mathf.Round(UnityEngine.Mathf.Abs(UnityEngine.Mathf.DeltaAngle(seaHeading, Find.WorldGrid.GetHeadingFromTo(start, n))) / 30f)))
-                .OrderByDescending(t => t.away).ThenBy(t => t.order).Select(t => t.n).ToList();
-        }
-        if (rivers && tile is SurfaceTile surface)
-        {
-            surface.potentialRivers = new System.Collections.Generic.List<SurfaceTile.RiverLink>();
-            int land = 0;
-            foreach (string entry in riverList.Split(','))
-            {
-                if (entry == "-")
-                {
-                    land++; // a neighbour without a river, so links can be set on opposite sides
-                    continue;
-                }
-                bool mouth = entry.StartsWith("~");
-                RiverDef river = DefDatabase<RiverDef>.GetNamedSilentFail(mouth ? entry.Substring(1) : entry);
-                PlanetTile to = mouth ? ocean : (land < neighbours.Count ? neighbours[land++] : PlanetTile.Invalid);
-                if (river == null || !to.Valid)
-                {
-                    Log.Warning($"[LivingLandscapes] -ll-rivers: cannot place {entry} (unknown river, or no neighbour: a mouth needs -ll-coast).");
-                    continue;
-                }
-                surface.potentialRivers.Add(new SurfaceTile.RiverLink { neighbor = to, river = river });
-            }
         }
         AssignMutators(tile, coast, (tile as SurfaceTile)?.Rivers?.Count ?? 0);
         // A mixed biome needs a neighbour of another biome on its whitelist (vanilla's TileMutatorWorker_MixedBiome); a forced
