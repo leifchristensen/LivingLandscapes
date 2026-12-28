@@ -58,7 +58,7 @@ public class GrainLoadsTests
         public void Deposits(SedimentSettings p, GrainLoads grains, out float[] deposit, out float[] grain, out float total, out float atBase, out float eroded,
             out float exits) =>
             Sediment.Deposits(Cells, Receiver, Discharge, 1f, Filled, Inflow, null, BaseLevel, SizeX, p, out deposit, out grain, out total, out atBase, out eroded,
-                out exits, grains: grains);
+                out exits, grains: grains, gradedSlope: RiverSlopes.InBalance(Receiver, Filled, Inflow, BaseLevel, SizeX));
     }
 
     private static SedimentSettings Classes() => new SedimentSettings();
@@ -334,7 +334,7 @@ public class GrainLoadsTests
         var p = Classes();
         var grains = new GrainLoads(p, new[] { 1.2f, 1.2f, 1.2f, 1.2f }, new[] { 1f, 1f, 1f, 1f });
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, null, null, n, p, out float[] deposit, out _, out float total, out _, out float eroded,
-            out float exits, secondary: secondary, secondaryShare: share, grains: grains);
+            out float exits, secondary: secondary, secondaryShare: share, grains: grains, gradedSlope: RiverSlopes.InBalance(receiver, filled, inflow, null, n));
         Assert.Equal(eroded, total + exits, 3);
         for (int k = 0; k < 3; k++)
             Assert.Equal(grains.Supplied[k], grains.Deposited[k] + grains.Exits[k], 3);
@@ -368,7 +368,7 @@ public class GrainLoadsTests
         var p = Classes();
         var grains = new GrainLoads(p, new[] { 1.2f, 1.2f, 1.2f, 1.2f, 1.2f }, new[] { 1f, 1f, 1f, 1f, 1f });
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, rock, baseLevel, 5, p, out _, out _, out _, out _, out _, out _,
-            gouged: gouged, secondary: secondary, secondaryShare: share, grains: grains);
+            gouged: gouged, secondary: secondary, secondaryShare: share, grains: grains, gradedSlope: RiverSlopes.InBalance(receiver, filled, inflow, baseLevel, 5));
         return grains;
     }
 
@@ -545,7 +545,7 @@ public class GrainLoadsTests
         p.accommodation = false; // nor the room under the flood surface (the fixture's lake bed is its water surface)
         GrainLoads grains = new GrainLoads(p, speed, depth);
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, null, baseLevel, SizeX, p,
-            out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains);
+            out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(receiver, filled, inflow, baseLevel, SizeX));
         Assert.True(deposit[Row * SizeX + Mouth] > 0f, "the base-level mouth deposits the load the jet carries");
 
         // All three classes at once: the ledger closes on itself and the axis only thins away from the mouth.
@@ -605,7 +605,7 @@ public class GrainLoadsTests
     {
         GrainLoads grains = new GrainLoads(p, f.Speed, f.Depth);
         Sediment.Deposits(f.Cells, f.Receiver, f.Discharge, 1f, f.Filled, f.Inflow, null, f.BaseLevel, SizeX, p,
-            out _, out _, out _, out _, out _, out _, grains: grains);
+            out _, out _, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(f.Receiver, f.Filled, f.Inflow, f.BaseLevel, SizeX));
         return grains;
     }
 
@@ -881,7 +881,7 @@ public class GrainLoadsTests
         var p = new SedimentSettings();
         GrainLoads grains = channel.Grains(p);
         Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
-            SizeX, p, out float[] deposit, out float[] grain, out float gotTotal, out float gotAtBase, out float gotEroded, out float gotExits, grains: grains);
+            SizeX, p, out float[] deposit, out float[] grain, out float gotTotal, out float gotAtBase, out float gotEroded, out float gotExits, grains: grains, gradedSlope: RiverSlopes.InBalance(channel.Receiver, channel.Filled, channel.Inflow, channel.BaseLevel, SizeX));
         var ledger = new DepositLedger();
         // The still water's floor lies 2 m under its surface (P29: a floor at the surface has no room under the depth at which a
         // mouth bar stalls, and the jet would lay nothing).

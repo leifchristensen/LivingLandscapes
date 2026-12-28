@@ -146,7 +146,7 @@ public class SedimentChecksTests
             Filled = filled;
             Grains = new GrainLoads(P, speed, depth);
             Sediment.Deposits(Cells, Receiver, discharge, 1f, filled, inflow, null, still, SizeX, P, out float[] deposit, out float[] depositGrain,
-                out _, out _, out _, out _, grains: Grains);
+                out _, out _, out _, out _, grains: Grains, gradedSlope: RiverSlopes.InBalance(Receiver, filled, inflow, still, SizeX));
             Books = keepBooks ? new LaidBooks() : null;
             Sediment.Spread(Cells, Receiver, null, deposit, depositGrain, width, filled, natural, SizeX, SizeZ, P, new DepositLedger(P),
                 out Alluvium, out Grain, discharge, still, grains: Grains, books: Books,

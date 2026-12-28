@@ -17,11 +17,6 @@ public class MeanderSettings
     /// <summary>Channels narrower than this (cells) keep the course the terrain routed them along.</summary>
     public float minWidth = 2.5f;
 
-    /// <summary>The meander trench lies this far (metres) below the water profile of the old course, plus <see cref="trenchPerSlope"/> times the slope per cell.</summary>
-    public float trenchDepth = 0.35f;
-    public float trenchPerSlope = 8f;
-
-
     /// <summary>Seed of the growth: the line starts this share of a channel width off the valley axis, in smooth noise (the small unevenness real banks have).</summary>
     public float seedWidths = 0.3f;
 
@@ -51,7 +46,7 @@ public static class Meanders
     /// <summary>
     /// Grows the course of each wide enough channel stem by bank scour and point-bar deposition (<see cref="MeanderGrowth"/>) until it
     /// has the sinuosity the regimes ask for, carved into <paramref name="height"/> and <paramref name="filled"/> (a trench along the
-    /// new line, below the old course's water profile, so the next routing follows it and the water still never climbs). Returns the
+    /// new line, down to the old course's water profile, so the next routing follows it and the water still never climbs). Returns the
     /// number of cells carved; <paramref name="cutoffs"/> the number of neck cutoffs (a bend that closed on itself and was cut off the course); <paramref name="grown"/>
     /// each stem's new cells.
     /// </summary>
@@ -265,12 +260,9 @@ public static class Meanders
         if (nodes.Count < 5 || (grownLine.Sinuosity < 1.02f && grownLine.Cutoffs.Count == 0))
             return 0;
         var line = new Vector2[nodes.Count];
-        var arcNew = new float[nodes.Count];
         for (int i = 0; i < nodes.Count; i++)
         {
             line[i] = new Vector2(nodes[i].X, nodes[i].Z);
-            if (i > 0)
-                arcNew[i] = arcNew[i - 1] + (line[i] - line[i - 1]).magnitude;
         }
         float ProfileAt(float index)
         {
@@ -294,11 +286,6 @@ public static class Meanders
         int carved = 0;
         for (int i = 0; i + 1 < nodes.Count; i++)
         {
-            int ahead = Mathf.Min(nodes.Count - 1, i + 6);
-            float run = Mathf.Max(arcNew[ahead] - arcNew[i], 1f);
-            float here = ProfileAt(nodes[i].Index), there = ProfileAt(nodes[ahead].Index);
-            float slope = Mathf.Max(0f, here - there) / run;
-            float dig = p.trenchDepth + p.trenchPerSlope * slope;
             float radius = nodes[i].Width * 0.5f + 1f;
             float segment = (line[i + 1] - line[i]).magnitude;
             int steps = Mathf.Max(1, Mathf.CeilToInt(segment / 0.5f));
@@ -306,7 +293,9 @@ public static class Meanders
             {
                 float t = s / (float)steps;
                 Vector2 v = Vector2.Lerp(line[i], line[i + 1], t);
-                float bottom = Mathf.Lerp(ProfileAt(nodes[i].Index), ProfileAt(nodes[i + 1].Index), t) - dig;
+                // Down to the old course's water line and no deeper: the river keeps its level when its course moves, and its bed is
+                // dug to the river's own depth by the carving stage (owner 2026-12-28, issue 422).
+                float bottom = Mathf.Lerp(ProfileAt(nodes[i].Index), ProfileAt(nodes[i + 1].Index), t);
                 int reach = Mathf.CeilToInt(radius);
                 for (int dz = -reach; dz <= reach; dz++)
                 {

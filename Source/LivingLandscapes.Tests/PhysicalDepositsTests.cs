@@ -208,7 +208,7 @@ public class PhysicalDepositsTests
         inflow[row * sizeX] = entering * p.dischargePerCubicMetre;
         grains = new GrainLoads(p, speeds, depths);
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, null, null, sizeX, p,
-            out float[] deposit, out float[] grain, out _, out _, out _, out _, sand: loose, grains: grains);
+            out float[] deposit, out float[] grain, out _, out _, out _, out _, sand: loose, grains: grains, gradedSlope: RiverSlopes.InBalance(receiver, filled, inflow, null, sizeX));
         Sediment.Spread(cells, receiver, null, deposit, grain, widths, filled, filled, sizeX, sizeZ, p, new DepositLedger(p),
             out float[] alluvium, out _, grains: grains);
         return alluvium;

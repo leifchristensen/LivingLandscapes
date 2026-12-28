@@ -1489,15 +1489,29 @@ internal static class SedimentTransport
         erosionPerPower * (1f - rockStrength) * discharge * Math.Max(slope, 0f);
 
     /// <summary>
-    /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: the capacity of the mean slope
-    /// of the reach below (a Lane and Mackin graded river).
+    /// Share of the clear-water pickup a flow that already carries sediment still takes from its bed: 1 - L / C (Foster and Meyer
+    /// 1972: pickup / pickup capacity + load / transport capacity = 1). Clear water picks up all it can, a flow loaded to its
+    /// capacity nothing more. Single precision for the terrain core (issue #262). Owner 2026-12-28, issue 422. Cited from memory:
+    /// the paper has not been read.
+    /// </summary>
+    /// <param name="load">L: sediment the water arrives with (model units).</param>
+    /// <param name="capacity">C: transport capacity (model units); 0 or less: nothing is picked up.</param>
+    /// <returns>0..1.</returns>
+    public static float SparePickupShareFloat(float load, float capacity) =>
+        capacity <= 0f ? 0f : Math.Clamp(1f - load / capacity, 0f, 1f);
+
+    /// <summary>
+    /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: its capacity on its own graded
+    /// slope (a Lane and Mackin graded river: the slope is adjusted to carry just the load supplied from upstream). The slope is
+    /// the river's own (<see cref="FlowResistance.GradedSlopeForWidth(double, double, double, double)"/>), not that of the map it
+    /// enters: the land upstream loaded the water before it met this ground (owner 2026-12-28, issue 422).
     /// </summary>
     /// <param name="capacityPerPower">k.</param>
     /// <param name="discharge">Q at the entry.</param>
-    /// <param name="meanReachSlope">Mean slope from the entry to base level (m / m).</param>
+    /// <param name="gradedSlope">The river's own graded slope (m / m).</param>
     /// <param name="entryGrade">Share of the graded load supplied (1 for fully graded).</param>
-    public static double GradedEntryLoad(double capacityPerPower, double discharge, double meanReachSlope, double entryGrade) =>
-        entryGrade * capacityPerPower * discharge * Math.Max(meanReachSlope, 0);
+    public static double GradedEntryLoad(double capacityPerPower, double discharge, double gradedSlope, double entryGrade) =>
+        entryGrade * capacityPerPower * discharge * Math.Max(gradedSlope, 0);
 
     /// <summary>
     /// Fall velocity of a grain in still water (Ferguson and Church 2004, doi 10.1306/051204740933):

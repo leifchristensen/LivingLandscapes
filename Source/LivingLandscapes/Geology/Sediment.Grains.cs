@@ -636,7 +636,8 @@ public static partial class Sediment
     private static void DepositsByClass(List<int> cells, int[] receiver, float[] discharge, float dischargeScale, float[] filled,
         float[] inflow, float[] rockStrength, bool[] baseLevel, int sizeX, SedimentSettings p,
         out float[] deposit, out float[] depositGrain, out float total, out float atBase, out float eroded, out float exits, float[] gouged,
-        bool[] sand, ConfluenceZones zones, int[] secondary, float[] secondaryShare, GrainLoads grains, System.Func<float, float> realWater)
+        bool[] sand, ConfluenceZones zones, int[] secondary, float[] secondaryShare, GrainLoads grains, System.Func<float, float> realWater,
+        System.Func<float, float> gradedSlope)
     {
         int n = filled.Length, k = grains.Count;
         grains.MouthSpeed = new float[n];
@@ -732,16 +733,20 @@ public static partial class Sediment
             float loadHere = 0f;
             for (int i = 0; i < k; i++)
                 loadHere += load[i][c];
-            float erosion = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, water, slope);
-            float supply = erosion;
             float entry = 0f, entrySlope = 0f;
             if (inflow[c] > 0f && !still)
             {
-                entrySlope = Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel);
+                // The land upstream loaded the river on its own slope; how this map's ground falls says nothing about it (issue 422).
+                if (gradedSlope == null)
+                    throw new System.ArgumentNullException(nameof(gradedSlope), "water enters the map: its load needs the river's graded slope");
                 float entering = inflow[c] * dischargeScale;
+                entrySlope = gradedSlope(entering);
                 entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, realWater != null ? realWater(entering) : entering, entrySlope, p.entryGrade);
-                supply += entry;
             }
+            // The bed gives up sediment only to water with room for more: none where the load it arrives with fills its capacity (P7, issue 422).
+            float erosion = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, water, slope)
+                * Principles.SedimentTransport.SparePickupShareFloat(loadHere + entry, capacity);
+            float supply = erosion + entry;
             float gougedHere = gouged != null ? gouged[c] : 0f;
             supply += gougedHere;
             // Loose sand is limited only by transport: the flow takes up as much as it can carry (the same rule, on the total). The
@@ -760,7 +765,7 @@ public static partial class Sediment
                 grains.EntryMix(grainSupply, grains.Speed[c], entryMix);
             // Threshold of motion: the bed, the banks and loose sand give up only the classes the bed stress here can move (excess
             // shear, 1 - tau_c / tau; Shields is the criterion for loose, non-cohesive grains, so loose sand is no exception), and a
-            // graded river entering the map carries only what its stress on the mean slope can move (its plain mix times the factor:
+            // graded river entering the map carries only what its stress on its own graded slope can move (its plain mix times the factor:
             // the factor is its one threshold, so the speed logistic of EntryMix is not applied as well). Only the ground the impact
             // gouged joins with the plain mix: the impact, not the flow, broke it loose. Loose beach sand joins as sand (L19: a grain
             // keeps its size when it is picked up). With the threshold off the supply is split as before, except that a beach top-up
