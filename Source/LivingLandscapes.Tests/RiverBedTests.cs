@@ -318,4 +318,265 @@ public class ChannelTreeTests
         ChannelTree.Channels channels = ChannelTree.Assign(receiver, area, c => area[c] >= 5f);
         Assert.Equal(new[] { 1, 2 }, channels.Courses.Single().ToArray());
     }
+
+    /// <summary>A river along z = 5 (x from 0 to 10) and a tributary coming down x = 5 from z = 10 to join it at (5, 5); 11 by 11 cells.</summary>
+    private static void RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, float riverWidth, float tributaryWidth)
+    {
+        const int size = 11;
+        receiver = Enumerable.Repeat(-1, size * size).ToArray();
+        main = Enumerable.Repeat(-1, size * size).ToArray();
+        width = new float[size * size];
+        cells = new List<int>();
+        for (int z = 10; z >= 6; z--)
+        {
+            int c = z * size + 5;
+            cells.Add(c);
+            receiver[c] = c - size;
+            if (z < 10)
+                main[c] = c + size;
+            width[c] = tributaryWidth;
+        }
+        for (int x = 0; x <= 10; x++)
+        {
+            int c = 5 * size + x;
+            cells.Add(c);
+            receiver[c] = x < 10 ? c + 1 : -1;
+            if (x > 0)
+                main[c] = c - 1;
+            width[c] = riverWidth;
+        }
+    }
+
+    [Fact]
+    public void AStreamRunsThroughTheJunctionsWhereItIsTheMainDonor()
+    {
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out _, 7f, 1f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        int tributary = stream[10 * 11 + 5], river = stream[5 * 11];
+        Assert.NotEqual(tributary, river);
+        for (int z = 6; z <= 10; z++)
+            Assert.Equal(tributary, stream[z * 11 + 5]);
+        // The junction cell and everything below it belong to the river: the tributary is not its main donor.
+        for (int x = 0; x <= 10; x++)
+            Assert.Equal(river, stream[5 * 11 + x]);
+        Assert.Equal(-1, stream[0]);
+    }
+
+    [Fact]
+    public void ATributaryLiesInsideTheWiderRiverAsFarAsTheRiversWaterReaches()
+    {
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        // Reach 3.5 plus half a cell: the cells 1, 2 and 3 away lie inside, the cell 4 away is the bank.
+        for (int z = 6; z <= 8; z++)
+            Assert.Equal(5 * 11 + 5, host[z * 11 + 5]);
+        Assert.Equal(-1, host[9 * 11 + 5]);
+        Assert.Equal(-1, host[10 * 11 + 5]);
+        // The river lies inside nothing: the tributary is narrower, and its own cells never hold each other.
+        for (int x = 0; x <= 10; x++)
+            Assert.Equal(-1, host[5 * 11 + x]);
+    }
+
+    [Fact]
+    public void AChannelIsNeverInsideOneNoWiderThanItself()
+    {
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 7f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        // No channel cell lies in another channel's water (ground that is no channel does: see the test of ground beside a river).
+        Assert.All(cells, c => Assert.Equal(-1, host[c]));
+    }
+
+    [Fact]
+    public void WaterWithNoReachHoldsNothing()
+    {
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => 0f, 11, 11);
+        Assert.All(host, h => Assert.Equal(-1, h));
+    }
+
+    [Fact]
+    public void GroundBesideARiverLiesInTheNearestRiverCellsWater()
+    {
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        // A cell that is no channel, 2 cells off the river at x = 2: in the water of the river cell straight across from it.
+        Assert.Equal(5 * 11 + 2, host[3 * 11 + 2]);
+        // 4 cells off: outside the reach of 3.5 plus half a cell.
+        Assert.Equal(-1, host[1 * 11 + 2]);
+        // A held cell (an outlet, a prescribed course) lies in nobody's water.
+        int[] kept = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11, i => i == 3 * 11 + 2);
+        Assert.Equal(-1, kept[3 * 11 + 2]);
+    }
+
+    /// <summary>The river and tributary of <see cref="RiverWithTributary"/> on a plain 10 m high, the river's line cut to 4 m falling 0.01 m per cell.</summary>
+    private static RiverBodies BodiesOnAPlain(out float[] ground, out int[] receiver, out List<int> cells)
+    {
+        RiverWithTributary(out cells, out receiver, out int[] main, out float[] width, 7f, 1f);
+        ground = Enumerable.Repeat(10f, 121).ToArray();
+        for (int x = 0; x <= 10; x++)
+            ground[5 * 11 + x] = 4f - 0.01f * x;
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        float[] w = width;
+        return new RiverBodies(ChannelReach.Hosts(cells, stream, width, c => w[c] * 0.5f, 11, 11), 11, 11, stream);
+    }
+
+    [Fact]
+    public void ARiversBodyIsLevelAcrossItsWidthAndHandsItsWaterToTheRiver()
+    {
+        RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
+        Assert.True(bodies.Level(ground) > 0);
+        Assert.True(bodies.Bind(ground, receiver) > 0);
+        // Across from the river cell at x = 2: each cell takes that cell's level exactly and hands its water straight to it.
+        for (int z = 2; z <= 8; z++)
+        {
+            if (z == 5)
+                continue;
+            const int with = 5 * 11 + 2;
+            Assert.Equal(ground[with], ground[z * 11 + 2]);
+            Assert.Equal(with, receiver[z * 11 + 2]);
+            Assert.True(bodies.Bound[z * 11 + 2]);
+        }
+        // The plain outside the reach keeps its height, and the river's own line its fall.
+        Assert.Equal(10f, ground[0 * 11 + 2]);
+        Assert.Equal(4f - 0.01f * 3, ground[5 * 11 + 3]);
+        // The tributary's cells inside the river's water hand over like any other cell there.
+        Assert.Equal(5 * 11 + 5, receiver[7 * 11 + 5]);
+        Assert.False(bodies.Bound[9 * 11 + 5]);
+    }
+
+    [Fact]
+    public void GroundBelowTheRiversLevelInsideItsWidthIsUnderTheRiversWater()
+    {
+        RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
+        int low = 3 * 11 + 2;
+        ground[low] = 1f;
+        receiver[low] = 2 * 11 + 2;
+        // Before the fill the low ground is already under the river's water, so the fill sees it there.
+        bodies.Level(ground);
+        Assert.Equal(ground[5 * 11 + 2], ground[low]);
+        bodies.Bind(ground, receiver);
+        // The river's bed there: the water stands at the river's level over it, and it is the river's water.
+        Assert.Equal(ground[5 * 11 + 2], ground[low]);
+        Assert.Equal(5 * 11 + 2, receiver[low]);
+        Assert.True(bodies.Bound[low]);
+    }
+
+    [Fact]
+    public void AChannelBelowTheRiversLevelIsNotInItsBodyNorTheGroundBeyondIt()
+    {
+        RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
+        // The tributary's cell next to the river at x = 5 lies below the river: water does not run uphill into a river, and
+        // the tributary's cells beyond it, though within reach, are cut off from the river.
+        int low = 6 * 11 + 5, beyond = 7 * 11 + 5, farther = 8 * 11 + 5;
+        ground[low] = 1f;
+        receiver[low] = 6 * 11 + 4;
+        bodies.Level(ground);
+        bodies.Bind(ground, receiver);
+        Assert.False(bodies.Bound[low]);
+        Assert.Equal(1f, ground[low]);
+        Assert.Equal(6 * 11 + 4, receiver[low]);
+        Assert.False(bodies.Bound[beyond]);
+        Assert.False(bodies.Bound[farther]);
+        // The other bank is untouched by it.
+        Assert.True(bodies.Bound[4 * 11 + 5]);
+        Assert.True(bodies.Bound[3 * 11 + 5]);
+    }
+
+    [Fact]
+    public void ACellTheFillLeavesBelowItsHostLeavesTheBodyAndNothingIsRaisedAfterTheFill()
+    {
+        RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
+        bodies.Level(ground);
+        // As after a fill that left this cell lower than the river cell it lies with (a filled hollow falling to its spill).
+        int cell = 4 * 11 + 2;
+        ground[cell] -= 0.05f;
+        receiver[cell] = 4 * 11 + 3;
+        float left = ground[cell];
+        bodies.Bind(ground, receiver);
+        Assert.False(bodies.Bound[cell]);
+        Assert.Equal(left, ground[cell]);
+        Assert.Equal(4 * 11 + 3, receiver[cell]);
+        // Every cell that hands over lies exactly at the level of the cell it hands to: no cell drains to a higher one.
+        for (int i = 0; i < 121; i++)
+        {
+            if (bodies.Bound[i])
+                Assert.Equal(ground[bodies.Host[i]], ground[i]);
+        }
+    }
+
+    [Fact]
+    public void WhetherACellIsInABodyDoesNotDependOnAChainOfHostsNearerTheRiver()
+    {
+        // The tributary's water (its cell two off the river) holds the cell beside it, a chain of two hosts; the cell beyond that one
+        // lies straight with the river. It is joined to the river whichever of the two is looked at first.
+        RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out _, 7f, 1f);
+        int[] stream = ChannelReach.Streams(cells, receiver, main);
+        var ground = Enumerable.Repeat(10f, 121).ToArray();
+        for (int x = 0; x <= 10; x++)
+            ground[5 * 11 + x] = 4f;
+        int river = 5 * 11 + 5, tributary = 6 * 11 + 5, between = 6 * 11 + 6, beyond = 7 * 11 + 6;
+        var host = Enumerable.Repeat(-1, 121).ToArray();
+        host[tributary] = river;
+        host[between] = tributary;
+        host[beyond] = river + 1;
+        var bodies = new RiverBodies(host, 11, 11, stream);
+        bodies.Level(ground);
+        Assert.True(bodies.Bound[tributary]);
+        Assert.True(bodies.Bound[between]);
+        Assert.True(bodies.Bound[beyond]);
+        Assert.Equal(river, bodies.River[between]);
+    }
+
+    [Fact]
+    public void ABoundCellIsWorkedBeforeTheCellItHandsTo()
+    {
+        RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
+        bodies.Level(ground);
+        bodies.Bind(ground, receiver);
+        int river = 5 * 11 + 2, beside = 4 * 11 + 2;
+        Assert.Equal(river, bodies.Host[beside]);
+        Assert.Equal(ground[river], ground[beside]);
+        Assert.True(RiverBodies.HighestFirst(ground, bodies, beside, river) < 0);
+        Assert.True(RiverBodies.HighestFirst(ground, bodies, river, beside) > 0);
+        // Different heights: height alone decides, with or without bodies.
+        Assert.True(RiverBodies.HighestFirst(ground, bodies, 0, river) < 0);
+        Assert.Equal(RiverBodies.HighestFirst(ground, null, 0, river), RiverBodies.HighestFirst(ground, bodies, 0, river));
+    }
+
+    [Fact]
+    public void ARiverCanLeaveItsBodyOnlyAtItsEdge()
+    {
+        RiverBodies bodies = BodiesOnAPlain(out float[] ground, out int[] receiver, out _);
+        bodies.Level(ground);
+        bodies.Bind(ground, receiver);
+        int river = 5 * 11 + 2;
+        var on = bodies.WaysOn(river);
+        // The cells next to the line are in the body: no way on. The river's own line up and down is.
+        Assert.DoesNotContain(4 * 11 + 2, on);
+        Assert.DoesNotContain(6 * 11 + 2, on);
+        Assert.Contains(5 * 11 + 1, on);
+        Assert.Contains(5 * 11 + 3, on);
+        // The first cells of the plain beyond the body, on both sides, are its banks; no cell of the body or of the river's line is.
+        var bank = bodies.BankCells(river);
+        Assert.Contains(1 * 11 + 2, bank);
+        Assert.Contains(9 * 11 + 2, bank);
+        Assert.All(bank, j => Assert.False(bodies.Bound[j]));
+        Assert.All(bank, j => Assert.NotEqual(5, j / 11));
+        Assert.Equal(bank.Count, bank.Distinct().Count());
+        // A cell handed over to the river has no way of its own: its water is the river's.
+        Assert.Empty(bodies.WaysOn(4 * 11 + 2));
+        Assert.Empty(bodies.BankCells(4 * 11 + 2));
+    }
+
+    [Fact]
+    public void AChannelWithNoBodyKeepsItsEightNeighboursAsWaysOut()
+    {
+        var bodies = new RiverBodies(Enumerable.Repeat(-1, 121).ToArray(), 11, 11);
+        Assert.Equal(8, bodies.WaysOn(5 * 11 + 5).Count);
+        Assert.Equal(3, bodies.WaysOn(0).Count);
+    }
 }
