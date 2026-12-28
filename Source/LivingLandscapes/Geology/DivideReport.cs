@@ -5,7 +5,7 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// The words of the report on what the world map says about a tile's divide (issue 401; report only). Game-free so the
-/// arithmetic is tested: the angle between the line a divide runs along and the direction the mod's own regional slope falls.
+/// arithmetic is tested: the angle between the line a divide runs along and the direction Living Landscapes' regional slope falls (on a tile with a world river that direction is the river's, not the tilt from neighbouring heights).
 /// </summary>
 public static class DivideReport
 {
@@ -39,7 +39,7 @@ public static class DivideReport
             : "the tile is on a divide between river systems (rank " + rank + ")"
               + (acrossCompass < 0f ? ", direction not given"
                   : ", crossed at compass " + acrossCompass.ToString("0", c) + " degrees"
-                    + (degreesToDownhill < 0f ? "" : ", " + degreesToDownhill.ToString("0", c) + " degrees from this mod's regional downhill"));
+                    + (degreesToDownhill < 0f ? "" : ", " + degreesToDownhill.ToString("0", c) + " degrees from Living Landscapes' regional downhill (the river's direction on a tile with a world river)"));
         return "[LivingLandscapes] World map reading from Realistic Planets 2 (report only): " + divide
                + "; " + (closedBasin ? "drains to no sea" : "drains to the sea")
                + "; relief " + relief.ToString("0", c) + " m, prominence " + prominence.ToString("0", c)
