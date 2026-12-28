@@ -63,6 +63,7 @@ Kept with the master architecture document. Boxes are named by grid reference: r
 - The ground height has two unrelated sources in the same saved layer (H11): the landscape model and river step (H7 to H10) on a map with the mod's terrain, and a guess from the game's placed terrain (HeightInference.cs) on a map without it.
 - What a creek is has two answers inside the map river step (TerrainChannels.Drain.cs): the cap on an outside stream's entry uses a river 4 cells wide typed into the code, while the flow scale on tiles without a world river asks the world river flow class (R3 on page 1) for the narrowest river type.
 - The sea-floor depth is worked out twice by the same profile with two different ruggedness values: on the coarse grid with the tile facts' ruggedness (L5 on page 1; LandscapeGenerator.cs) and on map cells with the tile's raw class from the world grid (H9; Coastline.cs).
+- The limit that a deposit may not stand higher than the reach above a hand-over is written twice in the river step (S10): Hydraulics.GradeRises and the spread in Sediment.cs.
 
 ### Not verified
 

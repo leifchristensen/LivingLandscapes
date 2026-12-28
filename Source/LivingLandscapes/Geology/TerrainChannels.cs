@@ -200,7 +200,8 @@ public static partial class TerrainChannels
         }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose
         // water each cell lies in, by the widths of the last routing. A world river's course, the points where one enters the map and
-        // the outlets lie in no other channel's water, unless asked for all cells.
+        // the outlets lie in no other channel's water, unless asked for all cells. (Also the course of a second world river that joins
+        // the first: owner 2026-12-28, until river mouths are held at sea level by a law, issue #418.)
         int[] Hosts(out int[] stream, bool[] handedOver, float[] surface = null, bool all = false)
         {
             bool[] course = worldCourse.Cells(n);
