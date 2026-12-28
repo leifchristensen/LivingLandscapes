@@ -689,6 +689,28 @@ public sealed class RiverBodies
     }
 
     /// <summary>
+    /// The channel cells (donors before receivers) less those that only gathered their water inside a river's width: water there
+    /// is the river's, so no channel begins in it. A channel that comes in over the bank keeps the cell it hands over at, and so
+    /// does water that enters there (<paramref name="inflow"/>: from beyond the map, or a river's spring): it brings a load of its own.
+    /// </summary>
+    public List<int> ChannelsOutside(List<int> cells, int[] receiver, int[] secondary, float[] inflow)
+    {
+        var fed = new bool[receiver.Length];
+        var kept = new List<int>(cells.Count);
+        foreach (int c in cells)
+        {
+            if (Bound[c] && !fed[c] && !(inflow[c] > 0f))
+                continue;
+            kept.Add(c);
+            if (receiver[c] >= 0)
+                fed[receiver[c]] = true;
+            if (secondary[c] >= 0)
+                fed[secondary[c]] = true;
+        }
+        return kept;
+    }
+
+    /// <summary>
     /// The neighbours of the river's line at <paramref name="c"/> its water can run on to: not the cells in the body of its own
     /// stream, which hold its own water. For a channel with no body these are its eight neighbours. A cell that is itself bound
     /// has none: its water is the river's. A lower channel within the river's width that was not handed over is one of them.

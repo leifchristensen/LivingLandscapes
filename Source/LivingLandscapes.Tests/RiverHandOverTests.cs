@@ -73,6 +73,24 @@ public class RiverHandOverTests
     }
 
     [Fact]
+    public void NoChannelBeginsInTheRiversWaterUnlessItComesOverTheBankOrWaterEntersThere()
+    {
+        RiverAndCreek(out float[] ground, out int[] receiver, out int[] stream, out List<int> cells);
+        RiverBodies bodies = NoBodies(stream);
+        bodies.HandOver(HostsAt(cells, stream, 5f), stream, ground, receiver);
+        var secondary = Enumerable.Repeat(-1, Size * Size).ToArray();
+        var inflow = new float[Size * Size];
+
+        // (5, 3) is where the creek comes over the bank; (5, 4) lies in the river and no channel feeds it any more.
+        List<int> kept = bodies.ChannelsOutside(cells, receiver, secondary, inflow);
+        Assert.Equal(cells.Where(c => c != At(5, 4)), kept);
+
+        // Water that enters the map at (5, 4) brings a load of its own, so its channel stays.
+        inflow[At(5, 4)] = 1f;
+        Assert.Equal(cells, bodies.ChannelsOutside(cells, receiver, secondary, inflow));
+    }
+
+    [Fact]
     public void HandingOverAgainOnTheSameWidthsChangesNothing()
     {
         RiverAndCreek(out float[] ground, out int[] receiver, out int[] stream, out List<int> cells);

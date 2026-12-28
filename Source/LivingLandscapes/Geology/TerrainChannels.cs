@@ -170,7 +170,7 @@ public static partial class TerrainChannels
             // Highest first: every receiver lies lower, or level with a cell handed over to it (then the hand-over comes first), so donors come before receivers (splits break discharge order).
             cells.Sort((x, y) => RiverBodies.HighestFirst(filled, bodies, x, y));
             if (bodies != null)
-                cells = OutsideRivers(cells, receiver, secondary, bodies.Bound);
+                cells = bodies.ChannelsOutside(cells, receiver, secondary, inflow);
 
             // The main donor of each channel cell: the channel cell upstream whose steepest descent brings the most water.
             main = MainDonors(cells, receiver, discharge, inflow, threshold, n);
@@ -555,27 +555,6 @@ public static partial class TerrainChannels
                 system.WorldCourseWidths.Add((c, width[c], new Vector2(-along.y, along.x)));
             }
         }
-    }
-
-    /// <summary>
-    /// The channel cells less those that only gathered their water inside a river's width: water there is the river's
-    /// (<see cref="RiverBodies"/>), so no channel begins in it. A channel that comes in over the bank keeps the cell it hands over at.
-    /// </summary>
-    private static List<int> OutsideRivers(List<int> cells, int[] receiver, int[] secondary, bool[] handOver)
-    {
-        var fed = new bool[receiver.Length];
-        var kept = new List<int>(cells.Count);
-        foreach (int c in cells)
-        {
-            if (handOver[c] && !fed[c])
-                continue;
-            kept.Add(c);
-            if (receiver[c] >= 0)
-                fed[receiver[c]] = true;
-            if (secondary[c] >= 0)
-                fed[secondary[c]] = true;
-        }
-        return kept;
     }
 
     /// <summary>The main donor of each channel cell: the channel cell upstream whose steepest descent brings the most water (-1 if none).</summary>
