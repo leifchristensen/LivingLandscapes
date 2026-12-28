@@ -237,13 +237,6 @@ public class TerrainChannelSettings
     /// <summary>Meander planform and oxbows (<see cref="Meanders"/>).</summary>
     public MeanderSettings meander = new MeanderSettings();
 
-    /// <summary>
-    /// A world river that runs into a closed hollow fills it with its own load (lakes silt up): the hollow's floor is raised to
-    /// this many times the river's depth below its spill level, so the river crosses it as a channel through shallow ground
-    /// instead of ending in a deep lake (vanilla's rivers always run through a tile). 0 leaves such lakes as they are.
-    /// </summary>
-    public float riverInfillDepths = 1.2f;
-
     /// <summary>Gradient (metres per cell) across filled hollows, so water crosses them toward the spill point.</summary>
     public float fillGradient = 1e-3f;
 }
