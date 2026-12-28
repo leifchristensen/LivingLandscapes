@@ -67,6 +67,7 @@ Kept with the master architecture document. Boxes are named by grid reference: r
 - The sediment conversion's water-unit number has two sources: the value typed in the sediment tuning (Sediment.cs, also listed on the tuning page, X1 on page 5) and the value worked out from the channel width setting when a map's model call starts (Z7; LandscapeGenerator.cs with ChannelGeometry.cs), which overwrites the first for every map made in the game. Unit tests and tools that never start a model call use the typed value.
 - The width a channel is drawn has two answers inside the map river step (R10): the river-size reader works it out from the flow alone (ChannelGeometry.cs), while the shaping stage draws the channel with the seep taken off, regime nudges, noise and a least width (TerrainChannels.Shape.cs). Depth and the sediment's water are read from the first.
 - How much water passes a cell gains a fifth figure, used only by the sediment step (S10): the real river's water through the drawn width, the routed flow times real width over drawn width (ChannelGeometry.cs).
+- A river's own natural slope is worked out in three places with one function (ChannelGeometry.cs): for the valley floor from the planned width (H8; LandscapeGenerator.cs), for the fall of a world river's held course from its size class (RW10; TerrainChannels.Drain.cs), and for the load water enters with from the width its flow gives (S10; Sediment.Grains.cs). With the present depth relation all three give the same number; with another they could differ.
 
 ### Not verified
 

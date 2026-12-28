@@ -12,15 +12,15 @@ public class RiverEntryLoadTests
     private const float River = 1000f, Graded = 0.002f;
 
     /// <summary>A river down one row whose water stands at <paramref name="level"/>; it enters at the first cell and leaves at the last.</summary>
-    private static GrainLoads Walk(float[] level, float graded = Graded)
+    private static GrainLoads Walk(float[] level, float graded = Graded, bool threshold = false)
     {
         int n = level.Length;
         var cells = Enumerable.Range(0, n).ToList();
         int[] receiver = Enumerable.Range(0, n).Select(i => i + 1 < n ? i + 1 : -1).ToArray();
         float[] discharge = Enumerable.Repeat(River, n).ToArray(), depth = Enumerable.Repeat(1f, n).ToArray(), inflow = new float[n];
         inflow[0] = River;
-        // Without the threshold of motion the entry load is the law's alone.
-        var p = new SedimentSettings { motionThreshold = false };
+        // Without the threshold of motion the entry load is the law's alone; the game runs with it on.
+        var p = new SedimentSettings { motionThreshold = threshold };
         GrainLoads grains = GrainLoads.Create(p, 0.035f, cells, receiver, null, null, discharge, level, depth, n);
         Sediment.Deposits(cells, receiver, discharge, 1f, level, inflow, null, null, n, p, out _, out _, out _, out _, out _, out _,
             grains: grains, gradedSlope: _ => graded);
@@ -50,6 +50,32 @@ public class RiverEntryLoadTests
         GrainLoads g = Walk(Falling(60, _ => Graded));
         // Rounding of the level leaves a trace of room; without the law the bed supplied 4% of the load in every cell.
         Assert.True(g.SuppliedByBed < 0.01f * g.SuppliedByEntry, $"bed {g.SuppliedByBed} of an entry load {g.SuppliedByEntry}");
+    }
+
+    [Fact]
+    public void WithTheThresholdOfMotionOnAsInTheGameARiverOnItsOwnSlopeStillEntersLoadedAndLeavesItsBedAlone()
+    {
+        GrainLoads g = Walk(Falling(60, _ => Graded), threshold: true);
+        // The threshold keeps back only the sizes the flow cannot move, so the river enters with some of the graded load, never more.
+        Assert.InRange(g.SuppliedByEntry, 0.5f * River * Graded, River * Graded);
+        Assert.True(g.SuppliedByBed < 0.04f * g.SuppliedByEntry, $"bed {g.SuppliedByBed} of an entry load {g.SuppliedByEntry}");
+        Assert.Equal(g.SuppliedByEntry, Walk(Falling(60, i => i == 40 ? 5f : Graded), threshold: true).SuppliedByEntry);
+    }
+
+    [Fact]
+    public void TheSlopeARiverIsLoadedOnIsThatOfTheWidthItsWaterDraws()
+    {
+        var g = new ChannelGeometry(0.04f, 1f, 30000, 30, 8);
+        foreach (float q in new[] { 100f, 5000f, 200000f })
+            Assert.Equal(g.GradedSlopeOfMapWidth(g.MapWidth(q), Principles.FlowResistance.DefaultManningN), g.GradedSlope(q));
+    }
+
+    [Fact]
+    public void AMovedBendIsNeverDugBelowTheOldWaterLine()
+    {
+        Assert.Equal(12f, MeanderGrowth.TrenchLevel(12f, 0f));
+        for (float across = 0f; across <= 1f; across += 0.1f)
+            Assert.True(MeanderGrowth.TrenchLevel(12f, across) >= 12f);
     }
 
     [Fact]

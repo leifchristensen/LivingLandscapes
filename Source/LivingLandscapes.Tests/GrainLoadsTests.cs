@@ -865,19 +865,20 @@ public class GrainLoadsTests
         // load of its own slope and a loaded river picks nothing more up from its bed, so the fixture's sand and fines now come from
         // ground its water cuts loose (RiverSlopes.CutBanks). Before: total 4.0211, eroded 4.2230, deposits 0.4367 / 0.2431 /
         // 0.0770 / 0.0450, laid 63.56 (still-water mouth 63.49, washload 3.4496).
-        PinFixture(baseLevel: false, total: 4.4359f, atBase: 0f, eroded: 4.6378f, exits: 0.2020f, kappa: 15.8505f,
-            dep: new[] { 0.4969f, 0.2465f, 0.0772f, 0.0451f }, grn: new[] { 0.8000f, 0.7971f, 0.7823f, 0.7473f },
-            all: new[] { 1.0041f, 1.0000f, 0.0000f, 0.2460f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7824f },
-            offered: 70.3106f, laid: 70.0731f, trace: 0.3005f, sea: 0f, lake: 0f, exit: 0.2375f, unplaced: 0f, washload: 0f);
+        // The change is both at once: the new laws and the fixture's cut ground; RiverEntryLoadTests pins the laws alone.
+        PinFixture(baseLevel: false, total: 4.4016f, atBase: 0.0000f, eroded: 4.6035f, exits: 0.2020f, kappa: 15.8505f,
+            dep: new[] { 0.4919f, 0.2462f, 0.0772f, 0.0451f }, grn: new[] { 0.8000f, 0.7971f, 0.7823f, 0.7473f },
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2445f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7823f },
+            offered: 69.7672f, laid: 69.5370f, trace: 0.3005f, sea: 0.0000f, lake: 0.0000f, exit: 0.2302f, unplaced: 0.0000f, washload: 0.0000f);
         // Re-pinned 2026-12-17 (P29, owner approved): the jet now fills still water only to the depth at which a mouth bar stalls
         // (0.4 of the mouth's depth below the surface), not a flood depth above it, and the share of a flood spread that falls on the open sea stays in the water; the fixture's sea
         // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
         // Coarse first applies in still water too, but only a bed with no room lowers the share: this mouth has room (sea 0), so
         // what stays in suspension past the jet's reach is washload as before and nothing is held back.
-        PinFixture(baseLevel: true, total: 4.6378f, atBase: 0.2470f, eroded: 4.6378f, exits: 0f, kappa: 15.8505f,
-            dep: new[] { 0.4969f, 0.2465f, 0.0772f, 0.2470f }, grn: new[] { 0.8000f, 0.7971f, 0.7823f, 0.5324f },
-            all: new[] { 1.0041f, 1.0000f, 0.0000f, 0.9041f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7581f },
-            offered: 73.5119f, laid: 70.0008f, trace: 0.3307f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.5111f);
+        PinFixture(baseLevel: true, total: 4.6035f, atBase: 0.2470f, eroded: 4.6035f, exits: 0.0000f, kappa: 15.8505f,
+            dep: new[] { 0.4919f, 0.2462f, 0.0772f, 0.2470f }, grn: new[] { 0.8000f, 0.7971f, 0.7823f, 0.5324f },
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.9000f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7580f },
+            offered: 72.9685f, laid: 69.4637f, trace: 0.3302f, sea: 0.0000f, lake: 0.0000f, exit: 0.0000f, unplaced: 0.0000f, washload: 3.5047f);
     }
 
 
@@ -1175,7 +1176,7 @@ public class GrainLoadsTests
         var p = Classes();
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, new float[n], null, null, n, p,
             out float[] deposit, out float[] grain, out _, out _, out _, out _,
-            grains: new GrainLoads(p, speed, depth), gouged: RiverSlopes.CutBanks(cells, receiver, filled, discharge, null, n));
+            grains: new GrainLoads(p, speed, depth));
 
         int coarsest = 10;
         for (int x = 11; x < n; x++)
@@ -1326,7 +1327,7 @@ public class GrainLoadsTests
     /// hands the river follows that slope (0.215 at x=5, 0.560 at x=7).
     ///
     /// This test pins the MODEL bug, not a legitimate process. Measured against the mix it is handed at each cell the river still
-    /// lays a bed that coarsens (supply-relative climb 0.125 with real fall speeds before L19, 0.086 since, under the 0.15 tolerance; at x=7 the bed is 0.80
+    /// lays a bed that coarsens (supply-relative climb 0.125 with real fall speeds before L19, 0.086 after it, 0.069 since issue 422, under the 0.15 tolerance; at x=7 the bed is 0.80
     /// against a mix of 0.560), so "the valley steepened under it" does not explain it. The cause is in the scour: over loose alluvium the flow takes up as
     /// much as its capacity allows (Sediment.Grains.cs:277-278, capacity proportional to slope, :262) and the mix it takes is graded
     /// by slope alone (:279), but what it can keep is decided by its speed (GrainLoads.Excess, :100-117). On the steep stretch the

@@ -80,7 +80,9 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/RegionalSlopeMathTests.cs` | 1-world-and-plan | `H4` | Unit tests for regional slope arithmetic |
 | `Source/LivingLandscapes.Tests/RiverBandTests.cs` | 1-world-and-plan | `RW5` | Unit tests for river band width |
 | `Source/LivingLandscapes.Tests/RiverBedTests.cs` | 2-model-and-rivers | `RW7` | Unit tests for river bed depth and shape |
+| `Source/LivingLandscapes.Tests/RiverEntryLoadTests.cs` | 2-model-and-rivers | `S10` | Unit tests for the sediment a river brings onto the map and takes from its bed |
 | `Source/LivingLandscapes.Tests/RiverEntryRulesTests.cs` | 2-model-and-rivers | `RW10` | Unit tests for where world rivers enter the map |
+| `Source/LivingLandscapes.Tests/RiverSlopes.cs` | 2-model-and-rivers | `S10` | Test helper: the slope a test river enters on, and ground its water cuts loose |
 | `Source/LivingLandscapes.Tests/SeaRoomLawsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for room for sediment in the sea |
 | `Source/LivingLandscapes.Tests/SedimentChecksTests.cs` | 2-model-and-rivers | `S10` | Unit tests for sediment self-checks |
 | `Source/LivingLandscapes.Tests/SedimentSupplyLawsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for sediment supply laws |

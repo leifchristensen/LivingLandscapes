@@ -308,7 +308,7 @@ public static class Meanders
                         if (d >= radius)
                             continue;
                         int cell = z * sizeX + x;
-                        float level = bottom + 0.15f * (d / radius) * (d / radius);
+                        float level = MeanderGrowth.TrenchLevel(bottom, d / radius);
                         if (level < trench[cell])
                         {
                             if (trench[cell] == float.MaxValue)

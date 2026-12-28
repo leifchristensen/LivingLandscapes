@@ -17,6 +17,13 @@ namespace LivingLandscapes.Geology;
 /// </summary>
 public static class MeanderGrowth
 {
+    /// <summary>
+    /// The level (m) ground on a moved bend is lowered to, <paramref name="across"/> of the way from the new line (0) to the bank (1): the
+    /// old course's water line <paramref name="waterLine"/> on the line itself, never below it, dished up 0.15 m to the bank. The
+    /// river's own depth is dug by the carving stage (owner 2026-12-28, issue 422).
+    /// </summary>
+    public static float TrenchLevel(float waterLine, float across) => waterLine + 0.15f * across * across;
+
     /// <summary>One point of the centre line, with what the flow and ground are there.</summary>
     public struct Node
     {
