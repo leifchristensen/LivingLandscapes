@@ -564,16 +564,10 @@ public static partial class TerrainChannels
     /// </para>
     /// </summary>
     private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null,
-        float[] land = null, float[] relief = null, RiverBodies bodies = null, int[] chosen = null, float[] chosenLevel = null)
+        float[] land = null, float[] relief = null, RiverBodies bodies = null)
     {
         for (int i = 0; land != null && i < filled.Length; i++)
             filled[i] = land[i] + relief[i];
-        // A channel that has chosen its course runs along it at the level it chose it at.
-        for (int i = 0; chosenLevel != null && i < filled.Length; i++)
-        {
-            if (!float.IsNaN(chosenLevel[i]))
-                filled[i] = chosenLevel[i];
-        }
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
         if (worldCourse != null)
             PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
@@ -591,7 +585,7 @@ public static partial class TerrainChannels
             else if (worldCourse != null && worldCourse.Receivers[i] >= 0)
                 receiver[i] = worldCourse.Receivers[i];
         }
-        bodies?.Bind(filled, receiver, chosen);
+        bodies?.Bind(filled, receiver);
         return receiver;
     }
 }

@@ -497,8 +497,8 @@ public sealed class RiverBodies
     /// <summary>The surface as it stood before any cell was brought to a river's level (<see cref="Level"/>); null before that.</summary>
     public float[] Outside { get; private set; }
 
-    private readonly int[] hostsFirst;
-    private readonly int[] stream;
+    private int[] hostsFirst;
+    private int[] stream;
     private readonly int sizeX, sizeZ;
     private Dictionary<int, List<int>> rims;
 
@@ -515,13 +515,21 @@ public sealed class RiverBodies
         Bound = new bool[n];
         Rank = new int[n];
         River = new int[n];
+        for (int i = 0; i < n; i++)
+            River[i] = i;
+        Order();
+    }
+
+    private void Order()
+    {
+        int[] host = Host;
+        int n = host.Length;
         // Cells in the order of their distance from the end of their chain of hosts: a host always before the cells it holds.
         var depth = new int[n];
         var chain = new List<int>();
         var held = new List<int>();
         for (int i = 0; i < n; i++)
         {
-            River[i] = i;
             if (host[i] < 0 || depth[i] > 0)
                 continue;
             chain.Clear();
@@ -580,9 +588,7 @@ public sealed class RiverBodies
     /// its spill) leaves the body and keeps the fill's own way: nothing is raised after the fill, so no cell ever drains to a
     /// higher one. Returns how many cells hand over.
     /// </summary>
-    /// <param name="course">The neighbour each channel cell runs on to on the course it has chosen, -1 for none, or null: a channel
-    /// that hands over to nobody keeps to it while it still falls that way.</param>
-    public int Bind(float[] ground, int[] receiver, int[] course = null)
+    public int Bind(float[] ground, int[] receiver)
     {
         int bound = 0;
         rims = null;
@@ -604,12 +610,51 @@ public sealed class RiverBodies
             River[i] = River[h];
             bound++;
         }
-        for (int c = 0; course != null && c < course.Length; c++)
-        {
-            if (course[c] >= 0 && receiver[c] >= 0 && !Bound[c] && ground[course[c]] < ground[c])
-                receiver[c] = course[c];
-        }
         return bound;
+    }
+
+    /// <summary>
+    /// After the water was routed: every cell that lies in the water of a channel as wide as it came out (<paramref name="host"/>)
+    /// and is not handed over yet is handed over where it lies: brought down to its host's level, its water sent straight to it.
+    /// Nothing else on the surface changes, so no channel takes another course; a cell once handed over stays so. The hand-overs
+    /// can only grow, so repeating this after each routing ends. A cell lower than its host, or cut off from it by a lower
+    /// channel, is not in its water. Returns how many cells were handed over now.
+    /// </summary>
+    /// <param name="host">The channel cell whose water each cell lies in (<see cref="ChannelReach.Hosts"/>); no host is itself handed over.</param>
+    /// <param name="streams">The stream of each channel cell on the routing <paramref name="host"/> was read from.</param>
+    public int HandOver(int[] host, int[] streams, float[] ground, int[] receiver)
+    {
+        rims = null;
+        stream = streams;
+        var joining = new List<int>();
+        for (int i = 0; i < host.Length; i++)
+        {
+            if (!Bound[i] && host[i] >= 0 && ground[i] >= ground[host[i]] && Joined(i, host[i], ground, ground[host[i]]))
+                joining.Add(i);
+        }
+        if (joining.Count == 0)
+            return 0;
+        for (int i = 0; i < Host.Length; i++)
+        {
+            if (!Bound[i])
+                Host[i] = -1;
+        }
+        foreach (int i in joining)
+        {
+            Host[i] = host[i];
+            Bound[i] = true;
+        }
+        Order();
+        // A river handed over to a wider one takes the cells it holds down with it.
+        foreach (int i in hostsFirst)
+        {
+            int h = Host[i];
+            ground[i] = ground[h];
+            receiver[i] = h;
+            Rank[i] = Rank[h] + 1;
+            River[i] = River[h];
+        }
+        return joining.Count;
     }
 
     /// <summary>

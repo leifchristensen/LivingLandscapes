@@ -127,10 +127,9 @@ public static partial class TerrainChannels
         // The unevenness of the channels' width and depth, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var depthNoise = new Perlin(1.0 / p.depthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        // The course each channel takes and where it divides are chosen once a round, on the ground as it stands (null while
-        // they are being chosen); the widths and the hand-overs at the banks then settle on them.
-        int[] chosen = null, chosenSecond = null;
-        float[] chosenShare = null, chosenLevel = null;
+        // Where the round's routing has its rivers divide, while its hand-overs are completed; null while the water is routed afresh.
+        int[] chosenSecond = null;
+        float[] chosenShare = null;
         // Stages 2 and 3 once: the water routed over the surface as it stands, its channels, their widths and depths.
         // False when no water gathers into a channel.
         bool Network()
@@ -141,14 +140,14 @@ public static partial class TerrainChannels
             // from beyond the map (P3): it fills and spills over its rim, as in the erosion model (FedBasinRules, #83). The basins were
             // judged before any pass, on the river's planned course; the passes move the river, so they are judged again on the
             // water as it runs now.
-            for (int lift = 0; lift < FedBasinRules.MaxPasses; lift++)
+            for (int lift = 0; chosenSecond == null && lift < FedBasinRules.MaxPasses; lift++)
             {
                 bool[] worldNow = world;
                 int lifted = FedBasinRules.LiftSinks(system.Sink, outletLevel, c => worldNow[c], sizeX, sizeZ);
                 if (lifted == 0)
                     break;
                 fedBasinsLifted += lifted;
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies, chosen, chosenLevel);
+                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
                 discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
                     out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, bodies, loss, dischargeScale, lakeLoss, runoffAt, chosenSecond, chosenShare);
             }
@@ -192,60 +191,14 @@ public static partial class TerrainChannels
             Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax);
             return true;
         }
-        // Each channel cell chooses its way on once a round, when water first runs through it, and keeps the level the
-        // water ran at. A cell handed over to a river has no way of its own to choose, but keeps its level too.
-        void Choose()
-        {
-            if (chosen == null)
-            {
-                chosen = new int[n];
-                chosenLevel = new float[n];
-                for (int i = 0; i < n; i++)
-                {
-                    chosen[i] = -1;
-                    chosenLevel[i] = float.NaN;
-                }
-            }
-            foreach (int c in cells)
-            {
-                if (float.IsNaN(chosenLevel[c]))
-                    chosenLevel[c] = filled[c];
-                if (chosen[c] < 0 && receiver[c] >= 0 && !(bodies != null && bodies.Bound[c]))
-                    chosen[c] = receiver[c];
-            }
-        }
-        // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the surface there is
-        // brought to the channel's level and the cells hand their water straight to it. True when that changed which water a cell
-        // lies in, so the water must be routed again.
-        bool LayBodies(out int moved, out int unmatched)
+        // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose
+        // water each cell lies in, by the widths of the last routing.
+        int[] Hosts(out int[] stream, bool[] handedOver)
         {
             bool[] course = worldCourse.Cells(n);
-            int[] stream = ChannelReach.Streams(cells, receiver, main);
-            int[] host = ChannelReach.Hosts(cells, stream, width, c => moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f, sizeX, sizeZ,
-                i => course[i] || isOutlet(i));
-            // Within a round a channel once handed over to a river stays handed over, so the hand-overs only grow and the settling ends.
-            foreach (int c in cells)
-            {
-                if (bodies != null && bodies.Bound[c] && host[c] < 0 && stream[bodies.Host[c]] >= 0)
-                    host[c] = bodies.Host[c];
-            }
-            moved = 0;
-            unmatched = 0;
-            for (int i = 0; i < n; i++)
-            {
-                if (host[i] != (bodies?.Host[i] ?? -1))
-                    moved++;
-            }
-            foreach (int c in cells)
-            {
-                if (host[c] >= 0 && !(bodies != null && bodies.Bound[c]))
-                    unmatched++;
-            }
-            if (moved == 0)
-                return false;
-            bodies = new RiverBodies(host, sizeX, sizeZ, stream);
-            receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies, chosen, chosenLevel);
-            return true;
+            stream = ChannelReach.Streams(cells, receiver, main);
+            return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
+                sizeX, sizeZ, i => course[i] || isOutlet(i));
         }
         // A step that carves channels into the ground lays their water surface with them: the routing surface stands that far above
         // the ground it cut (Refill makes the surface from the ground again).
@@ -261,48 +214,36 @@ public static partial class TerrainChannels
         }
         for (int pass = 0; pass < passes; pass++)
         {
-            chosen = chosenSecond = null;
-            chosenShare = chosenLevel = null;
+            chosenSecond = null;
             if (!Network())
                 return system;
-            Choose();
-            chosenSecond = secondary;
-            chosenShare = secondaryShare;
-            // The water is routed on the widths it is drawn with (owner 2026-12-28): the bodies follow the widths and the water is
-            // routed again.
-            var settling = new List<string>();
-            int[] lastReceiver = null;
-            float[] lastFilled = null;
-            bool[] lastBound = null;
-            for (int round = 0; pass > 0 && round < 12 && LayBodies(out int moved, out int unmatched); round++)
+            if (pass > 0)
             {
-                settling.Add($"{moved}/{unmatched}");
-                int[] wasTo = lastReceiver, wasSecond = secondary;
-                float[] wasFilled = lastFilled, wasDischarge = discharge, wasShare = secondaryShare;
-                var wasBound = lastBound;
+                // The rivers' bodies of water by this round's widths: the surface is brought to each river's level across its width
+                // and the water routed afresh over it.
+                int[] host = Hosts(out int[] stream, null);
+                bodies = new RiverBodies(host, sizeX, sizeZ, stream);
+                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
                 if (!Network())
                     return system;
-                Choose();
-                if (wasTo != null && round >= 6)
+                // The widths the map is drawn with are the widths its water is routed on (owner 2026-12-28): what that routing's
+                // own widths cover and was not handed over yet is handed over where it lies, until nothing is left. Every
+                // channel keeps its course and its divisions, so this ends.
+                chosenSecond = secondary;
+                chosenShare = secondaryShare;
+                var handed = new List<int>();
+                while (true)
                 {
-                    int shown = 0;
-                    foreach (int c in cells)
-                    {
-                        if (receiver[c] == wasTo[c] && secondary[c] == wasSecond[c])
-                            continue;
-                        string At(int i) => i < 0 ? "-" : $"({i % sizeX},{i / sizeX})";
-                        settling.Add($"\n  DIAG try {round} {At(c)} to {At(wasTo[c])}>{At(receiver[c])} second {At(wasSecond[c])}>{At(secondary[c])} share {wasShare[c]:F2}>{secondaryShare[c]:F2} level {wasFilled[c]:F4}>{filled[c]:F4} " +
-                                     $"old way {wasFilled[Mathf.Max(wasTo[c], 0)]:F4}>{filled[Mathf.Max(wasTo[c], 0)]:F4} new way {wasFilled[Mathf.Max(receiver[c], 0)]:F4}>{filled[Mathf.Max(receiver[c], 0)]:F4} water {wasDischarge[c]:F0}>{discharge[c]:F0} bound {wasBound[c]}>{bodies.Bound[c]} width {width[c]:F1}");
-                        if (++shown == 4)
-                            break;
-                    }
+                    host = Hosts(out stream, bodies.Bound);
+                    int now = bodies.HandOver(host, stream, filled, receiver);
+                    if (now == 0)
+                        break;
+                    handed.Add(now);
+                    if (!Network())
+                        return system;
                 }
-                lastReceiver = (int[])receiver.Clone();
-                lastFilled = (float[])filled.Clone();
-                lastBound = (bool[])bodies.Bound.Clone();
+                Log.Message($"[LivingLandscapes] Settling (issue 403) round {pass}: cells whose river changed: {string.Join(" ", handed)}; channel cells {cells.Count}, of them in a wider river's water but lower than it: {cells.Count(c => host[c] >= 0 && !bodies.Bound[c])}.");
             }
-            if (pass > 0)
-                Log.Message($"[LivingLandscapes] Settling (issue 403) round {pass}: cells whose river changed: {string.Join(" ", settling)}; channel cells {cells.Count}.");
             // One routing for the whole pass (owner 2026-12-19): the water was routed above, and both steps below read that routing:
             // the discharge, the list of channel cells and the receivers belong together. The receivers are found again only once
             // both are done. (Before, the bank cuts found new receivers first and the deposits were then laid along them with the

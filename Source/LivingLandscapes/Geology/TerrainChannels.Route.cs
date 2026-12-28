@@ -83,7 +83,7 @@ public static partial class TerrainChannels
             // Water handed over to the river it lies in is the river's: it takes no second way of its own (issue #403).
             bool handedOver = bodies != null && bodies.Bound[c];
             // A river leaves its bed over its bank where its water stands about a flow depth above the ground outside.
-            // Once a round's rivers have chosen where they divide, they divide there and nowhere else.
+            // While the hand-overs of a routing are completed, its rivers divide where it had them divide and nowhere else.
             bool choosing = chosenSecond == null && !handedOver;
             if (!choosing && !handedOver && chosenSecond[c] >= 0 && filled[chosenSecond[c]] < filled[c])
             {
