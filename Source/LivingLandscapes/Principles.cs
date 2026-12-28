@@ -1508,7 +1508,10 @@ internal static class SedimentTransport
     /// size with its own capacity, its share in the bed times the whole). It works both ways: on a steep bed a flow full of sand lifts
     /// gravel. The settling rule shares the capacity by what the load is made of, this one by what the bed is made of, on purpose:
     /// what settles comes out of the load, what is lifted comes out of the bed. Single precision for the terrain core (issue #262). Owner
-    /// 2026-12-28, issue 422. Cited from memory: the paper has not been read.
+    /// 2026-12-28, issue 422. Hirano is cited from memory, not read. Read: SRH-2D sediment manual v3.3 (US Bureau of Reclamation 2020),
+    /// sections 4.4.6 and following: each size is exchanged on its own, by its own capacity minus its own load, the capacity taken from
+    /// the size's share in the active layer, so one size can settle while another lifts, either way round. The manual does not hold the
+    /// lift to what settles; that limit is the owner's choice (2026-12-28).
     /// </summary>
     /// <param name="wanted">What the flow would lift of this size if the bed gave it freely (model units).</param>
     /// <param name="wantedAll">The same, all sizes together.</param>
