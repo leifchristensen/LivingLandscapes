@@ -63,6 +63,9 @@ public class LivingLandscapesMod : Mod
         listing.CheckboxLabeled("LL_SlopeMovement".Translate(), ref Settings.slopeMovement, "LL_SlopeMovementTip".Translate());
         listing.Gap();
 
+        DrawLandscapeScale(listing);
+        listing.Gap();
+
         if (listing.ButtonTextLabeled("LL_WatershedRivers".Translate(), ("LL_WatershedRivers_" + Settings.watershedRivers).Translate()))
             Settings.watershedRivers = (WatershedMode)(((int)Settings.watershedRivers + 1) % 3);
         listing.Label("LL_WatershedRiversTip".Translate());
@@ -79,5 +82,25 @@ public class LivingLandscapesMod : Mod
         }
 
         listing.End();
+    }
+
+    /// <summary>
+    /// The landscape scale slider (issue 388). Its range, default and the numbers in its tooltip come from the geology
+    /// tuning (<see cref="Geology.LandscapeScaleSettings"/>); the setting is written only when the player moves the slider.
+    /// </summary>
+    private static void DrawLandscapeScale(Listing_Standard listing)
+    {
+        var geology = Environment.EnvironmentLayerDefOf.LL_Landform?.GetModExtension<Geology.GeologyGenerationExtension>();
+        if (geology == null)
+            return;
+        Geology.LandscapeScaleSettings scale = geology.scale;
+        float trueScale = (float)Principles.LandscapeScale.TrueScaleRatio;
+        float ratio = scale.RatioFor(Settings.landscapeScale);
+        float tileCells = geology.MapCells(geology.tileSpacingMetres, scale.strongestRatio);
+        listing.Label("LL_LandscapeScale".Translate(ratio.ToString("0")), tooltip: "LL_LandscapeScaleTip".Translate(
+            trueScale.ToString("0"), scale.strongestRatio.ToString("0"), tileCells.ToString("0"), scale.trueScaleMetres.ToString("0.#")));
+        float moved = UnityEngine.Mathf.Round(listing.Slider(ratio, trueScale, scale.strongestRatio));
+        if (moved != ratio)
+            Settings.landscapeScale = moved;
     }
 }

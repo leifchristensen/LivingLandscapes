@@ -145,10 +145,6 @@ public static partial class TerrainChannels
     private static bool BothChannels(float q, float share, float threshold) =>
         q * share >= threshold && q * (1f - share) >= threshold;
 
-    /// <summary>The depth (m) a channel of discharge <paramref name="q"/> runs at (P3); coefficient applied in float as before (#262 rounding).</summary>
-    private static float RunningDepth(float q, TerrainChannelSettings p) =>
-        p.depthPerDischarge * (float)Principles.HydraulicGeometry.Depth(Mathf.Max(q, 0f), depthCoefficient: 1.0, p.depthExponent);
-
     /// <summary>
     /// Where the river at <paramref name="c"/> leaves its bed over its bank (issue #403, owner 2026-12-28): to the lowest ground, or
     /// standing water, just outside its body (<see cref="RiverBodies.BankCells"/>), once its water stands
@@ -162,7 +158,7 @@ public static partial class TerrainChannels
         int lowest = bodies.LowestOutside(c, h);
         if (lowest < 0)
             return -1;
-        share = RiverBodies.ShareOverBank(h[c], RunningDepth(q, p), h[primary], Hydraulics.StepLength(c, primary, sizeX),
+        share = RiverBodies.ShareOverBank(h[c], p.Geometry.Depth(q), h[primary], Hydraulics.StepLength(c, primary, sizeX),
             bodies.Outside[lowest], Hydraulics.StepLength(c, lowest, sizeX), p.avulsionSuperelevation);
         return share > 0f ? lowest : -1;
     }
@@ -177,7 +173,8 @@ public static partial class TerrainChannels
         TerrainChannelSettings p, out float share, RiverBodies bodies = null)
     {
         share = 0f;
-        float depth = RunningDepth(q, p);
+        // P3 depth: the real depth of the real river this channel is drawn from (issue 388).
+        float depth = p.Geometry.Depth(Mathf.Max(q, 0f));
         // Upstream of the backwater the river runs in its channel.
         if (aboveBase > p.backwaterDepths * depth)
             return -1;

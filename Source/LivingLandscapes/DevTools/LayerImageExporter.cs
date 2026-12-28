@@ -34,7 +34,9 @@ public static class LayerImageExporter
         summary.AppendLine(BuildStamp.Text);
         // The test switches this map was generated with, so a report never depends on what a default happens to be.
         // binding and region are fixed until the curved-river orders add their switches (phase 2 design, section 0).
-        summary.AppendLine($"flags: corridor=on binding=on region=wide features={(FeatureSwitches.On ? "on" : "off")}");
+        // The landscape scale the map was made at (1 : scale; the player's setting or -ll-scale), so every summary records it.
+        float scale = EnvironmentLayerDefOf.LL_Landform?.GetModExtension<Geology.GeologyGenerationExtension>()?.scale.Ratio ?? float.NaN;
+        summary.AppendLine($"flags: corridor=on binding=on region=wide features={(FeatureSwitches.On ? "on" : "off")} scale={scale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
         summary.AppendLine($"map {map} | biome {map.Biome?.defName} | size {map.Size.x}x{map.Size.z} | tile {map.Tile} | hilliness {map.TileInfo?.hilliness} | rainfall {map.TileInfo?.rainfall:F0} mm");
         foreach (EnvironmentLayerDef layer in EnvironmentLayerOrder.Sorted)
         {
