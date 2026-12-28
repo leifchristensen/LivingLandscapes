@@ -64,6 +64,51 @@ public class PrescribedCourseTests
     }
 
     [Fact]
+    public void ACourseNeverLiesBelowTheSeaAndClimbsInlandAtItsOwnSlope()
+    {
+        // Cell 4 is the sea, whose bed is left alone. Cells 1 to 3 lie too low; cell 0 stands higher than it must and stays.
+        float[] g = { 3f, -2f, 0.1f, 0.2f, -5f };
+        int[] r = Receivers(5, new[] { 0, 1, 2, 3, 4 });
+        Assert.Equal(3, PrescribedCourse.RaiseToSea(g, r, new[] { false, false, false, false, true }, 0f, 0.25f));
+        Assert.Equal(new[] { 3f, 0.75f, 0.5f, 0.25f, -5f }, g);
+    }
+
+    [Fact]
+    public void ADipUpstreamCannotPullTheCourseBelowTheSea()
+    {
+        // Without the bound the dip at cell 1 would cut cells 2 and 3 to -2.25 and -2.5.
+        float[] g = { 3f, -2f, 2f, 2f, -5f };
+        int[] r = Receivers(5, new[] { 0, 1, 2, 3, 4 });
+        PrescribedCourse.RaiseToSea(g, r, new[] { false, false, false, false, true }, 0f, 0.25f);
+        PrescribedCourse.CutDownhill(g, r, 0.25f);
+        Assert.Equal(new[] { 3f, 0.75f, 0.5f, 0.25f, -5f }, g);
+    }
+
+    [Fact]
+    public void ACourseThatLeavesBesideTheSeaEndsNoLowerThanTheSea()
+    {
+        float[] g = { 4f, 1f, 1f };
+        PrescribedCourse.RaiseToSea(g, Receivers(3, new[] { 0, 1, 2 }), new bool[3], 2f, 0.5f);
+        Assert.Equal(new[] { 4f, 2.5f, 2f }, g);
+    }
+
+    [Fact]
+    public void WithoutASeaACourseIsLeftAsItIs()
+    {
+        float[] g = { 1f, -3f, -9f };
+        Assert.Equal(0, PrescribedCourse.RaiseToSea(g, Receivers(3, new[] { 0, 1, 2 }), new bool[3], float.NaN, 0.5f));
+        Assert.Equal(new[] { 1f, -3f, -9f }, g);
+    }
+
+    [Fact]
+    public void OnlyCellsOfTheCourseAreRaisedToTheSea()
+    {
+        float[] g = { -1f, -1f, -1f, -1f };
+        PrescribedCourse.RaiseToSea(g, Receivers(4, new[] { 0, 1 }), new[] { false, true, false, false }, 0f, 0.5f);
+        Assert.Equal(new[] { 0.5f, -1f, -1f, -1f }, g);
+    }
+
+    [Fact]
     public void CutDownhillLowersAClimbingCellToItsUpstreamNeighbour()
     {
         float[] g = { 5f, 3f, 4f, 2f };

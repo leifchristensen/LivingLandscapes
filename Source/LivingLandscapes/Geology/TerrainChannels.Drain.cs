@@ -66,8 +66,11 @@ public static partial class TerrainChannels
             worldCourse.Fall = p.Geometry.GradedSlopeOfMapWidth(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
         else
             worldCourse.Fall = p.fillGradient;
-        // The ground is cut to fall along the course before the base levels read it (Refill repeats the cut after every change).
-        PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
+        worldCourse.SeaLevel = seaLevel;
+        for (int i = 0; i < n; i++)
+            worldCourse.SeaWater[i] = IsSeaWater(i, height, sea, seaLevel);
+        // The course is graded to the sea before the base levels read it (Refill repeats this after every change).
+        worldCourse.Grade(filled);
         baseLevel = MapBaseLevels(height, filled, sizeX, sizeZ, worldCourse.Legs, sea, seaLevel, edgeOpen, inflow, upstreamEdge);
         var ground = (float[])filled.Clone();
         receiver = Refill(filled, sizeX, sizeZ, baseLevel, p, worldCourse);
@@ -135,8 +138,21 @@ public static partial class TerrainChannels
         /// <summary>Height each course cell lies above the cell it drains to, at least (m per cell): the river's own slope.</summary>
         public float Fall;
 
+        /// <summary>Height of the sea's surface, which the river's water never lies below; NaN on a map without a sea.</summary>
+        public float SeaLevel = float.NaN;
+
+        /// <summary>Which cells are the sea's water, on the coast the world map gives the tile (sediment laid later does not move it).</summary>
+        public readonly bool[] SeaWater;
+
         /// <summary>The cell each course cell drains to (-1: not on a course, or the last cell).</summary>
         public int[] Receivers { get; private set; }
+
+        /// <summary>Makes a surface fall along the courses at the river's own slope, nowhere below the sea they run to (issue #418).</summary>
+        public void Grade(float[] surface)
+        {
+            PrescribedCourse.RaiseToSea(surface, Receivers, SeaWater, SeaLevel, Fall);
+            PrescribedCourse.CutDownhill(surface, Receivers, Fall);
+        }
 
         /// <summary>Which of the map's <paramref name="cellCount"/> cells lie on a course.</summary>
         public bool[] Cells(int cellCount)
@@ -156,6 +172,7 @@ public static partial class TerrainChannels
         {
             Legs = legs;
             this.cellCount = cellCount;
+            SeaWater = new bool[cellCount];
             Receivers = PrescribedCourse.PrescribedReceivers(cellCount, Legs);
         }
 
@@ -261,6 +278,10 @@ public static partial class TerrainChannels
         return loss;
     }
 
+    /// <summary>The sea's water, not its beach (the coast mask holds both): ground below the sea's surface.</summary>
+    private static bool IsSeaWater(int i, float[] height, bool[] sea, float seaLevel) =>
+        sea != null && sea[i] && (float.IsNaN(seaLevel) || height[i] < seaLevel);
+
     /// <summary>
     /// The map's base levels (P1, <see cref="Outlets"/>): the sea's water (ground below the sea's surface) at sea level; the
     /// map's edge open at its own ground where the erosion model's water flows on out of the map (<paramref name="edgeOpen"/>;
@@ -271,8 +292,7 @@ public static partial class TerrainChannels
     {
         int n = sizeX * sizeZ;
         var baseLevel = new float[n];
-        // The sea's water, not its beach (the coast mask holds both): ground below the sea's surface.
-        bool SeaWater(int i) => sea != null && sea[i] && (float.IsNaN(seaLevel) || height[i] < seaLevel);
+        bool SeaWater(int i) => IsSeaWater(i, height, sea, seaLevel);
         for (int i = 0; i < n; i++)
         {
             if (SeaWater(i))
@@ -569,8 +589,7 @@ public static partial class TerrainChannels
         for (int i = 0; land != null && i < filled.Length; i++)
             filled[i] = land[i] + relief[i];
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
-        if (worldCourse != null)
-            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
+        worldCourse?.Grade(filled);
         if (bodies != null)
         {
             bodies.Level(filled);
@@ -579,9 +598,8 @@ public static partial class TerrainChannels
             Outlets.Fill(bodies.Outside, sizeX, sizeZ, baseLevel, p.fillGradient);
         }
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
-        // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
-        if (worldCourse != null)
-            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
+        // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: graded again.
+        worldCourse?.Grade(filled);
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {
