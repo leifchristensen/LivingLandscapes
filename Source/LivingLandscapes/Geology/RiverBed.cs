@@ -82,9 +82,10 @@ public static class PrescribedCourse
     /// <see cref="PrescribedReceivers"/> makes it) so every course cell lies at least <paramref name="fall"/> above the cell it drains
     /// to: a course must never step uphill, and with a fall &gt; 0 the drainage's highest-first order keeps every donor before its
     /// receiver. The cut follows the one drainage tree the cells are bound to (donors first), so two legs that pass the same cells
-    /// in different orders cannot contradict each other. Heights only go down. Returns how many cells were lowered.
+    /// in different orders cannot contradict each other. Heights only go down, and never below <paramref name="floor"/>
+    /// (<see cref="HeldUp"/>). Returns how many cells were lowered.
     /// </summary>
-    public static int CutDownhill(float[] ground, int[] receivers, float fall = 0f)
+    public static int CutDownhill(float[] ground, int[] receivers, float fall = 0f, float[] floor = null)
     {
         var target = new bool[receivers.Length];
         for (int c = 0; c < receivers.Length; c++)
@@ -96,9 +97,12 @@ public static class PrescribedCourse
         foreach (int c in RiverEntryRules.DonorsFirst(receivers, i => receivers[i] >= 0 || target[i]))
         {
             int r = receivers[c];
-            if (r >= 0 && ground[r] > ground[c] - fall)
+            if (r < 0)
+                continue;
+            float to = floor == null ? ground[c] - fall : Math.Max(floor[r], ground[c] - fall);
+            if (ground[r] > to)
             {
-                ground[r] = ground[c] - fall;
+                ground[r] = to;
                 lowered++;
             }
         }
@@ -125,6 +129,27 @@ public static class PrescribedCourse
                 on[leg[k]] = true;
         }
         return on;
+    }
+
+    /// <summary>
+    /// How far down the water of a course that reaches another river's bank can stand: that river holds it up (backwater), so each
+    /// cell lies above the level at the bank by the routing's own rise per cell (<paramref name="rise"/>). Negative infinity off
+    /// such a course.
+    /// </summary>
+    /// <param name="river">The river cell each bound cell's water reaches (<see cref="RiverBodies.River"/>): its level is the bank's.</param>
+    public static float[] HeldUp(int[] receivers, bool[] bound, int[] river, float[] level, float rise)
+    {
+        var floor = new float[receivers.Length];
+        for (int c = 0; c < floor.Length; c++)
+            floor[c] = float.NegativeInfinity;
+        List<int> order = RiverEntryRules.DonorsFirst(receivers, i => receivers[i] >= 0).ToList();
+        for (int k = order.Count - 1; k >= 0; k--)
+        {
+            int c = order[k], r = receivers[c];
+            if (r >= 0 && !bound[c])
+                floor[c] = (bound[r] ? level[river[r]] : floor[r]) + rise;
+        }
+        return floor;
     }
 
     /// <summary>

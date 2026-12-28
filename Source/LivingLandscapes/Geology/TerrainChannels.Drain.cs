@@ -574,6 +574,13 @@ public static partial class TerrainChannels
         if (bodies != null)
         {
             bodies.Level(filled);
+            // A world river that joins another stands no lower than that river at its bank.
+            if (worldCourse != null)
+            {
+                float[] held = PrescribedCourse.HeldUp(worldCourse.Receivers, bodies.Bound, bodies.River, filled, p.fillGradient);
+                for (int i = 0; i < held.Length; i++)
+                    filled[i] = Mathf.Max(filled[i], held[i]);
+            }
             // What a river's water could leave to over its bank: the ground, or the surface of the water standing on it. A branch that
             // left here before is not in it: its water is levelled against this bank and is no lower ground to leave by.
             Outlets.Fill(bodies.Outside, sizeX, sizeZ, baseLevel, p.fillGradient);
@@ -583,14 +590,16 @@ public static partial class TerrainChannels
         // world river has reached the bank of the one it joins, the course ends: the water there is that river's.
         int[] course = worldCourse == null ? null : bodies == null ? worldCourse.Receivers : PrescribedCourse.OutsideBodies(worldCourse.Receivers, bodies.Bound);
         if (course != null)
-            PrescribedCourse.CutDownhill(filled, course, worldCourse.Fall);
+            PrescribedCourse.CutDownhill(filled, course, worldCourse.Fall,
+                bodies == null ? null : PrescribedCourse.HeldUp(worldCourse.Receivers, bodies.Bound, bodies.River, filled, p.fillGradient));
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {
             if (Outlets.IsOutlet(baseLevel, i))
                 receiver[i] = -1;
             // A world river's course drains to the next cell along it, as it did in the model (outlets stay outlets).
-            else if (course != null && (course[i] >= 0 || (worldCourse.Receivers[i] >= 0 && filled[worldCourse.Receivers[i]] < filled[i])))
+            // Once rivers are bodies of water, only where it falls: a river held up at the bank it joins at may find it beside its line.
+            else if (course != null && worldCourse.Receivers[i] >= 0 && (bodies == null || filled[worldCourse.Receivers[i]] < filled[i]))
                 receiver[i] = worldCourse.Receivers[i];
         }
         bodies?.Bind(filled, receiver);
