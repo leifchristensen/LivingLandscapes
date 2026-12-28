@@ -187,7 +187,7 @@ public static partial class TerrainChannels
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, RiverBodies bodies = null, int[] branchFrom = null)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, RiverBodies bodies = null, int[] branchFrom = null, int[] leavesBy = null)
     {
         int n = height.Length;
         var best = new float[n];
@@ -235,7 +235,7 @@ public static partial class TerrainChannels
                 LayAlong(c, c, bodies.Host[c], true);
             if (branchFrom != null && branchFrom[c] >= 0)
             {
-                int wayOut = bodies?.WayOut(branchFrom[c], c) ?? branchFrom[c];
+                int wayOut = leavesBy?[branchFrom[c]] ?? branchFrom[c];
                 if (wayOut != branchFrom[c])
                     Lay(c, wayOut % sizeX, wayOut / sizeX, true);
                 LayAlong(c, wayOut == branchFrom[c] ? c : wayOut, branchFrom[c], false);

@@ -130,6 +130,8 @@ public static partial class TerrainChannels
         // Where the round's routing has its rivers divide, while its hand-overs are completed; null while the water is routed afresh.
         int[] chosenSecond = null;
         float[] chosenShare = null;
+        // Per dividing cell, the cell at the edge of its water through which it leaves (RiverBodies.WayOut); null before there are bodies.
+        int[] leavesBy = null;
         // Stages 2 and 3 once: the water routed over the surface as it stands, its channels, their widths and depths.
         // False when no water gathers into a channel.
         bool Network()
@@ -232,6 +234,10 @@ public static partial class TerrainChannels
                 // channel keeps its course and its divisions, so this ends.
                 chosenSecond = secondary;
                 chosenShare = secondaryShare;
+                // Where each river leaves over its bank, while the reach it leaves still holds the water at that bank.
+                leavesBy = new int[n];
+                for (int c = 0; c < n; c++)
+                    leavesBy[c] = secondary[c] >= 0 ? bodies.WayOut(c, secondary[c]) : -1;
                 var handed = new List<int>();
                 while (true)
                 {
@@ -266,7 +272,7 @@ public static partial class TerrainChannels
                 }
                 // The channels as they stand now, so the record knows what each river laid on its own bed (invariant 9; measurement only).
                 Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] channelNow,
-                    worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, bodies);
+                    worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy);
                 // Ground the water's impact cut away in the passes before joins this pass's load: a volume in metres, in the budget's
                 // units at this pass's kappa, so it is laid once, as that volume.
                 float[] gougedUnits = null;
@@ -371,10 +377,10 @@ public static partial class TerrainChannels
             Log.Message($"[LivingLandscapes] Divisions at the bank (report, issue 403): {DivisionReport(cells, secondary, secondaryShare, filled, depthBeforeScour, sizeX)}.");
         }
         List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] planOf,
-            worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, bodies);
+            worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy);
         var natural = (float[])height.Clone();
         int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, direction, planOf, sizeX, sizeZ, p, system,
-            worldCourse.Cells(n), stillBefore, bodies, branchFrom);
+            worldCourse.Cells(n), stillBefore, bodies, branchFrom, leavesBy);
         // How close each seep comes to running: its water as a share of what the seep can hold.
         foreach (int c in cells)
         {

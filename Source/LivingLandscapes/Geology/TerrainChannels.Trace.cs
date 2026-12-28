@@ -21,7 +21,7 @@ public static partial class TerrainChannels
     /// channel carrying world water that leaves the map.
     /// </summary>
     private static List<RiverPlan> Trace(List<int> cells, int[] receiver, int[] main, int[] branchFrom, float[] discharge, float[] inflow, bool[] world, float[] width,
-        int sizeX, float runoff, float vanillaWidth, out int[] planOf, IReadOnlyList<int> worldLeg = null, RiverBodies bodies = null)
+        int sizeX, float runoff, float vanillaWidth, out int[] planOf, IReadOnlyList<int> worldLeg = null, int[] leavesBy = null)
     {
         int n = receiver.Length;
         planOf = new int[n];
@@ -45,7 +45,7 @@ public static partial class TerrainChannels
                     plan.Main.Add(Centre(branchFrom[c]));
                     plan.MainWidth.Add(Mathf.Max(1f, Mathf.Round(width[c])));
                     // Over the river's bank it leaves through the edge of the river's water (issue #403).
-                    int wayOut = bodies?.WayOut(branchFrom[c], c) ?? branchFrom[c];
+                    int wayOut = leavesBy?[branchFrom[c]] ?? branchFrom[c];
                     if (wayOut != branchFrom[c])
                     {
                         plan.Main.Add(Centre(wayOut));
