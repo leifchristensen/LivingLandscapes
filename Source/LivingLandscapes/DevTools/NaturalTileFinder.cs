@@ -43,6 +43,14 @@ public static class NaturalTileFinder
             Refuse(reason);
     }
 
+    /// <summary>Refuses a forced coast on a tile the world gave rivers: none of them flows to that sea, so no world has the tile.</summary>
+    public static void RefuseCoastBesideRivers(Tile tile)
+    {
+        var links = (tile as SurfaceTile)?.Rivers;
+        if (links != null && links.Count > 0)
+            Refuse($"-ll-coast would put a sea beside a tile with rivers ({string.Join(", ", links.Select(LinkName))}) that do not flow to it. Ask for a real river mouth, such as -ll-natural-rivers=River,~River, or use a seed whose start tile has no river.");
+    }
+
     /// <summary>The bare flag and "flag=value" are matched by different game calls.</summary>
     private static bool Passed(string name) => GenCommandLine.CommandLineArgPassed(name) || GenCommandLine.TryGetCommandLineArg(name, out _);
 

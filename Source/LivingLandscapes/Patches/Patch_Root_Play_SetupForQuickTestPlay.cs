@@ -201,6 +201,7 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
         bool coast = GenCommandLine.TryGetCommandLineArg("ll-coast", out string coastSide) || GenCommandLine.CommandLineArgPassed("ll-coast");
         if (!coast)
             return;
+        DevTools.NaturalTileFinder.RefuseCoastBesideRivers(tile);
         var neighbours = new System.Collections.Generic.List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(start, neighbours);
         PlanetTile ocean = PlanetTile.Invalid;
