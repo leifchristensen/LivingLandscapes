@@ -411,8 +411,11 @@ public static class ChannelReach
     /// <param name="width">Channel width per cell (cells).</param>
     /// <param name="reach">How far a cell's water reaches to either side of it (cells); 0 or less: no water of its own.</param>
     /// <param name="held">Cells that never lie in another's water (a prescribed course, an outlet), or null.</param>
+    /// <param name="level">The water surface per cell, or null. With it a cell lies only with a cell that stands no higher than itself:
+    /// a river falls along its course, so water beside it that is a little lower than the nearest stretch is level with the river
+    /// farther down, and runs on to there.</param>
     public static int[] Hosts(IReadOnlyList<int> cells, int[] stream, float[] width, Func<int, float> reach, int sizeX, int sizeZ,
-        Func<int, bool> held = null)
+        Func<int, bool> held = null, float[] level = null)
     {
         int n = stream.Length;
         var host = new int[n];
@@ -454,7 +457,7 @@ public static class ChannelReach
                     if (i == c || (stream[i] >= 0 && (stream[i] == stream[c] || !(width[c] > width[i]))))
                         continue;
                     float r = MathF.Sqrt(dx * dx + dz * dz);
-                    if (r >= edge || (held != null && held(i)))
+                    if (r >= edge || (level != null && level[i] < level[c]) || (held != null && held(i)))
                         continue;
                     if (nearest[i] < 0)
                         touched.Add(i);

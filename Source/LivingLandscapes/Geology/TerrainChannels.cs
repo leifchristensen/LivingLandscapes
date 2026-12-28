@@ -149,7 +149,7 @@ public static partial class TerrainChannels
                 if (lifted == 0)
                     break;
                 fedBasinsLifted += lifted;
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
+                receiver = Fill();
                 discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
                     out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, bodies, loss, dischargeScale, lakeLoss, runoffAt, chosenSecond, chosenShare);
             }
@@ -196,12 +196,25 @@ public static partial class TerrainChannels
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose
         // water each cell lies in, by the widths of the last routing. A world river's course, the points where one enters the map and
         // the outlets lie in no other channel's water.
-        int[] Hosts(out int[] stream, bool[] handedOver)
+        int[] Hosts(out int[] stream, bool[] handedOver, float[] surface = null)
         {
             bool[] course = worldCourse.Cells(n);
             stream = ChannelReach.Streams(cells, receiver, main);
             return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
-                sizeX, sizeZ, i => course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ)));
+                sizeX, sizeZ, i => course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ)), surface);
+        }
+        // The surface the water is routed over, made afresh with the rivers' bodies in it. Inside a filled hollow the surface falls
+        // toward its spill, so ground across a wide river can come out lower than the stretch it was levelled with: it lies with
+        // the stretch it is level with.
+        int[] Fill()
+        {
+            int[] to = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
+            if (bodies != null)
+            {
+                int[] with = Hosts(out int[] streams, bodies.Bound, filled);
+                bodies.HandOver(with, streams, filled, to);
+            }
+            return to;
         }
         // A step that carves channels into the ground lays their water surface with them: the routing surface stands that far above
         // the ground it cut (Refill makes the surface from the ground again).
@@ -226,7 +239,7 @@ public static partial class TerrainChannels
                 // and the water routed afresh over it.
                 int[] host = Hosts(out int[] stream, null);
                 bodies = new RiverBodies(host, sizeX, sizeZ, stream);
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
+                receiver = Fill();
                 if (!Network())
                     return system;
                 // The widths the map is drawn with are the widths its water is routed on (owner 2026-12-28): what that routing's
@@ -241,7 +254,7 @@ public static partial class TerrainChannels
                 var handed = new List<int>();
                 while (true)
                 {
-                    host = Hosts(out stream, bodies.Bound);
+                    host = Hosts(out stream, bodies.Bound, filled);
                     int now = bodies.HandOver(host, stream, filled, receiver);
                     if (now == 0)
                         break;
@@ -251,7 +264,10 @@ public static partial class TerrainChannels
                 }
                 // Only a test run (-ll-export) writes this report; it changes nothing.
                 if (GenCommandLine.CommandLineArgPassed("ll-export"))
-                    Log.Message($"[LivingLandscapes] Hand-overs (report, issue 403) round {pass}: cells handed over after the routing: {string.Join(" ", handed)}; channel cells {cells.Count}, of them in a wider river's water but lower than it: {cells.Count(c => host[c] >= 0 && !bodies.Bound[c])}.");
+                {
+                    int[] within = Hosts(out _, bodies.Bound);
+                    Log.Message($"[LivingLandscapes] Hand-overs (report, issue 403) round {pass}: cells handed over after the routing: {string.Join(" ", handed)}; channel cells {cells.Count}, of them within a wider river's width but lower than its water: {cells.Count(c => within[c] >= 0 && !bodies.Bound[c])}.");
+                }
             }
             // One routing for the whole pass (owner 2026-12-19): the water was routed above, and both steps below read that routing:
             // the discharge, the list of channel cells and the receivers belong together. The receivers are found again only once
@@ -314,7 +330,7 @@ public static partial class TerrainChannels
                 }
             }
             if (reroute)
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
+                receiver = Fill();
             if (pass == 0 && p.riverInfillDepths > 0f)
                 infilled = InfillRiverHollows(height, filled, cells, world, depth, sizeX, sizeZ, p, sea);
             if (pass == 0 && p.meander.enabled)
@@ -334,7 +350,7 @@ public static partial class TerrainChannels
                     int opened = PrescribedCourse.OpenBasinsOnCourse(basin, system.Sink, outletLevel, worldCourse.Legs);
                     if (opened > 0)
                         Log.Message($"[LivingLandscapes] Map closed basins (#99): {opened} opened, a world river's course runs through them since its bends grew.");
-                    receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
+                    receiver = Fill();
                 }
             }
         }

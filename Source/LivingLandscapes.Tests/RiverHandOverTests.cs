@@ -161,6 +161,23 @@ public class RiverHandOverTests
     }
 
     [Fact]
+    public void WaterALittleLowerThanTheNearestStretchLiesWithTheStretchItIsLevelWith()
+    {
+        RiverAndCreek(out float[] ground, out _, out int[] stream, out List<int> cells);
+        float[] width = WidthsOf(stream, 7f);
+        int beside = At(3, 4), below = At(3, 3);
+        // The river falls 0.1 a cell: 4.7 at x = 3, 4.6 at x = 4.
+        ground[beside] = 4.65f;
+        ground[below] = 1f;
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, Size, Size, null, ground);
+        Assert.Equal(At(4, 5), host[beside]);
+        // Lower than every stretch that reaches it: in none's water.
+        Assert.Equal(-1, host[below]);
+        // Without levels it is the nearest stretch.
+        Assert.Equal(At(3, 5), ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, Size, Size)[beside]);
+    }
+
+    [Fact]
     public void TheGroundOutsideIsKeptAsItStoodBeforeTheRiversWereLevelled()
     {
         RiverAndCreek(out float[] ground, out _, out int[] stream, out List<int> cells);
