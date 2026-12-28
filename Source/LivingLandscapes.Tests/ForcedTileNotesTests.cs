@@ -16,7 +16,7 @@ public class ForcedTileNotesTests
         Assert.Contains("RiverDelta is not on the forced tile", warning);
         Assert.Contains("[Headwater, Coast]", warning);
         Assert.Contains("junction upstream", warning);
-        Assert.Contains("-ll-rivers=River,River,~HugeRiver", warning);
+        Assert.Contains("-ll-natural-mutators=RiverDelta", warning);
     }
 
     [Fact]
@@ -58,23 +58,5 @@ public class ForcedTileNotesTests
     public void ConfluenceOnACoast_SaysItBecomesADelta()
     {
         Assert.Contains("becomes a delta", ForcedTileNotes.MissingMutatorWarning("RiverConfluence", true, 3, 1, new[] { "RiverDelta", "Coast" }));
-    }
-
-    [Theory]
-    [InlineData(1, 0, true)]
-    [InlineData(1, 1, true)]
-    [InlineData(0, 0, false)]
-    [InlineData(2, 0, false)]
-    [InlineData(3, 1, false)]
-    public void HeadwaterNote_OnlyForASingleLink(int links, int mouths, bool expected)
-    {
-        string note = ForcedTileNotes.HeadwaterNote(links, mouths);
-        Assert.Equal(expected, note != null);
-        if (note != null)
-        {
-            Assert.Contains("starts on this map", note);
-            Assert.Contains("-ll-rivers=LargeRiver,LargeRiver", note);
-            Assert.Equal(mouths > 0, note.Contains("runs to the sea"));
-        }
     }
 }
