@@ -68,6 +68,9 @@ architect says what must change in it, and the session applies that in the same 
   the full set and the random seeds once more before the pull request is called ready.
 - **A repeat review** checks the earlier findings and what changed since the last reviewed commit, not the whole pull
   request again. A review never runs the game.
+- **Renders for the owner:** the owner can ask for renders or other map exports at any time, and sessions give them
+  unasked when they help the owner judge a change. Reuse ones that still match the code; do not make them automatically
+  at every step or repeat work already done.
 
 ## 6. Working with the owner
 - The owner is an Azure architect, not a game developer. Everything written for the owner is plain English.
