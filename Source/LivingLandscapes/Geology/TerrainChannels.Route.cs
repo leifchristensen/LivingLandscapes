@@ -28,7 +28,7 @@ public static partial class TerrainChannels
     private static float[] Route(float[] filled, int[] receiver, float[] inflow, bool[] worldSource, float runoff, float threshold,
         float[] spread, float mapSpread, int sizeX, int sizeZ, TerrainChannelSettings p,
         out bool[] world, out int[] secondary, out float[] secondaryShare, out int[] branchFrom, out int splits, out float[] water, out Vector2[] momentum, RiverBodies bodies = null, float loss = 0f, float scale = 1f, float[] lakeLoss = null, float[] runoffAt = null,
-        int[] chosenSecond = null, float[] chosenShare = null)
+        int[] chosenSecond = null, float[] chosenShare = null, int[] leavesBy = null)
     {
         int n = filled.Length;
         var order = new int[n];
@@ -85,7 +85,9 @@ public static partial class TerrainChannels
             // A river leaves its bed over its bank where its water stands about a flow depth above the ground outside.
             // While the hand-overs of a routing are completed, its rivers divide where it had them divide and nowhere else.
             bool choosing = chosenSecond == null && !handedOver;
-            if (!choosing && !handedOver && chosenSecond[c] >= 0 && filled[chosenSecond[c]] < filled[c])
+            // Not where a lower stretch has since taken over the bank it left by: the water there would have to climb to the branch.
+            if (!choosing && !handedOver && chosenSecond[c] >= 0 && filled[chosenSecond[c]] < filled[c]
+                && (leavesBy == null || filled[leavesBy[c]] >= filled[chosenSecond[c]]))
             {
                 second = chosenSecond[c];
                 share = chosenShare[c];
