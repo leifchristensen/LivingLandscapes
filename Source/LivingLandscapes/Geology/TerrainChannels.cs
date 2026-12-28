@@ -127,12 +127,16 @@ public static partial class TerrainChannels
         // The unevenness of the channels' width and depth, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var depthNoise = new Perlin(1.0 / p.depthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        // The course each channel takes and where it divides are chosen once a round, on the ground as it stands (null while
+        // they are being chosen); the widths and the hand-overs at the banks then settle on them.
+        int[] chosen = null, chosenSecond = null;
+        float[] chosenShare = null, chosenLevel = null;
         // Stages 2 and 3 once: the water routed over the surface as it stands, its channels, their widths and depths.
         // False when no water gathers into a channel.
         bool Network()
         {
             discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
-                out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, bodies, loss, dischargeScale, lakeLoss, runoffAt);
+                out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, bodies, loss, dischargeScale, lakeLoss, runoffAt, chosenSecond, chosenShare);
             // A closed basin keeps only what its own catchment collects (P23). Once a world river's water runs into one, it holds water
             // from beyond the map (P3): it fills and spills over its rim, as in the erosion model (FedBasinRules, #83). The basins were
             // judged before any pass, on the river's planned course; the passes move the river, so they are judged again on the
@@ -144,9 +148,9 @@ public static partial class TerrainChannels
                 if (lifted == 0)
                     break;
                 fedBasinsLifted += lifted;
-                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
+                receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies, chosen, chosenLevel);
                 discharge = Route(filled, receiver, inflow, worldSource, runoff, threshold, spread, mapSpread, sizeX, sizeZ, p,
-                    out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, bodies, loss, dischargeScale, lakeLoss, runoffAt);
+                    out world, out secondary, out secondaryShare, out branchFrom, out splits, out carried, out _, bodies, loss, dischargeScale, lakeLoss, runoffAt, chosenSecond, chosenShare);
             }
 
             // Where channels start; the water regime nudges it (a denser or sparser network).
@@ -188,6 +192,28 @@ public static partial class TerrainChannels
             Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax);
             return true;
         }
+        // Each channel cell chooses its way on once a round, when water first runs through it, and keeps the level the
+        // water ran at. A cell handed over to a river has no way of its own to choose, but keeps its level too.
+        void Choose()
+        {
+            if (chosen == null)
+            {
+                chosen = new int[n];
+                chosenLevel = new float[n];
+                for (int i = 0; i < n; i++)
+                {
+                    chosen[i] = -1;
+                    chosenLevel[i] = float.NaN;
+                }
+            }
+            foreach (int c in cells)
+            {
+                if (float.IsNaN(chosenLevel[c]))
+                    chosenLevel[c] = filled[c];
+                if (chosen[c] < 0 && receiver[c] >= 0 && !(bodies != null && bodies.Bound[c]))
+                    chosen[c] = receiver[c];
+            }
+        }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the surface there is
         // brought to the channel's level and the cells hand their water straight to it. True when that changed which water a cell
         // lies in, so the water must be routed again.
@@ -197,6 +223,12 @@ public static partial class TerrainChannels
             int[] stream = ChannelReach.Streams(cells, receiver, main);
             int[] host = ChannelReach.Hosts(cells, stream, width, c => moving[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f, sizeX, sizeZ,
                 i => course[i] || isOutlet(i));
+            // Within a round a channel once handed over to a river stays handed over, so the hand-overs only grow and the settling ends.
+            foreach (int c in cells)
+            {
+                if (bodies != null && bodies.Bound[c] && host[c] < 0 && stream[bodies.Host[c]] >= 0)
+                    host[c] = bodies.Host[c];
+            }
             moved = 0;
             unmatched = 0;
             for (int i = 0; i < n; i++)
@@ -212,7 +244,7 @@ public static partial class TerrainChannels
             if (moved == 0)
                 return false;
             bodies = new RiverBodies(host, sizeX, sizeZ, stream);
-            receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies);
+            receiver = Refill(filled, sizeX, sizeZ, outletLevel, p, worldCourse, height, routingRelief, bodies, chosen, chosenLevel);
             return true;
         }
         // A step that carves channels into the ground lays their water surface with them: the routing surface stands that far above
@@ -229,16 +261,45 @@ public static partial class TerrainChannels
         }
         for (int pass = 0; pass < passes; pass++)
         {
+            chosen = chosenSecond = null;
+            chosenShare = chosenLevel = null;
             if (!Network())
                 return system;
+            Choose();
+            chosenSecond = secondary;
+            chosenShare = secondaryShare;
             // The water is routed on the widths it is drawn with (owner 2026-12-28): the bodies follow the widths and the water is
             // routed again.
             var settling = new List<string>();
+            int[] lastReceiver = null;
+            float[] lastFilled = null;
+            bool[] lastBound = null;
             for (int round = 0; pass > 0 && round < 12 && LayBodies(out int moved, out int unmatched); round++)
             {
                 settling.Add($"{moved}/{unmatched}");
+                int[] wasTo = lastReceiver, wasSecond = secondary;
+                float[] wasFilled = lastFilled, wasDischarge = discharge, wasShare = secondaryShare;
+                var wasBound = lastBound;
                 if (!Network())
                     return system;
+                Choose();
+                if (wasTo != null && round >= 6)
+                {
+                    int shown = 0;
+                    foreach (int c in cells)
+                    {
+                        if (receiver[c] == wasTo[c] && secondary[c] == wasSecond[c])
+                            continue;
+                        string At(int i) => i < 0 ? "-" : $"({i % sizeX},{i / sizeX})";
+                        settling.Add($"\n  DIAG try {round} {At(c)} to {At(wasTo[c])}>{At(receiver[c])} second {At(wasSecond[c])}>{At(secondary[c])} share {wasShare[c]:F2}>{secondaryShare[c]:F2} level {wasFilled[c]:F4}>{filled[c]:F4} " +
+                                     $"old way {wasFilled[Mathf.Max(wasTo[c], 0)]:F4}>{filled[Mathf.Max(wasTo[c], 0)]:F4} new way {wasFilled[Mathf.Max(receiver[c], 0)]:F4}>{filled[Mathf.Max(receiver[c], 0)]:F4} water {wasDischarge[c]:F0}>{discharge[c]:F0} bound {wasBound[c]}>{bodies.Bound[c]} width {width[c]:F1}");
+                        if (++shown == 4)
+                            break;
+                    }
+                }
+                lastReceiver = (int[])receiver.Clone();
+                lastFilled = (float[])filled.Clone();
+                lastBound = (bool[])bodies.Bound.Clone();
             }
             if (pass > 0)
                 Log.Message($"[LivingLandscapes] Settling (issue 403) round {pass}: cells whose river changed: {string.Join(" ", settling)}; channel cells {cells.Count}.");

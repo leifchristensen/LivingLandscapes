@@ -402,9 +402,10 @@ public static class ChannelReach
     /// <summary>
     /// The channel cell whose water each cell lies in (issue #403: a river is one body of water across its width). A cell
     /// lies in the water of a channel cell when its centre is closer to it than that cell's <paramref name="reach"/> plus
-    /// <see cref="HalfCell"/>. A cell that is no channel takes the nearest such cell (of two equally near, the wider). A
-    /// channel cell lies only in the water of a cell of another stream that is wider than it: a river's water covers the
-    /// narrower channel, never the other way round, and cells of one stream never hold each other. -1: in no other water.
+    /// <see cref="HalfCell"/>. A river's water covers the narrower channel, never the other way round: a cell in the water of
+    /// several streams lies in the widest one's, and of each stream it takes the nearest cell (of two equally near, the wider).
+    /// A channel cell lies only in the water of a cell of another stream that is wider than it; cells of one stream never hold
+    /// each other. -1: in no other water.
     /// </summary>
     /// <param name="stream">The stream of each channel cell (<see cref="Streams"/>), -1 off the channels.</param>
     /// <param name="width">Channel width per cell (cells).</param>
@@ -415,11 +416,28 @@ public static class ChannelReach
     {
         int n = stream.Length;
         var host = new int[n];
+        // The nearest cell of the stream being worked through, before it is weighed against the streams before it.
+        var nearest = new int[n];
         var distance = new float[n];
         for (int i = 0; i < n; i++)
-            host[i] = -1;
-        foreach (int c in cells)
+            host[i] = nearest[i] = -1;
+        var touched = new List<int>();
+        int working = -1;
+        void Weigh()
         {
+            foreach (int i in touched)
+            {
+                if (host[i] < 0 || width[nearest[i]] > width[host[i]])
+                    host[i] = nearest[i];
+                nearest[i] = -1;
+            }
+            touched.Clear();
+        }
+        foreach (int c in Enumerable.OrderBy(cells, c => stream[c]))
+        {
+            if (stream[c] != working)
+                Weigh();
+            working = stream[c];
             float own = reach(c);
             if (!(own > 0f))
                 continue;
@@ -438,14 +456,17 @@ public static class ChannelReach
                     float r = MathF.Sqrt(dx * dx + dz * dz);
                     if (r >= edge || (held != null && held(i)))
                         continue;
-                    if (host[i] < 0 || r < distance[i] || (r == distance[i] && width[c] > width[host[i]]))
+                    if (nearest[i] < 0)
+                        touched.Add(i);
+                    if (nearest[i] < 0 || r < distance[i] || (r == distance[i] && width[c] > width[nearest[i]]))
                     {
-                        host[i] = c;
+                        nearest[i] = c;
                         distance[i] = r;
                     }
                 }
             }
         }
+        Weigh();
         return host;
     }
 }
@@ -472,6 +493,9 @@ public sealed class RiverBodies
 
     /// <summary>The cell a bound cell's water reaches at the end of its hand-overs; the cell itself where not bound.</summary>
     public int[] River { get; }
+
+    /// <summary>The surface as it stood before any cell was brought to a river's level (<see cref="Level"/>); null before that.</summary>
+    public float[] Outside { get; private set; }
 
     private readonly int[] hostsFirst;
     private readonly int[] stream;
@@ -533,7 +557,7 @@ public sealed class RiverBodies
         int bound = 0;
         rims = null;
         // The levels the channels ran at before any cell is brought to its host's.
-        var ran = (float[])ground.Clone();
+        float[] ran = Outside = (float[])ground.Clone();
         foreach (int i in hostsFirst)
         {
             int h = Host[i];
@@ -556,7 +580,9 @@ public sealed class RiverBodies
     /// its spill) leaves the body and keeps the fill's own way: nothing is raised after the fill, so no cell ever drains to a
     /// higher one. Returns how many cells hand over.
     /// </summary>
-    public int Bind(float[] ground, int[] receiver)
+    /// <param name="course">The neighbour each channel cell runs on to on the course it has chosen, -1 for none, or null: a channel
+    /// that hands over to nobody keeps to it while it still falls that way.</param>
+    public int Bind(float[] ground, int[] receiver, int[] course = null)
     {
         int bound = 0;
         rims = null;
@@ -577,6 +603,11 @@ public sealed class RiverBodies
             Rank[i] = Rank[h] + 1;
             River[i] = River[h];
             bound++;
+        }
+        for (int c = 0; course != null && c < course.Length; c++)
+        {
+            if (course[c] >= 0 && receiver[c] >= 0 && !Bound[c] && ground[course[c]] < ground[c])
+                receiver[c] = course[c];
         }
         return bound;
     }

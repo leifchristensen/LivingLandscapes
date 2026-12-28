@@ -27,7 +27,8 @@ public static partial class TerrainChannels
     /// </summary>
     private static float[] Route(float[] filled, int[] receiver, float[] inflow, bool[] worldSource, float runoff, float threshold,
         float[] spread, float mapSpread, int sizeX, int sizeZ, TerrainChannelSettings p,
-        out bool[] world, out int[] secondary, out float[] secondaryShare, out int[] branchFrom, out int splits, out float[] water, out Vector2[] momentum, RiverBodies bodies = null, float loss = 0f, float scale = 1f, float[] lakeLoss = null, float[] runoffAt = null)
+        out bool[] world, out int[] secondary, out float[] secondaryShare, out int[] branchFrom, out int splits, out float[] water, out Vector2[] momentum, RiverBodies bodies = null, float loss = 0f, float scale = 1f, float[] lakeLoss = null, float[] runoffAt = null,
+        int[] chosenSecond = null, float[] chosenShare = null)
     {
         int n = filled.Length;
         var order = new int[n];
@@ -82,9 +83,16 @@ public static partial class TerrainChannels
             // Water handed over to the river it lies in is the river's: it takes no second way of its own (issue #403).
             bool handedOver = bodies != null && bodies.Bound[c];
             // A river leaves its bed over its bank where its water stands about a flow depth above the ground outside.
-            if (!handedOver && bodies != null && discharge[c] * 0.5f >= threshold)
+            // Once a round's rivers have chosen where they divide, they divide there and nowhere else.
+            bool choosing = chosenSecond == null && !handedOver;
+            if (!choosing && !handedOver && chosenSecond[c] >= 0 && filled[chosenSecond[c]] < filled[c])
+            {
+                second = chosenSecond[c];
+                share = chosenShare[c];
+            }
+            if (choosing && bodies != null && discharge[c] * 0.5f >= threshold)
                 second = OverTheBank(filled, c, r, discharge[c] * scale, sizeX, p, out share, bodies);
-            if (!handedOver && second < 0 && p.tolerantRouting && discharge[c] * 0.5f >= threshold)
+            if (choosing && second < 0 && p.tolerantRouting && discharge[c] * 0.5f >= threshold)
                 second = TolerantWay(filled, c, r, momentum[c], discharge[c] * scale, filled[c] - baseLevel[c], sizeX, sizeZ, p, out share, bodies);
             // A rejected split gives its share back to the main way, so no water is lost. Both ways must stay channels: a
             // remainder below the threshold would leave the main way's channel ending on land.
@@ -93,7 +101,7 @@ public static partial class TerrainChannels
                 second = -1;
                 share = 0f;
             }
-            if (!handedOver && second < 0 && discharge[c] * 0.5f >= threshold)
+            if (choosing && second < 0 && discharge[c] * 0.5f >= threshold)
             {
                 float factor = spread != null && spread[c] > 0f ? spread[c] : mapSpread;
                 second = SecondWay(filled, c, r, sizeX, sizeZ, out float main, out float other, bodies);
@@ -149,20 +157,23 @@ public static partial class TerrainChannels
     private static int OverTheBank(float[] h, int c, int primary, float q, int sizeX, TerrainChannelSettings p, out float share, RiverBodies bodies)
     {
         share = 0f;
+        // The ground outside as it stands without the rivers' own water: a branch that left here before has its water levelled
+        // against this bank, and that water is no lower ground to leave by.
+        float[] outside = bodies.Outside;
         int lowest = -1;
         foreach (int j in bodies.BankCells(c))
         {
-            if (lowest < 0 || h[j] < h[lowest])
+            if (h[j] < h[c] && (lowest < 0 || outside[j] < outside[lowest]))
                 lowest = j;
         }
         if (lowest < 0)
             return -1;
         float depth = RunningDepth(q, p);
-        float superelevation = Principles.Backwater.SuperelevationFloat(h[c] - depth, depth, h[lowest]);
-        if (h[lowest] >= h[c] || !Principles.Backwater.Avulses(superelevation, p.avulsionSuperelevation))
+        float superelevation = Principles.Backwater.SuperelevationFloat(h[c] - depth, depth, outside[lowest]);
+        if (!Principles.Backwater.Avulses(superelevation, p.avulsionSuperelevation))
             return -1;
-        float Carries(float deep, int to) => (float)Principles.FlowResistance.Conveyance(deep, (h[c] - h[to]) / Hydraulics.StepLength(c, to, sizeX), 1);
-        float river = Carries(depth, primary), way = Carries(Principles.Backwater.OverbankDepthFloat(depth, superelevation), lowest);
+        float Carries(float deep, int to, float level) => (float)Principles.FlowResistance.Conveyance(deep, (h[c] - level) / Hydraulics.StepLength(c, to, sizeX), 1);
+        float river = Carries(depth, primary, h[primary]), way = Carries(Principles.Backwater.OverbankDepthFloat(depth, superelevation), lowest, outside[lowest]);
         if (!(way > 0f))
             return -1;
         share = way / (river + way);
