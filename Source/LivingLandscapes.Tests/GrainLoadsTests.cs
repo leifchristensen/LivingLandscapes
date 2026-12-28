@@ -58,7 +58,8 @@ public class GrainLoadsTests
         public void Deposits(SedimentSettings p, GrainLoads grains, out float[] deposit, out float[] grain, out float total, out float atBase, out float eroded,
             out float exits) =>
             Sediment.Deposits(Cells, Receiver, Discharge, 1f, Filled, Inflow, null, BaseLevel, SizeX, p, out deposit, out grain, out total, out atBase, out eroded,
-                out exits, grains: grains, gradedSlope: RiverSlopes.InBalance(Receiver, Filled, Inflow, BaseLevel, SizeX));
+                out exits, grains: grains, gradedSlope: RiverSlopes.InBalance(Receiver, Filled, Inflow, BaseLevel, SizeX),
+                gouged: RiverSlopes.CutBanks(Cells, Receiver, Filled, Discharge, BaseLevel, SizeX));
     }
 
     private static SedimentSettings Classes() => new SedimentSettings();
@@ -545,7 +546,8 @@ public class GrainLoadsTests
         p.accommodation = false; // nor the room under the flood surface (the fixture's lake bed is its water surface)
         GrainLoads grains = new GrainLoads(p, speed, depth);
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, null, baseLevel, SizeX, p,
-            out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(receiver, filled, inflow, baseLevel, SizeX));
+            out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(receiver, filled, inflow, baseLevel, SizeX),
+            gouged: RiverSlopes.CutBanks(cells, receiver, filled, discharge, baseLevel, SizeX));
         Assert.True(deposit[Row * SizeX + Mouth] > 0f, "the base-level mouth deposits the load the jet carries");
 
         // All three classes at once: the ledger closes on itself and the axis only thins away from the mouth.
@@ -605,7 +607,8 @@ public class GrainLoadsTests
     {
         GrainLoads grains = new GrainLoads(p, f.Speed, f.Depth);
         Sediment.Deposits(f.Cells, f.Receiver, f.Discharge, 1f, f.Filled, f.Inflow, null, f.BaseLevel, SizeX, p,
-            out _, out _, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(f.Receiver, f.Filled, f.Inflow, f.BaseLevel, SizeX));
+            out _, out _, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(f.Receiver, f.Filled, f.Inflow, f.BaseLevel, SizeX),
+            gouged: RiverSlopes.CutBanks(f.Cells, f.Receiver, f.Filled, f.Discharge, f.BaseLevel, SizeX));
         return grains;
     }
 
@@ -858,19 +861,23 @@ public class GrainLoadsTests
         // is laid at no larger share of its due than the coarser sizes got, so a little sand and fines that used to settle beside
         // a full bed now travels on. The walk is unchanged (deposits, grain, kappa). Before: grain at the mouth 0.7820 / 0.7565,
         // alluvium at the still-water mouth 0.8656, laid 63.55 / 63.49, trace 0.30 / 0.33, washload 0 / 3.4440.
-        PinFixture(baseLevel: false, total: 4.0211f, atBase: 0f, eroded: 4.2230f, exits: 0.2019f, kappa: 15.8505f,
-            dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.0450f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.7473f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2317f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7816f },
-            offered: 63.74f, laid: 63.56f, trace: 0.30f, sea: 0f, lake: 0f, exit: 0.18f, unplaced: 0f, washload: 0f);
+        // Re-pinned 2026-12-28 (issue 422, owner decisions "river's own slope" and "only with spare room"): the river enters with the
+        // load of its own slope and a loaded river picks nothing more up from its bed, so the fixture's sand and fines now come from
+        // ground its water cuts loose (RiverSlopes.CutBanks). Before: total 4.0211, eroded 4.2230, deposits 0.4367 / 0.2431 /
+        // 0.0770 / 0.0450, laid 63.56 (still-water mouth 63.49, washload 3.4496).
+        PinFixture(baseLevel: false, total: 4.4359f, atBase: 0f, eroded: 4.6378f, exits: 0.2020f, kappa: 15.8505f,
+            dep: new[] { 0.4969f, 0.2465f, 0.0772f, 0.0451f }, grn: new[] { 0.8000f, 0.7971f, 0.7823f, 0.7473f },
+            all: new[] { 1.0041f, 1.0000f, 0.0000f, 0.2460f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7824f },
+            offered: 70.3106f, laid: 70.0731f, trace: 0.3005f, sea: 0f, lake: 0f, exit: 0.2375f, unplaced: 0f, washload: 0f);
         // Re-pinned 2026-12-17 (P29, owner approved): the jet now fills still water only to the depth at which a mouth bar stalls
         // (0.4 of the mouth's depth below the surface), not a flood depth above it, and the share of a flood spread that falls on the open sea stays in the water; the fixture's sea
         // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
         // Coarse first applies in still water too, but only a bed with no room lowers the share: this mouth has room (sea 0), so
         // what stays in suspension past the jet's reach is washload as before and nothing is held back.
-        PinFixture(baseLevel: true, total: 4.2230f, atBase: 0.2469f, eroded: 4.2230f, exits: 0f, kappa: 15.8505f,
-            dep: new[] { 0.4367f, 0.2431f, 0.0770f, 0.2469f }, grn: new[] { 0.8000f, 0.7970f, 0.7823f, 0.5323f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.8653f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7563f },
-            offered: 66.94f, laid: 63.49f, trace: 0.32f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.4496f);
+        PinFixture(baseLevel: true, total: 4.6378f, atBase: 0.2470f, eroded: 4.6378f, exits: 0f, kappa: 15.8505f,
+            dep: new[] { 0.4969f, 0.2465f, 0.0772f, 0.2470f }, grn: new[] { 0.8000f, 0.7971f, 0.7823f, 0.5324f },
+            all: new[] { 1.0041f, 1.0000f, 0.0000f, 0.9041f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7581f },
+            offered: 73.5119f, laid: 70.0008f, trace: 0.3307f, sea: 0f, lake: 0f, exit: 0f, unplaced: 0f, washload: 3.5111f);
     }
 
 
@@ -881,7 +888,8 @@ public class GrainLoadsTests
         var p = new SedimentSettings();
         GrainLoads grains = channel.Grains(p);
         Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
-            SizeX, p, out float[] deposit, out float[] grain, out float gotTotal, out float gotAtBase, out float gotEroded, out float gotExits, grains: grains, gradedSlope: RiverSlopes.InBalance(channel.Receiver, channel.Filled, channel.Inflow, channel.BaseLevel, SizeX));
+            SizeX, p, out float[] deposit, out float[] grain, out float gotTotal, out float gotAtBase, out float gotEroded, out float gotExits, grains: grains, gradedSlope: RiverSlopes.InBalance(channel.Receiver, channel.Filled, channel.Inflow, channel.BaseLevel, SizeX),
+            gouged: RiverSlopes.CutBanks(channel.Cells, channel.Receiver, channel.Filled, channel.Discharge, channel.BaseLevel, SizeX));
         var ledger = new DepositLedger();
         // The still water's floor lies 2 m under its surface (P29: a floor at the surface has no room under the depth at which a
         // mouth bar stalls, and the jet would lay nothing).
@@ -1167,7 +1175,7 @@ public class GrainLoadsTests
         var p = Classes();
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, new float[n], null, null, n, p,
             out float[] deposit, out float[] grain, out _, out _, out _, out _,
-            grains: new GrainLoads(p, speed, depth));
+            grains: new GrainLoads(p, speed, depth), gouged: RiverSlopes.CutBanks(cells, receiver, filled, discharge, null, n));
 
         int coarsest = 10;
         for (int x = 11; x < n; x++)
@@ -1385,7 +1393,9 @@ public class GrainLoadsTests
         // former relative fall speeds); pinned so that a change in the model shows up here. L19: the fixture walks over loose sand
         // the whole way, and the sand the flow takes up there is now booked as the sand class (a grain keeps its size when picked up),
         // not with the valley's mix, so the excess fell from 0.125 to 0.086; asserts 1-5 above are unchanged. Same band width (0.03).
-        Assert.InRange(relative, 0.071f, 0.101f);
+        // Issue 422 (owner, 2026-12-28): the bed supplies only water with room for more, so the loaded river digs less slope-graded
+        // gravel on the steep stretch and the excess fell from 0.086 to 0.069. Same band width.
+        Assert.InRange(relative, 0.054f, 0.084f);
     }
 
     /// <summary>

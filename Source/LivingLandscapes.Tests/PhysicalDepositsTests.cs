@@ -170,11 +170,12 @@ public class PhysicalDepositsTests
     /// <summary>
     /// A straight channel of <paramref name="length"/> cells on ground falling <paramref name="slope"/> per cell, carrying
     /// <paramref name="cubicMetres"/> m^3/s at <paramref name="depth"/> m deep, <paramref name="speed"/> m/s and <paramref name="width"/>
-    /// cells wide; <paramref name="entering"/> m^3/s of it arrives at the head from upstream (loaded as a graded river), and
+    /// cells wide; <paramref name="entering"/> m^3/s of it arrives at the head from upstream (loaded as a graded river whose own slope is
+    /// <paramref name="upstream"/> times this reach's), and
     /// <paramref name="sand"/> makes the bed loose sand. Returns the alluvium and the per-class supply.
     /// </summary>
     private static float[] RunChannel(SedimentSettings p, float cubicMetres, float depth, float speed, float width, float slope, int length,
-        float entering, bool sand, out GrainLoads grains)
+        float entering, bool sand, out GrainLoads grains, float upstream = 1f)
     {
         const int sizeX = 64, sizeZ = 41, row = 20;
         int n = sizeX * sizeZ;
@@ -208,7 +209,7 @@ public class PhysicalDepositsTests
         inflow[row * sizeX] = entering * p.dischargePerCubicMetre;
         grains = new GrainLoads(p, speeds, depths);
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, null, null, sizeX, p,
-            out float[] deposit, out float[] grain, out _, out _, out _, out _, sand: loose, grains: grains, gradedSlope: RiverSlopes.InBalance(receiver, filled, inflow, null, sizeX));
+            out float[] deposit, out float[] grain, out _, out _, out _, out _, sand: loose, grains: grains, gradedSlope: q => upstream * RiverSlopes.InBalance(receiver, filled, inflow, null, sizeX)(q));
         Sediment.Spread(cells, receiver, null, deposit, grain, widths, filled, filled, sizeX, sizeZ, p, new DepositLedger(p),
             out float[] alluvium, out _, grains: grains);
         return alluvium;
@@ -271,7 +272,8 @@ public class PhysicalDepositsTests
     /// <summary>
     /// A short rivulet on gentle ground (0.01 m^3/s, 0.2 m deep, 1 in 500, one cell wide, twelve cells, no water from upstream) lays
     /// nothing that reaches the visible deposit line, so the ground beside it stays the ground it was. The control: a large lowland
-    /// river on the same ground (50 m^3/s, 2 m deep, 10 cells wide, arriving loaded from upstream) does lay visible ground, so the
+    /// river on the same ground (50 m^3/s, 2 m deep, 10 cells wide, arriving from upstream with the load of a slope twice this one, so it
+    /// must drop some: a river in balance with its reach lays little) does lay visible ground, so the
     /// rivulet's result is not a fixture that lays nothing at all. What keeps the rivulet invisible is the real-unit amount, not the
     /// threshold: its bed stress (about 3.9 Pa) is below gravel's critical stress (14 Pa) but above sand's (0.25 Pa) and the fines'
     /// (0.08 Pa), so it still moves a little sand and mud (the next test shows what the threshold itself stops).
@@ -284,7 +286,7 @@ public class PhysicalDepositsTests
         Assert.True(Thickest(rivulet) < p.visibleThickness, $"a gentle rivulet must lay no visible ground: thickest {Thickest(rivulet):F3} m");
         Assert.Equal(0f, rivuletGrains.Supplied[0]); // and it picks up no gravel at all: its bed stress is below gravel's threshold
 
-        float[] river = RunChannel(p, 50f, 2f, 1f, 10f, 0.002f, 40, 50f, false, out _);
+        float[] river = RunChannel(p, 50f, 2f, 1f, 10f, 0.002f, 40, 50f, false, out _, upstream: 2f);
         Assert.True(Thickest(river) >= p.visibleThickness,
             $"the control, a large lowland river arriving loaded, must lay visible ground: thickest {Thickest(river):F3} m");
     }
