@@ -807,15 +807,16 @@ public sealed class RiverBodies
     /// <summary>
     /// The cells between two cells of a river's water (neither included), each a neighbour of the one before, along which the
     /// water between them runs: the straight line, unless it leaves the rivers' water or crosses water standing below
-    /// <paramref name="floor"/>; beside a fall the corner of the next stretch's water does. Then the shortest way through cells of
-    /// the rivers' water (their lines and the cells handed over to them) no lower than that, or the straight line where there is none.
+    /// <paramref name="floor"/>; beside a fall the corner of the next stretch's water does. Then the lowest way,
+    /// and of those the shortest, through cells of the rivers' water (their lines, the cells handed over to them and the cells
+    /// within their width) no lower than that, or the straight line where there is none.
     /// </summary>
     /// <param name="cutOff">True where there was no way over the river's water, so the straight line stays.</param>
     public List<int> Between(int from, int to, float[] ground, float floor, out bool cutOff)
     {
         cutOff = false;
         // Any river's water: where rivers meet or divide, the water beside a reach belongs to another stream.
-        bool Carries(int i) => ground[i] >= floor && (Bound[i] || (stream != null && stream[i] >= 0));
+        bool Carries(int i) => ground[i] >= floor && (Bound[i] || within[i] >= 0 || (stream != null && stream[i] >= 0));
         var straight = new List<int>();
         int fx = from % sizeX, fz = from / sizeX, dx = to % sizeX - fx, dz = to / sizeX - fz;
         int steps = Math.Max(Math.Abs(dx), Math.Abs(dz));
@@ -828,20 +829,25 @@ public sealed class RiverBodies
         }
         if (!crosses)
             return straight;
-        // Breadth first from the end back, straight steps before diagonal ones, so the way read forward is the shortest.
-        var next = new Dictionary<int, int> { [to] = -1 };
-        var queue = new Queue<int>();
-        queue.Enqueue(to);
-        while (queue.Count > 0 && !next.ContainsKey(from))
+        // From the end back, the lowest way first: a way is as high as its highest cell, and of ways as high the shorter comes first
+        // (straight steps before diagonal ones), so the water does not run back up over a higher reach.
+        var next = new Dictionary<int, int>();
+        var open = new SortedSet<(float high, int steps, int order, int cell, int via)> { (floor, 0, 0, to, -1) };
+        int order = 0;
+        while (open.Count > 0 && !next.ContainsKey(from))
         {
-            int c = queue.Dequeue(), cx = c % sizeX, cz = c / sizeX;
+            (float high, int steps, int order, int cell, int via) at = open.Min;
+            open.Remove(at);
+            if (next.ContainsKey(at.cell))
+                continue;
+            next[at.cell] = at.via;
+            int cx = at.cell % sizeX, cz = at.cell / sizeX;
             foreach ((int ox, int oz) in Steps)
             {
                 int x = cx + ox, z = cz + oz, i = z * sizeX + x;
                 if (x < 0 || z < 0 || x >= sizeX || i >= ground.Length || next.ContainsKey(i) || (i != from && !Carries(i)))
                     continue;
-                next[i] = c;
-                queue.Enqueue(i);
+                open.Add((i == from ? at.high : Math.Max(at.high, ground[i]), at.steps + 1, ++order, i, at.cell));
             }
         }
         cutOff = !next.ContainsKey(from);

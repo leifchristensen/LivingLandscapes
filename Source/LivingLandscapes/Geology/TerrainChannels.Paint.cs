@@ -279,8 +279,8 @@ public static partial class TerrainChannels
                     // river keeps the cells within its width against a creek joining it. A yielding disc counts as
                     // farther than any other channel's edge. A cell in a river's body takes the water of the river's cell the
                     // water was routed to there, wherever that reaches it (issue #403), before any other's: not the lower water of
-                    // a cell further down the river, below a fall.
-                    float rank = bodies != null && bodies.Bound[i] && bodies.Host[i] == c ? t - 1f : yields ? 1f + t : t;
+                    // a cell further down the river, below a fall. A channel's own cell handed over there yields to that cell only.
+                    float rank = bodies != null && bodies.Bound[i] && bodies.Host[i] == c ? t - 1f : yields && i != c ? 1f + t : t;
                     if (rank < ownerT[i] || (rank == ownerT[i] && filled[c] < filled[owner[i]]))
                     {
                         best[i] = d;

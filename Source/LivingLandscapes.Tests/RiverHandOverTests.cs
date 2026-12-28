@@ -315,6 +315,14 @@ public class RiverHandOverTests
         List<int> round = bodies.Between(from, to, ground, 5f, out _);
         Assert.DoesNotContain(straight[1], round);
         Joined(round);
+        // Where that way runs under higher water, the lowest way is taken, not the shortest.
+        var level = (float[])ground.Clone();
+        foreach (int at in round.Where(at => at % Size != 2))
+            ground[at] = 6f;
+        List<int> lowest = bodies.Between(from, to, ground, 5f, out _);
+        Assert.All(lowest, at => Assert.Equal(5f, ground[at]));
+        Joined(lowest);
+        level.CopyTo(ground, 0);
         // High dry ground on that way is not the river's water: the way goes round it too, however far.
         foreach (int at in round)
         {
