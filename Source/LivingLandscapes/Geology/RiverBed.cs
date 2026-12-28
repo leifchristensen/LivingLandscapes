@@ -506,6 +506,8 @@ public sealed class RiverBodies
     /// <summary>The channel cell within whose drawn width each cell lies, whether or not it is handed over; -1 for none.</summary>
     private readonly int[] within;
 
+    private readonly float levelFall;
+
     private int[] hostsFirst;
     private int[] stream;
     private readonly int sizeX, sizeZ;
@@ -516,8 +518,10 @@ public sealed class RiverBodies
     /// A river's body is the water of all the cells of its stream.</param>
     /// <param name="within">As <paramref name="host"/>, with the cells that are never handed over (exits, a held course) too, or
     /// null where there are none: no ground outside a river's bank lies within its own width.</param>
-    public RiverBodies(int[] host, int sizeX, int sizeZ, int[] stream = null, int[] within = null)
+    /// <param name="levelFall">How far the filled routing surface falls per cell where its water is level (m; the fill's gradient).</param>
+    public RiverBodies(int[] host, int sizeX, int sizeZ, int[] stream = null, int[] within = null, float levelFall = 0f)
     {
+        this.levelFall = levelFall;
         Host = host;
         this.within = (int[])(within ?? host).Clone();
         this.stream = stream;
@@ -816,7 +820,9 @@ public sealed class RiverBodies
     {
         cutOff = false;
         // Any river's water: where rivers meet or divide, the water beside a reach belongs to another stream.
-        bool Carries(int i) => ground[i] >= floor && (Bound[i] || within[i] >= 0 || (stream != null && stream[i] >= 0));
+        // Level water falls by the fill's gradient from cell to cell, so a cell lower by no more than that is level with the reach.
+        float level = floor - levelFall * Math.Max(Math.Abs(to % sizeX - from % sizeX), Math.Abs(to / sizeX - from / sizeX));
+        bool Carries(int i) => ground[i] >= level && (Bound[i] || within[i] >= 0 || (stream != null && stream[i] >= 0));
         var straight = new List<int>();
         int fx = from % sizeX, fz = from / sizeX, dx = to % sizeX - fx, dz = to / sizeX - fz;
         int steps = Math.Max(Math.Abs(dx), Math.Abs(dz));

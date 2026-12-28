@@ -244,7 +244,7 @@ public static partial class TerrainChannels
                 // The rivers' bodies of water by this round's widths: the surface is brought to each river's level across its width
                 // and the water routed afresh over it.
                 int[] host = Hosts(out int[] stream, null);
-                bodies = new RiverBodies(host, sizeX, sizeZ, stream, Hosts(out _, null, all: true));
+                bodies = new RiverBodies(host, sizeX, sizeZ, stream, Hosts(out _, null, all: true), p.fillGradient);
                 receiver = Fill();
                 if (!Network())
                     return system;
