@@ -156,4 +156,17 @@ public class LandscapeScaleTests
         Assert.True(ChannelPlanform.MeanderWavelength(Map(15, 120)) < atStrongest);
         Assert.True(ChannelPlanform.MeanderWavelength(Map(400, 1)) < atTrueScale);
     }
+
+    [Fact]
+    public void TheCeilingIsItsShareOfTheDrawnTileAndAShareOfZeroSwitchesItOff()
+    {
+        // 0.6 of the 250 cells a world tile is drawn at 1 : 120 is the 150 cells the owner chose.
+        float drawnTile = (float)Map(Tile, 120);
+        Assert.Equal(150f, LivingLandscapes.Geology.LandscapeScaleRules.FollowingLengthCeiling(0.6f, drawnTile), 3);
+        // It grows with the drawn tile: twice the tile, twice the ceiling.
+        Assert.Equal(300f, LivingLandscapes.Geology.LandscapeScaleRules.FollowingLengthCeiling(0.6f, 2f * drawnTile), 3);
+        // No positive share, no ceiling: 0 is how a test run or the tuning page switches the rule off.
+        Assert.True(float.IsPositiveInfinity(LivingLandscapes.Geology.LandscapeScaleRules.FollowingLengthCeiling(0f, drawnTile)));
+        Assert.True(float.IsPositiveInfinity(LivingLandscapes.Geology.LandscapeScaleRules.FollowingLengthCeiling(-1f, drawnTile)));
+    }
 }

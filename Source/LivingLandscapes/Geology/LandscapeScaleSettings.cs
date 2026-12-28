@@ -78,5 +78,5 @@ public class LandscapeScaleSettings
     /// </summary>
     /// <param name="tileMetres">The real distance between neighbouring world tile centres (m).</param>
     public float FollowingLengthCeiling(float tileMetres, float ratio) =>
-        followingLengthTileShare > 0f ? followingLengthTileShare * MapMetres(tileMetres, tileMetres, ratio) : float.PositiveInfinity;
+        LandscapeScaleRules.FollowingLengthCeiling(followingLengthTileShare, MapMetres(tileMetres, tileMetres, ratio));
 }
