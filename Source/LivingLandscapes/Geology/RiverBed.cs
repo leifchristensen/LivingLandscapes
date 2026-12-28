@@ -616,8 +616,9 @@ public sealed class RiverBodies
     /// <summary>
     /// After the water was routed: every cell that lies in the water of a channel as wide as it came out (<paramref name="host"/>)
     /// and is not handed over yet is handed over where it lies: brought down to its host's level, its water sent straight to it.
-    /// Nothing else on the surface changes, so no channel takes another course; a cell once handed over stays so. The hand-overs
-    /// can only grow, so repeating this after each routing ends. A cell lower than its host, or cut off from it by a lower
+    /// Nothing else on the surface changes, so no channel takes another course; a cell once handed over stays so, and goes over to
+    /// another stretch of river only where that runs lower. The hand-overs can only grow and their levels only fall, so repeating
+    /// this after each routing ends. A cell lower than its host, or cut off from it by a lower
     /// channel, is not in its water. Returns how many cells were handed over now.
     /// </summary>
     /// <param name="host">The channel cell whose water each cell lies in (<see cref="ChannelReach.Hosts"/>); no host is itself handed over.</param>
@@ -629,7 +630,10 @@ public sealed class RiverBodies
         var joining = new List<int>();
         for (int i = 0; i < host.Length; i++)
         {
-            if (!Bound[i] && host[i] >= 0 && ground[i] >= ground[host[i]] && Joined(i, host[i], ground, ground[host[i]]))
+            int h = host[i];
+            if (h < 0 || (Bound[i] ? !(ground[h] < ground[i]) : ground[i] < ground[h]))
+                continue;
+            if (Joined(i, h, ground, ground[h]))
                 joining.Add(i);
         }
         if (joining.Count == 0)

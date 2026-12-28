@@ -192,13 +192,14 @@ public static partial class TerrainChannels
             return true;
         }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose
-        // water each cell lies in, by the widths of the last routing.
+        // water each cell lies in, by the widths of the last routing. A world river's course, the points where one enters the map and
+        // the outlets lie in no other channel's water.
         int[] Hosts(out int[] stream, bool[] handedOver)
         {
             bool[] course = worldCourse.Cells(n);
             stream = ChannelReach.Streams(cells, receiver, main);
             return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
-                sizeX, sizeZ, i => course[i] || isOutlet(i));
+                sizeX, sizeZ, i => course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ)));
         }
         // A step that carves channels into the ground lays their water surface with them: the routing surface stands that far above
         // the ground it cut (Refill makes the surface from the ground again).
@@ -242,7 +243,9 @@ public static partial class TerrainChannels
                     if (!Network())
                         return system;
                 }
-                Log.Message($"[LivingLandscapes] Settling (issue 403) round {pass}: cells whose river changed: {string.Join(" ", handed)}; channel cells {cells.Count}, of them in a wider river's water but lower than it: {cells.Count(c => host[c] >= 0 && !bodies.Bound[c])}.");
+                // Only a test run (-ll-export) writes this report; it changes nothing.
+                if (GenCommandLine.CommandLineArgPassed("ll-export"))
+                    Log.Message($"[LivingLandscapes] Hand-overs (report, issue 403) round {pass}: cells handed over after the routing: {string.Join(" ", handed)}; channel cells {cells.Count}, of them in a wider river's water but lower than it: {cells.Count(c => host[c] >= 0 && !bodies.Bound[c])}.");
             }
             // One routing for the whole pass (owner 2026-12-19): the water was routed above, and both steps below read that routing:
             // the discharge, the list of channel cells and the receivers belong together. The receivers are found again only once

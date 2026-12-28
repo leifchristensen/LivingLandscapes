@@ -199,6 +199,14 @@ public static partial class TerrainChannels
             owner[i] = -1;
             ownerT[i] = float.MaxValue;
         }
+        // On its way from the bank to the river it is handed over to, a channel's water has the river's level (issue #403).
+        var handedLevel = new float[n];
+        var handedPlan = new int[n];
+        for (int i = 0; i < n; i++)
+        {
+            handedLevel[i] = float.MaxValue;
+            handedPlan[i] = -1;
+        }
         int inHollows = 0;
         // Each hollow's floor (the lowest ground in its connected filled area), to ask whether it can hold a lake.
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
@@ -224,9 +232,9 @@ public static partial class TerrainChannels
             bool handedOver = bodies != null && bodies.Bound[c];
             Lay(c, c % sizeX, c / sizeX, handedOver);
             if (handedOver)
-                LayAlong(c, bodies.Host[c]);
+                LayAlong(c, bodies.Host[c], true);
             if (branchFrom != null && branchFrom[c] >= 0)
-                LayAlong(c, branchFrom[c]);
+                LayAlong(c, branchFrom[c], false);
         }
         // The channel cell's water laid as a disc around (cx, cz); a yielding disc loses every cell another channel's water reaches.
         void Lay(int c, int cx, int cz, bool yields)
@@ -264,8 +272,10 @@ public static partial class TerrainChannels
                     // A cell takes the water of the channel cell it lies nearest to across the channel (distance over
                     // the channel's own edge): a centre-line cell always keeps its own, never-rising level, and a
                     // river keeps the cells within its width against a creek joining it. A yielding disc counts as
-                    // farther than any other channel's edge.
-                    float rank = yields ? 1f + t : t;
+                    // farther than any other channel's edge. A cell in a river's body takes the water of the river's cell the
+                    // water was routed to there, wherever that reaches it (issue #403), before any other's: not the lower water of
+                    // a cell further down the river, below a fall.
+                    float rank = bodies != null && bodies.Bound[i] && bodies.Host[i] == c ? t - 1f : yields ? 1f + t : t;
                     if (rank < ownerT[i] || (rank == ownerT[i] && filled[c] < filled[owner[i]]))
                     {
                         best[i] = d;
@@ -276,12 +286,20 @@ public static partial class TerrainChannels
             }
         }
         // The channel cell's water laid along the straight line from it towards another cell (not that cell itself), yielding.
-        void LayAlong(int c, int to)
+        void LayAlong(int c, int to, bool downstream)
         {
             int cx = c % sizeX, cz = c / sizeX, dx = to % sizeX - cx, dz = to / sizeX - cz;
             int steps = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz));
             for (int s = 1; s < steps; s++)
-                Lay(c, cx + Mathf.RoundToInt(dx * (float)s / steps), cz + Mathf.RoundToInt(dz * (float)s / steps), true);
+            {
+                int x = cx + Mathf.RoundToInt(dx * (float)s / steps), z = cz + Mathf.RoundToInt(dz * (float)s / steps), at = z * sizeX + x;
+                Lay(c, x, z, true);
+                if (downstream && filled[c] < handedLevel[at])
+                {
+                    handedLevel[at] = filled[c];
+                    handedPlan[at] = planOf[c];
+                }
+            }
         }
         // A single cell of water touching no other water is not a channel: bank noise and the bank-height test leave such specks
         // along the edge. The channel's own centre line keeps its cells.
@@ -315,6 +333,8 @@ public static partial class TerrainChannels
             // Water never stands above the surface a cell drains at: below a fall, a cell the upper channel cell's disc reaches
             // (a hollow centre cell left to the lake model, say) keeps its own lower level rather than the water above the fall.
             float level = Mathf.Min(filled[c], filled[i]);
+            if (handedPlan[i] == planOf[c])
+                level = handedLevel[i];
             system.WaterLevel[i] = level;
             system.Flow[i] = direction[c];
             system.ChannelOf[i] = planOf[c];
