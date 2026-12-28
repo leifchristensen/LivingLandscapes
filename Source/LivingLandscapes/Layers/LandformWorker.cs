@@ -45,7 +45,7 @@ public class LandformWorker : EnvironmentLayerWorker
             var riverCentre = new Vector2(map.Size.x * (0.5f + world.RiverCentre.x), map.Size.z * 0.5f + world.RiverCentre.y * map.Size.x);
             long channelsStart = System.Diagnostics.Stopwatch.GetTimestamp();
             RiverSystem rivers = TerrainChannels.Build(generated, map.Size.x, map.Size.z, channels, riverCentre, climate, map.Biome?.defName, rockStrength, water,
-                generation.terrainChannels, generation.network.worldRiverWidth, Coastline.SeaCells(map), world.RiverInflows,
+                generation.terrainChannels, generation.WorldRiverWidth(), Coastline.SeaCells(map), world.RiverInflows,
                 world.HasRiver ? float.NaN : world.Flow,
                 seaLevel: map.GetComponent<MapComponent_Environment>()?.PlannedSeaLevel ?? float.NaN,
                 lakeShare: Geology.WaterBalance.LakeShare(map, out _),

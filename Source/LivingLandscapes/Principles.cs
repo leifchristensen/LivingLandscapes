@@ -3132,3 +3132,75 @@ internal static class FeatureProcesses
     public static bool DuneFaceStable(double grade, double reposeAngleDegrees = 34) =>
         SlopeStability.AngleDegrees(grade) <= reposeAngleDegrees;
 }
+
+// =====================================================================================================================
+//  G. MAP SCALE
+// =====================================================================================================================
+
+/// <summary>
+/// Landscape scale (issue 388, owner decisions 2026-12-23): how long a real feature is drawn on the map. Not a natural law
+/// but the map's one law of generalisation, as on a printed map: small things keep their real size and large things are
+/// shortened, more the larger they are, so one map holds several distinct areas. It shortens lengths only: it rescales no
+/// physical magnitude and scales no slope itself, and a feature's heights follow its own shortened lengths. A feature whose
+/// physics is worked out from its drawn size changes with that size: a world river is a real river of its drawn width (owner,
+/// 2026-12-23), so its water and its bed slope are those of a river that wide.
+/// <para>
+/// One curve for every feature that is given a real size: a length up to the true-scale length L0 is drawn as it is, and a
+/// longer one as L0 (L / L0)^p. The exponent p follows from the scale the player chose, 1 : R, by asking that a whole world
+/// tile (the spacing T between tile centres) is drawn T / R long: p = ln((T / R) / L0) / ln(T / L0). At 1 : 1 p is 1 and
+/// nothing is shortened. The curve depends on no map size, so a larger map holds more, not larger, features.
+/// </para>
+/// </summary>
+internal static class LandscapeScale
+{
+    /// <summary>R of the scale 1 : R at which nothing is shortened: true scale.</summary>
+    public const double TrueScaleRatio = 1;
+
+    /// <summary>
+    /// The exponent p of the curve: 1 at true scale (<see cref="TrueScaleRatio"/> or less), falling toward 0 as the ratio grows; 0 when the
+    /// ratio would draw a whole tile no longer than the true-scale length.
+    /// </summary>
+    /// <param name="tileMetres">T, the real distance between neighbouring world tile centres (m).</param>
+    /// <param name="ratio">R of the landscape scale 1 : R the player chose (1 = true scale).</param>
+    /// <param name="trueScaleMetres">L0, the longest real length drawn at its real size (m).</param>
+    public static double Exponent(double tileMetres, double ratio, double trueScaleMetres)
+    {
+        if (ratio <= TrueScaleRatio || trueScaleMetres <= 0 || tileMetres <= trueScaleMetres)
+            return 1;
+        return PrincipleMath.Clamp01(Math.Log(tileMetres / ratio / trueScaleMetres) / Math.Log(tileMetres / trueScaleMetres));
+    }
+
+    /// <summary>
+    /// The length on the map (metres of map; divide by the metres per cell for cells) of a feature whose real length is
+    /// <paramref name="realMetres"/>: the real length up to <paramref name="trueScaleMetres"/>, L0 (L / L0)^p beyond it.
+    /// Never longer than the real length, and never shorter than a shorter feature's.
+    /// </summary>
+    /// <param name="realMetres">L, the feature's real length (m).</param>
+    /// <param name="tileMetres">T, the real distance between neighbouring world tile centres (m).</param>
+    /// <param name="ratio">R of the landscape scale 1 : R the player chose (1 = true scale).</param>
+    /// <param name="trueScaleMetres">L0, the longest real length drawn at its real size (m).</param>
+    public static double MapLength(double realMetres, double tileMetres, double ratio, double trueScaleMetres)
+    {
+        if (realMetres <= trueScaleMetres || trueScaleMetres <= 0)
+            return realMetres;
+        return trueScaleMetres * Math.Pow(realMetres / trueScaleMetres, Exponent(tileMetres, ratio, trueScaleMetres));
+    }
+
+    /// <summary>
+    /// R of the scale 1 : R that applies: the player's choice, or the default while none has been made, kept between true
+    /// scale and the strongest scale on offer.
+    /// </summary>
+    /// <param name="chosen">R the player chose, or <paramref name="notChosen"/>.</param>
+    /// <param name="notChosen">The value that stands for "no choice made".</param>
+    /// <param name="defaultRatio">R that applies while no choice has been made.</param>
+    /// <param name="strongestRatio">The largest R on offer.</param>
+    public static double ChosenRatio(double chosen, double notChosen, double defaultRatio, double strongestRatio)
+    {
+        double ratio = chosen == notChosen ? defaultRatio : chosen;
+        return ratio < TrueScaleRatio ? TrueScaleRatio : (ratio > strongestRatio ? strongestRatio : ratio);
+    }
+
+    /// <summary>Float twin of <see cref="MapLength"/> for the terrain core, which works in single precision (#262).</summary>
+    public static float MapLengthFloat(float realMetres, float tileMetres, float ratio, float trueScaleMetres) =>
+        (float)MapLength(realMetres, tileMetres, ratio, trueScaleMetres);
+}
