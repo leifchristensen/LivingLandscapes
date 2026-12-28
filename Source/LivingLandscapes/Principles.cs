@@ -1501,6 +1501,21 @@ internal static class SedimentTransport
         capacity <= 0f ? 0f : Math.Clamp(1f - load / capacity, 0f, 1f);
 
     /// <summary>
+    /// What a flow with no room for more sediment lifts of one grain size from its bed in exchange for what it drops there: the
+    /// clear-water pickup of that size times the size's own spare room (<see cref="SparePickupShareFloat"/> against the size's share
+    /// of the capacity), scaled so that all sizes together lift at most what settles. A river dropping gravel lifts sand from the
+    /// same bed, and its load as a whole does not grow (exchange between the load and an active layer of the bed, Hirano 1971; each
+    /// size with its own capacity, its share in the bed times the whole). Single precision for the terrain core (issue #262). Owner
+    /// 2026-12-28, issue 422. Cited from memory: the paper has not been read.
+    /// </summary>
+    /// <param name="wanted">What the flow would lift of this size if the bed gave it freely (model units).</param>
+    /// <param name="wantedAll">The same, all sizes together.</param>
+    /// <param name="settling">What the flow drops here, all sizes together.</param>
+    /// <returns>Lifted of this size (model units).</returns>
+    public static float BedExchangeFloat(float wanted, float wantedAll, float settling) =>
+        wantedAll <= 0f || settling <= 0f ? 0f : wanted * Math.Min(1f, settling / wantedAll);
+
+    /// <summary>
     /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: its capacity on its own graded
     /// slope (a Lane and Mackin graded river: the slope is adjusted to carry just the load supplied from upstream). The slope is
     /// the river's own (<see cref="FlowResistance.GradedSlopeForWidth(double, double, double, double)"/>), not that of the map it

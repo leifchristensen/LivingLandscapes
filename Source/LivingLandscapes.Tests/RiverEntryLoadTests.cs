@@ -89,6 +89,38 @@ public class RiverEntryLoadTests
     }
 
     [Fact]
+    public void AStreamFullOfGravelLiftsFinerGrainsWhereItDropsGravelAndCarriesNoMoreForIt()
+    {
+        // Steep, then gentle: the load of the steep reach fills the gentle one, whose bed is finer.
+        GrainLoads g = Walk(Falling(80, i => i <= 20 ? 0.1f : 0.02f), graded: 0.1f);
+        float swapped = 0f;
+        for (int c = 24; c < 79; c++)
+        {
+            float arrived = 0f, left = 0f, dropped = 0f;
+            for (int k = 0; k < g.Count; k++)
+            {
+                arrived += g.DropLoad[k][c] - g.Added[k][c];
+                left += g.Onward[k][c];
+                dropped += g.Deposit[k][c];
+            }
+            if (arrived < g.DropCapacity[c])
+                continue;
+            Assert.True(left <= arrived * 1.0001f, $"cell {c}: {arrived} came in and {left} went on");
+            Assert.True(g.Added[0][c] <= g.Added[1][c] + g.Added[2][c], $"cell {c}: gravel lifted {g.Added[0][c]}");
+            swapped += g.Added[1][c] + g.Added[2][c];
+        }
+        Assert.True(swapped > 0f);
+    }
+
+    [Theory]
+    [InlineData(3f, 4f, 8f, 3f)]   // more settles than the flow would lift: it lifts what it wants
+    [InlineData(3f, 4f, 2f, 1.5f)] // less settles: all sizes together lift that much
+    [InlineData(3f, 4f, 0f, 0f)]   // nothing settles, nothing is exchanged
+    [InlineData(0f, 0f, 2f, 0f)]
+    public void TheBedGivesUpAtMostWhatSettles(float wanted, float all, float settling, float lifted) =>
+        Assert.Equal(lifted, Principles.SedimentTransport.BedExchangeFloat(wanted, all, settling), 5);
+
+    [Fact]
     public void WaterEnteringWithoutASlopeToLoadItOnIsRefused() =>
         Assert.Throws<ArgumentNullException>(() =>
         {

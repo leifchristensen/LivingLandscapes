@@ -866,19 +866,20 @@ public class GrainLoadsTests
         // ground its water cuts loose (RiverSlopes.CutBanks). Before: total 4.0211, eroded 4.2230, deposits 0.4367 / 0.2431 /
         // 0.0770 / 0.0450, laid 63.56 (still-water mouth 63.49, washload 3.4496).
         // The change is both at once: the new laws and the fixture's cut ground; RiverEntryLoadTests pins the laws alone.
-        PinFixture(baseLevel: false, total: 4.4016f, atBase: 0.0000f, eroded: 4.6035f, exits: 0.2020f, kappa: 15.8505f,
-            dep: new[] { 0.4919f, 0.2462f, 0.0772f, 0.0451f }, grn: new[] { 0.8000f, 0.7971f, 0.7823f, 0.7473f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2445f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7823f },
-            offered: 69.7672f, laid: 69.5370f, trace: 0.3005f, sea: 0.0000f, lake: 0.0000f, exit: 0.2302f, unplaced: 0.0000f, washload: 0.0000f);
+        // The same day the owner added the swap (a full river lifts finer grains for the coarse ones it drops): total 4.4016 before it.
+        PinFixture(baseLevel: false, total: 4.4513f, atBase: 0.0000f, eroded: 4.7199f, exits: 0.2686f, kappa: 15.8505f,
+            dep: new[] { 0.4919f, 0.2546f, 0.0788f, 0.0390f }, grn: new[] { 0.8000f, 0.7945f, 0.7688f, 0.7057f },
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2344f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7655f },
+            offered: 70.5551f, laid: 70.2777f, trace: 0.5437f, sea: 0.0000f, lake: 0.0000f, exit: 0.2774f, unplaced: 0.0000f, washload: 0.0000f);
         // Re-pinned 2026-12-17 (P29, owner approved): the jet now fills still water only to the depth at which a mouth bar stalls
         // (0.4 of the mouth's depth below the surface), not a flood depth above it, and the share of a flood spread that falls on the open sea stays in the water; the fixture's sea
         // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
         // Coarse first applies in still water too, but only a bed with no room lowers the share: this mouth has room (sea 0), so
         // what stays in suspension past the jet's reach is washload as before and nothing is held back.
-        PinFixture(baseLevel: true, total: 4.6035f, atBase: 0.2470f, eroded: 4.6035f, exits: 0.0000f, kappa: 15.8505f,
-            dep: new[] { 0.4919f, 0.2462f, 0.0772f, 0.2470f }, grn: new[] { 0.8000f, 0.7971f, 0.7823f, 0.5324f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.9000f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7580f },
-            offered: 72.9685f, laid: 69.4637f, trace: 0.3302f, sea: 0.0000f, lake: 0.0000f, exit: 0.0000f, unplaced: 0.0000f, washload: 3.5047f);
+        PinFixture(baseLevel: true, total: 4.7199f, atBase: 0.3076f, eroded: 4.7199f, exits: 0.0000f, kappa: 15.8505f,
+            dep: new[] { 0.4919f, 0.2546f, 0.0788f, 0.3076f }, grn: new[] { 0.8000f, 0.7945f, 0.7688f, 0.4570f },
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.8295f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7288f },
+            offered: 74.8122f, laid: 70.1867f, trace: 0.5558f, sea: 0.0000f, lake: 0.0000f, exit: 0.0000f, unplaced: 0.0000f, washload: 4.6255f);
     }
 
 
