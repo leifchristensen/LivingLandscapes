@@ -334,9 +334,10 @@ public static partial class TerrainChannels
     /// dividing cell), and for those the drop from the river's level to the ground it leaves onto, against the river's depth
     /// there, and the share of the water that leaves. Changes nothing.
     /// </summary>
-    private static string DivisionReport(List<int> cells, int[] secondary, float[] secondaryShare, float[] filled, float[] depth, int sizeX)
+    private static string DivisionReport(List<int> cells, int[] secondary, float[] secondaryShare, float[] filled, float[] depth, int sizeX,
+        RiverBodies bodies, int[] leavesBy)
     {
-        int all = 0;
+        int all = 0, cut = 0;
         var drops = new List<float>();
         var depths = new List<float>();
         var shares = new List<float>();
@@ -350,6 +351,12 @@ public static partial class TerrainChannels
             int dx = s % sizeX - c % sizeX, dz = s / sizeX - c / sizeX;
             if (Mathf.Abs(dx) <= 1 && Mathf.Abs(dz) <= 1)
                 continue;
+            if (bodies != null && leavesBy != null && leavesBy[c] >= 0)
+            {
+                bodies.Between(leavesBy[c], c, filled, filled[s], out bool cutOff);
+                if (cutOff)
+                    cut++;
+            }
             drops.Add(filled[c] - filled[s]);
             depths.Add(depth[c]);
             shares.Add(secondaryShare[c]);
@@ -364,7 +371,7 @@ public static partial class TerrainChannels
             return sorted[Mathf.Min(sorted.Count - 1, (int)(sorted.Count * share))];
         }
         return FormattableString.Invariant(
-            $"{all} divisions, {drops.Count} over the bank of a river wider than its line; there the ground outside lies below the river's level by: median {Middle(drops, 0.5f):F3} m, one in ten under {Middle(drops, 0.1f):F3} m, most {Middle(drops, 1f):F2} m; the river's depth there: median {Middle(depths, 0.5f):F2} m; share of the water that leaves: median {Middle(shares, 0.5f):P0}, most {Middle(shares, 1f):P0}; distance from the river's line to the way out: median {Middle(runs, 0.5f):F0} cells");
+            $"{all} divisions, {drops.Count} over the bank of a river wider than its line; there the ground outside lies below the river's level by: median {Middle(drops, 0.5f):F3} m, one in ten under {Middle(drops, 0.1f):F3} m, most {Middle(drops, 1f):F2} m; the river's depth there: median {Middle(depths, 0.5f):F2} m; share of the water that leaves: median {Middle(shares, 0.5f):P0}, most {Middle(shares, 1f):P0}; distance from the river's line to the way out: median {Middle(runs, 0.5f):F0} cells; {cut} with no way to the bank over the rivers' own water");
     }
 
     /// <summary>The cell <paramref name="steps"/> main-donor steps upstream of <paramref name="c"/> (fewer where the river rises sooner); <paramref name="taken"/> says how many.</summary>

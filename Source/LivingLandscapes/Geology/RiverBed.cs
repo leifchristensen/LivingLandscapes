@@ -806,16 +806,16 @@ public sealed class RiverBodies
 
     /// <summary>
     /// The cells between two cells of a river's water (neither included), each a neighbour of the one before, along which the
-    /// water between them runs: the straight line, unless it leaves the river's water or crosses water standing below
+    /// water between them runs: the straight line, unless it leaves the rivers' water or crosses water standing below
     /// <paramref name="floor"/>; beside a fall the corner of the next stretch's water does. Then the shortest way through cells of
-    /// the river's water (its line and the cells handed over to it) no lower than that, or the straight line where there is none.
+    /// the rivers' water (their lines and the cells handed over to them) no lower than that, or the straight line where there is none.
     /// </summary>
     /// <param name="cutOff">True where there was no way over the river's water, so the straight line stays.</param>
     public List<int> Between(int from, int to, float[] ground, float floor, out bool cutOff)
     {
         cutOff = false;
-        int body = StreamOf(River[from]), other = StreamOf(River[to]);
-        bool Carries(int i) => ground[i] >= floor && (StreamOf(River[i]) == body || StreamOf(River[i]) == other);
+        // Any river's water: where rivers meet or divide, the water beside a reach belongs to another stream.
+        bool Carries(int i) => ground[i] >= floor && (Bound[i] || (stream != null && stream[i] >= 0));
         var straight = new List<int>();
         int fx = from % sizeX, fz = from / sizeX, dx = to % sizeX - fx, dz = to / sizeX - fz;
         int steps = Math.Max(Math.Abs(dx), Math.Abs(dz));

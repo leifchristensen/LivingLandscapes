@@ -327,6 +327,17 @@ public class RiverHandOverTests
         List<int> further = bodies.Between(from, to, ground, 5f, out _);
         Assert.Empty(further.Intersect(round.Where(at => at % Size != 2)));
         Joined(further);
+        // A bank of dry ground from the river's edge down to row 5: the only way is round its end, further off than the two cells lie apart.
+        foreach (int z in Enumerable.Range(1, 5))
+        {
+            bodies.Bound[At(4, z)] = false;
+            bodies.River[At(4, z)] = At(4, z);
+            ground[At(4, z)] = 9f;
+        }
+        List<int> longest = bodies.Between(from, to, ground, 5f, out bool none);
+        Assert.False(none);
+        Assert.Contains(longest, at => at / Size - from / Size > straight.Count + 1);
+        Joined(longest);
         // Cut off by lower water on every side: the straight line stays.
         foreach (int at in Enumerable.Range(0, Size * Size).Where(i => i != from && i != to))
             ground[at] = 3.6f;
