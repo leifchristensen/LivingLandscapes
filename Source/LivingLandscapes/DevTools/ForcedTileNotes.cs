@@ -4,9 +4,10 @@ namespace LivingLandscapes.DevTools;
 
 /// <summary>
 /// Log text for forced test tiles (<see cref="Patches.Patch_Root_Play_SetupForQuickTestPlay"/>), as pure logic so it can be
-/// unit tested without the game. A tile with a forced coast ("-ll-coast") gets its river and coast mutators re-derived the way
-/// world generation assigns them, so a mutator forced with "-ll-mutators" can be replaced. That has made battery cases test
-/// something other than what they were meant to (stack playtest 1, finding F2). These notes only explain; they change nothing.
+/// unit tested without the game. A tile with a forced coast ("-ll-coast") gets its coast mutator re-derived the way world
+/// generation assigns it, so a mutator forced with "-ll-mutators" can be replaced. That has made battery cases test something
+/// other than what they were meant to (stack playtest 1, finding F2). These notes only explain; they change nothing. The reasons
+/// for river mutators are kept, but a run that forces one, or a coast on a tile with rivers, is now refused first (issue 419).
 /// </summary>
 public static class ForcedTileNotes
 {

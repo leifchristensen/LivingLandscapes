@@ -158,8 +158,8 @@ public static class Patch_Root_Play_SetupForQuickTestPlay
     }
 
     /// <summary>
-    /// "-ll-coast" (or "-ll-coast=North|East|South|West": the sea lies that way) makes a neighbour ocean. The tile's Coast
-    /// and river mutators then follow from the coast and the tile's own rivers as world generation assigns them
+    /// "-ll-coast" (or "-ll-coast=North|East|South|West": the sea lies that way) makes a neighbour ocean; a tile with
+    /// rivers is refused (issue 419). The tile's Coast mutator then follows as world generation assigns it, as would river mutators
     /// (<c>WorldGenStep_Mutators</c>): Coast for a coastal tile; RiverDelta for a coastal tile with more than two links,
     /// Headwater for one link, RiverConfluence for more than two, else River. This mirrors that step only for test tiles (it
     /// cannot be called for one tile); the mod itself reads a tile's real mutators and links.
