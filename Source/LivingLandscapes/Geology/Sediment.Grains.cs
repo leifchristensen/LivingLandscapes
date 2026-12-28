@@ -636,7 +636,7 @@ public static partial class Sediment
     private static void DepositsByClass(List<int> cells, int[] receiver, float[] discharge, float dischargeScale, float[] filled,
         float[] inflow, float[] rockStrength, bool[] baseLevel, int sizeX, SedimentSettings p,
         out float[] deposit, out float[] depositGrain, out float total, out float atBase, out float eroded, out float exits, float[] gouged,
-        bool[] sand, ConfluenceZones zones, int[] secondary, float[] secondaryShare, GrainLoads grains)
+        bool[] sand, ConfluenceZones zones, int[] secondary, float[] secondaryShare, GrainLoads grains, System.Func<float, float> realWater)
     {
         int n = filled.Length, k = grains.Count;
         grains.MouthSpeed = new float[n];
@@ -722,20 +722,24 @@ public static partial class Sediment
         {
             walked[c] = true;
             float q = discharge[c] * dischargeScale;
+            // The water the real river carries through the channel's drawn width (issue 388): the stream power that carries and
+            // supplies sediment is the real river's, per cell of width, at every landscape scale.
+            float water = realWater != null ? realWater(q) : q;
             float slope = Hydraulics.ReachSlope(c, receiver, filled, sizeX);
             bool still = baseLevel != null && baseLevel[c];
-            float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, q, slope);
+            float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, water, slope);
             float rock = rockStrength != null ? rockStrength[c] : 0.5f;
             float loadHere = 0f;
             for (int i = 0; i < k; i++)
                 loadHere += load[i][c];
-            float erosion = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, q, slope);
+            float erosion = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, water, slope);
             float supply = erosion;
             float entry = 0f, entrySlope = 0f;
             if (inflow[c] > 0f && !still)
             {
                 entrySlope = Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel);
-                entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, inflow[c] * dischargeScale, entrySlope, p.entryGrade);
+                float entering = inflow[c] * dischargeScale;
+                entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, realWater != null ? realWater(entering) : entering, entrySlope, p.entryGrade);
                 supply += entry;
             }
             float gougedHere = gouged != null ? gouged[c] : 0f;

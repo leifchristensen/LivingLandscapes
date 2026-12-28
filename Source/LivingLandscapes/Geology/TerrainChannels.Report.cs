@@ -255,9 +255,10 @@ public static partial class TerrainChannels
                 continue;
             float q = inflow[c] * dischargeScale;
             bool still = baseLevel != null && baseLevel[c];
-            // The same entry load the sediment budget adds (Sediment.Deposits / DepositsByClass): channel cells outside standing water only.
+            // The same entry load the sediment budget adds (Sediment.Deposits / DepositsByClass): channel cells outside standing water
+            // only, from the real river's water through the drawn width, as the walk works it out (issue 388).
             float load = inNetwork[c] && !still
-                ? (float)Principles.SedimentTransport.GradedEntryLoad(p.sediment.capacityPerPower, q,
+                ? (float)Principles.SedimentTransport.GradedEntryLoad(p.sediment.capacityPerPower, p.Geometry.RealWater(q),
                     Hydraulics.ReachSlope(c, receiver, filled, sizeX, filled.Length, baseLevel), p.sediment.entryGrade)
                 : 0f;
             string where = RiverEntryRules.IsEdgeCell(c, sizeX, sizeZ) ? "edge" : "inside";

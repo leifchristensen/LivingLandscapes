@@ -140,6 +140,12 @@ public class DepositLedgerTests
         double expected = 0.01 * 1.7e-5 * 11700 * 365.25 * 24 * 3600 / (1.65 * 1 * 4000 * 0.6 * 1);
         Assert.Equal(expected, DepositLedger.KappaOf(p), 2);
         Assert.Equal(15.85, DepositLedger.KappaOf(p), 2);
+        // Restated 2026-12-25 (issue 395): the water-unit number is 32,400, from the width relation, and the active share 8.1 times
+        // larger with it. The line above is the pair as it was (1.7e-5 and 4000): the conversion is the same to the last digit shown.
+        Assert.Equal(32400f, p.dischargePerCubicMetre);
+        Assert.Equal(LivingLandscapes.Principles.HydraulicGeometry.ModelDischargePerCubicMetre(0.04), p.dischargePerCubicMetre, 6);
+        Assert.Equal(0.01 * 1.377e-4 * 11700 * 365.25 * 24 * 3600 / (1.65 * 1 * 32400 * 0.6 * 1), DepositLedger.KappaOf(p), 4);
+        Assert.Equal(expected, DepositLedger.KappaOf(p), 4);
         // A small deposit and a large one convert at the same kappa: nothing is scaled per map or per call. With no cap and no
         // accommodation, every cell of a deposit 1000 times larger is 1000 times thicker (the old per-map scale fixed the 90th
         // percentile at 1 m, so both would have come out the same thickness).
