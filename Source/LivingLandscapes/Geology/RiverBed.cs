@@ -106,43 +106,6 @@ public static class PrescribedCourse
     }
 
     /// <summary>
-    /// The course of the river that leaves the map (owner 2026-12-28, issue #403): the first leg, which runs to the exit, and of the
-    /// legs that bring a river in the one that brings the most water. The other legs are rivers that join it: they end at its bank
-    /// like any other channel.
-    /// </summary>
-    public static bool[] LeavingRiver(IReadOnlyList<IReadOnlyList<int>> legs, float[] inflow)
-    {
-        var on = new bool[inflow.Length];
-        IReadOnlyList<int> largest = null;
-        foreach (IReadOnlyList<int> leg in legs)
-        {
-            if (leg.Count > 0 && inflow[leg[0]] > (largest == null ? 0f : inflow[largest[0]]))
-                largest = leg;
-        }
-        foreach (IReadOnlyList<int> leg in new[] { legs.Count > 0 ? legs[0] : null, largest })
-        {
-            for (int k = 0; leg != null && k < leg.Count; k++)
-                on[leg[k]] = true;
-        }
-        return on;
-    }
-
-    /// <summary>
-    /// The course receivers that still bind once rivers are bodies of water: not from or to a cell in another river's body
-    /// (<paramref name="bound"/>), whose level is that river's.
-    /// </summary>
-    public static int[] OutsideBodies(int[] receivers, bool[] bound)
-    {
-        var kept = (int[])receivers.Clone();
-        for (int c = 0; c < kept.Length; c++)
-        {
-            if (kept[c] >= 0 && (bound[c] || bound[kept[c]]))
-                kept[c] = -1;
-        }
-        return kept;
-    }
-
-    /// <summary>
     /// The receiver each course cell is bound to: the next cell along its leg (-1 elsewhere). <paramref name="legs"/> are cell paths
     /// in flow order, the exit leg first: where legs share a cell, the leg listed first decides (the way toward the exit), so
     /// tributaries join the exit river by construction. A leg that returns to a cell it already passed drops the loop in between

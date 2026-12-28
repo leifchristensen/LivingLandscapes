@@ -199,11 +199,11 @@ public static partial class TerrainChannels
             return true;
         }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose
-        // water each cell lies in, by the widths of the last routing. The course of the world river that leaves the map, the points where one enters it and
+        // water each cell lies in, by the widths of the last routing. A world river's course, the points where one enters the map and
         // the outlets lie in no other channel's water, unless asked for all cells.
         int[] Hosts(out int[] stream, bool[] handedOver, float[] surface = null, bool all = false)
         {
-            bool[] course = PrescribedCourse.LeavingRiver(worldCourse.Legs, inflow);
+            bool[] course = worldCourse.Cells(n);
             stream = ChannelReach.Streams(cells, routed, main);
             return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
                 sizeX, sizeZ, i => !all && (course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ))), surface);

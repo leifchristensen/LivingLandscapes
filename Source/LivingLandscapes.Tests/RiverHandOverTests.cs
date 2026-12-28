@@ -51,33 +51,6 @@ public class RiverHandOverTests
     private static RiverBodies NoBodies(int[] stream) => new RiverBodies(Enumerable.Repeat(-1, Size * Size).ToArray(), Size, Size, stream);
 
     [Fact]
-    public void OnlyTheRiverThatLeavesTheMapKeepsItsPlannedCourse()
-    {
-        // The exit leg from the meeting (5, 5) east; a large river comes in from the west, a smaller one from the south.
-        int[] exit = Enumerable.Range(5, 6).Select(x => At(x, 5)).ToArray();
-        int[] small = Enumerable.Range(0, 6).Select(z => At(5, z)).ToArray();
-        int[] large = Enumerable.Range(0, 6).Select(x => At(x, 5)).ToArray();
-        var inflow = new float[Size * Size];
-        inflow[small[0]] = 10f;
-        inflow[large[0]] = 50f;
-        bool[] held = PrescribedCourse.LeavingRiver(new[] { exit, small, large }, inflow);
-        Assert.All(exit.Concat(large), c => Assert.True(held[c]));
-        Assert.All(small.Take(5), c => Assert.False(held[c]));
-        // A river that rises on the map has only its way out.
-        Assert.Equal(exit.Length, PrescribedCourse.LeavingRiver(new[] { exit }, new float[Size * Size]).Count(on => on));
-        Assert.DoesNotContain(true, PrescribedCourse.LeavingRiver(new int[0][], inflow));
-    }
-
-    [Fact]
-    public void AJoiningRiversCourseBindsUntilItReachesTheOtherRiversWater()
-    {
-        int[] receivers = { 1, 2, 3, 4, -1 };
-        var bound = new[] { false, false, true, true, false };
-        Assert.Equal(new[] { 1, -1, -1, -1, -1 }, PrescribedCourse.OutsideBodies(receivers, bound));
-        Assert.Equal(new[] { 1, 2, 3, 4, -1 }, receivers);
-    }
-
-    [Fact]
     public void AChannelTheRiversWaterCoversIsHandedOverAtTheRiversLevelAndNothingElseMoves()
     {
         RiverAndCreek(out float[] ground, out int[] receiver, out int[] stream, out List<int> cells);

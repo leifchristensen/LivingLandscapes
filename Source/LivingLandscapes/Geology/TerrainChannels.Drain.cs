@@ -579,18 +579,16 @@ public static partial class TerrainChannels
             Outlets.Fill(bodies.Outside, sizeX, sizeZ, baseLevel, p.fillGradient);
         }
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
-        // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again. Where a
-        // world river has reached the bank of the one it joins, the course ends: the water there is that river's.
-        int[] course = worldCourse == null ? null : bodies == null ? worldCourse.Receivers : PrescribedCourse.OutsideBodies(worldCourse.Receivers, bodies.Bound);
-        if (course != null)
-            PrescribedCourse.CutDownhill(filled, course, worldCourse.Fall);
+        // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
+        if (worldCourse != null)
+            PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {
             if (Outlets.IsOutlet(baseLevel, i))
                 receiver[i] = -1;
             // A world river's course drains to the next cell along it, as it did in the model (outlets stay outlets).
-            else if (course != null && (course[i] >= 0 || (worldCourse.Receivers[i] >= 0 && filled[worldCourse.Receivers[i]] < filled[i])))
+            else if (worldCourse != null && worldCourse.Receivers[i] >= 0)
                 receiver[i] = worldCourse.Receivers[i];
         }
         bodies?.Bind(filled, receiver);
