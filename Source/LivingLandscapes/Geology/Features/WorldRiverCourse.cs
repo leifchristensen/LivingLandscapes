@@ -33,6 +33,12 @@ public static class WorldRiverCourse
         /// <summary>Height (m) the land is expected to stand at a map position, before there is ground; none: level land.</summary>
         public Func<Vector2, float> LandHeight;
 
+        /// <summary>
+        /// The age of a river of a given width (map cells), in the times it could have moved by its own width
+        /// (<see cref="Principles.ChannelPlanform.AgeInWidths"/>); none: its bends grow to the sinuosity asked for.
+        /// </summary>
+        public Func<float, float> AgeInWidths;
+
         public MeanderGrowth.Settings Growth;
     }
 
@@ -125,6 +131,14 @@ public static class WorldRiverCourse
         growth.MapSizeX = growth.MapSizeZ = 0f;
         growth.CountFrom = first;
         growth.CountTo = last;
+        if (conditions.AgeInWidths != null)
+        {
+            float typical = Math.Max(1f, widths[(first + last) / 2]);
+            float remembers = (float)Principles.ChannelPlanform.AdaptationLength(growth.BendSpacing(typical), 0.0, growth.ScourFactor);
+            growth.RiverGoesOnUpstream = true;
+            // Past the age at which bends have settled more growth moves them about but makes the river no more winding.
+            growth.AgeInWidths = Math.Min(conditions.AgeInWidths(typical), (float)Principles.ChannelPlanform.SettledAgeInWidths(remembers, typical));
+        }
         // The river's water lies at the level of its valley's middle there; what the land stands above that is the bank's height.
         Func<Vector2, float> land = conditions.LandHeight;
         result = MeanderGrowth.Grow(nodes, growth, bankHeight: land == null ? null

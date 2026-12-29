@@ -1013,6 +1013,27 @@ internal static class ChannelPlanform
         erodibility * meanSpeed * relativeExcess;
 
     /// <summary>
+    /// A river's age counted in the times it could have moved by its own width: E U T / W, from <see cref="BankMigrationSpeed"/> with the
+    /// near-bank excess as large as the mean speed. Dimensionless, so a river drawn narrower than it is keeps its real age.
+    /// </summary>
+    /// <param name="erodibility">E of the bank. Measured values are migration over whole years, so the time between floods is already in E.</param>
+    /// <param name="meanSpeed">U (m / s) at the flow that fills the channel.</param>
+    /// <param name="years">T (years).</param>
+    /// <param name="width">W (m), the real river's.</param>
+    public static double AgeInWidths(double erodibility, double meanSpeed, double years, double width) =>
+        width <= 0 ? 0 : erodibility * meanSpeed * years * 365.25 * 86400.0 / width;
+
+    /// <summary>
+    /// The age (<see cref="AgeInWidths"/>) by which a river's bends have settled: new bends grow as fast as old ones are cut off, and
+    /// more time changes where the bends are but not how much the river winds. Camporeale, Perona, Porporato and Ridolfi (2005) find it
+    /// after 25 to 30 times T0 = L^2 / (b U E), with L the adaptation length and b half the width; here 30, so 60 (L / W)^2.
+    /// </summary>
+    /// <param name="adaptationLength">L, in the same unit as the width.</param>
+    /// <param name="width">W.</param>
+    public static double SettledAgeInWidths(double adaptationLength, double width) =>
+        width <= 0 ? 0 : 60.0 * (adaptationLength / width) * (adaptationLength / width);
+
+    /// <summary>
     /// Weight of the bend upstream on the speed excess here: the flow keeps its distorted velocity profile for a while after a
     /// curve (the lag that makes bends migrate downstream and fixes their wavelength). w(s) = exp(-s / L) for a distance s
     /// upstream, with L the adaptation length of the flow: d / (2 Cf) at true scale

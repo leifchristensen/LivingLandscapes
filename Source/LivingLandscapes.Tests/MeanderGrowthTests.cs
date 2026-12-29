@@ -78,9 +78,31 @@ public class MeanderGrowthTests
         float north = result.Line.Max(n => n.Z - 50f), south = result.Line.Max(n => 50f - n.Z);
         Assert.True(south > 1.5f * north, $"{north} toward the high bank, {south} toward the low one");
         // High ground on both sides from 5 cells off the axis (the bank is half a width, 2.5 cells, from the line): the bends still cut into it.
-        result = MeanderGrowth.Grow(line, new MeanderGrowth.Settings(), bankHeight: (_, _, z) => Math.Abs(z - 50f) > 5f ? 9f : 0f);
-        float reached = result.Line.Max(n => Math.Abs(n.Z - 50f));
-        Assert.True(reached > 5f, $"{reached}: the high banks must still give way");
+        float BankAfter(int steps) => 2.5f + MeanderGrowth.Grow(line, new MeanderGrowth.Settings { MaxSteps = steps, RiverGoesOnUpstream = true },
+            bankHeight: (_, _, z) => Math.Abs(z - 50f) > 5f ? 9f : 0f).Line.Max(n => Math.Abs(n.Z - 50f));
+        float early = BankAfter(500), late = BankAfter(3000);
+        Assert.True(early > 5f && late > early + 0.5f, $"banks {early} then {late} from the axis: the high ground must keep giving way");
+    }
+
+    [Fact]
+    public void BendsLast_OnlyWhereTheRiverGoesOnUpstream()
+    {
+        // Bends travel downstream. With a straight inflow they pass out and the river is straight again; with the same river above, new ones come in.
+        float Winding(bool goesOn) => MeanderGrowth.Grow(Line(1.5f, 99f, room: 1000f), new MeanderGrowth.Settings { MaxSteps = 2000, RiverGoesOnUpstream = goesOn }).Sinuosity;
+        float without = Winding(false), with = Winding(true);
+        Assert.True(without < 1.1f && with > 1.5f, $"{without} with a straight inflow, {with} with the river going on");
+    }
+
+    [Fact]
+    public void ARiverGrowsForItsAge_AndNoLonger()
+    {
+        var young = MeanderGrowth.Grow(Line(1.5f, 1.01f), new MeanderGrowth.Settings { AgeInWidths = 5f, RiverGoesOnUpstream = true });
+        var old = MeanderGrowth.Grow(Line(1.5f, 1.01f), new MeanderGrowth.Settings { AgeInWidths = 25f, RiverGoesOnUpstream = true });
+        Assert.InRange(young.AgeInWidths, 5f, 7f);
+        Assert.True(old.Steps > young.Steps && old.Sinuosity > young.Sinuosity, $"{young.Sinuosity} then {old.Sinuosity}");
+        // 100 m wide, 1.2 m/s, E 2e-7, 11,700 years: about 890 widths of ground.
+        Assert.InRange(Principles.ChannelPlanform.AgeInWidths(2e-7, 1.2, 11700, 100), 880, 890);
+        Assert.Equal(60.0, Principles.ChannelPlanform.SettledAgeInWidths(100, 100), 9);
     }
 
     [Fact]

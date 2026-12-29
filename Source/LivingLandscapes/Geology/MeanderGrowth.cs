@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LivingLandscapes.Geology;
 
@@ -59,6 +60,8 @@ public static class MeanderGrowth
         public List<List<Node>> Cutoffs = new List<List<Node>>();
         public int Steps;
         public float Sinuosity;
+        /// <summary>How long the bends grew (<see cref="Settings.AgeInWidths"/>).</summary>
+        public float AgeInWidths;
         public bool ReachedTarget;
     }
 
@@ -102,6 +105,19 @@ public static class MeanderGrowth
         /// </summary>
         public double BendSpacing(float width) =>
             Math.Min(Principles.ChannelPlanform.MeanderWavelength(width), LongestFollowingLength);
+
+        /// <summary>
+        /// How long the river has been moving, in the times it could have moved by its own width
+        /// (<see cref="Principles.ChannelPlanform.AgeInWidths"/>). Above 0 the bends grow for this long, whatever sinuosity they reach;
+        /// 0: until they have the sinuosity the nodes ask for.
+        /// </summary>
+        public float AgeInWidths { get; set; }
+
+        /// <summary>
+        /// The river above the line is the same river, bends and all: the flow comes in at the top with the speed excess it has where it
+        /// leaves the free stretch. Without it a straight inflow sends no new bends, and the ones there are pass out at the bottom.
+        /// </summary>
+        public bool RiverGoesOnUpstream { get; set; }
 
         public Settings Copy() => (Settings)MemberwiseClone();
 
@@ -196,7 +212,7 @@ public static class MeanderGrowth
     /// How much a high bank slows node <paramref name="i"/> on its way toward <paramref name="rate"/>'s outer side, from the ground at the
     /// bank it moves into, half a channel width away.
     /// </summary>
-    private static float HighBank(List<Node> line, int i, float rate, Func<Node, float, float, float> bankHeight)
+    private static float HighBank(List<Node> line, int i, float rate, Func<Node, float, float, float> bankHeight, WornGround worn)
     {
         Node nd = line[i], a = line[Math.Max(0, i - 1)], b = line[Math.Min(line.Count - 1, i + 1)];
         float tx = b.X - a.X, tz = b.Z - a.Z, tl = MathF.Sqrt(tx * tx + tz * tz);
@@ -204,7 +220,80 @@ public static class MeanderGrowth
             return 1f;
         // The channel moves against the left normal where the rate is positive (see the step in Grow).
         float reach = (rate > 0f ? -0.5f : 0.5f) * nd.Width / tl;
-        return (float)Principles.BankStress.HighBankRetreat(nd.Depth, bankHeight(nd, nd.X - tz * reach, nd.Z + tx * reach));
+        float x = nd.X - tz * reach, z = nd.Z + tx * reach;
+        return worn.At(x, z) ? 1f : (float)Principles.BankStress.HighBankRetreat(nd.Depth, bankHeight(nd, x, z));
+    }
+
+    /// <summary>
+    /// The ground the channel has taken away: it is valley floor from then on, so a river that comes back finds no high bank there. This
+    /// is how a winding river widens its valley. Kept finer than a map cell, because one passing bend shaves off less than a cell.
+    /// </summary>
+    private sealed class WornGround
+    {
+        private const int PerCell = 4;
+        /// <summary>Just over a square's diagonal, so the ground marked and the bank looked at never share a square.</summary>
+        private const float Inside = 1.5f / PerCell;
+        private readonly bool[] taken;
+        private readonly int sizeX, sizeZ;
+        private readonly float originX, originZ;
+
+        /// <summary>Covers the line and as far again as its longest side; a bank beyond that counts as never worn.</summary>
+        public WornGround(List<Node> line)
+        {
+            float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+            foreach (Node nd in line)
+            {
+                x0 = Math.Min(x0, nd.X);
+                z0 = Math.Min(z0, nd.Z);
+                x1 = Math.Max(x1, nd.X);
+                z1 = Math.Max(z1, nd.Z);
+            }
+            float around = 0.5f * Math.Max(x1 - x0, z1 - z0);
+            originX = x0 - around;
+            originZ = z0 - around;
+            sizeX = (int)((x1 - x0 + 2f * around) * PerCell) + 1;
+            sizeZ = (int)((z1 - z0 + 2f * around) * PerCell) + 1;
+            taken = new bool[sizeX * sizeZ];
+        }
+
+        private int Square(float x, float z)
+        {
+            int ix = (int)MathF.Floor((x - originX) * PerCell), iz = (int)MathF.Floor((z - originZ) * PerCell);
+            return ix < 0 || iz < 0 || ix >= sizeX || iz >= sizeZ ? -1 : iz * sizeX + ix;
+        }
+
+        public bool At(float x, float z)
+        {
+            int k = Square(x, z);
+            return k >= 0 && taken[k];
+        }
+
+        /// <summary>Marks the strip just inside each bank of the channel.</summary>
+        public void Take(List<Node> line)
+        {
+            float lx = 0f, lz = 0f, rx = 0f, rz = 0f;
+            for (int i = 0; i < line.Count; i++)
+            {
+                Node nd = line[i], a = line[Math.Max(0, i - 1)], b = line[Math.Min(line.Count - 1, i + 1)];
+                float tx = b.X - a.X, tz = b.Z - a.Z, tl = Math.Max(1e-6f, MathF.Sqrt(tx * tx + tz * tz));
+                float off = Math.Max(0f, 0.5f * nd.Width - Inside) / tl;
+                float lx1 = nd.X - tz * off, lz1 = nd.Z + tx * off, rx1 = nd.X + tz * off, rz1 = nd.Z - tx * off;
+                for (int k = 1; i > 0 && k <= PerCell; k++)
+                {
+                    float t = (float)k / PerCell;
+                    Mark(lx + (lx1 - lx) * t, lz + (lz1 - lz) * t);
+                    Mark(rx + (rx1 - rx) * t, rz + (rz1 - rz) * t);
+                }
+                (lx, lz, rx, rz) = (lx1, lz1, rx1, rz1);
+            }
+        }
+
+        private void Mark(float x, float z)
+        {
+            int k = Square(x, z);
+            if (k >= 0)
+                taken[k] = true;
+        }
     }
 
     /// <summary>Grows the line until it has the sinuosity its nodes ask for, or a safety stop. Ends stay where they are (their Free is 0).</summary>
@@ -227,10 +316,13 @@ public static class MeanderGrowth
             }
             target = Math.Max(1f, sum / Math.Max(1, counted));
         }
+        WornGround worn = bankHeight != null && line.Count > 0 ? new WornGround(line) : null;
+        float leaving = 0f, age = 0f, meanWidth = Math.Max(1f, line.Where(p.Counts).Select(nd => nd.Width).DefaultIfEmpty(1f).Average());
+        bool byAge = p.AgeInWidths > 0f;
         int step = 0;
         for (; step < p.MaxSteps && line.Count >= 5; step++)
         {
-            if (SinuosityOf(line, p) >= target)
+            if (byAge ? age >= p.AgeInWidths : SinuosityOf(line, p) >= target)
             {
                 result.ReachedTarget = true;
                 break;
@@ -238,10 +330,11 @@ public static class MeanderGrowth
             int n = line.Count;
             Node ends0 = line[0], ends1 = line[n - 1];
             float[] kappa = Curvature(line, p.CurvatureWidths);
+            worn?.Take(line);
             // The speed excess along the outer bank, followed downstream through the bends (nodes are one cell apart).
             var memory = new float[n];
             var rate = new float[n];
-            float carried = 0f, biggest = 1e-9f;
+            float carried = p.RiverGoesOnUpstream ? leaving : 0f, biggest = 1e-9f;
             for (int i = 0; i < n; i++)
             {
                 Node nd = line[i];
@@ -254,12 +347,18 @@ public static class MeanderGrowth
                 memory[i] = carried;
                 rate[i] = (float)Principles.ChannelPlanform.BankMigrationSpeed(nd.Erodibility, nd.Speed, memory[i]) * nd.Free;
                 if (bankHeight != null)
-                    rate[i] *= HighBank(line, i, rate[i], bankHeight);
+                    rate[i] *= HighBank(line, i, rate[i], bankHeight, worn);
                 if (p.Counts(nd))
                     biggest = Math.Max(biggest, MathF.Abs(rate[i]));
             }
+            // Where the river is last free to move: what the flow carries there is what it carries in at the top.
+            int free = n - 1;
+            while (free > 0 && line[free].Free < 1f)
+                free--;
+            leaving = memory[free];
             // Time is scaled so the fastest bank moves StepCells; the shape of growth is what the speeds decide.
             float dt = p.StepCells / biggest;
+            age += dt / meanWidth;
             var move = new (float x, float z)[n];
             for (int i = 0; i < n; i++)
             {
@@ -307,7 +406,8 @@ public static class MeanderGrowth
         result.Steps = step;
         result.Line = line;
         result.Sinuosity = SinuosityOf(line, p);
-        if (result.Sinuosity >= target)
+        result.AgeInWidths = age;
+        if (!byAge && result.Sinuosity >= target)
             result.ReachedTarget = true;
         return result;
     }

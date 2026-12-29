@@ -430,9 +430,14 @@ public static class LandscapeGenerator
             }
             float highestWithRiver = Mathf.Max(1e-6f, withRiver.Max());
             ChannelGeometry geometry = p.terrainChannels.Geometry;
+            MeanderSettings bends = p.terrainChannels.meander;
+            // The river has moved in its valley for as long as its sediment has gathered: the Holocene.
+            float AgeOf(float channel) => (float)Principles.ChannelPlanform.AgeInWidths(bends.floodplainErodibility,
+                Principles.FlowResistance.Speed(geometry.DepthOfMapWidth(channel), geometry.GradedSlopeOfMapWidth(channel, bends.manningN), bends.manningN),
+                p.terrainChannels.sediment.accumulationYears, geometry.RealWidthOfMapWidth(channel));
             band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK, SinuosityAt,
                 m => Mathf.Max(0f, withRiver[CellAt(m)]) / highestWithRiver * relief,
-                channel => geometry.Depth(Principles.HydraulicGeometry.DischargeForWidthFloat(channel, p.terrainChannels.widthPerSqrtDischarge)));
+                geometry.DepthOfMapWidth, AgeOf);
             Log.Message($"[LivingLandscapes] World river band: {band.ModelPieces.Count} courses, {widths}; {band.Growth}; headings at the meeting {band.MeetingHeadings}).");
         }
         // Where each region lies, kept for the dev overlay and the test exports; the generator does not read it.

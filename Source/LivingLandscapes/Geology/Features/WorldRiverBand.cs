@@ -172,9 +172,11 @@ public sealed class WorldRiverBand
     /// <param name="erodibility">Bank erodibility at a model position.</param>
     /// <param name="landHeight">Height (m) the land is expected to stand at a model position, regions included.</param>
     /// <param name="depth">Water depth (m) of a channel of a width (map cells).</param>
+    /// <param name="ageInWidths">The age of a river of a width (map cells), in the times it could have moved by its own width.</param>
     /// <param name="sinuosity">The sinuosity a channel of a width (map cells) asks for at a model position.</param>
     public void Grow(ModelGrid grid, bool holdMeeting, MeanderSettings meander, System.Func<Vector2, float> erodibility,
-        System.Func<Vector2, float, float> sinuosity, System.Func<Vector2, float> landHeight, System.Func<float, float> depth)
+        System.Func<Vector2, float, float> sinuosity, System.Func<Vector2, float> landHeight, System.Func<float, float> depth,
+        System.Func<float, float> ageInWidths)
     {
         if (BentExitLeg == null)
             return;
@@ -190,9 +192,9 @@ public sealed class WorldRiverBand
             {
                 Erodibility = q => erodibility(grid.ToModel(q)), Sinuosity = (q, w) => sinuosity(grid.ToModel(q), w),
                 Seed = x => (float)perlin.GetValue(x, 0.0, 0.0), SeedWidths = meander.seedWidths, Growth = meander.growth,
-                LandHeight = q => landHeight(grid.ToModel(q)), Depth = depth,
+                LandHeight = q => landHeight(grid.ToModel(q)), Depth = depth, AgeInWidths = ageInWidths,
             }, out split, out MeanderGrowth.Result result);
-            log.Add($"{result.Sinuosity:F2} in {result.Steps} steps{(result.ReachedTarget ? "" : " (stopped)")}, {result.Cutoffs.Count} cutoffs");
+            log.Add($"{result.Sinuosity:F2} in {result.Steps} steps, age {result.AgeInWidths:F0} widths{(result.ReachedTarget ? "" : " (stopped)")}, {result.Cutoffs.Count} cutoffs");
             return grown;
         }
 
