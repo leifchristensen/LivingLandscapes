@@ -78,6 +78,12 @@ public class FeatureAnchor
 
     /// <summary>Relative chance among the plains features that fit (<see cref="AnchorKind.PlainsChoice"/>).</summary>
     public float weight = 1f;
+
+    /// <summary>
+    /// How a river mouth without the world map's River Delta mark is drawn for the type (<see cref="AnchorKind.RiverMouth"/>, a
+    /// tracked rule, issue 455). None: only marked tiles get it.
+    /// </summary>
+    public RiverMouthOdds mouthOdds;
 }
 
 /// <summary>

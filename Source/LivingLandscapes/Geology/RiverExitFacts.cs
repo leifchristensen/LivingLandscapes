@@ -35,6 +35,7 @@ public static class RiverExitFacts
                 Heading = Find.WorldGrid.GetHeadingFromTo(map.Tile, link.neighbor),
                 RiverDist = other.riverDist,
                 Water = other.WaterCovered,
+                Sea = RiverMouthOdds.IsSea(other),
             });
         }
         return RiverExitRule.TryExpected(links, delta, coastal, out sea, out heading);

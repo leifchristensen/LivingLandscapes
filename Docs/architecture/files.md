@@ -196,6 +196,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/Features/FeatureTypeDef.cs` | 1-world-and-plan | `H5` | XML definition of a feature type: anchor, placement, stage, contributions |
 | `Source/LivingLandscapes/Geology/Features/PlannedRegions.cs` | 1-world-and-plan | `H5` | Numbered table of a map's feature regions, handed to layers |
 | `Source/LivingLandscapes/Geology/Features/RegionExpectationMath.cs` | 1-world-and-plan | `H5` | Where a cell lies relative to a feature region, for reports |
+| `Source/LivingLandscapes/Geology/Features/RiverMouthOdds.cs` | 1-world-and-plan | `H5` | Draws whether a river mouth without the river-delta trait gets a delta region, from published odds |
 | `Source/LivingLandscapes/Geology/Features/TimeWindow.cs` | 1-world-and-plan | `H5` | When during the erosion run a feature contribution acts |
 | `Source/LivingLandscapes/Geology/Features/ValleyWidth.cs` | 1-world-and-plan | `RW5` | Width of a world river's valley from land ruggedness and river size |
 | `Source/LivingLandscapes/Geology/Features/WorldRiverBand.cs` | 1-world-and-plan | `RW5` | World river's valley corridor on the model grid, before ground exists |

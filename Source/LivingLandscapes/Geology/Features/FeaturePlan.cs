@@ -235,11 +235,14 @@ public class FeaturePlan
     private void LayRiverMouth(FeatureTypeDef type, WorldContext world, Map map, GeologyGenerationExtension p)
     {
         int sizeX = map.Size.x, sizeZ = map.Size.z;
-        if (!RiverExitFacts.TryExpected(map, out bool endsInSea, out _, out _, out _, out _) || !endsInSea)
+        if (!RiverExitFacts.TryExpected(map, out _, out _, out bool coastal, out bool marked, out List<RiverExitRule.Link> links)
+            || !RiverExitRule.ReachesSea(links, marked, coastal))
         {
             Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the world's facts send the river on to another tile, not into the sea.");
             return;
         }
+        if (!marked && !DrawnByOdds(type, world, map, p))
+            return;
         if (!Coastline.TryOffshore(map, out System.Func<float, float, float> offshore))
         {
             Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the tile has no coast to find the shore on.");
@@ -322,6 +325,28 @@ public class FeaturePlan
         regions.Add(delta);
         Log.Message(System.FormattableString.Invariant(
             $"[LivingLandscapes] Delta region: apex {apexDistance * sizeX:F0} cells up the river from the shore, {(!byWidths ? "where it enters the map" : type.shape.lengthInRiverWidths * riverWidthCells > ceilingCells ? $"the ceiling on lengths that follow river width ({type.shape.lengthInRiverWidths:0.#} widths of the river's drawn {riverWidthCells:0.#} cells would be {type.shape.lengthInRiverWidths * riverWidthCells:F0})" : $"{type.shape.lengthInRiverWidths:0.#} widths of the river's drawn {riverWidthCells:0.#} cells")} (map entry at {entryDistance * sizeX:F0}); lobes reach {type.shape.lobeReach:0.##} times the apex's distance to the shore; {givingWay.Count} regions give way inside it. Backwater law (reported, not used): river depth {depth:F2} m, world slope {world.RegionalGradient:0.00000}, backwater length {backwater / 1000f:F1} km, apex at {nodeFraction:F2} of it = {lawApex * sizeX:F0} cells."));
+    }
+
+    /// <summary>
+    /// Whether a mouth without the world map's River Delta mark gets the type: drawn once from the world seed against the published
+    /// chance for this river and this mouth's waves (owner 2026-12-29; a tracked rule, issue 455, <see cref="RiverMouthOdds"/>).
+    /// </summary>
+    private static bool DrawnByOdds(FeatureTypeDef type, WorldContext world, Map map, GeologyGenerationExtension p)
+    {
+        RiverMouthOdds odds = type.anchor.mouthOdds;
+        if (odds == null || !odds.TryWaveHeight(map.Tile, p.tileSpacingMetres, out float waves))
+        {
+            Log.Message($"[LivingLandscapes] Feature {type.defName} is not formed on this map: the tile has no River Delta mark, and {(odds == null ? "the type is for marked tiles only" : "no sea lies beside it")}.");
+            return false;
+        }
+        ChannelGeometry geometry = p.terrainChannels.Geometry;
+        float drawnWidth = p.WorldRiverWidth().Evaluate(world.RiverExitWidth), realWidth = geometry.RealWidthOfMapWidth(drawnWidth);
+        float chance = odds.Chance(realWidth, geometry.GradedSlopeOfMapWidth(drawnWidth, Principles.FlowResistance.DefaultManningN), waves, p.terrainChannels.sediment);
+        float draw = RiverMouthOdds.Draw(map.Tile, type);
+        bool formed = draw < chance;
+        Log.Message(System.FormattableString.Invariant(
+            $"[LivingLandscapes] Feature {type.defName} {(formed ? "is formed" : "is not formed")} at this river mouth without the River Delta mark: chance {chance:F2} (river {realWidth:F0} m wide, waves {waves:F2} m), drawn {draw:F2}."));
+        return formed;
     }
 
     /// <summary>

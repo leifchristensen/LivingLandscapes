@@ -20,6 +20,9 @@ public static class RiverExitRule
 
         /// <summary>The neighbour is sea or lake.</summary>
         public bool Water;
+
+        /// <summary>The neighbour is sea, frozen or open (not a lake). Read by <see cref="ReachesSea"/> only.</summary>
+        public bool Sea;
     }
 
     /// <summary>
@@ -41,13 +44,7 @@ public static class RiverExitRule
             sea = true;
             return true;
         }
-        int down = -1;
-        for (int i = 0; i < links.Count; i++)
-        {
-            if (down < 0 || (links[i].Water && !links[down].Water)
-                || (links[i].Water == links[down].Water && links[i].RiverDist <= links[down].RiverDist))
-                down = i;
-        }
+        int down = Downstream(links);
         if (!links[down].Water && links.Count == 1 && coastal)
         {
             sea = true;
@@ -55,5 +52,26 @@ public static class RiverExitRule
         }
         heading = links[down].Heading;
         return true;
+    }
+
+    /// <summary>
+    /// Whether the tile's world river reaches the sea here: it ends in the sea on this tile (<see cref="TryExpected"/>), or its way
+    /// out is a link into a sea tile. <see cref="TryExpected"/> gives the second as that link's side of the map, which does not
+    /// say that the sea lies there.
+    /// </summary>
+    public static bool ReachesSea(IReadOnlyList<Link> links, bool deltaFeature, bool coastal) =>
+        TryExpected(links, deltaFeature, coastal, out bool sea, out _) && (sea || links[Downstream(links)].Sea);
+
+    /// <summary>The link the river leaves by: one to water before one to land, then the one nearest the river's mouth.</summary>
+    private static int Downstream(IReadOnlyList<Link> links)
+    {
+        int down = -1;
+        for (int i = 0; i < links.Count; i++)
+        {
+            if (down < 0 || (links[i].Water && !links[down].Water)
+                || (links[i].Water == links[down].Water && links[i].RiverDist <= links[down].RiverDist))
+                down = i;
+        }
+        return down;
     }
 }

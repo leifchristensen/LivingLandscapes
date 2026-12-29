@@ -155,7 +155,16 @@
     <stage>1</stage>
     <label>delta</label>
     <debugColor>(1.0, 0.55, 0.0)</debugColor>
-    <anchor><kind>RiverMouth</kind></anchor>
+    <anchor>
+      <kind>RiverMouth</kind>
+      <!-- River mouths without the world map's River Delta mark are drawn against a published chance (owner 2026-12-29, a tracked rule, issue 455). -->
+      <mouthOdds>
+        <windSpeed>7</windSpeed>
+        <tidalRange>1</tidalRange>
+        <directions>24</directions>
+        <farthestTiles>50</farthestTiles>
+      </mouthOdds>
+    </anchor>
     <shape>
       <kind>Area</kind>
       <placement>RiverMouth</placement>
