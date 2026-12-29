@@ -72,6 +72,42 @@ public class GrainLoadsTests
         return s;
     }
 
+    /// <summary>
+    /// Load with no room upstream arrives at a cell and takes capacity from the sizes the walk sent on: of all the load in the water a
+    /// finer size never settles at a larger share than a coarser one did (coarse first), whatever was carried in.
+    /// </summary>
+    [Theory]
+    [InlineData(50f, 0f, 200f)]
+    [InlineData(0f, 100f, 400f)]
+    [InlineData(20f, 5f, 1000f)]
+    public void LoadCarriedIn_SettlesCoarseFirst(float gravel, float sand, float fines)
+    {
+        SedimentSettings p = Classes();
+        var river = new Channel(endsInBaseLevel: false);
+        GrainLoads grains = river.Grains(p);
+        river.Deposits(p, grains, out _, out _, out _, out _, out _, out _);
+        float[] carried = { gravel, sand, fines }, settles = new float[3];
+        int settled = 0;
+        foreach (int c in river.Cells)
+        {
+            Assert.True(grains.DropAgain(c, carried, settles));
+            float least = 1f;
+            for (int k = 0; k < 3; k++)
+            {
+                float load = grains.DropLoad[k][c] + carried[k];
+                float share = load > 0f ? (grains.Deposit[k][c] + settles[k]) / load : least;
+                Assert.InRange(settles[k], 0f, carried[k]);
+                if (settles[k] > 0f)
+                {
+                    settled++;
+                    Assert.True(share <= least * 1.0001f, $"cell {c}, size {k}: {share} against {least}");
+                }
+                least = Mathf.Min(least, share);
+            }
+        }
+        Assert.True(settled > 0);
+    }
+
     /// <summary>Mean cell position along the channel of a class's deposit.</summary>
     private static float MeanPosition(float[] deposit)
     {

@@ -410,7 +410,8 @@ public sealed class GrainLoads
     /// there plus the carried load, against the same capacity, and each class settles what that adds to its drop, at most what it
     /// carried. A competent reach with spare capacity carries the bypassed load on as it carries its own; only the excess settles.
     /// Modelling choice: the walk's own load is not re-deposited (where the extra load takes capacity from another class, that class
-    /// keeps what the walk laid), so the bypass never changes the walk's deposit. Returns false, leaving <paramref name="settles"/>
+    /// keeps what the walk laid), so the bypass never changes the walk's deposit; the finer sizes then settle no faster than it did
+    /// (coarse first). Returns false, leaving <paramref name="settles"/>
     /// alone, where the walk did not visit <paramref name="c"/>.
     /// </summary>
     internal bool DropAgain(int c, float[] carried, float[] settles)
@@ -423,8 +424,15 @@ public sealed class GrainLoads
         for (int i = 0; i < k; i++)
             againLoad[i] = DropLoad[i][c] + carried[i];
         DropAt(c, againLoad, DropCapacity[c], DropSlowShare[c], DropSlowCap[c], DropStep[c], Slope[c], DropStill[c], DropThreshold[c], againDrop);
+        // Coarse first (owner 2026-12-22): where the carried load takes capacity from a coarser size the walk has already sent on, that
+        // size does not settle here, so of the whole load in the water a finer size settles at no larger share than the coarser did.
+        float share = 1f;
         for (int i = 0; i < k; i++)
-            settles[i] = Mathf.Clamp(againDrop[i] - Deposit[i][c], 0f, carried[i]);
+        {
+            float most = Mathf.Min(carried[i], share * againLoad[i] - Deposit[i][c]);
+            settles[i] = Mathf.Max(0f, Mathf.Min(againDrop[i] - Deposit[i][c], most));
+            share = Principles.SedimentTransport.CoarseFirstShareFloat(share, Deposit[i][c] + settles[i], againLoad[i]);
+        }
         return true;
     }
 

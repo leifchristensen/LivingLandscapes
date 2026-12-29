@@ -46,10 +46,12 @@ public static class Confluences
     /// channel. <paramref name="excluded"/> marks cells at base level (the sea, lakes): junctions there have no zones, and the
     /// zones stop where they reach it or the map's edge. From <paramref name="push"/> (S5, <see cref="Hydraulics.JoinPush"/>) a junction's strength is f = |push| / Q, the tributaries' share times sin(theta): the
     /// cross momentum the stem cannot absorb. It tilts the stem (Impact), slows the water in the zone to u (1 - f) so the load
-    /// settles, and its direction is the zone's side.
+    /// settles, and its direction is the zone's side. A side river that divides just before the bank and comes in by several cells
+    /// at one place is one river there: its arms' water counts together (issue #439).
     /// </summary>
     public static ConfluenceZones Find(List<int> cells, int[] receiver, int[] main, float[] discharge, float[] width,
-        bool[] excluded, int sizeX, ConfluenceSettings p, Vector2[] push, ChannelGeometry geometry, float dischargeScale)
+        bool[] excluded, int sizeX, ConfluenceSettings p, Vector2[] push, ChannelGeometry geometry, float dischargeScale,
+        int[] secondary = null, float[] secondaryShare = null)
     {
         int n = receiver.Length;
         var zones = new ConfluenceZones
@@ -62,13 +64,28 @@ public static class Confluences
         };
         for (int i = 0; i < n; i++)
             zones.Scour[i] = 1f;
+        int[] river = RiverOf(cells, main, discharge, secondary, secondaryShare);
+        // The water each side river brings to a cell over all its arms, and its largest arm there, which stands for it.
+        var arms = new Dictionary<(int, int), (float water, int largest)>();
+        foreach (int c in cells)
+        {
+            int r = receiver[c];
+            if (r < 0 || main[r] < 0 || main[r] == c)
+                continue;
+            arms.TryGetValue((r, river[c]), out (float water, int largest) sum);
+            bool first = sum.water <= 0f;
+            arms[(r, river[c])] = (sum.water + discharge[c], first || discharge[c] > discharge[sum.largest] ? c : sum.largest);
+        }
         foreach (int c in cells)
         {
             int r = receiver[c];
             if (r < 0 || main[r] < 0 || main[r] == c || (excluded != null && excluded[r]))
                 continue;
+            (float sideWater, int largestArm) = arms[(r, river[c])];
+            if (largestArm != c)
+                continue;
             int m = main[r];
-            float q1 = discharge[m], q2 = discharge[c];
+            float q1 = discharge[m], q2 = sideWater;
             if (q1 + q2 <= 0f)
                 continue;
             float share = q2 / (q1 + q2);
@@ -146,6 +163,36 @@ public static class Confluences
         float momentum = Principles.ConfluenceHydraulics.MomentumRatioFloat(geometry.RealWidth(sideQ), sideDepth, Speed(sideQ, sideDepth),
             geometry.RealWidth(mainQ), mainDepth, Speed(mainQ, mainDepth));
         return Principles.ConfluenceHydraulics.ScourHoleDepthFloat(ratio, momentum, mainDepth, sideDepth);
+    }
+
+    /// <summary>
+    /// The river each channel cell's water belongs to, named by the cell at its head: up the largest inflow from cell to cell, over
+    /// a division to the river that divided. Two arms of one river have the same name.
+    /// </summary>
+    internal static int[] RiverOf(List<int> cells, int[] main, float[] discharge, int[] secondary, float[] secondaryShare)
+    {
+        var river = new int[main.Length];
+        var from = new int[main.Length];
+        var brought = new float[main.Length];
+        for (int i = 0; i < main.Length; i++)
+        {
+            river[i] = i;
+            from[i] = main[i];
+            brought[i] = main[i] >= 0 ? discharge[main[i]] : 0f;
+        }
+        // Donors come before receivers, so a cell's own name is final when it is passed on.
+        foreach (int c in cells)
+        {
+            if (from[c] >= 0)
+                river[c] = river[from[c]];
+            int second = secondary != null && secondaryShare != null ? secondary[c] : -1;
+            if (second >= 0 && discharge[c] * secondaryShare[c] > brought[second])
+            {
+                from[second] = c;
+                brought[second] = discharge[c] * secondaryShare[c];
+            }
+        }
+        return river;
     }
 
     /// <summary>

@@ -465,7 +465,8 @@ public static partial class TerrainChannels
         var depthBeforeScour = (float[])depth.Clone();
         bool[] stillBefore = StillWater(standing, height, depthBeforeScour, bodies);
         JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _, bodies?.Bound);
-        ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillBefore, sizeX, p.confluences, push, p.Geometry, dischargeScale);
+        ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillBefore, sizeX, p.confluences, push, p.Geometry, dischargeScale,
+            secondary, secondaryShare);
         // The hole is a water depth of its own, worked out from the real rivers flowing in: the deeper of it and the channel holds,
         // so it never multiplies what else made the channel deep there (issue #447).
         foreach (int c in cells)
