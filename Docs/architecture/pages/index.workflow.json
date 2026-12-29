@@ -510,8 +510,8 @@
    "label": "Ground height",
    "sublabel": "H10 H11",
    "tag": "2 boxes",
-   "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. H10 Ground cut and built: The same height array, now with river beds, cut banks, grown bends, river-laid deposits and bars. H11 Landform layer: The landform layer: ground height in metres per cell, saved with the map; the height every later page starts from.",
-   "detail": "Boxes on the detail page:\n- H10 Ground cut and built: The same height array, now with river beds, cut banks, grown bends, river-laid deposits and bars.\n- H11 Landform layer: The landform layer: ground height in metres per cell, saved with the map; the height every later page starts from.",
+   "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. H10 Ground cut and built: The same height array, now with river beds, cut banks, grown bends, and river-laid deposits. H11 Landform layer: The landform layer: ground height in metres per cell, saved with the map; the height every later page starts from.",
+   "detail": "Boxes on the detail page:\n- H10 Ground cut and built: The same height array, now with river beds, cut banks, grown bends, and river-laid deposits.\n- H11 Landform layer: The landform layer: ground height in metres per cell, saved with the map; the height every later page starts from.",
    "width": 165,
    "drilldowns": [
     {
