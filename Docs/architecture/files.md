@@ -255,7 +255,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/TerrainChannels.Drain.cs` | 2-model-and-rivers | `R10` | River step stage 1: hollow fill, receivers, inflow from beyond the map |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Feedback.cs` | 2-model-and-rivers | `S10` | River step feedback: deposits raise the ground between routing rounds |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Impact.cs` | 2-model-and-rivers | `H10` | River step impact: water deflects or erodes the bank it hits |
-| `Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs` | 2-model-and-rivers | `H10` | River step carving: channels cut into ground, spring pools, bars |
+| `Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs` | 2-model-and-rivers | `H10` | River step carving: channels cut into ground, spring pools |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Report.cs` | 2-model-and-rivers | `R10` | Log measures of the world river's network, branches and deltas |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Route.cs` | 2-model-and-rivers | `R10` | River step stage 2: how much water each cell carries |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Shape.cs` | 2-model-and-rivers | `R10` | River step stage 3: channel width, depth and valley floor |
