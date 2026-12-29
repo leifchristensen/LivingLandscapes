@@ -18,8 +18,8 @@ namespace LivingLandscapes.Geology;
 /// crosses a hollow deeper than itself the lake model fills the hollow instead.
 ///
 /// The work is split by stage into partial files: Drain (where water enters and runs), Route (how much each cell
-/// carries), Shape (width, depth, regimes), Impact (deflect or erode), Trace (channel plans), Paint (carving, springs,
-/// bars) and Report (log measures). <see cref="Build"/> runs them in order and logs the result: the routing and shaping in
+/// carries), Shape (width, depth, regimes), Impact (deflect or erode), Trace (channel plans), Paint (carving,
+/// springs) and Report (log measures). <see cref="Build"/> runs them in order and logs the result: the routing and shaping in
 /// rounds, two more than the rounds that lay sediment (five by default). From the second round on each river is one
 /// level body of water across its width (<see cref="RiverBodies"/>), and its water is routed on the widths it is drawn with.
 /// </summary>
@@ -378,7 +378,7 @@ public static partial class TerrainChannels
             int pr = receiver[pc];
             Log.Message($"[LivingLandscapes] PROBE ({probe}): height {height[pc] - seaLevel:F2} above the sea, filled {filled[pc] - seaLevel:F2}, sea {sea?[pc]}, outlet {isOutlet(pc)}, discharge {discharge[pc]:F0}, width {width[pc]:F1}; receiver {(pr < 0 ? "none" : $"({pr % sizeX},{pr / sizeX}) height {height[pr] - seaLevel:F2} sea {sea?[pr]} outlet {isOutlet(pr)} width {width[pr]:F1}")}");
         }
-        // Stage 5, channel plans (TerrainChannels.Trace.cs); stage 6, carving, springs and bars (TerrainChannels.Paint.cs),
+        // Stage 5, channel plans (TerrainChannels.Trace.cs); stage 6, carving and springs (TerrainChannels.Paint.cs),
         // with the sediment budget (Sediment) in between.
         // Junctions (Confluences, #20): where a tributary joins, the flow slows on its side and the scour hole deepens the bed.
         // Junctions in still water (the sea, lakes) have none.
@@ -415,8 +415,7 @@ public static partial class TerrainChannels
         for (int i = 0; i < n; i++)
             baseLevel[i] = system.Still[i] || stillBefore[i];
         system.CountedStanding = baseLevel;
-        // The sediment budget: in-channel deposits make bars (also below confluences, where a tributary brings more than the
-        // joined flow can carry), and the floodplain fields.
+        // The finished network's sediment walk, for the junction check and the reports. It lays nothing.
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX);
         grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
