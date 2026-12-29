@@ -1544,6 +1544,94 @@ internal static class RockMechanics
 }
 
 /// <summary>
+/// How often a river tops its banks and how high its floods build them (issue #447).
+/// </summary>
+internal static class Floods
+{
+    /// <summary>
+    /// Discharge of the flood met once in 100 years over the flood that fills the channel. From the regional curves of 40 gauged
+    /// rivers in Ohio (Sherwood and Huitger 2005, USGS SIR 2005-5153, table 11): Q2 = 3.58 A^1.072 and Q100 = 32.6 A^0.898 (ft3/s; A the
+    /// bankfull section in ft2, 12 to 2,527 there), with the flood growing as the logarithm of its return time between them and down
+    /// to the bankfull flood. Small streams flood many times their bankfull flow, great rivers less than twice. One humid region:
+    /// dry climates flood more steeply.
+    /// </summary>
+    /// <param name="bankfullArea">Bankfull cross-section (m2).</param>
+    /// <param name="bankfullYears">Return time of the flood that fills the channel (years, about 1.5).</param>
+    public static double HundredYearGrowth(double bankfullArea, double bankfullYears)
+    {
+        double a = Math.Max(bankfullArea, 1e-3) * 10.7639;
+        double q2 = 3.58 * Math.Pow(a, 1.072), q100 = 32.6 * Math.Pow(a, 0.898);
+        double perLog = (q100 - q2) / Math.Log(100.0 / 2.0);
+        double full = q2 - perLog * Math.Log(2.0 / bankfullYears);
+        return full > 0 && perLog > 0 ? q100 / full : 1;
+    }
+
+    /// <summary>
+    /// Metres the flood level rises for each e-fold a flood is rarer. A flood fills the channel to y = h / d above its bank and runs over
+    /// the plain h deep (Manning, wide sections, one slope): Q / Qbf = (1 + y)^(5/3) + plain y^(5/3). Solved for the 100-year flood;
+    /// the level is taken as growing evenly with the logarithm of the return time.
+    /// </summary>
+    /// <param name="depth">d: bankfull depth (m).</param>
+    /// <param name="bankfullArea">Bankfull cross-section (m2).</param>
+    /// <param name="plain">Width of the plain over the channel's, times the channel's roughness over the plain's (0: no plain).</param>
+    /// <param name="bankfullYears">Return time of the flood that fills the channel (years).</param>
+    public static double StageRise(double depth, double bankfullArea, double plain, double bankfullYears)
+    {
+        double growth = HundredYearGrowth(bankfullArea, bankfullYears);
+        if (depth <= 0 || growth <= 1)
+            return 0;
+        double low = 0, high = Math.Pow(growth, 0.6) - 1;
+        for (int i = 0; i < 40; i++)
+        {
+            double y = 0.5 * (low + high);
+            if (Math.Pow(1 + y, 5.0 / 3.0) + Math.Max(plain, 0) * Math.Pow(y, 5.0 / 3.0) > growth) high = y;
+            else low = y;
+        }
+        return depth * 0.5 * (low + high) / Math.Log(100.0 / bankfullYears);
+    }
+
+    /// <summary>
+    /// Height floods have built a bank to above the river's full level: each flood that tops it lays about as much, and the higher it stands
+    /// the fewer do (Moody and Troutman 2000, abstract read; Wolman and Leopold 1957). Floods a year above z are N0 e^(-z/s), so
+    /// dz/dt = a N0 e^(-z/s) and z = s ln(1 + a N0 t / s). Derived; real plains stay lower where a river moves over them.
+    /// </summary>
+    /// <param name="perFlood">a: what one flood lays (m).</param>
+    /// <param name="floodsPerYear">N0: floods a year that fill the channel.</param>
+    /// <param name="years">t: age of the bank.</param>
+    /// <param name="stageRise">s: from <see cref="StageRise"/> (m).</param>
+    public static double BankHeight(double perFlood, double floodsPerYear, double years, double stageRise) =>
+        stageRise <= 0 || perFlood <= 0 ? 0 : stageRise * Math.Log(1 + perFlood * floodsPerYear * years / stageRise);
+
+    /// <summary>
+    /// Distance over which a grain settles out of water running over a plain (m): L = v h / w, so the load thins as e^(-x/L).
+    /// </summary>
+    /// <param name="speed">v: speed of the water away from the bank (m/s).</param>
+    /// <param name="waterDepth">h: depth of the water over the plain (m).</param>
+    /// <param name="fallVelocity">w: the grain's fall velocity (m/s).</param>
+    public static double SettlingDistance(double speed, double waterDepth, double fallVelocity) =>
+        fallVelocity <= 0 ? double.PositiveInfinity : Math.Max(speed, 0) * Math.Max(waterDepth, 0) / fallVelocity;
+
+    /// <summary>
+    /// One point of a sheet of flood water, from the four beside it. A grain stirred out over the plain while it settles lies as
+    /// L^2 lap(C) = C (Pizzuto 1987), which beside a straight bank thins as e^(-x/L); on a grid C = sum / (n + 1/L^2). What does not
+    /// settle (L infinite), the level of slow shallow water included (a diffusion wave at rest), lies as lap(C) = 0: the mean of its neighbours.
+    /// </summary>
+    /// <param name="sumBeside">Sum of the values at the neighbours the water reaches, a grain's each by <see cref="ReachesFloat"/>.</param>
+    /// <param name="beside">n: how many those are (ground above the flood is a wall and is left out), weighed the same way.</param>
+    /// <param name="settlingDistance">L: from <see cref="SettlingDistance"/> (cells).</param>
+    public static float SheetPointFloat(float sumBeside, float beside, float settlingDistance) =>
+        beside <= 0f || settlingDistance <= 0f ? 0f : sumBeside / (beside + 1f / (settlingDistance * settlingDistance));
+
+    /// <summary>
+    /// How freely grains stirred out over a flooded plain get from one point to the next: fully across the current and down it, and
+    /// not at all straight against it (sediment moves with the water). Between those the part of the way against the current is lost.
+    /// Simplified: eddies do mix a little upstream, over a distance the current keeps short.
+    /// </summary>
+    /// <param name="alongCurrent">Cosine of the angle between the way and the current (-1 straight against it, 1 with it).</param>
+    public static float ReachesFloat(float alongCurrent) => Math.Max(0f, Math.Min(1f, 1f + alongCurrent));
+}
+
+/// <summary>
 /// Slope stability and scarps (P26; Canny 1986 for the tracing). Loose material rests at its angle of repose (about 30 to 35
 /// degrees for rubble) and slides when steeper. Stepped ground (a cliff or scarp) runs along a bed while it stays steep, and a
 /// scarp stands only when its steep length is long enough; it ends where the ground eases, the natural way up.

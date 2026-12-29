@@ -502,6 +502,7 @@ public static partial class TerrainChannels
         system.CountedStanding = baseLevel;
         // The finished network's sediment walk, for the junction check and the reports. It lays nothing.
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX);
+        grains.RealWidth = c => p.Geometry.RealWidth(discharge[c] * dischargeScale);
         grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,
