@@ -224,7 +224,7 @@ public class FeaturePlan
     }
 
     /// <summary>
-    /// A delta (issue #274): the low ground the world river opens onto, from its apex to the coast, as far as the lobes the
+    /// A delta (issue #274), on every tile with the River Delta mark and on other river mouths by a draw (<see cref="DrawnByOdds"/>): the low ground the world river opens onto, from its apex to the coast, as far as the lobes the
     /// river lays from its apex reach (<see cref="DeltaRegionMath.LobeReach"/>). The apex lies the type's number of river widths
     /// up the river from the shore (owner, 2026-12-25; a tracked rule, <see cref="FeatureShape.lengthInRiverWidths"/>), and no
     /// farther than where the river enters the map. The region is kept on land and
@@ -345,7 +345,7 @@ public class FeaturePlan
         float draw = RiverMouthOdds.Draw(map.Tile, type);
         bool formed = draw < chance;
         Log.Message(System.FormattableString.Invariant(
-            $"[LivingLandscapes] Feature {type.defName} {(formed ? "is formed" : "is not formed")} at this river mouth without the River Delta mark: chance {chance:F2} (river {realWidth:F0} m wide, waves {waves:F2} m), drawn {draw:F2}."));
+            $"[LivingLandscapes] Feature {type.defName} {(formed ? "is drawn" : "is not drawn")} at this river mouth without the River Delta mark: chance {chance:F2} (river {realWidth:F0} m wide, waves {waves:F2} m), drawn {draw:F2}."));
         return formed;
     }
 

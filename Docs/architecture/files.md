@@ -236,7 +236,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/RiverBed.cs` | 2-model-and-rivers | `RW7` | Forced course of a world river; which channel lies in which river's water, and the hand-over at the bank (also R10, RW10) |
 | `Source/LivingLandscapes/Geology/RiverCourse.cs` | 1-world-and-plan | `RW4` | World river's painted width and polyline reduction to segments |
 | `Source/LivingLandscapes/Geology/RiverEntryRules.cs` | 2-model-and-rivers | `RW10` | Where rivers enter the map and whether tributaries join the exit river |
-| `Source/LivingLandscapes/Geology/RiverExitFacts.cs` | 1-world-and-plan | `RW4` | Raw world facts (coast, the river-delta trait, river links) and the yardstick's answer on whether the river ends in the sea; read by the delta region and by the map check |
+| `Source/LivingLandscapes/Geology/RiverExitFacts.cs` | 1-world-and-plan | `RW4` | Raw world facts (coast, the river-delta trait, river links, which of them lead into the sea) and the yardstick's answer on where the river leaves; read by the delta region and by the map check |
 | `Source/LivingLandscapes/Geology/RiverExitRule.cs` | 2-model-and-rivers | `RW10` | Yardstick for where the world river should leave; read by the map checks and, through RiverExitFacts, by the delta region |
 | `Source/LivingLandscapes/Geology/RiverNetwork.cs` | 2-model-and-rivers | `R7` | Landscape model's channel network settings and channel courses |
 | `Source/LivingLandscapes/Geology/RiverSystem.cs` | 2-model-and-rivers | `R11` | River step's result: channels, water level, flow, deposits, handed on |

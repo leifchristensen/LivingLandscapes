@@ -30,8 +30,9 @@ public class RiverMouthOdds
     public static bool IsSea(Tile tile) => tile.PrimaryBiome == BiomeDefOf.Ocean || tile.PrimaryBiome == BiomeDefOf.SeaIce;
 
     /// <summary>
-    /// Mean wave height (m) at a mouth on <paramref name="tile"/>: the waves of each direction from its open water, their energy
-    /// (height squared) averaged over all directions, land counting as none. False where no neighbour is sea.
+    /// Wave height (m) at a mouth on <paramref name="tile"/>: the waves of each direction from its open water, their energy
+    /// (height squared) averaged over all directions, land and ice counting as none: the wind
+    /// blows equally from every side (part of the tracked rule, issue 455). 0 on a frozen coast. False where no neighbour is sea.
     /// </summary>
     public bool TryWaveHeight(PlanetTile tile, float tileSpacingMetres, out float height)
     {
@@ -57,7 +58,7 @@ public class RiverMouthOdds
         return true;
     }
 
-    /// <summary>How many sea tiles lie one after another from <paramref name="from"/> along the great circle leaving it in direction <paramref name="ahead"/>.</summary>
+    /// <summary>How many tiles of open sea (land, a lake and sea ice end it: the wind raises no waves on ice) lie one after another from <paramref name="from"/> along the great circle leaving it in direction <paramref name="ahead"/>.</summary>
     private int OpenTiles(WorldGrid grid, PlanetTile from, Vector3 up, Vector3 ahead, float step)
     {
         var around = new List<PlanetTile>();
@@ -76,7 +77,7 @@ public class RiverMouthOdds
                 nearest = close;
                 here = n;
             }
-            if (!IsSea(grid[here]))
+            if (grid[here].PrimaryBiome != BiomeDefOf.Ocean)
                 return k - 1;
         }
         return farthestTiles;
@@ -89,11 +90,7 @@ public class RiverMouthOdds
     public float Chance(float realWidth, float slope, float waveHeight, SedimentSettings p)
     {
         double water = Principles.HydraulicGeometry.RealDischargeForWidth(realWidth);
-        double units = Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, water * p.dischargePerCubicMetre, slope, p.entryGrade);
-        // One second of a budget unit as solids without pores on one square metre: m^3 of solids per second.
-        double solids = units * Principles.SedimentBudget.MetresPerBudgetUnit(p.transportEfficiency, 1.0, 1.0 / Principles.SedimentBudget.SecondsPerYear,
-            p.capacityPerPower, p.dischargePerCubicMetre, 0.0, 1.0);
-        return (float)Principles.MouthAndShore.DeltaChance(water, solids, waveHeight, tidalRange);
+        return (float)Principles.MouthAndShore.DeltaChance(water, DeltaRegionMath.SolidsPerSecond(water, slope, p), waveHeight, tidalRange);
     }
 
     /// <summary>One draw between 0 and 1 for this tile and type, always the same in the same world. Takes nothing from other draws.</summary>

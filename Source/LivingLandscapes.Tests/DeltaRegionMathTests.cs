@@ -11,6 +11,11 @@ namespace LivingLandscapes.Tests;
 /// </summary>
 public class DeltaRegionMathTests
 {
+    // Bagnold: solids = e Q S / R. A river of 3000 m^3/s falling 2 in 10,000 with e = 0.01 and R = 1.65.
+    [Fact]
+    public void ARiversSolidsAreBagnoldsVolume() =>
+        Assert.Equal(0.01 * 3000.0 * 2e-4 / 1.65, DeltaRegionMath.SolidsPerSecond(3000.0, 2e-4, new SedimentSettings()), 6);
+
     private const int Size = 100;
     private static bool OnMap(Vector2 f) => Mathf.Abs(f.x) <= 0.5f && Mathf.Abs(f.y) <= 0.5f;
 

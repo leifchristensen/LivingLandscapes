@@ -7,8 +7,8 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// The raw world facts <see cref="RiverExitRule"/> reads for a map's tile: whether it is coastal, has the RiverDelta feature,
-/// and its river links. Shared by invariant 11 and the delta region, so the delta is laid exactly where the world's facts end
-/// the river in the sea (owner decision 6 of the phase 2 design: a delta is the end of its world river).
+/// and its river links. Shared by invariant 11 and the delta region, so a delta is laid only where the world's facts
+/// bring the river to the sea (<see cref="RiverExitRule.ReachesSea"/>), and there by a draw where the tile has no RiverDelta feature (owner decision 6 of the phase 2 design: a delta is the end of its world river).
 /// </summary>
 public static class RiverExitFacts
 {

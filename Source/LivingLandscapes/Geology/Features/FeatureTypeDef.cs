@@ -29,8 +29,8 @@ public enum AnchorKind
     PlainsChoice,
 
     /// <summary>
-    /// Where the tile's world river meets the sea (<see cref="WorldContext.Mouth"/>): the type is laid once, where the river
-    /// reaches the shore (a delta, issue #274).
+    /// Where the tile's world river meets the sea (<see cref="WorldContext.Mouth"/>): the type is laid at most once, where the
+    /// river reaches the shore (a delta, issue #274); without the River Delta mark only if drawn (<see cref="FeatureAnchor.mouthOdds"/>).
     /// </summary>
     RiverMouth,
 }

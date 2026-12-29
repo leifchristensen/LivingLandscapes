@@ -40,6 +40,15 @@ public static class DeltaRegionMath
     public static float BackwaterLengthMetres(float depth, float worldGradient) =>
         depth <= 0f || float.IsNaN(depth) ? 0f : (float)Principles.Backwater.Length(depth, worldGradient, SlopeGuard);
 
+    /// <summary>The sediment (m^3 of solids per second) a graded river carrying <paramref name="water"/> m^3 / s on <paramref name="slope"/> brings, by the map's own sediment budget.</summary>
+    public static double SolidsPerSecond(double water, double slope, SedimentSettings p)
+    {
+        double units = Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, water * p.dischargePerCubicMetre, slope, p.entryGrade);
+        // One second of a budget unit, laid as solids without pores on one square metre.
+        return units * Principles.SedimentBudget.MetresPerBudgetUnit(p.transportEfficiency, 1.0, 1.0 / Principles.SedimentBudget.SecondsPerYear,
+            p.capacityPerPower, p.dischargePerCubicMetre, 0.0, 1.0);
+    }
+
     /// <summary>
     /// The apex's distance up the river from the shore, as a share of the map width: the avulsion node's distance
     /// (<see cref="Principles.Backwater.AvulsionNodeDistance"/>) in real metres over the world tile's spacing.
