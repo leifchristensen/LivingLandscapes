@@ -1064,6 +1064,92 @@ internal static class ChannelPlanform
 }
 
 /// <summary>
+/// The shape of a river's bed across its width (issue #447). The bed's sand and gravel is pushed sideways by the bend's spiral
+/// flow and pulled down-slope by gravity: in a long bend the two balance and the bed leans, deep outside and shallow inside. A
+/// wide shallow river also breaks into sandbars, by the same pull of gravity.
+/// Sources: bend balance and spiral-flow factor, Crosato (2008, thesis, equations 5.10 and 5.11), read; pull of gravity, Talmon,
+/// Struiksma and van Mierlo (1995), as quoted by Crosato and by Tritthart et al. (2024); number of bars, Crosato and Mosselman
+/// (2009, equation 18), read.
+/// </summary>
+internal static class RiverBedShape
+{
+    private const double Karman = 0.4;
+
+    /// <summary>
+    /// Shields stress of a uniform flow on a bed of one grain size: theta = d S / (R D), R = rho_s / rho - 1.
+    /// </summary>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="slope">Slope S along the river (m / m).</param>
+    /// <param name="grainDiameter">Grain size D (m).</param>
+    public static double ShieldsStress(double depth, double slope, double grainDiameter) =>
+        grainDiameter <= 0 ? 0 : Math.Max(0, depth) * Math.Max(0, slope)
+            / ((PhysicalConstants.SedimentDensity - PhysicalConstants.WaterDensity) / PhysicalConstants.WaterDensity * grainDiameter);
+
+    /// <summary>
+    /// Strength of the spiral flow in a bend, A = (2 a / k^2) (1 - sqrt(g) / (k C)), with C = d^(1/6) / n the Chezy coefficient of
+    /// Manning's law and k = 0.4: the flow at the bed turns inward by A d / r. Never below 0.
+    /// </summary>
+    /// <param name="depth">Mean depth d (m).</param>
+    /// <param name="manningN">Manning's roughness n.</param>
+    /// <param name="calibration">a: 0.4 to 1.2 in practice (Crosato 2008); 1 is the theory unadjusted.</param>
+    public static double SpiralFlowFactor(double depth, double manningN, double calibration = 1.0)
+    {
+        if (depth <= 0 || manningN <= 0) return 0;
+        double chezy = Math.Pow(depth, 1.0 / 6.0) / manningN;
+        return Math.Max(0, 2 * calibration / (Karman * Karman) * (1 - Math.Sqrt(PhysicalConstants.Gravity) / (Karman * chezy)));
+    }
+
+    /// <summary>
+    /// How steep a sideways slope the moving bed can hold against gravity: f = 9 (D / d)^0.3 sqrt(theta) (Talmon et al. 1995, the
+    /// form for natural rivers).
+    /// </summary>
+    /// <param name="grainDiameter">Grain size D (m).</param>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="shieldsStress">theta from <see cref="ShieldsStress"/>.</param>
+    public static double SideSlopeFactor(double grainDiameter, double depth, double shieldsStress) =>
+        grainDiameter <= 0 || depth <= 0 ? 0 : 9 * Math.Pow(grainDiameter / depth, 0.3) * Math.Sqrt(Math.Max(0, shieldsStress));
+
+    /// <summary>
+    /// Sideways slope of the bed in a long bend, deeper toward the outer bank: dz / dn = A f d / r.
+    /// </summary>
+    /// <param name="spiralFlow">A from <see cref="SpiralFlowFactor"/>.</param>
+    /// <param name="sideSlope">f from <see cref="SideSlopeFactor"/>.</param>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="bendRadius">Radius of the bend r (m).</param>
+    public static double BendSideSlope(double spiralFlow, double sideSlope, double depth, double bendRadius) =>
+        bendRadius <= 0 ? 0 : spiralFlow * sideSlope * depth / bendRadius;
+
+    /// <summary>
+    /// Length along the river over which its bed takes up a new sideways shape: (W / (pi m))^2 f / d (de Vriend and Struiksma 1984,
+    /// as given by Crosato 2008). It grows with the square of the width, so a wide river never reaches the full lean of its bends.
+    /// </summary>
+    /// <param name="width">Width W (m).</param>
+    /// <param name="depth">Mean depth d (m).</param>
+    /// <param name="sideSlope">f from <see cref="SideSlopeFactor"/>.</param>
+    /// <param name="mode">m: half waves across the river (1 for a bend's lean).</param>
+    public static double BedAdaptationLength(double width, double depth, double sideSlope, double mode = 1)
+    {
+        if (depth <= 0 || mode <= 0) return 0;
+        double across = width / (Math.PI * mode);
+        return across * across * Math.Max(0, sideSlope) / depth;
+    }
+
+    /// <summary>
+    /// Sandbar mode m, the number of half waves the bed forms across the river:
+    /// m = (W / (pi d)) sqrt((b - 3) f Cf) (Crosato and Mosselman 2009). About 1: bars alternate from bank to bank; 2 and more:
+    /// bars in mid-river. Tested up to a width of 100 depths; wider, it counts too many.
+    /// </summary>
+    /// <param name="width">Width W (m).</param>
+    /// <param name="depth">Mean depth d (m).</param>
+    /// <param name="sideSlope">f, how the bed's transport follows a sideways slope.</param>
+    /// <param name="dragCoefficient">Cf from <see cref="FlowResistance.DragCoefficient"/>.</param>
+    /// <param name="transportExponent">b: transport grows with speed to this power (4 for sand, 10 for gravel); no bars at 3 or below.</param>
+    public static double BarMode(double width, double depth, double sideSlope, double dragCoefficient, double transportExponent) =>
+        depth <= 0 || transportExponent <= 3 ? 0
+            : width / (Math.PI * depth) * Math.Sqrt((transportExponent - 3) * Math.Max(0, sideSlope) * Math.Max(0, dragCoefficient));
+}
+
+/// <summary>
 /// Drainage network (no P-number; Montgomery and Dietrich 1992, Strahler 1957). Water collects downhill: each cell passes its
 /// water, plus all it received, to its lower neighbours. A channel starts where the collected water is enough to cut a bed
 /// (channel-head threshold) and is classed by the number of tributary branches that join (Strahler order).
