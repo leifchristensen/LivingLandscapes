@@ -128,15 +128,9 @@ public class TerrainChannelSettings
     public float widthNoise = 0.15f;
     public float widthNoiseWavelength = 40f;
 
-    /// <summary>
-    /// Shoals (vanilla's "shallowizer"): where a second, slower noise passes the threshold the bed rises toward the
-    /// surface, leaving this share of the depth, so wide deep rivers break into deep pools and shallow fords. Only in
-    /// channels at least <see cref="minShoalWidth"/> cells wide; wavelength in cells.
-    /// </summary>
-    public float shoalShare = 0.2f;
-    public float shoalThreshold = 0.05f;
-    public float shoalWavelength = 26f;
-    public float minShoalWidth = 5f;
+    /// <summary>The bed's shape across and along a river: its lean in bends, its sandbars and its banks (issue #447).</summary>
+    public BedFormSettings bedForm = new BedFormSettings();
+
     public float bankNoise = 0.2f;
     public float bankNoiseWavelength = 6f;
 

@@ -1193,6 +1193,41 @@ internal static class RiverBedShape
     public static double BarMode(double width, double depth, double sideSlope, double dragCoefficient, double transportExponent) =>
         depth <= 0 || transportExponent <= 3 ? 0
             : width / (Math.PI * depth) * Math.Sqrt((transportExponent - 3) * Math.Max(0, sideSlope) * Math.Max(0, dragCoefficient));
+
+    /// <summary>
+    /// Depth across a bend over the river's mean depth: the bend balance <see cref="BendSideSlope"/> integrated over the width,
+    /// h ~ r^(A f), and divided by its mean, so the section keeps its area.
+    /// </summary>
+    /// <param name="across">Place across the river, -1 (the bank the curve is measured away from) to 1 (the bank inside a positive curve).</param>
+    /// <param name="halfWidthOverRadius">Half the width over the bend's radius, W / 2r; negative for a bend the other way.</param>
+    /// <param name="exponent">A f: spiral flow times side slope factor.</param>
+    public static double BendDepthRatio(double across, double halfWidthOverRadius, double exponent)
+    {
+        double a = Math.Max(-1, Math.Min(1, halfWidthOverRadius)); // no radius under half the width: the inner bank would pass its own centre
+        if (Math.Abs(a) < 1e-6 || exponent <= 0) return 1;
+        double mean = (Math.Pow(1 + a, exponent + 1) - Math.Pow(1 - a, exponent + 1)) / (2 * a * (exponent + 1));
+        return Math.Pow(Math.Max(0, 1 - a * across), exponent) / mean;
+    }
+
+    /// <summary>
+    /// Depth over a sandbar pattern over the river's mean depth: a double sine, m half waves across and one wave along, with the
+    /// crests grown to the water surface, where bars stop growing (Redolfi et al. 2020). The mean stays 1.
+    /// </summary>
+    /// <param name="phase">Place along the wave (radians).</param>
+    /// <param name="across">Place across the river, -1 to 1.</param>
+    /// <param name="mode">m: whole half waves across (<see cref="BarMode"/>); 0: no bars.</param>
+    public static double BarDepthRatio(double phase, double across, int mode) =>
+        mode <= 0 ? 1 : 1 + Math.Sin(phase) * Math.Cos(mode * Math.PI * (across + 1) / 2);
+
+    /// <summary>
+    /// Depth near a bank of loose grains over the depth of the flat bed: h(x) / h = sin(mu x / h) up to x = pi h / (2 mu), flat
+    /// beyond (the threshold bank, Glover and Florey 1951).
+    /// </summary>
+    /// <param name="fromBank">Distance from the water's edge x (m).</param>
+    /// <param name="depth">Depth of the flat bed h (m).</param>
+    /// <param name="friction">mu: tangent of the grains' angle of repose.</param>
+    public static double BankDepthRatio(double fromBank, double depth, double friction) =>
+        depth <= 0 || fromBank <= 0 ? 0 : Math.Sin(Math.Min(Math.PI / 2, friction * fromBank / depth));
 }
 
 /// <summary>

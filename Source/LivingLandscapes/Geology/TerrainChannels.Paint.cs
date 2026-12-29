@@ -90,15 +90,15 @@ public static partial class TerrainChannels
 
     /// <summary>
     /// Lays the water around each channel's centre line: a disc of the channel's width, its edge roughened by bank
-    /// noise, each cell taking the channel cell that gives it the deepest water. Depth falls from the centre to the
-    /// bank; the bed is lowered to the water surface less that depth (ground is only ever lowered). Where the filled
+    /// noise, each cell taking the channel cell it lies nearest to. The bed's shape across the river is
+    /// <see cref="RiverBedForm"/>'s: flat, leaning in bends, with sandbars; the bed is lowered to the water surface less that depth (ground is only ever lowered). Where the filled
     /// surface lies deeper above the ground than the channel's own depth the channel crosses a hollow: the lake model
     /// fills it where the hollow can hold a lake (<see cref="Layers.SurfaceWaterExtension.HoldsLake"/> at its spill level,
     /// #180); a hollow too shallow for one keeps the channel painted through it, so the water does not stop at its rim.
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, RiverBodies bodies = null, int[] branchFrom = null, int[] leavesBy = null)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, RiverBodies bodies = null, int[] branchFrom = null, int[] leavesBy = null)
     {
         int n = height.Length;
         var best = new float[n];
@@ -123,7 +123,9 @@ public static partial class TerrainChannels
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
         LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
         var bank = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        var shoalNoise = new Perlin(1.0 / p.shoalWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        int barSeed = Rand.Int;
+        var bed = new RiverBedForm(cells, main, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps, p.bedForm,
+            c => Rand.RangeSeeded(0f, 2f * Mathf.PI, Gen.HashCombineInt(barSeed, c)));
         foreach (int c in cells)
         {
             if (hollowOf[c] >= 0 && standing.HandedToLake(c, height[c], depthBeforeScour[c], lake.HoldsLake(hollowFloor[hollowOf[c]], filled[c])))
@@ -180,10 +182,10 @@ public static partial class TerrainChannels
                     if (r > 0f && !onCourse[c] && height[z * sizeX + x] > filled[c] + depth[c])
                         continue;
                     float t = r / edge;
-                    float d = depth[c] * (1f - t * t);
-                    // Shoals are sampled per cell, so their edges follow the noise, not the channel's cells.
-                    if (width[c] >= p.minShoalWidth)
-                        d *= Mathf.Lerp(1f, p.shoalShare, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.shoalThreshold, p.shoalThreshold + 0.25f, (float)shoalNoise.GetValue(x, 0.0, z))));
+                    float d = bed.DepthAt(c, direction[c].x * dz - direction[c].y * dx, direction[c].x * dx + direction[c].y * dz, r, edge);
+                    // A junction's scour hole is a bowl of its own in that bed.
+                    if (depth[c] > depthBeforeScour[c])
+                        d = Mathf.Max(d, depth[c] * (1f - t * t));
                     d = Mathf.Max(p.minDepth, d);
                     int i = z * sizeX + x;
                     // A cell takes the water of the channel cell it lies nearest to across the channel (distance over
