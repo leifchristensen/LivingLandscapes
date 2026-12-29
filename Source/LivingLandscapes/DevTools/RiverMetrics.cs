@@ -39,13 +39,6 @@ public static class RiverMetrics
     /// <summary>Spacing of the samples along a line and across a section, map cells.</summary>
     private const float Step = 0.5f;
 
-    /// <summary>
-    /// The stretch a river's mouth is measured over (cells from the cell its water ends in): from river water this far inland, to sea
-    /// lying more than <see cref="OpenSea"/> cells from land and no farther than <see cref="MouthSea"/>. Measurement only: they choose
-    /// where to look, and nothing passes or fails on them.
-    /// </summary>
-    private const float MouthInlandFrom = 25f, MouthInlandTo = 60f, MouthSea = 90f, OpenSea = 6f;
-
     /// <summary>Every case-level measurement, in the order the file lists them.</summary>
     private static readonly string[] Names =
     {
@@ -559,33 +552,32 @@ public static class RiverMetrics
     }
 
     /// <summary>
-    /// The narrowest point on the widest way by water from each world river to the open sea (issue 418), at the sea cell most of its
-    /// water ends in; the case-level number is the narrowest of them. Rivers that meet before the coast share a mouth and read the same.
+    /// The narrowest point on the widest way by water from each world river to the open sea (<see cref="WaterPassage"/>, issue 418), at the
+    /// sea cell most of its water ends in; the case-level number is the narrowest of them. Rivers that meet before the coast share a mouth
+    /// and read the same. Reported only: nothing passes or fails on it.
     /// </summary>
     private static void Mouths(MapComponent_Environment environment, float[] water, int sizeX, int sizeZ, StringBuilder text, List<(string, float)> scalars)
     {
-        bool[] sea = environment.PlannedRivers?.WorldExitSea;
-        float[] flow = Grid(environment, EnvironmentLayerDefOf.LL_WaterFlow);
-        if (sea == null || flow == null)
+        RiverSystem system = environment.PlannedRivers;
+        bool[] sea = system?.WorldExitSea;
+        if (sea == null)
         {
             text.AppendLine("river mouths: no world river ends in the sea");
             return;
         }
-        float[] offshore = GridMath.DistanceTo(i => !sea[i], sizeX, sizeZ);
         float narrowest = float.NaN;
-        foreach (WorldRiverWater river in environment.PlannedRivers.WorldDischarge)
+        foreach (WorldRiverWater river in system.WorldDischarge)
         {
             var ends = river.Ends.Where(e => sea[e.cell]).ToList();
             if (ends.Count == 0)
                 continue;
             int mouth = ends.OrderByDescending(e => e.water).First().cell;
-            float FromMouth(int i) => Vector2.Distance(new Vector2(i % sizeX, i / sizeX), new Vector2(mouth % sizeX, mouth / sizeX));
-            float passage = WaterPassage.Widest(i => water[i] > 0f,
-                i => flow[i] > 0f && !sea[i] && FromMouth(i) >= MouthInlandFrom && FromMouth(i) <= MouthInlandTo,
-                i => sea[i] && offshore[i] > OpenSea && FromMouth(i) < MouthSea, sizeX, sizeZ);
+            float passage = WaterPassage.RiverToSea(i => water[i] > 0f, sea, system.WorldCourseWidths.Select(w => w.cell), mouth, sizeX, sizeZ);
             string entry = river.Entry < 0 ? "rising on the map" : $"entering at ({river.Entry % sizeX},{river.Entry / sizeX})";
-            text.AppendLine(FormattableString.Invariant(
-                $"river mouth at ({mouth % sizeX},{mouth / sizeX}) of the world river {entry}: narrowest point on the way to the open sea {passage:F1} cells"));
+            string found = float.IsNaN(passage)
+                ? FormattableString.Invariant($"not measured (no river water on its course {WaterPassage.InlandFrom}-{WaterPassage.InlandTo} cells inland, or no open sea on the map)")
+                : FormattableString.Invariant($"narrowest point on the way to the open sea {passage:F1} cells");
+            text.AppendLine($"river mouth at ({mouth % sizeX},{mouth / sizeX}) of the world river {entry}: {found}");
             if (!float.IsNaN(passage) && !(passage >= narrowest))
                 narrowest = passage;
         }
