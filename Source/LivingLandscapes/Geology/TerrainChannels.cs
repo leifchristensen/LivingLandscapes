@@ -197,15 +197,14 @@ public static partial class TerrainChannels
             return true;
         }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose
-        // water each cell lies in, by the widths of the last routing. A world river's course, the points where one enters the map and
-        // the outlets lie in no other channel's water, unless asked for all cells. (Also the course of a second world river that joins
-        // the first: owner 2026-12-28, until river mouths are held at sea level by a law, issue #418.)
+        // water each cell lies in, by the widths of the last routing. The points where a world river enters the map and the outlets
+        // lie in no other channel's water, unless asked for all cells. A world river's planned line lies in the river's water like any
+        // other channel where the river has left it and runs beside it (owner 2026-12-29).
         int[] Hosts(out int[] stream, bool[] handedOver, float[] surface = null, bool all = false)
         {
-            bool[] course = worldCourse.Cells(n);
             stream = ChannelReach.Streams(cells, routed, main);
             return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
-                all ? null : worldCourse.SeaWater, sizeX, sizeZ, i => !all && (course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ))), surface);
+                all ? null : worldCourse.SeaWater, sizeX, sizeZ, i => !all && (isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ))), surface);
         }
         // The surface the water is routed over, made afresh with the rivers' bodies in it. Inside a filled hollow the surface falls
         // toward its spill, so ground across a wide river can come out lower than the stretch it was levelled with: it lies with
@@ -269,8 +268,15 @@ public static partial class TerrainChannels
                 // Only a test run (-ll-export) writes this report; it changes nothing.
                 if (GenCommandLine.CommandLineArgPassed("ll-export"))
                 {
-                    int[] within = Hosts(out _, bodies.Bound);
-                    Log.Message($"[LivingLandscapes] Hand-overs (report, issue 403) round {pass}: cells handed over after the routing: {string.Join(" ", handed)}; channel cells {cells.Count}, of them within a wider river's width but lower than its water: {cells.Count(c => within[c] >= 0 && !bodies.Bound[c])}.");
+                    int[] within = Hosts(out int[] streamOf, bodies.Bound);
+                    // The same question asked by the water carried instead of the width drawn: a stream drawn too wide for its water shows here.
+                    // How many of them are a world river's planned line is counted too.
+                    bool[] course = worldCourse.Cells(n);
+                    int[] byWater = ChannelReach.Hosts(cells, streamOf, carried, c => moving[c] && !bodies.Bound[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
+                        worldCourse.SeaWater, sizeX, sizeZ);
+                    List<int> inWater = cells.Where(c => moving[c] && !bodies.Bound[c] && byWater[c] >= 0).ToList();
+                    Log.Message($"[LivingLandscapes] Hand-overs (report, issue 403) round {pass}: cells handed over after the routing: {string.Join(" ", handed)}; channel cells {cells.Count}, of them within a wider river's width but lower than its water: {cells.Count(c => within[c] >= 0 && !bodies.Bound[c])}. "
+                        + $"In the water of a river that carries more, and not handed over to it: {inWater.Count} channel cells in {inWater.Select(c => streamOf[c]).Distinct().Count()} streams, up to {(inWater.Count > 0 ? inWater.Max(c => width[c]) : 0f):F0} cells wide; {inWater.Count(c => course[c])} of the cells on a world river's planned line.");
                 }
             }
             // One routing for the whole pass (owner 2026-12-19): the water was routed above, and both steps below read that routing:
