@@ -9,7 +9,8 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// Stage 6, carving: channels are cut into the ground at their water level (never rising downstream), and springs pool where a
-/// headwater rises in a hollow. Bars are not drawn: they are where the sediment the passes laid stands above the water (issue #297).
+/// headwater rises in a hollow. No bars are drawn. The sediment the
+/// passes laid has already raised the bed and the water routed over it; ground stays dry where the water runs round it (issue #297).
 /// </summary>
 public static partial class TerrainChannels
 {
