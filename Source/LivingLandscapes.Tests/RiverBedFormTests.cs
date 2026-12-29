@@ -88,6 +88,16 @@ public class RiverBedFormTests
     }
 
     [Fact]
+    public void ASideStream_EndsWhereItJoins_AndTheMainRiverGoesOn()
+    {
+        // 0 -> 1 -> 2 -> 3 is the river; 5 -> 6 runs into 2, whose main cell is 1.
+        var main = new[] { -1, 0, 1, 2, -1, -1, 5 };
+        int[] river = TerrainChannels.RiverOf(new List<int> { 0, 5, 1, 6, 2, 3 }, main, main.Length);
+        Assert.Equal(new[] { 0, 0, 0, 0 }, river.Take(4));
+        Assert.Equal(new[] { 5, 5 }, river.Skip(5));
+    }
+
+    [Fact]
     public void AWideStraightRiver_HasNoDrawnPattern()
     {
         RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 180, 40, new BedFormSettings(), out List<int> cells, out ChannelGeometry g);
