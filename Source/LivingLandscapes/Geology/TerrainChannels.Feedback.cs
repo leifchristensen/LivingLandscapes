@@ -42,7 +42,7 @@ public static partial class TerrainChannels
         int[] main = MainDonors(cells, receiver, discharge, inflow, threshold, n);
         Vector2[] direction = Hydraulics.Directions(cells, receiver, main, sizeX, p.flowSmoothingSteps, handOver);
         JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _, handOver);
-        ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillNow, sizeX, p.confluences, push);
+        ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillNow, sizeX, p.confluences, push, p.Geometry, dischargeScale);
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX);
         grains.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,

@@ -13,6 +13,9 @@ public class ConfluencesTests
 {
     private const int SizeX = 21, SizeZ = 11, JoinCell = 5 * SizeX + 10;
 
+    /// <summary>Every river at its real size (landscape scale 1:1), widths 4.5 cells per root unit of water.</summary>
+    private static readonly ChannelGeometry Rivers = ChannelGeometry.TrueScale(4.5f);
+
     private static int At(int x, int z) => z * SizeX + x;
 
     /// <summary>A main river east along row 5 (discharge 10) and a tributary falling from the north (row 0..4, x 10) into (10,5).</summary>
@@ -68,7 +71,7 @@ public class ConfluencesTests
         var (cells, receiver, main, discharge, _, width) = Tee(tributaryQ);
         Vector2[] total = Hydraulics.Momentum(cells, receiver, discharge, SizeX);
         push = Hydraulics.JoinPush(cells, receiver, main, discharge, SizeX, null, null, total, out _);
-        return Confluences.Find(cells, receiver, main, discharge, width, null, SizeX, new ConfluenceSettings(), push);
+        return Confluences.Find(cells, receiver, main, discharge, width, null, SizeX, new ConfluenceSettings(), push, Rivers, 1f);
     }
 
     [Fact]
@@ -128,7 +131,7 @@ public class ConfluencesTests
     [Fact]
     public void ScourIsDeepestAtTheJunction_AndNeverBelowOne()
     {
-        ConfluenceZones z = Zones(6f, out _);
+        ConfluenceZones z = Zones(8f, out _);
         float max = 0f;
         int at = -1;
         for (int i = 0; i < z.Scour.Length; i++)
@@ -141,7 +144,32 @@ public class ConfluencesTests
             }
         }
         Assert.Equal(JoinCell, at);
-        Assert.True(max <= new ConfluenceSettings().maxScour + 1e-4f);
+        Assert.True(max > 1f);
+    }
+
+    [Fact]
+    public void TheHole_IsSizedFromTheRiversFlowingIn()
+    {
+        // Two equal rivers dig the full angle ratio times their own depth, not the deeper joined river's.
+        float own = Rivers.Depth(10f);
+        Assert.Equal(4.1f * own, Confluences.HoleDepth(10f, 10f, 4.1f, Rivers), 4);
+        Assert.True(own < Rivers.Depth(20f));
+        // Which of the two the routing calls the stem does not matter.
+        Assert.Equal(Confluences.HoleDepth(10f, 4f, 4.1f, Rivers), Confluences.HoleDepth(4f, 10f, 4.1f, Rivers));
+    }
+
+    [Fact]
+    public void TheHole_ShrinksWithTheSideRiver_AndIsGoneForAWeakOne()
+    {
+        float last = float.MaxValue;
+        foreach (float side in new[] { 10f, 7f, 4f, 2f, 1f, 0.1f })
+        {
+            float hole = Confluences.HoleDepth(10f, side, 4.1f, Rivers);
+            Assert.True(hole < last, $"side river {side}: {hole} m after {last} m");
+            last = hole;
+        }
+        // A side river with a tenth of the water leaves no hole deeper than the joined river itself.
+        Assert.True(Confluences.HoleDepth(10f, 1f, 4.1f, Rivers) < Rivers.Depth(11f));
     }
 
     [Fact]
@@ -153,7 +181,7 @@ public class ConfluencesTests
             moving[c] = true;
         Vector2[] total = Hydraulics.Momentum(cells, receiver, discharge, SizeX);
         Vector2[] push = Hydraulics.JoinPush(cells, receiver, main, discharge, SizeX, null, null, total, out _);
-        ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, null, SizeX, new ConfluenceSettings(), push);
+        ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, null, SizeX, new ConfluenceSettings(), push, Rivers, 1f);
         var deposit = new float[width.Length];
         deposit[At(11, 5)] = 1f;
         JunctionAudit fine = Confluences.Audit(zones, cells, receiver, width, moving, deposit, SizeX);

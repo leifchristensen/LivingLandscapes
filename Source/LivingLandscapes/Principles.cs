@@ -830,6 +830,37 @@ internal static class ConfluenceHydraulics
     }
 
     /// <summary>
+    /// Momentum flux ratio of a side river to the main river, Mr = (W d u^2)_side / (W d u^2)_main, all real sizes: how hard the
+    /// side river pushes against the stream it joins. 0 where either carries nothing.
+    /// </summary>
+    /// <param name="sideWidth">Width of the side river (m).</param>
+    /// <param name="sideDepth">Mean depth of the side river (m).</param>
+    /// <param name="sideSpeed">Mean speed of the side river (m / s).</param>
+    /// <param name="mainWidth">Width of the main river above the join (m).</param>
+    /// <param name="mainDepth">Mean depth of the main river above the join (m).</param>
+    /// <param name="mainSpeed">Mean speed of the main river above the join (m / s).</param>
+    public static float MomentumRatioFloat(float sideWidth, float sideDepth, float sideSpeed, float mainWidth, float mainDepth, float mainSpeed)
+    {
+        float side = sideWidth * sideDepth * sideSpeed * sideSpeed, main = mainWidth * mainDepth * mainSpeed * mainSpeed;
+        return side <= 0f || main <= 0f ? 0f : side / main;
+    }
+
+    /// <summary>
+    /// Water depth in the scour hole where two rivers meet (m), from the surface to the bottom of the hole:
+    /// D = (1 + (r - 1) min(1, Mr)) x mean depth of the two rivers flowing in, with r the scour ratio at the junction angle
+    /// (<see cref="ScourDepthRatioFloat"/>). Two equal rivers dig the full ratio; a weak side river digs next to nothing.
+    /// The angle law is Ashmore and Parker's (1983), measured on channels of like size. That the hole shrinks with a weaker side
+    /// river is reported there and by Best (1988), but no equation for it was found: the straight scaling with Mr is an assumption
+    /// (owner decision 2026-12-29, issue #447).
+    /// </summary>
+    /// <param name="scourRatio">r: water depth in the hole over the mean depth of the inflowing rivers, for rivers of like size.</param>
+    /// <param name="momentumRatio">Mr from <see cref="MomentumRatioFloat"/>.</param>
+    /// <param name="mainDepth">Mean depth of the main river above the join (m).</param>
+    /// <param name="sideDepth">Mean depth of the side river (m).</param>
+    public static float ScourHoleDepthFloat(float scourRatio, float momentumRatio, float mainDepth, float sideDepth) =>
+        (1f + (scourRatio - 1f) * Math.Min(1f, momentumRatio)) * 0.5f * (mainDepth + sideDepth);
+
+    /// <summary>
     /// Speed-up of the water squeezed past the separation zone (continuity): v_max / v = W / (W - ws). The effective width is
     /// kept at least minEffectiveWidth, so the speed-up never exceeds W / minEffectiveWidth; that limit is the caller's guard
     /// (the junction zones pass widths in metres with a floor of one cell; the grain model passes W = 1 and the slow share of

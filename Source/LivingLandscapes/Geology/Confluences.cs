@@ -28,10 +28,12 @@ public class ConfluenceSettings
     /// <summary>Flow speed in the stagnation and separation zones, as a share of the reach's mean (a floor, so the excess settles over a few cells).</summary>
     public float slowSpeed = 0.2f;
 
-    /// <summary>Scour hole depth over the mean depth (Ashmore and Parker 1983): ds / d = scourBase + scourPerDegree x theta, at full strength; at most maxScour.</summary>
+    /// <summary>
+    /// Water depth in the scour hole over the mean depth of the two rivers flowing in, for rivers of like size (Ashmore and Parker
+    /// 1983): scourBase + scourPerDegree x theta. A weaker side river digs less (<see cref="Principles.ConfluenceHydraulics.ScourHoleDepthFloat"/>).
+    /// </summary>
     public float scourBase = 2.24f;
     public float scourPerDegree = 0.031f;
-    public float maxScour = 4f;
 
     /// <summary>Width continuity below a junction (#220): the joined channel keeps its widest arm's width, easing back to its own over 1 / widthRelax cells. Stand-in R-number.</summary>
     public float widthRelax = 0.04f;
@@ -47,7 +49,7 @@ public static class Confluences
     /// settles, and its direction is the zone's side.
     /// </summary>
     public static ConfluenceZones Find(List<int> cells, int[] receiver, int[] main, float[] discharge, float[] width,
-        bool[] excluded, int sizeX, ConfluenceSettings p, Vector2[] push)
+        bool[] excluded, int sizeX, ConfluenceSettings p, Vector2[] push, ChannelGeometry geometry, float dischargeScale)
     {
         int n = receiver.Length;
         var zones = new ConfluenceZones
@@ -98,11 +100,15 @@ public static class Confluences
             // The slow zone tapers from the junction down its length; the joined flow keeps at least one cell beside it.
             float slow = Mathf.Min(p.separationWidth * strength, Mathf.Max(0f, 1f - 1f / w3));
             float length = Mathf.Max(1f, p.separationLength * w3 * strength);
-            // Scour depth ratio at full strength (Ashmore and Parker); the float twin keeps the old float sum (#262 rounding).
+            // Scour depth ratio for rivers of like size (Ashmore and Parker); the float twin keeps the old float sum (#262 rounding).
             // It limits the angle to the same angleRange setting as the junction angle above, so a wider range in XML reaches both.
             float ratio = Principles.ConfluenceHydraulics.ScourDepthRatioFloat(theta, float.PositiveInfinity, p.scourBase, p.scourPerDegree,
                 p.angleRange.min, p.angleRange.max);
-            float scour = Mathf.Min(p.maxScour, 1f + strength * (ratio - 1f));
+            // The hole is sized from the real rivers flowing in, not from the joined one, and shrinks with the side river's push
+            // (issue #447). A hole shallower than the joined river's own depth is no hole.
+            float joinedDepth = geometry.Depth(discharge[r] * dischargeScale);
+            float hole = HoleDepth(q1 * dischargeScale, q2 * dischargeScale, ratio, geometry);
+            float scour = joinedDepth > 0f ? Mathf.Max(1f, hole / joinedDepth) : 1f;
             float d = 0f;
             for (int k = r; k >= 0 && d <= length && (excluded == null || !excluded[k]); k = receiver[k])
             {
@@ -125,6 +131,21 @@ public static class Confluences
             }
         }
         return zones;
+    }
+
+    /// <summary>
+    /// Water depth (m) in the scour hole where the real rivers of <paramref name="mainQ"/> and <paramref name="sideQ"/> (model units)
+    /// meet. The stronger of the two is the main river, whichever the routing calls the stem.
+    /// </summary>
+    internal static float HoleDepth(float mainQ, float sideQ, float ratio, ChannelGeometry geometry)
+    {
+        if (sideQ > mainQ)
+            (mainQ, sideQ) = (sideQ, mainQ);
+        float mainDepth = geometry.Depth(mainQ), sideDepth = geometry.Depth(sideQ);
+        float Speed(float q, float depth) => (float)Principles.FlowResistance.Speed(depth, geometry.GradedSlope(q), Principles.FlowResistance.DefaultManningN);
+        float momentum = Principles.ConfluenceHydraulics.MomentumRatioFloat(geometry.RealWidth(sideQ), sideDepth, Speed(sideQ, sideDepth),
+            geometry.RealWidth(mainQ), mainDepth, Speed(mainQ, mainDepth));
+        return Principles.ConfluenceHydraulics.ScourHoleDepthFloat(ratio, momentum, mainDepth, sideDepth);
     }
 
     /// <summary>
