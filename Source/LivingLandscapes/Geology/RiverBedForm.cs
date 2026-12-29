@@ -88,7 +88,7 @@ public class RiverBedForm
             int up = main[c];
             if (up < 0)
             {
-                bend[c] = here;
+                // Nothing is known of the bends above: the bed starts level and takes up the bends below as it runs.
                 phase[c] = firstPhase(c);
                 continue;
             }

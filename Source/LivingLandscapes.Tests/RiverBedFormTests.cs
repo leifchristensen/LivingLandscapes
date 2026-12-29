@@ -69,6 +69,27 @@ public class RiverBedFormTests
     }
 
     [Fact]
+    public void AWideRiver_LeansLessThanItsBend_AndNotAtAllWhereItsLineBegins()
+    {
+        // The same bend for its width (radius 6 widths) at two sizes: the wide river's bed has not caught up.
+        RiverBedForm Of(float w, out List<int> cells) => Bed(k => new Vector2(100 + 6 * w * (float)Math.Cos(k * 0.005), 100 + 6 * w * (float)Math.Sin(k * 0.005)), 600, w, NoBars, out cells, out _);
+        RiverBedForm small = Of(5, out List<int> a), wide = Of(15, out List<int> b);
+        Assert.Equal(0f, wide.BendAt(b[0]));
+        Assert.InRange(small.BendAt(a[a.Count - 20]), 0.05f, 0.12f);
+        // Four widths into the bend each has taken up the share of its own settled lean that its adaptation length gives.
+        double Share(float w)
+        {
+            ChannelGeometry g = ChannelGeometry.TrueScale(0.04f);
+            double real = g.RealWidthOfMapWidth(w), d = g.DepthOfMapWidth(w), slope = g.GradedSlopeOfMapWidth(w, 0.035);
+            double f = Principles.RiverBedShape.SideSlopeFactor(0.0005, d, Principles.RiverBedShape.ShieldsStress(d, slope, 0.0005));
+            return 1 - Math.Exp(-4 * w / (Principles.RiverBedShape.BedAdaptationLength(real, d, f) / real * w));
+        }
+        Assert.True(wide.BendAt(b[60]) < small.BendAt(a[20]));
+        double lag = wide.BendAt(b[60]) / wide.BendAt(b[b.Count - 20]) / (small.BendAt(a[20]) / small.BendAt(a[a.Count - 20]));
+        Assert.InRange(lag / (Share(15) / Share(5)), 0.9, 1.1);
+    }
+
+    [Fact]
     public void AWideRiver_HasBars_ThatKeepItsMeanDepth_AndNeverRiseAboveTheWater()
     {
         RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 180, 40, new BedFormSettings(), out List<int> cells, out ChannelGeometry g);

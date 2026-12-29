@@ -118,6 +118,12 @@ public static partial class TerrainChannels
             handedLevel[i] = float.MaxValue;
             handedPlan[i] = -1;
         }
+        // The bed of the river itself where another channel's cells lie in its water: the river's flow keeps its bed there, so the
+        // smaller channel leaves no sill of its own across it (issue #447).
+        var riverDepth = new float[n];
+        var riverT = new float[n];
+        for (int i = 0; i < n; i++)
+            riverT[i] = float.MaxValue;
         int inHollows = 0;
         // Each hollow's floor (the lowest ground in its connected filled area), to ask whether it can hold a lake.
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
@@ -195,6 +201,11 @@ public static partial class TerrainChannels
                     // water was routed to there, wherever that reaches it (issue #403), before any other's: not the lower water of
                     // a cell further down the river, below a fall. A channel's own cell handed over there yields to that cell only.
                     float rank = bodies != null && bodies.Bound[i] && bodies.Host[i] == c ? t - 1f : yields && i != c ? 1f + t : t;
+                    if (!yields && !(bodies != null && bodies.Bound[c]) && t < riverT[i])
+                    {
+                        riverT[i] = t;
+                        riverDepth[i] = d;
+                    }
                     if (rank < ownerT[i] || (rank == ownerT[i] && filled[c] < filled[owner[i]]))
                     {
                         best[i] = d;
@@ -254,7 +265,8 @@ public static partial class TerrainChannels
             system.WaterLevel[i] = level;
             system.Flow[i] = direction[c];
             system.ChannelOf[i] = planOf[c];
-            height[i] = Mathf.Min(height[i], level - best[i]);
+            float cut = bodies != null && bodies.Bound[c] ? Mathf.Max(best[i], riverDepth[i]) : best[i];
+            height[i] = Mathf.Min(height[i], level - cut);
         }
         return inHollows;
     }
