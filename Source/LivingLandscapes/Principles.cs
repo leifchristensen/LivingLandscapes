@@ -1111,11 +1111,9 @@ internal static class ChannelPlanform
 
 /// <summary>
 /// The shape of a river's bed across its width (issue #447). The bed's sand and gravel is pushed sideways by the bend's spiral
-/// flow and pulled down-slope by gravity: in a long bend the two balance and the bed leans, deep outside and shallow inside. A
-/// wide shallow river also breaks into sandbars, by the same pull of gravity.
+/// flow and pulled down-slope by gravity: in a long bend the two balance and the bed leans, deep outside and shallow inside.
 /// Sources: bend balance and spiral-flow factor, Crosato (2008, thesis, equations 5.10 and 5.11), read; pull of gravity, Talmon,
-/// Struiksma and van Mierlo (1995), as quoted by Crosato and by Tritthart et al. (2024); number of bars, Crosato and Mosselman
-/// (2009, equation 18), read.
+/// Struiksma and van Mierlo (1995), as quoted by Crosato and by Tritthart et al. (2024).
 /// </summary>
 internal static class RiverBedShape
 {
@@ -1181,20 +1179,6 @@ internal static class RiverBedShape
     }
 
     /// <summary>
-    /// Sandbar mode m, the number of half waves the bed forms across the river:
-    /// m = (W / (pi d)) sqrt((b - 3) f Cf) (Crosato and Mosselman 2009). About 1: bars alternate from bank to bank; 2 and more:
-    /// bars in mid-river. Tested up to a width of 100 depths; wider, it counts too many.
-    /// </summary>
-    /// <param name="width">Width W (m).</param>
-    /// <param name="depth">Mean depth d (m).</param>
-    /// <param name="sideSlope">f, how the bed's transport follows a sideways slope.</param>
-    /// <param name="dragCoefficient">Cf from <see cref="FlowResistance.DragCoefficient"/>.</param>
-    /// <param name="transportExponent">b: transport grows with speed to this power (4 for sand, 10 for gravel); no bars at 3 or below.</param>
-    public static double BarMode(double width, double depth, double sideSlope, double dragCoefficient, double transportExponent) =>
-        depth <= 0 || transportExponent <= 3 ? 0
-            : width / (Math.PI * depth) * Math.Sqrt((transportExponent - 3) * Math.Max(0, sideSlope) * Math.Max(0, dragCoefficient));
-
-    /// <summary>
     /// Depth across a bend over the river's mean depth: the bend balance <see cref="BendSideSlope"/> integrated over the width,
     /// h ~ r^(A f), and divided by its mean, so the section keeps its area.
     /// </summary>
@@ -1208,16 +1192,6 @@ internal static class RiverBedShape
         double mean = (Math.Pow(1 + a, exponent + 1) - Math.Pow(1 - a, exponent + 1)) / (2 * a * (exponent + 1));
         return Math.Pow(Math.Max(0, 1 - a * across), exponent) / mean;
     }
-
-    /// <summary>
-    /// Depth over a sandbar pattern over the river's mean depth: a double sine, m half waves across and one wave along, with the
-    /// crests grown to the water surface, where bars stop growing (Redolfi et al. 2020). The mean stays 1.
-    /// </summary>
-    /// <param name="phase">Place along the wave (radians).</param>
-    /// <param name="across">Place across the river, -1 to 1.</param>
-    /// <param name="mode">m: whole half waves across (<see cref="BarMode"/>); 0: no bars.</param>
-    public static double BarDepthRatio(double phase, double across, int mode) =>
-        mode <= 0 ? 1 : 1 + Math.Sin(phase) * Math.Cos(mode * Math.PI * (across + 1) / 2);
 
     /// <summary>
     /// Depth near a bank of loose grains over the depth of the flat bed: h(x) / h = sin(mu x / h) up to x = pi h / (2 mu), flat

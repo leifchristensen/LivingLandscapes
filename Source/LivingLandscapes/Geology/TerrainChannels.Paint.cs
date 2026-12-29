@@ -91,7 +91,7 @@ public static partial class TerrainChannels
     /// <summary>
     /// Lays the water around each channel's centre line: a disc of the channel's width, its edge roughened by bank
     /// noise, each cell taking the channel cell it lies nearest to. The bed's shape across the river is
-    /// <see cref="RiverBedForm"/>'s: flat, leaning in bends, with sandbars; the bed is lowered to the water surface less that depth (ground is only ever lowered). Where the filled
+    /// <see cref="RiverBedForm"/>'s: flat, leaning in bends; the bed is lowered to the water surface less that depth (ground is only ever lowered). Where the filled
     /// surface lies deeper above the ground than the channel's own depth the channel crosses a hollow: the lake model
     /// fills it where the hollow can hold a lake (<see cref="Layers.SurfaceWaterExtension.HoldsLake"/> at its spill level,
     /// #180); a hollow too shallow for one keeps the channel painted through it, so the water does not stop at its rim.
@@ -123,9 +123,7 @@ public static partial class TerrainChannels
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
         LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
         var bank = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        int barSeed = Rand.Int;
-        var bed = new RiverBedForm(cells, main, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps, p.bedForm,
-            c => Rand.RangeSeeded(0f, 2f * Mathf.PI, Gen.HashCombineInt(barSeed, c)));
+        var bed = new RiverBedForm(cells, main, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps, p.bedForm);
         foreach (int c in cells)
         {
             if (hollowOf[c] >= 0 && standing.HandedToLake(c, height[c], depthBeforeScour[c], lake.HoldsLake(hollowFloor[hollowOf[c]], filled[c])))
@@ -182,7 +180,7 @@ public static partial class TerrainChannels
                     if (r > 0f && !onCourse[c] && height[z * sizeX + x] > filled[c] + depth[c])
                         continue;
                     float t = r / edge;
-                    float d = bed.DepthAt(c, direction[c].x * dz - direction[c].y * dx, direction[c].x * dx + direction[c].y * dz, r, edge);
+                    float d = bed.DepthAt(c, direction[c].x * dz - direction[c].y * dx, r, edge);
                     // A junction's scour hole is a bowl of its own in that bed.
                     if (depth[c] > depthBeforeScour[c])
                         d = Mathf.Max(d, depth[c] * (1f - t * t));

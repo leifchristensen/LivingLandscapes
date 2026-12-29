@@ -37,20 +37,18 @@ public class RiverBedFormTests
             width[cells[k]] = cellsWide;
             depth[cells[k]] = geometry.DepthOfMapWidth(cellsWide);
         }
-        return new RiverBedForm(cells, main, direction, width, depth, Size, geometry, 0.035f, 3, settings, _ => 0f);
+        return new RiverBedForm(cells, main, direction, width, depth, Size, geometry, 0.035f, 3, settings);
     }
 
-    private static BedFormSettings NoBars => new BedFormSettings { transportExponent = 3f };
-
     [Fact]
-    public void AStraightBedWithoutBars_IsFlat_AndRisesOnlyAtTheBank()
+    public void AStraightBed_IsFlat_AndRisesOnlyAtTheBank()
     {
-        RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 150, 30, NoBars, out List<int> cells, out ChannelGeometry g);
+        RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 150, 30, new BedFormSettings(), out List<int> cells, out ChannelGeometry g);
         int c = cells[75];
         float h = g.DepthOfMapWidth(30);
         for (int n = -10; n <= 10; n++)
-            Assert.Equal(h, bed.DepthAt(c, n, 0, Math.Abs(n), 15), 4);
-        Assert.InRange(bed.DepthAt(c, 14.9f, 0, 14.9f, 15), 0f, 0.3f * h);
+            Assert.Equal(h, bed.DepthAt(c, n, Math.Abs(n), 15), 4);
+        Assert.InRange(bed.DepthAt(c, 14.9f, 14.9f, 15), 0f, 0.3f * h);
     }
 
     [Theory]
@@ -59,11 +57,11 @@ public class RiverBedFormTests
     public void ABend_IsDeepOutside_AndShallowInside_WithTheSameMean(int turn)
     {
         // A circle of 60 cells radius around the map's middle; counter-clockwise turns left, so its outside is to the right.
-        RiverBedForm bed = Bed(k => new Vector2(100 + 60 * (float)Math.Cos(turn * k * 0.01), 100 + 60 * (float)Math.Sin(turn * k * 0.01)), 500, 10, NoBars,
+        RiverBedForm bed = Bed(k => new Vector2(100 + 60 * (float)Math.Cos(turn * k * 0.01), 100 + 60 * (float)Math.Sin(turn * k * 0.01)), 500, 10, new BedFormSettings(),
             out List<int> cells, out ChannelGeometry g);
         int c = cells[cells.Count * 3 / 4];
         Assert.Equal(turn, Math.Sign(bed.BendAt(c)));
-        Assert.True(bed.DepthAt(c, -3 * turn, 0, 3, 5) > 1.2f * bed.DepthAt(c, 3 * turn, 0, 3, 5));
+        Assert.True(bed.DepthAt(c, -3 * turn, 3, 5) > 1.2f * bed.DepthAt(c, 3 * turn, 3, 5));
         double mean = Enumerable.Range(-99, 199).Average(i => (double)Principles.RiverBedShape.BendDepthRatio(i / 99.0, bed.BendAt(c), 8));
         Assert.InRange(mean, 0.98, 1.02);
     }
@@ -72,7 +70,7 @@ public class RiverBedFormTests
     public void AWideRiver_LeansLessThanItsBend_AndNotAtAllWhereItsLineBegins()
     {
         // The same bend for its width (radius 6 widths) at two sizes: the wide river's bed has not caught up.
-        RiverBedForm Of(float w, out List<int> cells) => Bed(k => new Vector2(100 + 6 * w * (float)Math.Cos(k * 0.005), 100 + 6 * w * (float)Math.Sin(k * 0.005)), 600, w, NoBars, out cells, out _);
+        RiverBedForm Of(float w, out List<int> cells) => Bed(k => new Vector2(100 + 6 * w * (float)Math.Cos(k * 0.005), 100 + 6 * w * (float)Math.Sin(k * 0.005)), 600, w, new BedFormSettings(), out cells, out _);
         RiverBedForm small = Of(5, out List<int> a), wide = Of(15, out List<int> b);
         Assert.Equal(0f, wide.BendAt(b[0]));
         Assert.InRange(small.BendAt(a[a.Count - 20]), 0.05f, 0.12f);
@@ -90,16 +88,12 @@ public class RiverBedFormTests
     }
 
     [Fact]
-    public void AWideRiver_HasBars_ThatKeepItsMeanDepth_AndNeverRiseAboveTheWater()
+    public void AWideStraightRiver_HasNoDrawnPattern()
     {
         RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 180, 40, new BedFormSettings(), out List<int> cells, out ChannelGeometry g);
         float h = g.DepthOfMapWidth(40);
-        var all = new List<float>();
         foreach (int c in cells.Skip(10))
             for (int n = -17; n <= 17; n++)
-                all.Add(bed.DepthAt(c, n, 0, Math.Abs(n), 20));
-        Assert.True(all.Min() >= 0f);
-        Assert.True(all.Min() < 0.3f * h && all.Max() > 1.5f * h);
-        Assert.InRange(all.Average(), 0.9f * h, 1.1f * h);
+                Assert.Equal(h, bed.DepthAt(c, n, Math.Abs(n), 20), 4);
     }
 }

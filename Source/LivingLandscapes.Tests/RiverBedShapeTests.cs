@@ -4,7 +4,7 @@ using Xunit;
 
 namespace LivingLandscapes.Tests;
 
-/// <summary>The laws of a river bed's shape across its width (issue #447): bends lean the bed, wide shallow rivers grow bars.</summary>
+/// <summary>The laws of a river bed's shape across its width (issue #447): bends lean the bed.</summary>
 public class RiverBedShapeTests
 {
     private const double Slope = 1.86e-3, N = 0.035, Sand = 0.0005;
@@ -49,16 +49,5 @@ public class RiverBedShapeTests
         // In widths: a small river's bed follows its bends, a huge river's cannot.
         Assert.True(RiverBedShape.BedAdaptationLength(15, 0.42, Side(0.42)) / 15 < 5);
         Assert.True(RiverBedShape.BedAdaptationLength(400, 3.0, Side(3.0)) / 400 > 15);
-    }
-
-    [Fact]
-    public void BarMode_GrowsWithWidthOverDepth_AndNeedsTransportThatOutrunsTheFlow()
-    {
-        double Mode(double w, double d, double b = 4) =>
-            RiverBedShape.BarMode(w, d, 1.7 * Math.Sqrt(RiverBedShape.ShieldsStress(d, Slope, Sand)), FlowResistance.DragCoefficient(d, N), b);
-        Assert.InRange(Mode(4, 0.19), 0.7, 1.4);
-        Assert.InRange(Mode(400, 3.0), 7, 9);
-        Assert.True(Mode(20, 3.0) < 1);
-        Assert.Equal(0, Mode(400, 3.0, 3));
     }
 }

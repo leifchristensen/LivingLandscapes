@@ -128,7 +128,7 @@ public class TerrainChannelSettings
     public float widthNoise = 0.15f;
     public float widthNoiseWavelength = 40f;
 
-    /// <summary>The bed's shape across and along a river: its lean in bends, its sandbars and its banks (issue #447).</summary>
+    /// <summary>The bed's shape across a river: its lean in bends and its banks (issue #447).</summary>
     public BedFormSettings bedForm = new BedFormSettings();
 
     public float bankNoise = 0.2f;
