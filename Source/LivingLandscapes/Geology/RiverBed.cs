@@ -78,13 +78,71 @@ public static class PrescribedCourse
     }
 
     /// <summary>
+    /// Holds a course's water at or above the sea it runs to (issue #418, owner 2026-12-29, "First part only"). Base level: a river
+    /// cannot run below the water it ends in, so its surface is worked out upstream from there (Lamb and others 2012, J. Geophys.
+    /// Res. 117, F01002). Going up the river the bound climbs at the river's own slope, the graded river of
+    /// <see cref="Principles.FlowResistance.GradedPlainHeightFloat"/>; that climb is the owner's decision, not Lamb's: water held up
+    /// by the sea climbs more gently. A course that leaves by the map's edge ends no lower than the sea either; one that
+    /// ends on land inside the map still has the way to the nearest sea water to go, and stands the fall over it above the sea. It is a lower bound:
+    /// water standing higher is left as it is. Run before <see cref="CutDownhill"/>, which then never cuts below it: every cell
+    /// starts at least one fall above the bound of the next. Without a sea level (an inland map) nothing changes. Returns how many
+    /// cells were raised.
+    /// </summary>
+    /// <param name="surface">Height of the routing surface per cell; only cells of the course change.</param>
+    /// <param name="receivers">The cell each course cell drains to (<see cref="PrescribedReceivers"/>), -1 elsewhere.</param>
+    /// <param name="seaWater">Which cells are the sea's water: the course ends at the first one.</param>
+    /// <param name="seaLevel">Height of the sea's surface; NaN on a map without a sea.</param>
+    /// <param name="fall">The river's own slope: fall of its surface per cell of length.</param>
+    /// <param name="sizeX">Cells per row, for the length of a step (a diagonal one is longer).</param>
+    public static int RaiseToSea(float[] surface, int[] receivers, bool[] seaWater, float seaLevel, float fall, int sizeX)
+    {
+        if (float.IsNaN(seaLevel))
+            return 0;
+        var target = new bool[receivers.Length];
+        foreach (int r in receivers)
+        {
+            if (r >= 0)
+                target[r] = true;
+        }
+        System.Collections.Generic.List<int> order = RiverEntryRules.DonorsFirst(receivers, i => receivers[i] >= 0 || target[i]);
+        var least = new float[receivers.Length];
+        int sizeZ = receivers.Length / sizeX, raised = 0;
+        float[] cellsToSea = null;
+        // Receivers before donors: each cell's bound stands on the one it drains to.
+        for (int k = order.Count - 1; k >= 0; k--)
+        {
+            int c = order[k], r = receivers[c];
+            if (seaWater[c])
+                least[c] = seaLevel;
+            else if (r >= 0)
+                least[c] = Principles.FlowResistance.GradedPlainHeightFloat(least[r], fall, Hydraulics.StepLength(c, r, sizeX));
+            else
+            {
+                // At the map's edge the water is out; without any sea water on the map there is no way to it to measure.
+                bool leaves = Outlets.IsEdge(c, sizeX, sizeZ) || System.Array.IndexOf(seaWater, true) < 0;
+                if (!leaves)
+                    cellsToSea ??= GridMath.DistanceTo(i => seaWater[i], sizeX, sizeZ);
+                least[c] = leaves ? seaLevel : Principles.FlowResistance.GradedPlainHeightFloat(seaLevel, fall, cellsToSea[c]);
+            }
+            if (!seaWater[c] && surface[c] < least[c])
+            {
+                surface[c] = least[c];
+                raised++;
+            }
+        }
+        return raised;
+    }
+
+    /// <summary>
     /// Cuts the ground along a course's drainage (<paramref name="receivers"/>: each course cell's bound receiver, -1 elsewhere, as
     /// <see cref="PrescribedReceivers"/> makes it) so every course cell lies at least <paramref name="fall"/> above the cell it drains
     /// to: a course must never step uphill, and with a fall &gt; 0 the drainage's highest-first order keeps every donor before its
     /// receiver. The cut follows the one drainage tree the cells are bound to (donors first), so two legs that pass the same cells
-    /// in different orders cannot contradict each other. Heights only go down. Returns how many cells were lowered.
+    /// in different orders cannot contradict each other. Heights only go down. The river has reached its outlet at a cell of the
+    /// sea's water (<paramref name="seaWater"/>), so the sea's bed cuts nothing further on: land the course reaches beyond the water
+    /// keeps its own height. Returns how many cells were lowered.
     /// </summary>
-    public static int CutDownhill(float[] ground, int[] receivers, float fall = 0f)
+    public static int CutDownhill(float[] ground, int[] receivers, float fall = 0f, bool[] seaWater = null)
     {
         var target = new bool[receivers.Length];
         for (int c = 0; c < receivers.Length; c++)
@@ -96,7 +154,7 @@ public static class PrescribedCourse
         foreach (int c in RiverEntryRules.DonorsFirst(receivers, i => receivers[i] >= 0 || target[i]))
         {
             int r = receivers[c];
-            if (r >= 0 && ground[r] > ground[c] - fall)
+            if (r >= 0 && !(seaWater != null && seaWater[c]) && ground[r] > ground[c] - fall)
             {
                 ground[r] = ground[c] - fall;
                 lowered++;
@@ -410,11 +468,15 @@ public static class ChannelReach
     /// <param name="stream">The stream of each channel cell (<see cref="Streams"/>), -1 off the channels.</param>
     /// <param name="width">Channel width per cell (cells).</param>
     /// <param name="reach">How far a cell's water reaches to either side of it (cells); 0 or less: no water of its own.</param>
+    /// <param name="sea">The sea's water, or null. The sea is where a river ends (base level), not a stretch of it: a channel cell in it
+    /// holds no other cell. Otherwise it takes the land within half a river's width as its own water, and the river's last stretch
+    /// is handed straight to the sea past the channel it runs in, which is then never cut (issue #418). The drawing step does not leave these cells out (at most 6 cells of
+    /// land on any of 47 test maps), and lakes that keep their water are not covered (3 cells on one map).</param>
     /// <param name="held">Cells that never lie in another's water (a prescribed course, an outlet), or null.</param>
     /// <param name="level">The water surface per cell, or null. With it a cell lies only with a cell that stands no higher than itself:
     /// a river falls along its course, so water beside it that is a little lower than the nearest stretch is level with the river
     /// farther down, and runs on to there.</param>
-    public static int[] Hosts(IReadOnlyList<int> cells, int[] stream, float[] width, Func<int, float> reach, int sizeX, int sizeZ,
+    public static int[] Hosts(IReadOnlyList<int> cells, int[] stream, float[] width, Func<int, float> reach, bool[] sea, int sizeX, int sizeZ,
         Func<int, bool> held = null, float[] level = null)
     {
         int n = stream.Length;
@@ -441,7 +503,7 @@ public static class ChannelReach
             if (stream[c] != working)
                 Weigh();
             working = stream[c];
-            float own = reach(c);
+            float own = sea != null && sea[c] ? 0f : reach(c);
             if (!(own > 0f))
                 continue;
             float edge = own + HalfCell;
@@ -517,7 +579,8 @@ public sealed class RiverBodies
     /// <param name="stream">The stream of each channel cell (<see cref="ChannelReach.Streams"/>), or null: every cell its own.
     /// A river's body is the water of all the cells of its stream.</param>
     /// <param name="within">As <paramref name="host"/>, with the cells that are never handed over (exits, a held course) too, or
-    /// null where there are none: no ground outside a river's bank lies within its own width.</param>
+    /// null where there are none: no ground outside a river's bank lies within its own width. The channel's cells in the sea count here:
+    /// a river does not leave over its bank into its own mouth.</param>
     /// <param name="levelFall">How far the filled routing surface falls per cell where its water is level (m; the fill's gradient).</param>
     public RiverBodies(int[] host, int sizeX, int sizeZ, int[] stream = null, int[] within = null, float levelFall = 0f)
     {
