@@ -71,6 +71,14 @@ public static class MeanderGrowth
         public float ScourFactor = 2.89f;
         /// <summary>The line moves at most this far (cells) in one step; time is scaled to it (only the relative speeds matter).</summary>
         public float StepCells = 0.15f;
+        /// <summary>
+        /// The same limit in channel widths, used where it is the larger and the bends grow for an age: a wide river's bends are long, so
+        /// it can take longer steps for the same shape (0.03 gives the same winding as the short step). A matter of accuracy only.
+        /// Never more than half the spacing of the nodes: a line that moves further than its nodes are apart folds over itself.
+        /// </summary>
+        public float StepWidths = 0.03f;
+        /// <summary>Safety stop for the number of nodes, far more than a river on any map has: a line that folds up would grow without end.</summary>
+        public int MaxNodes = 20000;
         /// <summary>Safety stop for the number of steps (it never decides the shape: the target sinuosity or a cutoff does).</summary>
         public int MaxSteps = 4000;
         /// <summary>A bend is cut off when two reaches of the channel come closer than this many channel widths.</summary>
@@ -319,8 +327,9 @@ public static class MeanderGrowth
         WornGround worn = bankHeight != null && line.Count > 0 ? new WornGround(line) : null;
         float leaving = 0f, age = 0f, meanWidth = Math.Max(1f, line.Where(p.Counts).Select(nd => nd.Width).DefaultIfEmpty(1f).Average());
         bool byAge = p.AgeInWidths > 0f;
+        float stepCells = byAge ? Math.Max(p.StepCells, Math.Min(0.5f, p.StepWidths * meanWidth)) : p.StepCells;
         int step = 0;
-        for (; step < p.MaxSteps && line.Count >= 5; step++)
+        for (; step < p.MaxSteps && line.Count >= 5 && line.Count <= p.MaxNodes; step++)
         {
             if (byAge ? age >= p.AgeInWidths : SinuosityOf(line, p) >= target)
             {
@@ -357,7 +366,7 @@ public static class MeanderGrowth
                 free--;
             leaving = memory[free];
             // Time is scaled so the fastest bank moves StepCells; the shape of growth is what the speeds decide.
-            float dt = p.StepCells / biggest;
+            float dt = stepCells / biggest;
             age += dt / meanWidth;
             var move = new (float x, float z)[n];
             for (int i = 0; i < n; i++)
@@ -370,7 +379,7 @@ public static class MeanderGrowth
                 // Left normal; the channel moves toward its outer bank, away from the centre of the bend.
                 float nx = -tz / tl, nz = tx / tl;
                 // Only a node outside the stretch that counts can be faster than the one that sets the step.
-                float d = Math.Max(-p.StepCells, Math.Min(p.StepCells, -rate[i] * dt));
+                float d = Math.Max(-stepCells, Math.Min(stepCells, -rate[i] * dt));
                 move[i] = (nx * d, nz * d);
             }
             for (int i = 0; i < n; i++)

@@ -187,6 +187,23 @@ public class RiverBandTests
         }
     }
 
+    [Theory]
+    [InlineData(3f)]
+    [InlineData(16f)]
+    [InlineData(34f)]
+    [InlineData(60f)]
+    public void ValleyLine_GrownForItsAge_EndsAtThatAge_AtAnyWidth(float width)
+    {
+        // A step longer than the nodes are apart folded the line over itself, and it grew without end (issue 447).
+        WorldRiverCourse.Conditions conditions = Soft();
+        conditions.AgeInWidths = _ => 1000f;
+        conditions.Growth.LongestFollowingLength = 150f;
+        List<Vector2> line = Grown(new Vector2(0f, 120f), new Vector2(250f, 130f), width, conditions, out MeanderGrowth.Result result);
+        Assert.True(result.Steps < conditions.Growth.MaxSteps && result.Line.Count < conditions.Growth.MaxNodes, $"stopped after {result.Steps} steps, {result.Line.Count} nodes");
+        Assert.True(result.Sinuosity > 1.05f, $"{result.Sinuosity}");
+        Assert.All(line, q => Assert.True(q.x >= 0f && q.y >= 0f && q.x <= 250f && q.y <= 250f, $"{q} off the map"));
+    }
+
     [Fact]
     public void ValleyLine_CloseAlongTheEdge_LeavesTheMapOnlyAtItsEnds()
     {
