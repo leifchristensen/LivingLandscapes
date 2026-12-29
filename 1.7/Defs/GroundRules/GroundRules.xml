@@ -4,7 +4,7 @@
   <!--
     Ground rules (soil and surface rule S3): every cell takes the first rule whose conditions all hold
     (min inclusive, max exclusive). Fields: any environment layer by defName, plus Stagnation (LL_Wetness x (1 - moving), #187: wet ground the water does not move through; flowing wet ground is enriched soil, not marsh), RockDepth and RockDistance (metres
-    into / to bare rock), WaterDistance (cells to surface water), Hollow (metres below a closed hollow's spill level), HollowCells (size of that hollow)
+    into / to bare rock), WaterDistance (cells to surface water), WaterSpeed (m/s of running water) and Wading (how close water is to the limit of safe wading; 1 or more is deep), Hollow (metres below a closed hollow's spill level), HollowCells (size of that hollow)
     Climate (0..1 from tile rainfall) and Marshland (0..1 from the map's water regime: a wetland's damp ground is marsh). elevation is the value written into vanilla's elevation grid
     (> 0.798 overhead mountain, > 0.728 thin roof, > 0.70 rock wall, 0.61-0.70 rough stone, 0.55-0.61 gravel,
     below that soil chosen by fertility). cover places water, marsh or mud.
@@ -15,10 +15,14 @@
     <!-- Rule stand-in, owner 2026-12-10: rich alluvial soil is at most 10% of any map; past it the thickest deposits keep it. -->
     <maxRichSoilShare>0.1</maxRichSoilShare>
     <rules>
+      <!-- Deep water (issue 389): one rule for all water. Wading is the larger of depth / depth limit and depth x speed / flow
+           limit, so it reaches 1 where the water is too deep or too strong to wade. Still water (speed 0) is deep by its
+           depth alone and blocks walking; running water over either limit is deep moving water (walkable, slow). The two
+           limits are the geology tuning's wading values (EnvironmentLayers.xml, LL_Landform), which the sea also reads. -->
       <li>
         <label>deep water</label>
         <conditions>
-          <li><field>LL_SurfaceWater</field><min>0.5</min></li>
+          <li><field>Wading</field><min>1</min></li>
           <li><field>LL_WaterFlow</field><max>0.01</max></li>
         </conditions>
         <cover>DeepWater</cover>
@@ -26,7 +30,7 @@
       <li>
         <label>deep moving water</label>
         <conditions>
-          <li><field>LL_SurfaceWater</field><min>0.85</min></li>
+          <li><field>Wading</field><min>1</min></li>
         </conditions>
         <cover>DeepMovingWater</cover>
       </li>
