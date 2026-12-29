@@ -745,6 +745,19 @@ internal static class Backwater
     /// <param name="criticalValue">Critical superelevation sigma_c.</param>
     public static bool Avulses(double superelevation, double criticalValue) => superelevation >= criticalValue;
 
+    /// <summary>Single-precision twin of <see cref="Superelevation"/> for the terrain core, which compares heights (#262).</summary>
+    public static float SuperelevationFloat(float bedHeight, float depth, float lowestLateralGround) =>
+        depth <= 0f ? 0f : (bedHeight + depth - lowestLateralGround) / depth;
+
+    /// <summary>
+    /// Depth of the water that leaves over the bank (m): it stands at the river's level over the ground outside, so it is as deep as
+    /// the river's surface stands above that ground, and never deeper than the river itself: d x min(1, superelevation).
+    /// </summary>
+    /// <param name="depth">Flow depth d of the river (m).</param>
+    /// <param name="superelevation">Value from <see cref="Superelevation"/> or its single-precision twin.</param>
+    public static float OverbankDepthFloat(float depth, float superelevation) =>
+        superelevation <= 0f ? 0f : depth * Math.Min(1f, superelevation);
+
     /// <summary>
     /// Ground height at which backwater ends and water can divide: where the avulsion node sits, 0.5 to 1.5 backwater lengths
     /// from the shore.

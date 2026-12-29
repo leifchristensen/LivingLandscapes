@@ -26,7 +26,8 @@ public static partial class TerrainChannels
         out float[] inflow, out bool[] worldSource, out float vanillaWidth, out float[] baseLevel, out float yield, out float[] lakeLoss, out WorldCourse worldCourse,
         List<WorldContext.RiverInflow> worldInflows = null, bool[] sea = null, float seaLevel = float.NaN,
         bool[] edgeOpen = null, float lakeShare = float.PositiveInfinity, bool[] sink = null,
-        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null, bool[] upstreamEdge = null, int[] basin = null)
+        System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null, bool[] upstreamEdge = null, int[] basin = null,
+        float[] routingRelief = null)
     {
         int n = sizeX * sizeZ;
         float sourceRadius = (water?.centreRadiusShare ?? 0f) * Mathf.Max(sizeX, sizeZ) * p.sourceRadiusShare;
@@ -48,6 +49,9 @@ public static partial class TerrainChannels
                 trenched.Add(course);
             }
         }
+        // What only the routing surface holds (the micro-relief, the world river's trench), so a cell can go back to it (Refill).
+        for (int i = 0; routingRelief != null && i < n; i++)
+            routingRelief[i] = filled[i] - height[i];
         // The world rivers' courses as the erosion model laid them, entry to meeting to exit (P-boundary-first, #186); without
         // them (no antecedent course) the world rivers' extracted channels laid as rivers stand in; a world river that brings no
         // water (a dry regime) is laid nowhere and binds nothing.
@@ -381,7 +385,7 @@ public static partial class TerrainChannels
         for (int round = 0; round < 4; round++)
         {
             Route(filled, receiver, inflow, worldSource, runoff, threshold, null, mapSpread, sizeX, sizeZ, p,
-                out _, out _, out _, out _, out _, out float[] carried, out _, round == 0 ? 0f : loss, scale, null, runoffAt);
+                out _, out _, out _, out _, out _, out float[] carried, out _, null, round == 0 ? 0f : loss, scale, null, runoffAt);
             float largest = 1f;
             foreach (float q in carried)
                 largest = Mathf.Max(largest, q);
@@ -548,12 +552,32 @@ public static partial class TerrainChannels
     /// <summary>
     /// Fills hollows of the (changed) surface toward their spill levels and returns the steepest-descent receivers, outlets
     /// draining off the map: at first, and again after meanders or distributaries were carved into it.
+    /// <para>
+    /// With <paramref name="bodies"/> (issue #403, owner 2026-12-27) a river is one body of water across its width: the surface
+    /// inside each channel's water is cut down to that channel's level before the fill, so the ground beside a river sees the
+    /// river's level, and after the fill each such cell takes the level exactly and hands its water straight to the channel
+    /// cell it lies with (<see cref="RiverBodies"/>).
+    /// </para>
+    /// <para>
+    /// With <paramref name="land"/> the surface is made afresh from the ground and what only the routing surface holds above it
+    /// (<paramref name="relief"/>), so it follows from the ground and the rivers as they are now, not from where they ran before.
+    /// </para>
     /// </summary>
-    private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null)
+    private static int[] Refill(float[] filled, int sizeX, int sizeZ, float[] baseLevel, TerrainChannelSettings p, WorldCourse worldCourse = null,
+        float[] land = null, float[] relief = null, RiverBodies bodies = null)
     {
+        for (int i = 0; land != null && i < filled.Length; i++)
+            filled[i] = land[i] + relief[i];
         // Whatever the passes did to the ground, a world river's course keeps falling along itself, so it keeps its way out.
         if (worldCourse != null)
             PrescribedCourse.CutDownhill(filled, worldCourse.Receivers, worldCourse.Fall);
+        if (bodies != null)
+        {
+            bodies.Level(filled);
+            // What a river's water could leave to over its bank: the ground, or the surface of the water standing on it. A branch that
+            // left here before is not in it: its water is levelled against this bank and is no lower ground to leave by.
+            Outlets.Fill(bodies.Outside, sizeX, sizeZ, baseLevel, p.fillGradient);
+        }
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: cut again.
         if (worldCourse != null)
@@ -567,6 +591,7 @@ public static partial class TerrainChannels
             else if (worldCourse != null && worldCourse.Receivers[i] >= 0)
                 receiver[i] = worldCourse.Receivers[i];
         }
+        bodies?.Bind(filled, receiver);
         return receiver;
     }
 }
