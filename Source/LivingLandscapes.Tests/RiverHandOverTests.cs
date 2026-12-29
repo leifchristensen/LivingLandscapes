@@ -44,7 +44,7 @@ public class RiverHandOverTests
     }
 
     private static int[] HostsAt(List<int> cells, int[] stream, float riverWidth) =>
-        ChannelReach.Hosts(cells, stream, WidthsOf(stream, riverWidth), c => WidthsOf(stream, riverWidth)[c] * 0.5f, Size, Size);
+        ChannelReach.Hosts(cells, stream, WidthsOf(stream, riverWidth), c => WidthsOf(stream, riverWidth)[c] * 0.5f, null, Size, Size);
 
     private static float[] WidthsOf(int[] stream, float riverWidth) => stream.Select(s => s == 0 ? riverWidth : s == 1 ? 1f : 0f).ToArray();
 
@@ -171,7 +171,7 @@ public class RiverHandOverTests
         RiverAndCreek(out _, out _, out int[] stream, out List<int> cells);
         float[] width = WidthsOf(stream, 7f).Select(w => w == 1f ? 3f : w).ToArray();
         // (6, 3) is next to the creek and two cells from the river.
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, Size, Size);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, Size, Size);
         Assert.Equal(0, stream[host[At(6, 3)]]);
         Assert.Equal(At(6, 5), host[At(6, 3)]);
         // Out of the river's reach it is the creek's.
@@ -187,12 +187,12 @@ public class RiverHandOverTests
         // The river falls 0.1 a cell: 4.7 at x = 3, 4.6 at x = 4.
         ground[beside] = 4.65f;
         ground[below] = 1f;
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, Size, Size, null, ground);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, Size, Size, null, ground);
         Assert.Equal(At(4, 5), host[beside]);
         // Lower than every stretch that reaches it: in none's water.
         Assert.Equal(-1, host[below]);
         // Without levels it is the nearest stretch.
-        Assert.Equal(At(3, 5), ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, Size, Size)[beside]);
+        Assert.Equal(At(3, 5), ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, Size, Size)[beside]);
     }
 
     [Fact]
