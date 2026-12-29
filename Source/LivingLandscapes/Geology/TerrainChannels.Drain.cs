@@ -600,6 +600,11 @@ public static partial class TerrainChannels
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: graded again.
         worldCourse?.Grade(filled, sizeX);
+        // Graded, a course can stand higher than the water beside it (the sea holds it up, RaiseToSea), and a river that has left its
+        // planned line and runs beside it would lie in a hollow with no way out: that water stands up to the course it drains to. The
+        // course itself falls to its end, so it is a way out here and keeps its level.
+        if (worldCourse != null)
+            GridMath.FillDepressions(filled, sizeX, sizeZ, i => Outlets.IsOutlet(baseLevel, i) || worldCourse.Receivers[i] >= 0, p.fillGradient, includeEdges: false);
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {
