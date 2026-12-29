@@ -36,8 +36,8 @@ public readonly struct ModelGrid
 
 /// <summary>
 /// The world river's band (design PHASE2-DESIGN.md 4.2 and 5.1; issue 293): each world river is drawn
-/// from the world map, its centre line grown into bends by the river's own law (<see cref="WorldRiverCourse"/>), and every region placed along world rivers
-/// is laid on it as one bending band. The valley's width then varies along the river with the land it crosses
+/// from the world map as a line from its entry to its exit, and every region placed along world rivers is laid on that line first (issue 447).
+/// The river's own bends are grown afterwards, inside the region (<see cref="WorldRiverCourse"/>). The valley's width varies along the river with the land it crosses
 /// (<see cref="ValleyWidth"/>): wide where the rock is soft and the land low, slim where it is hard or rising.
 /// </summary>
 public sealed class WorldRiverBand
@@ -162,16 +162,19 @@ public sealed class WorldRiverBand
     }
 
     /// <summary>
-    /// Grows the valley's bends in the rock the river crosses (<see cref="WorldRiverCourse.Grow"/>), before any ground exists. The
+    /// Grows the river's bends inside the regions laid for it (<see cref="WorldRiverCourse.Grow"/>), before any ground exists. The
+    /// regions stay where they are: the river moves in its valley, the valley does not follow the river (issue 447). The
     /// widest entry and the exit are one river; other entries end at the meeting. The meeting stays in place where rivers join or a
     /// feature stands in the river there; elsewhere the river bends through it freely. Each river has its own random state, so
     /// growing the band moves no other random number.
     /// </summary>
     /// <param name="holdMeeting">A feature of the water regime (an island, a basin) lies at the meeting.</param>
     /// <param name="erodibility">Bank erodibility at a model position.</param>
+    /// <param name="landHeight">Height (m) the land is expected to stand at a model position, regions included.</param>
+    /// <param name="depth">Water depth (m) of a channel of a width (map cells).</param>
     /// <param name="sinuosity">The sinuosity a channel of a width (map cells) asks for at a model position.</param>
     public void Grow(ModelGrid grid, bool holdMeeting, MeanderSettings meander, System.Func<Vector2, float> erodibility,
-        System.Func<Vector2, float, float> sinuosity)
+        System.Func<Vector2, float, float> sinuosity, System.Func<Vector2, float> landHeight, System.Func<float, float> depth)
     {
         if (BentExitLeg == null)
             return;
@@ -187,6 +190,7 @@ public sealed class WorldRiverBand
             {
                 Erodibility = q => erodibility(grid.ToModel(q)), Sinuosity = (q, w) => sinuosity(grid.ToModel(q), w),
                 Seed = x => (float)perlin.GetValue(x, 0.0, 0.0), SeedWidths = meander.seedWidths, Growth = meander.growth,
+                LandHeight = q => landHeight(grid.ToModel(q)), Depth = depth,
             }, out split, out MeanderGrowth.Result result);
             log.Add($"{result.Sinuosity:F2} in {result.Steps} steps{(result.ReachedTarget ? "" : " (stopped)")}, {result.Cutoffs.Count} cutoffs");
             return grown;
@@ -250,7 +254,6 @@ public sealed class WorldRiverBand
         headings.Add($"out {WorldRiverCourse.Heading(BentExitLeg, false):F0}");
         MeetingHeadings = string.Join(", ", headings);
         Growth = "bends grown to sinuosity " + string.Join("; ", log);
-        Lay(grid);
     }
 
     private static ValleyWidth Law(GeologyGenerationExtension p, SimpleCurve worldRiverWidth)
@@ -312,7 +315,7 @@ public sealed class WorldRiverBand
             widest = Mathf.Max(widest, (float)(ValleyWidth.HalfStrengthShare * wv));
         }
         return $"valley half-strength half-width {narrowest:F0} to {widest:F0} map cells along {valley.points.Count} band vertices " +
-               $"(tile gradient {tileG:F3}; {Growth}; headings at the meeting {MeetingHeadings})";
+               $"(tile gradient {tileG:F3}";
     }
 
     /// <summary>

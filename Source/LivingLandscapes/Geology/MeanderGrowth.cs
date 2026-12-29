@@ -34,6 +34,8 @@ public static class MeanderGrowth
         public float Speed;
         /// <summary>Bank erodibility E (dimensionless; 0 where the bank is rock or the valley wall).</summary>
         public float Erodibility;
+        /// <summary>Water depth (m): what a high bank is compared with (<see cref="Principles.BankStress.HighBankRetreat"/>).</summary>
+        public float Depth;
         /// <summary>Flow adaptation length L (m): how far downstream a bend's effect on the flow lasts.</summary>
         public float Memory;
         /// <summary>Froude number squared of the flow, U^2 / (g d).</summary>
@@ -143,7 +145,7 @@ public static class MeanderGrowth
             X = L(a.X, b.X), Z = L(a.Z, b.Z), Width = L(a.Width, b.Width), Speed = L(a.Speed, b.Speed),
             Erodibility = L(a.Erodibility, b.Erodibility), Memory = L(a.Memory, b.Memory), FroudeSquared = L(a.FroudeSquared, b.FroudeSquared), Free = L(a.Free, b.Free),
             Room = L(a.Room, b.Room), AxisX = L(a.AxisX, b.AxisX), AxisZ = L(a.AxisZ, b.AxisZ), Index = L(a.Index, b.Index),
-            Target = L(a.Target, b.Target),
+            Target = L(a.Target, b.Target), Depth = L(a.Depth, b.Depth),
         };
     }
 
@@ -190,8 +192,24 @@ public static class MeanderGrowth
         return k;
     }
 
+    /// <summary>
+    /// How much a high bank slows node <paramref name="i"/> on its way toward <paramref name="rate"/>'s outer side, from the ground at the
+    /// bank it moves into, half a channel width away.
+    /// </summary>
+    private static float HighBank(List<Node> line, int i, float rate, Func<Node, float, float, float> bankHeight)
+    {
+        Node nd = line[i], a = line[Math.Max(0, i - 1)], b = line[Math.Min(line.Count - 1, i + 1)];
+        float tx = b.X - a.X, tz = b.Z - a.Z, tl = MathF.Sqrt(tx * tx + tz * tz);
+        if (tl < 1e-6f || rate == 0f)
+            return 1f;
+        // The channel moves against the left normal where the rate is positive (see the step in Grow).
+        float reach = (rate > 0f ? -0.5f : 0.5f) * nd.Width / tl;
+        return (float)Principles.BankStress.HighBankRetreat(nd.Depth, bankHeight(nd, nd.X - tz * reach, nd.Z + tx * reach));
+    }
+
     /// <summary>Grows the line until it has the sinuosity its nodes ask for, or a safety stop. Ends stay where they are (their Free is 0).</summary>
-    public static Result Grow(IList<Node> start, Settings p, bool linearOnlyForTests = false)
+    /// <param name="bankHeight">Height (m) of the ground above a node's water at a map position; none: every bank is level with the water.</param>
+    public static Result Grow(IList<Node> start, Settings p, bool linearOnlyForTests = false, Func<Node, float, float, float> bankHeight = null)
     {
         var line = Resample(start);
         var result = new Result();
@@ -235,6 +253,8 @@ public static class MeanderGrowth
                 carried = carried * keep + (1f - keep) * length * source;
                 memory[i] = carried;
                 rate[i] = (float)Principles.ChannelPlanform.BankMigrationSpeed(nd.Erodibility, nd.Speed, memory[i]) * nd.Free;
+                if (bankHeight != null)
+                    rate[i] *= HighBank(line, i, rate[i], bankHeight);
                 if (p.Counts(nd))
                     biggest = Math.Max(biggest, MathF.Abs(rate[i]));
             }

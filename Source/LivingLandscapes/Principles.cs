@@ -679,6 +679,16 @@ internal static class BankStress
         stress <= criticalStress ? 0 : erodibility * (stress - criticalStress);
 
     /// <summary>
+    /// How much slower a bank higher than the river is deep retreats: d / (d + H). Conservation of mass: the flow takes away the same
+    /// volume of bank per metre of river, and a bank that stands H above the water holds (d + H) of ground for each metre it retreats,
+    /// against d where the ground is level with the water. 1 at a bank no higher than the water; never 0, so no bank stops a river.
+    /// </summary>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="heightAboveWater">Height H of the bank above the water (m); below 0 counts as 0.</param>
+    public static double HighBankRetreat(double depth, double heightAboveWater) =>
+        depth <= 0 ? 0 : depth / (depth + Math.Max(0, heightAboveWater));
+
+    /// <summary>
     /// Critical bed stress of loose grains from the Shields criterion: tau_c = theta_c (rho_s - rho) g d.
     /// </summary>
     /// <param name="grainDiameter">Grain diameter d (m).</param>

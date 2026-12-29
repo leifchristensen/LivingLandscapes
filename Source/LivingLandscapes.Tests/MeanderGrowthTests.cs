@@ -68,6 +68,22 @@ public class MeanderGrowthTests
     }
 
     [Fact]
+    public void ARiverKeepsOffAHighBank_ButHighBanksNeverStopIt()
+    {
+        // 1 m of water; the land north of the river stands 9 m higher, so its bank holds ten times the ground per metre.
+        Assert.Equal(0.1, Principles.BankStress.HighBankRetreat(1, 9), 9);
+        Assert.Equal(1.0, Principles.BankStress.HighBankRetreat(1, -3), 9);
+        List<MeanderGrowth.Node> line = Line(1.5f, 3f).Select(n => { n.Depth = 1f; return n; }).ToList();
+        var result = MeanderGrowth.Grow(line, new MeanderGrowth.Settings { MaxSteps = 250 }, bankHeight: (_, _, z) => z > 52f ? 9f : 0f);
+        float north = result.Line.Max(n => n.Z - 50f), south = result.Line.Max(n => 50f - n.Z);
+        Assert.True(south > 1.5f * north, $"{north} toward the high bank, {south} toward the low one");
+        // High ground on both sides from 5 cells off the axis (the bank is half a width, 2.5 cells, from the line): the bends still cut into it.
+        result = MeanderGrowth.Grow(line, new MeanderGrowth.Settings(), bankHeight: (_, _, z) => Math.Abs(z - 50f) > 5f ? 9f : 0f);
+        float reached = result.Line.Max(n => Math.Abs(n.Z - 50f));
+        Assert.True(reached > 5f, $"{reached}: the high banks must still give way");
+    }
+
+    [Fact]
     public void BendsMoveTowardTheirOuterBank()
     {
         // A train of natural-length bends: at each apex the line curves back toward the axis, so the outer bank is the far one and
