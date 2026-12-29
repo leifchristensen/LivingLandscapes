@@ -96,7 +96,7 @@ public static partial class TerrainChannels
         int splits = 0;
         float dischargeScale = 1f;
         bool[] moving = null;
-        float[] power = null, deposition = null, sinuosity = null, valley = null;
+        float[] power = null, sinuosity = null, valley = null;
         int carvedMeanders = 0, cutoffs = 0, impactCuts = 0, impactCells = 0;
         var gouged = new float[n];
         int fedBasinsLifted = 0;
@@ -181,13 +181,12 @@ public static partial class TerrainChannels
             depth = new float[n];
             spread = new float[n];
             power = new float[n];
-            deposition = new float[n];
             sinuosity = new float[n];
             valley = new float[n];
             regimes = new Dictionary<string, int>();
             // Width and depth from the water the channel still carries after losses into its bed.
             bankAmplitude = Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
-                width, depth, spread, moving = new bool[n], power, deposition, regimes, sinuosity, valley, seepCapacity = new float[n], widthNoise, depthNoise);
+                width, depth, spread, moving = new bool[n], power, regimes, sinuosity, valley, seepCapacity = new float[n], widthNoise, depthNoise);
             // Once water runs as a channel it keeps running downstream (cells are ordered highest first).
             foreach (int c in cells)
             {
@@ -430,7 +429,7 @@ public static partial class TerrainChannels
         for (int i = 0; i < n; i++)
             gougedInTransit += Mathf.Max(gouged[i] - gougedLaid[i], 0f);
         // The alluvium and grain layers are the ledger's record of what the passes laid (one laying, one record). The walk above is
-        // the finished network's, for the bars, the junction audit and the reports; it lays nothing.
+        // the finished network's, for the junction audit and the reports; it lays nothing.
         string sedimentSummary = Sediment.Layers(filled.Length, p.sediment, ledger, system, baseLevel);
         // The junction audit reads the deposit dropped in each junction's zone on running water only, exactly as before L16: a
         // seep lays none of its drop where it fell, and still water whose water does not run is left out of the audit as before
