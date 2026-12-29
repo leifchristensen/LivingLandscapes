@@ -1591,6 +1591,20 @@ internal static class SlopeStability
         AngleDegrees(grade) > reposeAngleDegrees;
 
     /// <summary>
+    /// How high (m) a river's vertical bank stands before it breaks off under its own weight: (2 c / gamma) tan(45 + phi / 2), the
+    /// Culmann plane failure with tension cracks half the bank deep (Thorne 1982, as given by Lawler 1995, eq. 8).
+    /// </summary>
+    /// <param name="cohesion">c (kPa); 0: loose grains, which stand in no vertical face.</param>
+    /// <param name="unitWeight">gamma (kN / m3).</param>
+    /// <param name="frictionAngleDegrees">phi.</param>
+    public static double StandingBankHeight(double cohesion, double unitWeight, double frictionAngleDegrees) =>
+        2 * Math.Max(0, cohesion) / Math.Max(unitWeight, 1e-9) * Math.Tan((45 + frictionAngleDegrees / 2) * Math.PI / 180.0);
+
+    /// <summary>Float twin of <see cref="StandingBankHeight"/> for the terrain core (issue #262).</summary>
+    public static float StandingBankHeightFloat(float cohesion, float unitWeight, float frictionAngleDegrees) =>
+        2f * Math.Max(0f, cohesion) / Math.Max(unitWeight, 1e-9f) * (float)Math.Tan((45f + frictionAngleDegrees / 2f) * Math.PI / 180.0);
+
+    /// <summary>
     /// Steepness: how far ground is stepped into stages in proportion to its slope, smoothly from zero (gentle) to full (cliff).
     /// </summary>
     /// <param name="grade">Rise over run, smoothed.</param>

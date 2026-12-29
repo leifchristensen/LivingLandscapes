@@ -231,6 +231,9 @@ public class TerrainChannelSettings
     /// <summary>Impact of turned water on the ground ahead: deflect or erode (P6, <see cref="ImpactSettings"/>).</summary>
     public ImpactSettings impact = new ImpactSettings();
 
+    /// <summary>Undercut banks fall as their material cannot hold them up (<see cref="BankSlump"/>, issue #447).</summary>
+    public BankSlumpSettings slump = new BankSlumpSettings();
+
     /// <summary>Meander planform and oxbows (<see cref="Meanders"/>).</summary>
     public MeanderSettings meander = new MeanderSettings();
 

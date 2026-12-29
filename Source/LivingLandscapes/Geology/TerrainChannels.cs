@@ -97,7 +97,8 @@ public static partial class TerrainChannels
         float dischargeScale = 1f;
         bool[] moving = null;
         float[] power = null, sinuosity = null, valley = null;
-        int carvedMeanders = 0, cutoffs = 0, impactCuts = 0, impactCells = 0;
+        int carvedMeanders = 0, cutoffs = 0, impactCuts = 0, impactCells = 0, slumpedCells = 0;
+        float slumpedVolume = 0f;
         var gouged = new float[n];
         int fedBasinsLifted = 0;
         var gougedLaid = new float[n]; // of gouged, what a pass has already put into its load
@@ -112,6 +113,9 @@ public static partial class TerrainChannels
         // Dev: -ll-feedback=passes overrides the number of rounds for sweeps (they always lay one load between them).
         if (GenCommandLine.TryGetCommandLineArg("ll-feedback", out string feedbackArg))
             p.feedback.passes = int.Parse(feedbackArg);
+        // Dev: -ll-slump=0 leaves undercut banks standing, to compare maps with and without them falling.
+        if (GenCommandLine.TryGetCommandLineArg("ll-slump", out string slumpArg))
+            p.slump.enabled = slumpArg != "0";
         // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration.
         if (GenCommandLine.TryGetCommandLineArg("ll-flood", out string floodArg))
             p.sediment.floodShare = float.Parse(floodArg, System.Globalization.CultureInfo.InvariantCulture);
@@ -128,6 +132,13 @@ public static partial class TerrainChannels
         RiverBodies bodies = null;
         // The unevenness of the channels' width, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        // The unevenness of the banks belongs to the place, not to the channel cell: read once per map cell, the same in every round and
+        // for the drawn water.
+        var bankNoise = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        var bankNoiseRead = new float[n];
+        for (int i = 0; i < n; i++)
+            bankNoiseRead[i] = float.NaN;
+        float BankNoiseAt(int i) => float.IsNaN(bankNoiseRead[i]) ? bankNoiseRead[i] = (float)bankNoise.GetValue(i % sizeX, 0.0, i / sizeX) : bankNoiseRead[i];
         // Where the round's routing has its rivers divide, while its hand-overs are completed; null while the water is routed afresh.
         int[] chosenSecond = null;
         float[] chosenShare = null;
@@ -231,6 +242,50 @@ public static partial class TerrainChannels
                     routingRelief[i] = filled[i] - height[i];
             }
         }
+        float cellMetres = (Environment.EnvironmentLayerDefOf.LL_Landform.GetModExtension<GeologyGenerationExtension>() ?? new GeologyGenerationExtension()).cellSize;
+        // The soil the ground carries now, by the same model the soil layer uses on the finished ground.
+        float[] Soil()
+        {
+            SoilModelExtension model = Environment.EnvironmentLayerDefOf.LL_SoilDepth.GetModExtension<SoilModelExtension>() ?? new SoilModelExtension();
+            return SoilModel.SoilDepth(GridMath.Slope(height, sizeX, sizeZ), GridMath.FlowAccumulationMfd(filled, sizeX, sizeZ), cellMetres, model, rockStrength);
+        }
+        // The channel cell whose water covers each cell, as wide and uneven as it is drawn (-1: dry), and the
+        // loose ground on the rock: what the banks' stability is judged on (BankSlump).
+        int[] Banks(out bool[] still, out float[] loose)
+        {
+            var river = new int[n];
+            var nearest = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                river[i] = -1;
+                nearest[i] = float.MaxValue;
+            }
+            bool[] onCourse = worldCourse.Cells(n);
+            still = StillWater(standing, height, depth, bodies);
+            foreach (int c in cells)
+            {
+                if (!moving[c] || still[c])
+                    continue;
+                int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell), cx = c % sizeX, cz = c / sizeX;
+                for (int z = Mathf.Max(0, cz - reach); z <= Mathf.Min(sizeZ - 1, cz + reach); z++)
+                {
+                    for (int x = Mathf.Max(0, cx - reach); x <= Mathf.Min(sizeX - 1, cx + reach); x++)
+                    {
+                        int i = z * sizeX + x;
+                        float t = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)) / DrawnEdge(width[c], bankAmplitude[c], BankNoiseAt(i));
+                        // Ground the drawing step leaves dry in the channel's way (Paint's bank height test) is bank here too.
+                        if (t >= 1f || t >= nearest[i] || (i != c && !onCourse[c] && height[i] > filled[c] + depth[c]))
+                            continue;
+                        nearest[i] = t;
+                        river[i] = c;
+                    }
+                }
+            }
+            loose = Soil();
+            for (int i = 0; i < n && ledger.Aggraded != null; i++)
+                loose[i] += ledger.Aggraded[i];
+            return river;
+        }
         for (int pass = 0; pass < passes; pass++)
         {
             chosenSecond = null;
@@ -312,8 +367,15 @@ public static partial class TerrainChannels
                     gougedUnits[i] = cut / passKappa;
                     gougedLaid[i] = gouged[i];
                 }
+                // What the floods lay beside the river stands no higher than loose ground can.
+                float[] standsTo = null;
+                if (p.slump.enabled)
+                {
+                    int[] river = Banks(out bool[] still, out float[] loose);
+                    standsTo = BankSlump.StandingSurface(river, filled, height, loose, i => still[i], sizeX, sizeZ, cellMetres, p.slump);
+                }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
-                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies);
+                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo);
                 if (raised > 0)
                 {
                     reroute = true;
@@ -339,19 +401,23 @@ public static partial class TerrainChannels
                     impactCells += cutCells;
                 }
             }
+            // Banks undercut by the river fall into it, on the course its bends have grown to; like the cuts above, the ground that
+            // falls joins the next laying pass's load.
+            if (pass > 0 && layingFollows && p.slump.enabled)
+            {
+                float before = gouged.Sum();
+                int[] river = Banks(out bool[] still, out float[] loose);
+                int fell = BankSlump.Apply(river, filled, height, loose, sand, i => still[i], sizeX, sizeZ, cellMetres, p.slump, gouged);
+                slumpedCells += fell;
+                slumpedVolume += gouged.Sum() - before;
+                reroute |= fell > 0;
+            }
             if (reroute)
                 receiver = Fill();
             if (pass == 0 && p.meander.enabled)
             {
                 // Bends: grow them by bank scour and point bars for the streams' age, carve the course as a trench, then route again.
                 var grownStems = new List<Meanders.GrownStem>();
-                // The soil the ground carries now, by the same model the soil layer uses on the finished ground.
-                float[] Soil()
-                {
-                    float cell = (Environment.EnvironmentLayerDefOf.LL_Landform.GetModExtension<GeologyGenerationExtension>() ?? new GeologyGenerationExtension()).cellSize;
-                    SoilModelExtension model = Environment.EnvironmentLayerDefOf.LL_SoilDepth.GetModExtension<SoilModelExtension>() ?? new SoilModelExtension();
-                    return SoilModel.SoilDepth(GridMath.Slope(height, sizeX, sizeZ), GridMath.FlowAccumulationMfd(filled, sizeX, sizeZ), cell, model, rockStrength);
-                }
                 // The world river's line already grew its bends for the river's age (before the land): it is not grown a second time.
                 var grownBefore = new HashSet<int>(worldCourse.Legs.SelectMany(leg => leg));
                 Carve(() => carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, grownBefore, rockStrength, sizeX, sizeZ, p.meander,
@@ -370,6 +436,7 @@ public static partial class TerrainChannels
             }
         }
 
+        Log.Message($"[LivingLandscapes] Bank slumping (issue 447): {slumpedCells} cells lowered, {slumpedVolume:F0} m3 of ground into the rivers' load.");
         if (fedBasinsLifted > 0)
             Log.Message($"[LivingLandscapes] Closed basins a world river's water ran into (P23, #83): {fedBasinsLifted} reopened, so they fill and spill on.");
         // Invariant 14: follow each world river's water down the final routing (report only; changes nothing).
@@ -415,7 +482,7 @@ public static partial class TerrainChannels
         List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] planOf,
             worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
         var natural = (float[])height.Clone();
-        int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, direction, planOf, sizeX, sizeZ, p, system,
+        int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, BankNoiseAt, direction, planOf, sizeX, sizeZ, p, system,
             worldCourse.Cells(n), stillBefore, main, bodies, branchFrom, leavesBy);
         // How close each seep comes to running: its water as a share of what the seep can hold.
         foreach (int c in cells)

@@ -22,6 +22,12 @@ public static partial class TerrainChannels
     internal static float DrawnReach(float width, float bankAmplitude) => width * 0.5f * (1f + bankAmplitude);
 
     /// <summary>
+    /// How far a channel's water reaches from its centre line (cells) at a place with this bank unevenness (-1 to 1): one figure for the
+    /// drawing step and for the banks that may fall (<see cref="BankSlump"/>).
+    /// </summary>
+    private static float DrawnEdge(float width, float bankAmplitude, float noise) => width * 0.5f * (1f + bankAmplitude * noise) + ChannelReach.HalfCell;
+
+    /// <summary>
     /// A river rising on the map (headwater) rises from springs; where they rise in a hollow, their water pools to the
     /// hollow's spill level before it flows on: every cell connected to a spring and lying below the filled surface
     /// becomes still water at that level, part of the river that leaves it. Returns the number of lake cells.
@@ -97,7 +103,7 @@ public static partial class TerrainChannels
     /// #180); a hollow too shallow for one keeps the channel painted through it, so the water does not stop at its rim.
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
-    private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, Vector2[] direction,
+    private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, System.Func<int, float> bankNoise, Vector2[] direction,
         int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, RiverBodies bodies = null, int[] branchFrom = null, int[] leavesBy = null)
     {
         int n = height.Length;
@@ -122,10 +128,6 @@ public static partial class TerrainChannels
         // Each hollow's floor (the lowest ground in its connected filled area), to ask whether it can hold a lake.
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
         LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
-        var bankNoiseAt = new float[n];
-        for (int i = 0; i < n; i++)
-            bankNoiseAt[i] = float.NaN;
-        var bank = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         var bed = new RiverBedForm(cells, main, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps,
             p.sediment.grains[p.sediment.grains.Count / 2].diameter);
         foreach (int c in cells)
@@ -156,8 +158,6 @@ public static partial class TerrainChannels
                 LayAlong(c, wayOut == branchFrom[c] ? c : wayOut, branchFrom[c], false);
             }
         }
-        // Bank noise belongs to the place, not to the channel cell: read once per map cell.
-        float NoiseAt(int i) => float.IsNaN(bankNoiseAt[i]) ? bankNoiseAt[i] = (float)bank.GetValue(i % sizeX, 0.0, i / sizeX) : bankNoiseAt[i];
         // Water spreads over ground near its surface, not through high ground: banks, knobs and valley
         // sides higher than this stay dry, so the channel narrows there and splits around islands.
         // The channel is cut to its bankfull depth: its width came from the discharge (hydraulic geometry, where the banks
@@ -171,7 +171,6 @@ public static partial class TerrainChannels
         // for the channel's own cell, which only the river's cell it is handed over to takes.
         void Lay(int c, int cx, int cz, bool yields)
         {
-            float half = width[c] * 0.5f;
             int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell);
             for (int dz = -reach; dz <= reach; dz++)
             {
@@ -181,7 +180,7 @@ public static partial class TerrainChannels
                     if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
                         continue;
                     int i = z * sizeX + x;
-                    float edge = half * (1f + bankAmplitude[c] * NoiseAt(i)) + ChannelReach.HalfCell;
+                    float edge = DrawnEdge(width[c], bankAmplitude[c], bankNoise(i));
                     float r = Mathf.Sqrt(dx * dx + dz * dz);
                     if (r >= edge || TooHigh(c, i, r))
                         continue;
@@ -264,7 +263,7 @@ public static partial class TerrainChannels
                         int i = z * sizeX + x, dx = x - cx, dz = z - cz;
                         if (owner[i] < 0 || river[owner[i]] != river[c])
                             continue;
-                        float edge = width[c] * 0.5f * (1f + bankAmplitude[c] * NoiseAt(i)) + ChannelReach.HalfCell;
+                        float edge = DrawnEdge(width[c], bankAmplitude[c], bankNoise(i));
                         float r = Mathf.Sqrt(dx * dx + dz * dz);
                         if (r >= edge || TooHigh(c, i, r))
                             continue;

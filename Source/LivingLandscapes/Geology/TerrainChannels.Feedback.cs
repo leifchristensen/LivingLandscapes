@@ -24,7 +24,7 @@ public static partial class TerrainChannels
     private static int Aggrade(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float dischargeScale, float threshold,
         float[] height, float[] filled, float[] inflow, float[] rockStrength, bool[] moving, float[] width, float[] depth, bool[] sand, Standing standing,
         System.Func<int, bool> isOutlet, int sizeX, int sizeZ, TerrainChannelSettings p, DepositLedger ledger, AccommodationTally accom,
-        out float raisedVolume, AggradationTrace trace = null, int[] channelOf = null, float[] gougedUnits = null, RiverBodies bodies = null)
+        out float raisedVolume, AggradationTrace trace = null, int[] channelOf = null, float[] gougedUnits = null, RiverBodies bodies = null, float[] standsTo = null)
     {
         int n = height.Length;
         bool[] handOver = bodies?.Bound;
@@ -61,6 +61,9 @@ public static partial class TerrainChannels
         // shallows over the passes instead of climbing out of the hole it fills. The spread keeps both limits while it lays (the
         // room, and no bed above the bed upstream), so what does not fit travels on with the water and nothing is cut afterwards.
         float[] roomCap = RoomBelowWater(stillNow, standing, height, depth);
+        // Beside a river a deposit stands no higher than loose ground can (BankSlump, issue #447): the rest stays in the water too.
+        for (int i = 0; standsTo != null && i < n; i++)
+            roomCap[i] = Mathf.Min(roomCap[i], Mathf.Max(0f, standsTo[i] - height[i]));
         // Measurement only (issue 379): this pass's books per grain class, kept with its walk for the sediment checks (the last pass's are read).
         var books = new LaidBooks();
         LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
