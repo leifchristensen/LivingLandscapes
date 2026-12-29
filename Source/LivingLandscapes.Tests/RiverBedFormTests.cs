@@ -7,12 +7,12 @@ using Xunit;
 
 namespace LivingLandscapes.Tests;
 
-/// <summary>The bed drawn under a river (issue #447): the water of a section is moved about by bends and bars, never added to.</summary>
+/// <summary>The bed drawn under a river (issue #447): the water of a section is moved about by bends, never added to.</summary>
 public class RiverBedFormTests
 {
     private const int Size = 200;
 
-    private static RiverBedForm Bed(Func<int, Vector2> path, int count, float cellsWide, BedFormSettings settings, out List<int> cells, out ChannelGeometry geometry)
+    private static RiverBedForm Bed(Func<int, Vector2> path, int count, float cellsWide, out List<int> cells, out ChannelGeometry geometry)
     {
         geometry = ChannelGeometry.TrueScale(0.04f);
         var line = new List<Vector2>();
@@ -37,13 +37,13 @@ public class RiverBedFormTests
             width[cells[k]] = cellsWide;
             depth[cells[k]] = geometry.DepthOfMapWidth(cellsWide);
         }
-        return new RiverBedForm(cells, main, direction, width, depth, Size, geometry, 0.035f, 3, settings);
+        return new RiverBedForm(cells, main, direction, width, depth, Size, geometry, 0.035f, 3, 0.5f);
     }
 
     [Fact]
     public void AStraightBed_IsFlat_AndRisesOnlyAtTheBank()
     {
-        RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 150, 30, new BedFormSettings(), out List<int> cells, out ChannelGeometry g);
+        RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 150, 30, out List<int> cells, out ChannelGeometry g);
         int c = cells[75];
         float h = g.DepthOfMapWidth(30);
         for (int n = -10; n <= 10; n++)
@@ -57,7 +57,7 @@ public class RiverBedFormTests
     public void ABend_IsDeepOutside_AndShallowInside_WithTheSameMean(int turn)
     {
         // A circle of 60 cells radius around the map's middle; counter-clockwise turns left, so its outside is to the right.
-        RiverBedForm bed = Bed(k => new Vector2(100 + 60 * (float)Math.Cos(turn * k * 0.01), 100 + 60 * (float)Math.Sin(turn * k * 0.01)), 500, 10, new BedFormSettings(),
+        RiverBedForm bed = Bed(k => new Vector2(100 + 60 * (float)Math.Cos(turn * k * 0.01), 100 + 60 * (float)Math.Sin(turn * k * 0.01)), 500, 10,
             out List<int> cells, out ChannelGeometry g);
         int c = cells[cells.Count * 3 / 4];
         Assert.Equal(turn, Math.Sign(bed.BendAt(c)));
@@ -70,7 +70,7 @@ public class RiverBedFormTests
     public void AWideRiver_LeansLessThanItsBend_AndNotAtAllWhereItsLineBegins()
     {
         // The same bend for its width (radius 6 widths) at two sizes: the wide river's bed has not caught up.
-        RiverBedForm Of(float w, out List<int> cells) => Bed(k => new Vector2(100 + 6 * w * (float)Math.Cos(k * 0.005), 100 + 6 * w * (float)Math.Sin(k * 0.005)), 600, w, new BedFormSettings(), out cells, out _);
+        RiverBedForm Of(float w, out List<int> cells) => Bed(k => new Vector2(100 + 6 * w * (float)Math.Cos(k * 0.005), 100 + 6 * w * (float)Math.Sin(k * 0.005)), 600, w, out cells, out _);
         RiverBedForm small = Of(5, out List<int> a), wide = Of(15, out List<int> b);
         Assert.Equal(0f, wide.BendAt(b[0]));
         Assert.InRange(small.BendAt(a[a.Count - 20]), 0.05f, 0.12f);
@@ -92,7 +92,7 @@ public class RiverBedFormTests
     {
         // 0 -> 1 -> 2 -> 3 is the river; 5 -> 6 runs into 2, whose main cell is 1.
         var main = new[] { -1, 0, 1, 2, -1, -1, 5 };
-        int[] river = TerrainChannels.RiverOf(new List<int> { 0, 5, 1, 6, 2, 3 }, main, main.Length);
+        int[] river = RiverBedForm.RiverOf(new List<int> { 0, 5, 1, 6, 2, 3 }, main, main.Length);
         Assert.Equal(new[] { 0, 0, 0, 0 }, river.Take(4));
         Assert.Equal(new[] { 5, 5 }, river.Skip(5));
     }
@@ -100,7 +100,7 @@ public class RiverBedFormTests
     [Fact]
     public void AWideStraightRiver_HasNoDrawnPattern()
     {
-        RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 180, 40, new BedFormSettings(), out List<int> cells, out ChannelGeometry g);
+        RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 180, 40, out List<int> cells, out ChannelGeometry g);
         float h = g.DepthOfMapWidth(40);
         foreach (int c in cells.Skip(10))
             for (int n = -17; n <= 17; n++)

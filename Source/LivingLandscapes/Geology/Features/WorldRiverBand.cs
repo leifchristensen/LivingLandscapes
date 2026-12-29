@@ -255,7 +255,7 @@ public sealed class WorldRiverBand
             headings.Add($"in {WorldRiverCourse.Heading(leg, true):F0}");
         headings.Add($"out {WorldRiverCourse.Heading(BentExitLeg, false):F0}");
         MeetingHeadings = string.Join(", ", headings);
-        Growth = "bends grown to sinuosity " + string.Join("; ", log);
+        Growth = "bends grown for the river's age, sinuosity " + string.Join("; ", log);
     }
 
     private static ValleyWidth Law(GeologyGenerationExtension p, SimpleCurve worldRiverWidth)

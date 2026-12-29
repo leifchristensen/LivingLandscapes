@@ -166,12 +166,12 @@ internal static class HydraulicGeometry
         depth <= 0f || width <= 0f || otherWidth <= 0f ? 0f : depth * MathF.Pow(width / otherWidth, 0.6f);
 
     /// <summary>
-    /// Depth adjustment for slope: a steeper reach scours deeper (the code scales depth by (S / S_ref)^k, k about 0.25).
+    /// Depth adjustment for slope: a steeper reach scours deeper (depth times (S / S_ref)^k). Not used by the map since issue #447: depth comes from the water alone.
     /// </summary>
     /// <param name="depth">Depth from <see cref="Depth"/> (m).</param>
     /// <param name="slope">Reach slope S (m / m).</param>
     /// <param name="referenceSlope">Slope at which no adjustment is made (for example the median reach slope).</param>
-    /// <param name="scourExponent">Strength of the adjustment (0.25 in the code).</param>
+    /// <param name="scourExponent">Strength of the adjustment.</param>
     /// <param name="minFactor">Lower clamp of the factor so a flat reach is not drained.</param>
     /// <param name="maxFactor">Upper clamp of the factor so a steep reach is not a trench.</param>
     public static double ScourAdjustedDepth(double depth, double slope, double referenceSlope, double scourExponent,
@@ -703,6 +703,10 @@ internal static class BankStress
     public static double HighBankRetreat(double depth, double heightAboveWater) =>
         depth <= 0 ? 0 : depth / (depth + Math.Max(0, heightAboveWater));
 
+    /// <summary>Float twin of <see cref="HighBankRetreat"/> for the terrain core (issue #262).</summary>
+    public static float HighBankRetreatFloat(float depth, float heightAboveWater) =>
+        depth <= 0f ? 0f : depth / (depth + Math.Max(0f, heightAboveWater));
+
     /// <summary>
     /// Critical bed stress of loose grains from the Shields criterion: tau_c = theta_c (rho_s - rho) g d.
     /// </summary>
@@ -819,10 +823,12 @@ internal static class Backwater
 internal static class ConfluenceHydraulics
 {
     /// <summary>
-    /// Scour depth below the mean depth at a confluence, in mean depths: ds / d = 2.24 + 0.031 theta (theta in degrees).
+    /// Water depth in the scour hole at a confluence, in mean depths of the rivers flowing in: ds / d = 2.24 + 0.031 theta (theta in
+    /// degrees). The map sizes its holes with the float twin and <see cref="ScourHoleDepthFloat"/>, which scales a weaker side river's
+    /// part above 1; the momentum ratio here scales the whole ratio and is superseded there.
     /// </summary>
     /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped 15 to 165.</param>
-    /// <param name="maxRatio">Cap on the ratio so a pool is not a bottomless pit (4 in the code).</param>
+    /// <param name="maxRatio">Cap on the ratio so a pool is not a bottomless pit (positive infinity for none, as the map uses).</param>
     /// <param name="momentumRatio">Momentum flux ratio Mr of the tributary to the main stream, scales small tributaries down (null for full scour).</param>
     /// <param name="baseRatio">Ratio at a zero angle (2.24, Ashmore and Parker 1983).</param>
     /// <param name="ratioPerDegree">Growth of the ratio per degree of junction angle (0.031, Ashmore and Parker 1983).</param>
@@ -1145,7 +1151,8 @@ internal static class RiverBedShape
 
     /// <summary>
     /// How steep a sideways slope the moving bed can hold against gravity: f = 9 (D / d)^0.3 sqrt(theta) (Talmon et al. 1995, the
-    /// form for natural rivers).
+    /// form for natural rivers). The map's rivers all fall at one grade (issue #399), which puts the Shields stress of a large sand
+    /// river near 3 and of a huge one near 7, beyond the measurements the law was fitted to: there it is an extrapolation.
     /// </summary>
     /// <param name="grainDiameter">Grain size D (m).</param>
     /// <param name="depth">Water depth d (m).</param>
@@ -1193,6 +1200,15 @@ internal static class RiverBedShape
         return Math.Pow(Math.Max(0, 1 - a * across), exponent) / mean;
     }
 
+    /// <summary>Float twin of <see cref="BendDepthRatio"/> for the terrain core (issue #262).</summary>
+    public static float BendDepthRatioFloat(float across, float halfWidthOverRadius, float exponent)
+    {
+        float a = Math.Max(-1f, Math.Min(1f, halfWidthOverRadius));
+        if (Math.Abs(a) < 1e-4f || exponent <= 0f) return 1f; // below this the float difference of the two powers is only rounding
+        float mean = (MathF.Pow(1f + a, exponent + 1f) - MathF.Pow(1f - a, exponent + 1f)) / (2f * a * (exponent + 1f));
+        return MathF.Pow(Math.Max(0f, 1f - a * across), exponent) / mean;
+    }
+
     /// <summary>
     /// Depth near a bank of loose grains over the depth of the flat bed: h(x) / h = sin(mu x / h) up to x = pi h / (2 mu), flat
     /// beyond (the threshold bank, Glover and Florey 1951).
@@ -1202,6 +1218,10 @@ internal static class RiverBedShape
     /// <param name="friction">mu: tangent of the grains' angle of repose.</param>
     public static double BankDepthRatio(double fromBank, double depth, double friction) =>
         depth <= 0 || fromBank <= 0 ? 0 : Math.Sin(Math.Min(Math.PI / 2, friction * fromBank / depth));
+
+    /// <summary>Float twin of <see cref="BankDepthRatio"/> for the terrain core (issue #262).</summary>
+    public static float BankDepthRatioFloat(float fromBank, float depth, float friction) =>
+        depth <= 0f || fromBank <= 0f ? 0f : MathF.Sin(Math.Min(MathF.PI / 2f, friction * fromBank / depth));
 }
 
 /// <summary>

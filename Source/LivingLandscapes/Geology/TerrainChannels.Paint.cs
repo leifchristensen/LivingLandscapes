@@ -126,7 +126,8 @@ public static partial class TerrainChannels
         for (int i = 0; i < n; i++)
             bankNoiseAt[i] = float.NaN;
         var bank = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        var bed = new RiverBedForm(cells, main, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps, p.bedForm);
+        var bed = new RiverBedForm(cells, main, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps,
+            p.sediment.grains[p.sediment.grains.Count / 2].diameter);
         foreach (int c in cells)
         {
             if (hollowOf[c] >= 0 && standing.HandedToLake(c, height[c], depthBeforeScour[c], lake.HoldsLake(hollowFloor[hollowOf[c]], filled[c])))
@@ -249,7 +250,7 @@ public static partial class TerrainChannels
         // where the next one's cells begin. Each river keeps to its own sections; a junction's scour holes stay the deepest there.
         void BlendSections()
         {
-            int[] river = RiverOf(cells, main, n);
+            int[] river = RiverBedForm.RiverOf(cells, main, n);
             float[] sum = new float[n], weight = new float[n], hole = new float[n];
             foreach (int c in cells)
             {
@@ -297,17 +298,5 @@ public static partial class TerrainChannels
             height[i] = Mathf.Min(height[i], level - best[i]);
         }
         return inHollows;
-    }
-
-    /// <summary>The river each channel cell belongs to, named by its first cell: a cell carries on the river of the main cell flowing into it, so
-    /// a side stream ends where it joins and both arms of a divided river stay one river.</summary>
-    /// <param name="cells">Channel cells, upstream before downstream.</param>
-    /// <param name="main">The main cell flowing into each cell (-1: none).</param>
-    internal static int[] RiverOf(List<int> cells, int[] main, int count)
-    {
-        var river = new int[count];
-        foreach (int c in cells)
-            river[c] = main[c] >= 0 ? river[main[c]] : c;
-        return river;
     }
 }

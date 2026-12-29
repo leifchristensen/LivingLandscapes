@@ -4,16 +4,6 @@ using UnityEngine;
 
 namespace LivingLandscapes.Geology;
 
-/// <summary>What a river's bed is made of, where the laws leave a number open (issue #447).</summary>
-public class BedFormSettings
-{
-    /// <summary>Grain size of the moving bed (mm): the model's sand (<see cref="SedimentSettings"/>).</summary>
-    public float grainDiameter = 0.5f;
-
-    /// <summary>Tangent of the angle loose grains rest at: how steeply the bed rises to the bank.</summary>
-    public float grainFriction = 0.7f;
-}
-
 /// <summary>
 /// The bed of every running channel (issue #447): flat at the river's mean depth, rising to the bank as loose grains stand, leaning
 /// deep to the outside of bends (<see cref="Principles.RiverBedShape.BendDepthRatio"/>) as far as the bend is long enough for its
@@ -23,7 +13,8 @@ public class BedFormSettings
 public class RiverBedForm
 {
     private readonly ChannelGeometry geometry;
-    private readonly BedFormSettings settings;
+    /// <summary>Tangent of the angle the bed's loose grains rest at: how steeply the bed rises to the bank.</summary>
+    private static readonly float GrainFriction = (float)Math.Tan(Principles.SlopeStability.ReposeAngleDegrees * Math.PI / 180.0);
     private readonly float[] width, depth;
 
     /// <summary>Per cell: half width over the radius the bed has taken up (positive turns left), and the lean's exponent.</summary>
@@ -35,17 +26,17 @@ public class RiverBedForm
     /// <param name="width">Drawn width (cells).</param>
     /// <param name="depth">Mean depth (m), without junction holes.</param>
     /// <param name="directionSteps">Cells up and down the river each direction is averaged over: a bend is measured no closer.</param>
+    /// <param name="grainMillimetres">Grain size of the moving bed (mm): the sediment step's sand, in every river.</param>
     public RiverBedForm(List<int> cells, int[] main, Vector2[] direction, float[] width, float[] depth, int sizeX, ChannelGeometry geometry,
-        float manningN, int directionSteps, BedFormSettings settings)
+        float manningN, int directionSteps, float grainMillimetres)
     {
         this.geometry = geometry;
-        this.settings = settings;
         this.width = width;
         this.depth = depth;
         int n = width.Length;
         bend = new float[n];
         lean = new float[n];
-        double grain = settings.grainDiameter / 1000.0;
+        double grain = grainMillimetres / 1000.0;
         // How much the river turns at each cell (radians per cell), measured over its own width; found going up from the cell, so
         // it belongs to the middle of that reach.
         var turn = new float[n];
@@ -95,14 +86,26 @@ public class RiverBedForm
     {
         if (edge <= 0f || distance >= edge || depth[c] <= 0f)
             return 0f;
-        double across = Math.Max(-1f, Math.Min(1f, left / edge));
-        double flat = depth[c] * Principles.RiverBedShape.BendDepthRatio(across, bend[c], lean[c]);
-        double fromBank = (edge - distance) * geometry.RealWidthOfMapWidth(width[c]) / Math.Max(width[c], 1e-3f);
-        return (float)(flat * Principles.RiverBedShape.BankDepthRatio(fromBank, depth[c], settings.grainFriction));
+        float across = Math.Max(-1f, Math.Min(1f, left / edge));
+        float flat = depth[c] * Principles.RiverBedShape.BendDepthRatioFloat(across, bend[c], lean[c]);
+        float fromBank = (edge - distance) * geometry.RealWidthOfMapWidth(width[c]) / Math.Max(width[c], 1e-3f);
+        return flat * Principles.RiverBedShape.BankDepthRatioFloat(fromBank, depth[c], GrainFriction);
     }
 
     /// <summary>Half the river's width over the radius of the bend its bed has taken up at a cell; positive turns left. For checks.</summary>
     public float BendAt(int c) => bend[c];
+
+    /// <summary>The river each channel cell belongs to, named by its first cell: a cell carries on the river of the main cell flowing into it, so
+    /// a side stream ends where it joins and both arms of a divided river stay one river.</summary>
+    /// <param name="cells">Channel cells, upstream before downstream.</param>
+    /// <param name="main">The main cell flowing into each cell (-1: none).</param>
+    internal static int[] RiverOf(List<int> cells, int[] main, int count)
+    {
+        var river = new int[count];
+        foreach (int c in cells)
+            river[c] = main[c] >= 0 ? river[main[c]] : c;
+        return river;
+    }
 
     private static float Step(int a, int b, int sizeX) => a % sizeX != b % sizeX && a / sizeX != b / sizeX ? 1.41421356f : 1f;
 }

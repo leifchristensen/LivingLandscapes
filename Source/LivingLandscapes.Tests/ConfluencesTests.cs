@@ -219,4 +219,26 @@ public class ConfluencesTests
             Assert.Equal(before[At(x, 5)], width[At(x, 5)]);
         Assert.True(Confluences.Audit(Zones(6f, out _), cells, receiver, width, moving, new float[width.Length], SizeX).Narrowed == 0);
     }
+
+    [Fact]
+    public void WidthContinuity_KeepsTheWaterOfTheRealRiver_WhereItWidens()
+    {
+        var (cells, receiver, _, _, _, width) = Tee(6f);
+        var moving = new bool[width.Length];
+        var depth = new float[width.Length];
+        foreach (int c in cells)
+        {
+            moving[c] = true;
+            depth[c] = 1f;
+        }
+        for (int x = 0; x < SizeX; x++)
+            width[At(x, 5)] = x < 10 ? 4f : 1f;
+        float[] before = (float[])width.Clone();
+        // A landscape scale under which real width grows faster than the drawn one.
+        float Real(float w) => 10f * w * w;
+        Confluences.WidthContinuity(cells, receiver, width, moving, 0.04f, depth, 0f, Real);
+        Assert.True(width[JoinCell] > before[JoinCell]);
+        foreach (int c in cells)
+            Assert.Equal(Real(before[c]), Real(width[c]) * Mathf.Pow(depth[c], 5f / 3f), 2);
+    }
 }

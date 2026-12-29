@@ -79,7 +79,7 @@ public static class MeanderGrowth
         public float StepWidths = 0.03f;
         /// <summary>Safety stop for the number of nodes, far more than a river on any map has: a line that folds up would grow without end.</summary>
         public int MaxNodes = 20000;
-        /// <summary>Safety stop for the number of steps (it never decides the shape: the target sinuosity or a cutoff does).</summary>
+        /// <summary>Safety stop for the number of steps (it never decides the shape: the river's age, the target sinuosity or a cutoff does).</summary>
         public int MaxSteps = 4000;
         /// <summary>A bend is cut off when two reaches of the channel come closer than this many channel widths.</summary>
         public float CutoffWidths = 1f;
@@ -229,7 +229,7 @@ public static class MeanderGrowth
         // The channel moves against the left normal where the rate is positive (see the step in Grow).
         float reach = (rate > 0f ? -0.5f : 0.5f) * nd.Width / tl;
         float x = nd.X - tz * reach, z = nd.Z + tx * reach;
-        return worn.At(x, z) ? 1f : (float)Principles.BankStress.HighBankRetreat(nd.Depth, bankHeight(nd, x, z));
+        return worn.At(x, z) ? 1f : Principles.BankStress.HighBankRetreatFloat(nd.Depth, bankHeight(nd, x, z));
     }
 
     /// <summary>
@@ -304,7 +304,7 @@ public static class MeanderGrowth
         }
     }
 
-    /// <summary>Grows the line until it has the sinuosity its nodes ask for, or a safety stop. Ends stay where they are (their Free is 0).</summary>
+    /// <summary>Grows the line for the age of the river (<see cref="Settings.AgeInWidths"/>), or, where none is given, until it has the sinuosity its nodes ask for; or to a safety stop. Ends stay where they are (their Free is 0).</summary>
     /// <param name="bankHeight">Height (m) of the ground above a node's water at a map position; none: every bank is level with the water.</param>
     public static Result Grow(IList<Node> start, Settings p, bool linearOnlyForTests = false, Func<Node, float, float, float> bankHeight = null)
     {

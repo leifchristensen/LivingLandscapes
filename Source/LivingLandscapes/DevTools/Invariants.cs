@@ -71,9 +71,15 @@ public static class Invariants
             return;
         }
         int spring = FloodSources(map, "SeasonalFlood"), rain = FloodSources(map, "TorrentialRainFlood");
+        if (spring < 0 || rain < 0)
+        {
+            summary.AppendLine($"{Name}: not run | the game's flood keeps its sources under another name than this check knows");
+            return;
+        }
         summary.AppendLine($"{Name}: {(spring > 0 && rain > 0 ? "ok" : "FAIL")} | the spring flood starts from {spring} cells, the heavy-rain flood from {rain}");
     }
 
+    /// <summary>Cells the flood would start from; -1 when the game no longer has the field they are read from.</summary>
     private static int FloodSources(Map map, string defName)
     {
         Rand.PushState();
@@ -81,7 +87,7 @@ public static class Invariants
         {
             Thing flood = GenSpawn.Spawn(DefDatabase<ThingDef>.GetNamed(defName), map.Center, map);
             var open = HarmonyLib.Traverse.Create(flood).Field("openCellWeights").GetValue<HashSet<IntVec3>[]>();
-            int sources = open.Sum(cells => cells?.Count ?? 0);
+            int sources = open?.Sum(cells => cells?.Count ?? 0) ?? -1;
             if (!flood.Destroyed)
                 flood.Destroy();
             return sources;

@@ -109,8 +109,6 @@
   <LivingLandscapes.Geology.WaterRegimeDef>
     <defName>LL_Lakeland</defName>
     <label>lakeland</label>
-    <nudges>
-    </nudges>
     <order>15</order>
     <mutators><li>Lake</li><li>LakeWithIsland</li><li>LakeWithIslands</li><li>Pond</li><li>Lakeshore</li><li>Oasis</li><li>CaveLakes</li></mutators>
     <sourceShare>0.02~0.03</sourceShare>

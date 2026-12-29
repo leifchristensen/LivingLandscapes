@@ -28,6 +28,18 @@ public class RiverBedShapeTests
     }
 
     [Fact]
+    public void TheFloatTwins_AgreeWithTheirLaws()
+    {
+        foreach (float a in new[] { -0.4f, -0.01f, 0f, 0.05f, 0.2f })
+            foreach (float x in new[] { -1f, -0.3f, 0.5f, 1f })
+                Assert.Equal(RiverBedShape.BendDepthRatio(x, a, 8), RiverBedShape.BendDepthRatioFloat(x, a, 8f), 3);
+        foreach (float x in new[] { 0f, 0.4f, 2f, 9f })
+            Assert.Equal(RiverBedShape.BankDepthRatio(x, 1.5, 0.65), RiverBedShape.BankDepthRatioFloat(x, 1.5f, 0.65f), 5);
+        foreach (float h in new[] { -1f, 0f, 3f, 40f })
+            Assert.Equal(BankStress.HighBankRetreat(1.2, h), BankStress.HighBankRetreatFloat(1.2f, h), 5);
+    }
+
+    [Fact]
     public void SpiralFlow_IsAboutNineToTenInRealRivers()
     {
         Assert.InRange(RiverBedShape.SpiralFlowFactor(0.6, N), 8, 10);
