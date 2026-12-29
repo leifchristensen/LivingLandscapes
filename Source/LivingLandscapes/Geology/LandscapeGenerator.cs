@@ -391,7 +391,8 @@ public static class LandscapeGenerator
             }
             float[] seaNow = seaDepth;
             var land = new LandMeans(meanUplift, meanErodibility, i => seaNow == null || seaNow[i] <= 0f, gx, gz);
-            // The valley's bends grow in that rock, by the law the river bends by (owner 2026-12-17), and the regions are laid along them.
+            // The regions along the river were laid on its line from entry to exit when the plan was made; their width is set first. The river's
+            // bends then grow inside them, by the law the river bends by (owner 2026-12-17; regions first, owner 2026-12-29, issue 447).
             float highest = Mathf.Max(1e-6f, meanUplift.Max());
             int CellAt(Vector2 m) => Mathf.Clamp(Mathf.RoundToInt(m.y), 0, gz - 1) * gx + Mathf.Clamp(Mathf.RoundToInt(m.x), 0, gx - 1);
             RockStrata beds = strata;
@@ -409,19 +410,35 @@ public static class LandscapeGenerator
                 return WaterRegimes.Nudges(reach, regime, out _).sinuosity;
             }
             bool centreFeature = regime != null && (regime.basinUpliftDrop > 0f || regime.knobErodibility < 1f);
-            band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK, SinuosityAt);
-            foreach (FeatureRegion along in plan.Regions.Where(r => r.kind == ShapeKind.Polyline))
-                FeaturePlan.LayBand(along, band.FractionPieces);
             string widths = band.SetValleyWidths(valley, others, land, modelGrid, p, world.Hilliness, p.WorldRiverWidth());
             // The water regime's basin or knob at the river centre is sized from the valley's width there (design 5.1).
             if (valley != null)
                 plan.ResizeRegimeCentre(map, water, WorldRiverBand.OuterExtentNear(valley, modelGrid, riverCentre) * mapCellsPerModelCell
                 * (float)(ValleyWidth.HalfStrengthShare / sizeX));
-            Log.Message($"[LivingLandscapes] World river band: {band.ModelPieces.Count} courses, {widths}.");
             // The regions laid again with the band's widths; the background is kept (it drew the random numbers).
             ConditionFields banded = plan.Fields(gx, gz, Fraction);
             banded.background = conditions.background;
             conditions = banded;
+            // The height the land would stand at from its uplift, the regions along the river included: read as the rock beds are above.
+            banded.grade = seaGrade;
+            var withRiver = new float[gx * gz];
+            foreach (float t in times)
+            {
+                banded.UpliftAt(t, u);
+                for (int i = 0; i < u.Length; i++)
+                    withRiver[i] += u[i] / times.Count;
+            }
+            float highestWithRiver = Mathf.Max(1e-6f, withRiver.Max());
+            ChannelGeometry geometry = p.terrainChannels.Geometry;
+            MeanderSettings bends = p.terrainChannels.meander;
+            // The river has moved in its valley for as long as its sediment has gathered: the Holocene.
+            float AgeOf(float channel) => (float)Principles.ChannelPlanform.AgeInWidths(bends.floodplainErodibility,
+                Principles.FlowResistance.Speed(geometry.DepthOfMapWidth(channel), geometry.GradedSlopeOfMapWidth(channel, bends.manningN), bends.manningN),
+                p.terrainChannels.sediment.accumulationYears, geometry.RealWidthOfMapWidth(channel));
+            band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK, SinuosityAt,
+                m => Mathf.Max(0f, withRiver[CellAt(m)]) / highestWithRiver * relief,
+                geometry.DepthOfMapWidth, AgeOf);
+            Log.Message($"[LivingLandscapes] World river band: {band.ModelPieces.Count} courses, {widths}; {band.Growth}; headings at the meeting {band.MeetingHeadings}).");
         }
         // Where each region lies, kept for the dev overlay and the test exports; the generator does not read it.
         Regions = new PlannedRegions(plan, conditions, sizeX, sizeZ, gx, gz, MapPosition);

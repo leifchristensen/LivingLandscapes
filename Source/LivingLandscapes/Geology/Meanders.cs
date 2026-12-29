@@ -20,6 +20,12 @@ public class MeanderSettings
     /// <summary>Seed of the growth: the line starts this share of a channel width off the valley axis, in smooth noise (the small unevenness real banks have).</summary>
     public float seedWidths = 0.3f;
 
+    /// <summary>
+    /// Erodibility E of an ordinary floodplain bank, the loosest ground a world river's planned line crosses. Measured on the Sacramento
+    /// River: 1.6e-7 to 4.4e-7 under forest, 3.9e-7 to 7.9e-7 in farmland (Micheli, Kirchner and Larsen 2004).
+    /// </summary>
+    public float floodplainErodibility = 3e-7f;
+
     /// <summary>The growth law's own settings (see <see cref="MeanderGrowth.Settings"/>).</summary>
     public MeanderGrowth.Settings growth = new MeanderGrowth.Settings();
 
