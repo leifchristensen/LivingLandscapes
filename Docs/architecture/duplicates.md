@@ -69,6 +69,7 @@ Kept with the master architecture document. Boxes are named by grid reference: r
 - The width a channel is drawn has two answers inside the map river step (R10): the river-size reader works it out from the flow alone (ChannelGeometry.cs), while the shaping stage draws the channel with the seep taken off, regime nudges, noise and a least width (TerrainChannels.Shape.cs). Depth and the sediment's water are read from the first.
 - How much water passes a cell gains a fifth figure, used only by the sediment step (S10): the real river's water through the drawn width, the routed flow times real width over drawn width (ChannelGeometry.cs).
 - A river's own natural slope is worked out in three places with one function (ChannelGeometry.cs): for the valley floor from the planned width (H8; LandscapeGenerator.cs), for the fall of a world river's held course from its size class (RW10; TerrainChannels.Drain.cs), and for the load water enters with from the width its flow gives (S10; Sediment.Grains.cs). With the present depth relation all three give the same number; with another they could differ.
+- A world river's fall across the map is worked out twice: from the altitudes of the world tiles (RW4; WorldContext.cs) and from the river's width by the flow law (H8; GradedPlain.cs). Where a river path is held only the second is added to the ground, except above a spring, where the land keeps the first.
 
 ### Not verified
 

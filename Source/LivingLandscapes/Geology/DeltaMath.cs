@@ -11,7 +11,8 @@ public static class DeltaMath
 {
     /// <summary>
     /// Least slope the backwater length divides by, metres per map cell. Below it a river is as good as flat and the length would
-    /// run to infinity; it sits well under the coastal plain's own least gradient (CoastlineExtension.plainGradient, 0.006).
+    /// run to infinity; it sits under the slope a world river gives its land (about 0.0019, GradedPlain) and well under the least
+    /// gradient of a coastal plain without one (CoastlineExtension.plainGradient, 0.006).
     /// A stand-in tuning value for the measurement, to be replaced by a registered value when D4 uses the length.
     /// </summary>
     public const float MinSlope = 0.001f;
