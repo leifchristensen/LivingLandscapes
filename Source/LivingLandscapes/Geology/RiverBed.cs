@@ -83,7 +83,7 @@ public static class PrescribedCourse
     /// Res. 117, F01002). Going up the river the bound climbs at the river's own slope, the graded river of
     /// <see cref="Principles.FlowResistance.GradedPlainHeightFloat"/>; that climb is the owner's decision, not Lamb's: water held up
     /// by the sea climbs more gently. A course that leaves by the map's edge ends no lower than the sea either; one that
-    /// ends on land inside the map still has at least a step to go to the sea, and stands that step's fall above it. It is a lower bound:
+    /// ends on land inside the map still has the way to the nearest sea water to go, and stands the fall over it above the sea. It is a lower bound:
     /// water standing higher is left as it is. Run before <see cref="CutDownhill"/>, which then never cuts below it: every cell
     /// starts at least one fall above the bound of the next. Without a sea level (an inland map) nothing changes. Returns how many
     /// cells were raised.
@@ -106,7 +106,8 @@ public static class PrescribedCourse
         }
         System.Collections.Generic.List<int> order = RiverEntryRules.DonorsFirst(receivers, i => receivers[i] >= 0 || target[i]);
         var least = new float[receivers.Length];
-        int raised = 0;
+        int sizeZ = receivers.Length / sizeX, raised = 0;
+        float[] cellsToSea = null;
         // Receivers before donors: each cell's bound stands on the one it drains to.
         for (int k = order.Count - 1; k >= 0; k--)
         {
@@ -117,8 +118,11 @@ public static class PrescribedCourse
                 least[c] = Principles.FlowResistance.GradedPlainHeightFloat(least[r], fall, Hydraulics.StepLength(c, r, sizeX));
             else
             {
-                float cellsToSea = Outlets.IsEdge(c, sizeX, receivers.Length / sizeX) ? 0f : 1f;
-                least[c] = Principles.FlowResistance.GradedPlainHeightFloat(seaLevel, fall, cellsToSea);
+                // At the map's edge the water is out; without any sea water on the map there is no way to it to measure.
+                bool leaves = Outlets.IsEdge(c, sizeX, sizeZ) || System.Array.IndexOf(seaWater, true) < 0;
+                if (!leaves)
+                    cellsToSea ??= GridMath.DistanceTo(i => seaWater[i], sizeX, sizeZ);
+                least[c] = leaves ? seaLevel : Principles.FlowResistance.GradedPlainHeightFloat(seaLevel, fall, cellsToSea[c]);
             }
             if (!seaWater[c] && surface[c] < least[c])
             {

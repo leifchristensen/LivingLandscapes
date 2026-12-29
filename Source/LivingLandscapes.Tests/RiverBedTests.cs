@@ -134,6 +134,19 @@ public class PrescribedCourseTests
     }
 
     [Fact]
+    public void ACourseThatEndsInlandStandsTheFallOverItsWayToTheSeaAboveIt()
+    {
+        // Six by three cells, the sea at cell 10: the course ends at cell 7, three cells from it.
+        var g = new float[18];
+        g[6] = g[7] = -1f;
+        var sea = new bool[18];
+        sea[10] = true;
+        PrescribedCourse.RaiseToSea(g, Receivers(18, new[] { 6, 7 }), sea, 0f, 0.25f, 6);
+        Assert.Equal(0.75f, g[7]);
+        Assert.Equal(1f, g[6]);
+    }
+
+    [Fact]
     public void OnlyCellsOfTheCourseAreRaisedToTheSea()
     {
         float[] g = { -1f, -1f, -1f, -1f };
