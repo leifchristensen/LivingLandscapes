@@ -165,25 +165,6 @@ public class TerrainChannelSettings
     public float hollowSwellRelief = 1.5f;
     public float hollowSwellWavelength = 24f;
 
-    /// <summary>
-    /// Bars (deposition): where a channel's stream power per unit width falls below its average over the reach
-    /// upstream (the channel widens or flattens), sediment settles. Share of the drop, times the regimes' deposition
-    /// nudge and <see cref="deposition"/>, from <see cref="barThreshold"/> up builds a bar in mid-channel: elongated
-    /// along the flow (<see cref="barLengthWidths"/> and <see cref="barWidthShare"/> of the channel), outline warped
-    /// by noise, crest from the bed (at the threshold) to <see cref="barRise"/> above the water (at the full drop):
-    /// high bars are islands, low ones fords. Only in channels at least <see cref="minBarChannelWidth"/> wide, with
-    /// bars at least one bar length apart.
-    /// </summary>
-    public float deposition = 1f;
-    public float barThreshold = 0.35f;
-
-    /// <summary>The in-channel deposit per width at this quantile of the map's channel cells counts as a typical bar-forming deposit.</summary>
-    public float barReferenceShare = 0.75f;
-    public float barLengthWidths = 2f;
-    public float barWidthShare = 0.5f;
-    public float barRise = 1.2f;
-    public float minBarChannelWidth = 6f;
-
     /// <summary>A headwater's springs pool where the filled surface lies more than this (metres) above the ground.</summary>
     public float springLakeDepth = 0.1f;
 
