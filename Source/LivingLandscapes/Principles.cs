@@ -151,6 +151,21 @@ internal static class HydraulicGeometry
         discharge <= 0 ? 0 : depthCoefficient * Math.Pow(discharge, depthExponent);
 
     /// <summary>
+    /// The depth of the same water in a channel of another width. Conservation of mass with Manning's equation
+    /// (<see cref="FlowResistance.ManningSpeed"/>): at one discharge, slope and roughness Q ~ W d^(5/3) stays the same, so
+    /// d2 = d1 (W1 / W2)^(3/5). A channel made narrower runs deeper, a wider one shallower; no water is gained or lost.
+    /// </summary>
+    /// <param name="depth">d1, the mean depth (m) at <paramref name="width"/>.</param>
+    /// <param name="width">W1.</param>
+    /// <param name="otherWidth">W2, in the same unit.</param>
+    public static double DepthAtWidth(double depth, double width, double otherWidth) =>
+        depth <= 0 || width <= 0 || otherWidth <= 0 ? 0 : depth * Math.Pow(width / otherWidth, 3.0 / 5.0);
+
+    /// <summary>Float twin of <see cref="DepthAtWidth"/> for the terrain core (issue #262).</summary>
+    public static float DepthAtWidthFloat(float depth, float width, float otherWidth) =>
+        depth <= 0f || width <= 0f || otherWidth <= 0f ? 0f : depth * MathF.Pow(width / otherWidth, 0.6f);
+
+    /// <summary>
     /// Depth adjustment for slope: a steeper reach scours deeper (the code scales depth by (S / S_ref)^k, k about 0.25).
     /// </summary>
     /// <param name="depth">Depth from <see cref="Depth"/> (m).</param>

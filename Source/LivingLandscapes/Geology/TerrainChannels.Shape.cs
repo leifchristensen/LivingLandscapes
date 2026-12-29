@@ -68,9 +68,11 @@ public static partial class TerrainChannels
             float floorWidth = moving[c] ? Mathf.Max(p.minWidth, p.seepCapacityWidth) : p.minWidth;
             width[c] = Mathf.Max(floorWidth, baseWidth * nudge.width
                                              * (1f + p.widthNoise * nudge.widthNoise * (float)widthNoise.GetValue(x, 0.0, z)));
-            // P3 depth: the real mean depth of the real river this channel is drawn from (issue #388, owner 2026-12-24), from its water
-            // alone. Shallows and deeps come from the bed's own laws, not from factors on this depth (issue #447, owner 2026-12-29).
-            depth[c] = Mathf.Max(p.minDepth, p.Geometry.Depth(q));
+            // P3 depth: the real mean depth of the real river this channel is drawn from (issue #388, owner 2026-12-24), from the water
+            // the channel carries (what the seep takes runs through the ground), spread over the width drawn above: narrower than that
+            // water asks for is deeper, wider is shallower (issue #447, owner 2026-12-29).
+            float carried = Mathf.Max(0f, q - seep);
+            depth[c] = Mathf.Max(p.minDepth, Principles.HydraulicGeometry.DepthAtWidthFloat(p.Geometry.Depth(carried), p.Geometry.MapWidth(carried), width[c]));
             bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
             spread[c] = nudge.spread;
             sinuosity[c] = nudge.sinuosity;

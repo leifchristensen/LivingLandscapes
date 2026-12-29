@@ -153,9 +153,9 @@ public static class Confluences
     /// (P3), and a joined channel carries both arms' water, so it is not narrower than its widest arm; where per-cell regimes,
     /// slope or noise would have thinned it (a thread right below two wide rivers), the width is held at the widest arm and
     /// relaxes back to the local width over 1 / <paramref name="relax"/> cells (stand-in R-number until calibrated). Only moving
-    /// water widens; returns the number of cells widened.
+    /// water widens, and it runs shallower for it: the same water over more width (issue #447). Returns the number of cells widened.
     /// </summary>
-    public static int WidthContinuity(List<int> cells, int[] receiver, float[] width, bool[] moving, float relax)
+    public static int WidthContinuity(List<int> cells, int[] receiver, float[] width, bool[] moving, float relax, float[] depth = null, float minDepth = 0f)
     {
         int n = receiver.Length;
         var donors = new int[n];
@@ -182,6 +182,8 @@ public static class Confluences
             }
             if (hold[c] > width[c] && moving[c])
             {
+                if (depth != null)
+                    depth[c] = Mathf.Max(minDepth, Principles.HydraulicGeometry.DepthAtWidthFloat(depth[c], width[c], hold[c]));
                 width[c] = hold[c];
                 widened++;
             }

@@ -193,7 +193,7 @@ public static partial class TerrainChannels
                     moving[receiver[c]] = true;
             }
             // Below a junction the channel carries both arms' water: it is not narrower than its widest arm (#220).
-            Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax);
+            Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax, depth, p.minDepth);
             return true;
         }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose

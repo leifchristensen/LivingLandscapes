@@ -16,6 +16,17 @@ public class RiverBedShapeTests
         // 3 m of water on 16 mm gravel at 1.86 m per km: 3 x 0.00186 / (1.65 x 0.016).
         Assert.Equal(0.211, RiverBedShape.ShieldsStress(3, Slope, 0.016), 2);
 
+    [Theory]
+    [InlineData(0.7)]
+    [InlineData(1.6)]
+    public void AChannelOfAnotherWidth_CarriesTheSameWater(double share)
+    {
+        double depth = HydraulicGeometry.DepthAtWidth(1.4, 80, 80 * share);
+        double Flow(double w, double d) => w * d * FlowResistance.ManningSpeed(d, Slope, N);
+        Assert.Equal(Flow(80, 1.4), Flow(80 * share, depth), 9);
+        Assert.Equal((float)depth, HydraulicGeometry.DepthAtWidthFloat(1.4f, 80f, (float)(80 * share)), 5);
+    }
+
     [Fact]
     public void SpiralFlow_IsAboutNineToTenInRealRivers()
     {
