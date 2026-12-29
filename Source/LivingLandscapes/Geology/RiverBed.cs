@@ -468,15 +468,15 @@ public static class ChannelReach
     /// <param name="stream">The stream of each channel cell (<see cref="Streams"/>), -1 off the channels.</param>
     /// <param name="width">Channel width per cell (cells).</param>
     /// <param name="reach">How far a cell's water reaches to either side of it (cells); 0 or less: no water of its own.</param>
+    /// <param name="sea">The sea's water, or null. The sea is where a river ends (base level), not a stretch of it: a channel cell in it
+    /// holds no other cell. Otherwise it takes the land within half a river's width as its own water, and the river's last stretch
+    /// is handed straight to the sea past the channel it runs in, which is then never cut (issue #418).</param>
     /// <param name="held">Cells that never lie in another's water (a prescribed course, an outlet), or null.</param>
     /// <param name="level">The water surface per cell, or null. With it a cell lies only with a cell that stands no higher than itself:
     /// a river falls along its course, so water beside it that is a little lower than the nearest stretch is level with the river
     /// farther down, and runs on to there.</param>
-    /// <param name="sea">The sea's water, or null. The sea is where a river ends (base level), not a stretch of it: a channel cell in it
-    /// holds no other cell. Otherwise it takes the land within half a river's width as its own water, and the river's last stretch
-    /// is handed straight to the sea past the channel it runs in, which is then never cut (issue #418).</param>
-    public static int[] Hosts(IReadOnlyList<int> cells, int[] stream, float[] width, Func<int, float> reach, int sizeX, int sizeZ,
-        Func<int, bool> held = null, float[] level = null, bool[] sea = null)
+    public static int[] Hosts(IReadOnlyList<int> cells, int[] stream, float[] width, Func<int, float> reach, bool[] sea, int sizeX, int sizeZ,
+        Func<int, bool> held = null, float[] level = null)
     {
         int n = stream.Length;
         var host = new int[n];
@@ -578,7 +578,8 @@ public sealed class RiverBodies
     /// <param name="stream">The stream of each channel cell (<see cref="ChannelReach.Streams"/>), or null: every cell its own.
     /// A river's body is the water of all the cells of its stream.</param>
     /// <param name="within">As <paramref name="host"/>, with the cells that are never handed over (exits, a held course) too, or
-    /// null where there are none: no ground outside a river's bank lies within its own width.</param>
+    /// null where there are none: no ground outside a river's bank lies within its own width. The channel's cells in the sea count here:
+    /// a river does not leave over its bank into its own mouth.</param>
     /// <param name="levelFall">How far the filled routing surface falls per cell where its water is level (m; the fill's gradient).</param>
     public RiverBodies(int[] host, int sizeX, int sizeZ, int[] stream = null, int[] within = null, float levelFall = 0f)
     {

@@ -458,7 +458,7 @@ public class ChannelTreeTests
     {
         RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
         int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11);
         // Reach 3.5 plus half a cell: the cells 1, 2 and 3 away lie inside, the cell 4 away is the bank.
         for (int z = 6; z <= 8; z++)
             Assert.Equal(5 * 11 + 5, host[z * 11 + 5]);
@@ -474,7 +474,7 @@ public class ChannelTreeTests
     {
         RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 7f);
         int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11);
         // No channel cell lies in another channel's water (ground that is no channel does: see the test of ground beside a river).
         Assert.All(cells, c => Assert.Equal(-1, host[c]));
     }
@@ -484,7 +484,7 @@ public class ChannelTreeTests
     {
         RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
         int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => 0f, 11, 11);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => 0f, null, 11, 11);
         Assert.All(host, h => Assert.Equal(-1, h));
     }
 
@@ -493,13 +493,13 @@ public class ChannelTreeTests
     {
         RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
         int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11);
         // A cell that is no channel, 2 cells off the river at x = 2: in the water of the river cell straight across from it.
         Assert.Equal(5 * 11 + 2, host[3 * 11 + 2]);
         // 4 cells off: outside the reach of 3.5 plus half a cell.
         Assert.Equal(-1, host[1 * 11 + 2]);
         // A held cell (an outlet, a prescribed course) lies in nobody's water.
-        int[] kept = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11, i => i == 3 * 11 + 2);
+        int[] kept = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11, i => i == 3 * 11 + 2);
         Assert.Equal(-1, kept[3 * 11 + 2]);
     }
 
@@ -525,9 +525,9 @@ public class ChannelTreeTests
         width[inSea] = 9f;
 
         // Without the sea it takes the land beside the river's last stretch as its own water.
-        int[] before = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        int[] before = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11);
         Assert.Equal(inSea, before[4 * 11 + 6]);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11, sea: sea);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, sea, 11, 11);
         Assert.DoesNotContain(host, h => h >= 0 && sea[h]);
         // That land lies in the water of the river's own stretch, straight across from it.
         Assert.Equal(5 * 11 + 6, host[4 * 11 + 6]);
@@ -542,7 +542,7 @@ public class ChannelTreeTests
             ground[5 * 11 + x] = 4f - 0.01f * x;
         int[] stream = ChannelReach.Streams(cells, receiver, main);
         float[] w = width;
-        return new RiverBodies(ChannelReach.Hosts(cells, stream, width, c => w[c] * 0.5f, 11, 11), 11, 11, stream);
+        return new RiverBodies(ChannelReach.Hosts(cells, stream, width, c => w[c] * 0.5f, null, 11, 11), 11, 11, stream);
     }
 
     [Fact]
