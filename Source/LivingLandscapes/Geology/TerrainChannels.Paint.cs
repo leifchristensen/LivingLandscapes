@@ -8,8 +8,9 @@ using Verse.Noise;
 namespace LivingLandscapes.Geology;
 
 /// <summary>
-/// Stage 6, carving: channels are cut into the ground at their water level (never rising downstream), springs pool where a
-/// headwater rises in a hollow, and the sediment budget's in-channel deposits build bars and islands.
+/// Stage 6, carving: channels are cut into the ground at their water level (never rising downstream), and springs pool where a
+/// headwater rises in a hollow. No bars are drawn. The sediment the
+/// passes laid has already raised the bed and the water routed over it; ground stays dry where the water runs round it (issue #297).
 /// </summary>
 public static partial class TerrainChannels
 {
@@ -19,96 +20,6 @@ public static partial class TerrainChannels
     /// is brought to the river's level within it (issue #403): one figure for both.
     /// </summary>
     internal static float DrawnReach(float width, float bankAmplitude) => width * 0.5f * (1f + bankAmplitude);
-
-    /// <summary>
-    /// Bars where the sediment budget deposits in the channel (<see cref="Sediment"/>): where the flow loses the power to carry
-    /// its load (an easing slope, a widening, below a confluence whose tributary brings more than the joined flow carries) the bed
-    /// rises into mid-channel bars; cells raised above the water become dry (islands). The channel regimes' deposition nudge
-    /// scales how readily a deposit forms a bar. A bar's height is its deposit (Exner: the bed rises by the thickness laid): the
-    /// crest stands <paramref name="alluvium"/> (the ledger's thickness at the channel cell, in metres) above the bed, at most the
-    /// channel's depth plus <see cref="TerrainChannelSettings.barRise"/>; where the ledger holds none there is no bar (S4, #186).
-    /// Returns the number of bars.
-    /// </summary>
-    private static int Bars(float[] height, List<int> cells, float[] width, float[] depth, bool[] moving, float[] deposit,
-        float[] deposition, float[] alluvium, Vector2[] direction, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, out int islands,
-        ConfluenceZones zones = null)
-    {
-        int n = height.Length;
-        islands = 0;
-        // Deposit per channel width, against the map's typical in-channel deposit (the budget's units are relative).
-        var perWidth = new List<float>();
-        foreach (int c in cells)
-        {
-            if (moving[c] && deposit[c] > 0f && width[c] >= p.minBarChannelWidth)
-                perWidth.Add(deposit[c] / width[c]);
-        }
-        if (perWidth.Count == 0)
-            return 0;
-        perWidth.Sort();
-        float reference = Mathf.Max(perWidth[(int)(perWidth.Count * p.barReferenceShare)], 1e-6f);
-        var candidates = new List<(int cell, float strength)>();
-        foreach (int c in cells)
-        {
-            if (!moving[c] || width[c] < p.minBarChannelWidth || deposit[c] <= 0f || float.IsNaN(system.WaterLevel[c]))
-                continue;
-            float drop = Mathf.Clamp01(deposit[c] / width[c] / reference * 0.5f) * deposition[c] * p.deposition;
-            if (drop >= p.barThreshold)
-                candidates.Add((c, Mathf.Min(drop, 1f)));
-        }
-        candidates.Sort((a, b) => b.strength.CompareTo(a.strength));
-
-        var placed = new List<(Vector2 at, float length)>();
-        var warp = new Perlin(0.15, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        foreach ((int c, _) in candidates)
-        {
-            if (alluvium[c] <= 0f)
-                continue;
-            var at = new Vector2(c % sizeX + 0.5f, c / sizeX + 0.5f);
-            // Below a junction the bar lies in the slow water along the tributary's bank, not mid-channel.
-            if (zones != null && zones.SlowShare[c] > 0f)
-                at += zones.SlowSide[c] * width[c] * 0.5f * (1f - zones.SlowShare[c]);
-            float length = p.barLengthWidths * width[c], half = p.barWidthShare * width[c] * 0.5f;
-            if (placed.Exists(b => (b.at - at).magnitude < Mathf.Max(b.length, length)))
-                continue;
-            placed.Add((at, length));
-            float level = system.WaterLevel[c];
-            float bed = level - depth[c];
-            float crest = bed + Mathf.Min(alluvium[c], depth[c] + p.barRise);
-            Vector2 along = direction[c] == Vector2.zero ? Vector2.right : direction[c], across = new Vector2(-along.y, along.x);
-            int reach = Mathf.CeilToInt(length * 0.5f + 1f + (at - new Vector2(c % sizeX + 0.5f, c / sizeX + 0.5f)).magnitude);
-            for (int dz = -reach; dz <= reach; dz++)
-            {
-                for (int dx = -reach; dx <= reach; dx++)
-                {
-                    int x = c % sizeX + dx, z = c / sizeX + dz;
-                    if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
-                        continue;
-                    int i = z * sizeX + x;
-                    if (float.IsNaN(system.WaterLevel[i]))
-                        continue;
-                    var v = new Vector2(x + 0.5f, z + 0.5f) - at;
-                    float a = Vector2.Dot(v, along) / (length * 0.5f);
-                    // Teardrop: pointed upstream (narrowing toward a < 0), round downstream, as flow-shaped islands are.
-                    float taper = a < 0f ? 1f + 1.2f * -a : 1f;
-                    float b = Vector2.Dot(v, across) * taper / Mathf.Max(half, 0.5f);
-                    float e = Mathf.Sqrt(a * a + b * b) * (1f + 0.3f * (float)warp.GetValue(x, 0.0, z));
-                    if (e >= 1f)
-                        continue;
-                    float surface = Mathf.Lerp(crest, bed, e * e);
-                    height[i] = Mathf.Max(height[i], surface);
-                    if (height[i] >= system.WaterLevel[i])
-                    {
-                        // Above the water (that cell's own level, which falls along the bar): an island.
-                        system.WaterLevel[i] = float.NaN;
-                        system.ChannelOf[i] = -1;
-                        system.Flow[i] = Vector2.zero;
-                        islands++;
-                    }
-                }
-            }
-        }
-        return placed.Count;
-    }
 
     /// <summary>
     /// A river rising on the map (headwater) rises from springs; where they rise in a hollow, their water pools to the

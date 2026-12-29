@@ -102,6 +102,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/UnityShim.cs` | 5-shared | `X6` | Stand-in Unity types so tests run without the game |
 | `Source/LivingLandscapes.Tests/UpstreamEdgeTests.cs` | 2-model-and-rivers | `R7` | Unit tests for upstream map edges |
 | `Source/LivingLandscapes.Tests/VerseShim.cs` | 5-shared | `X6` | Stand-in RimWorld types so tests run without the game |
+| `Source/LivingLandscapes.Tests/WadingTests.cs` | 3-layers-ground-terrain | `R13` | Unit tests for the wading law, water speed across a river's width, and the deep-water ground rules |
 | `Source/LivingLandscapes.Tests/WaterBalanceMathTests.cs` | 1-world-and-plan | `L4` | Unit tests for closed-basin water balance |
 | `Source/LivingLandscapes.Tests/WaterDefinitionTests.cs` | 3-layers-ground-terrain | `L13` | Unit tests for the one definition of what counts as water |
 | `Source/LivingLandscapes.Tests/WaterFeatureMathTests.cs` | 1-world-and-plan | `H5` | Unit tests for water feature arithmetic |
@@ -254,7 +255,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/TerrainChannels.Drain.cs` | 2-model-and-rivers | `R10` | River step stage 1: hollow fill, receivers, inflow from beyond the map |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Feedback.cs` | 2-model-and-rivers | `S10` | River step feedback: deposits raise the ground between routing rounds |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Impact.cs` | 2-model-and-rivers | `H10` | River step impact: water deflects or erodes the bank it hits |
-| `Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs` | 2-model-and-rivers | `H10` | River step carving: channels cut into ground, spring pools, bars |
+| `Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs` | 2-model-and-rivers | `H10` | River step carving: channels cut into ground, spring pools |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Report.cs` | 2-model-and-rivers | `R10` | Log measures of the world river's network, branches and deltas |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Route.cs` | 2-model-and-rivers | `R10` | River step stage 2: how much water each cell carries |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Shape.cs` | 2-model-and-rivers | `R10` | River step stage 3: channel width, depth and valley floor |
@@ -263,6 +264,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/TerrainFeatures.cs` | 2-model-and-rivers | `H11` | What a cell's vanilla terrain says about the ground, for inferred height |
 | `Source/LivingLandscapes/Geology/Throughflow.cs` | 3-layers-ground-terrain | `O14` | Soil enrichment by water moving through it along drainage lines |
 | `Source/LivingLandscapes/Geology/VanillaTerrainWriter.cs` | 3-layers-ground-terrain | `T14` | Classifies cells by ground rules, overwrites vanilla's elevation grid, plans cliffs |
+| `Source/LivingLandscapes/Geology/WadingField.cs` | 3-layers-ground-terrain | `R13` | Speed of running water per cell and the wading number the deep-water rules test; holds the two wading limits |
 | `Source/LivingLandscapes/Geology/WaterBalance.cs` | 1-world-and-plan | `L4` | Reads a map's climate for the closed-hollow lake water balance |
 | `Source/LivingLandscapes/Geology/WaterBalanceMath.cs` | 1-world-and-plan | `L4` | Arithmetic of a closed hollow's lake share and lake level |
 | `Source/LivingLandscapes/Geology/WaterDefinition.cs` | 3-layers-ground-terrain | `L13` | The one definition of water for distance-to-water and river clearing |
@@ -337,7 +339,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Patches/Patch_RoomTempTracker_TempDiffFromOutdoorsAdjusted.cs` | 4-plants-and-colony | `C21` | Rooms exchange heat with the local outdoor temperature |
 | `Source/LivingLandscapes/Patches/Patch_Root_Play_SetupForQuickTestPlay.cs` | 5-shared | `X5` | Test runs: fixes seed, tile, biome and mutators from launch arguments |
 | `Source/LivingLandscapes/Patches/Patch_Settlement_CampGenerator.cs` | 5-shared | `X5` | Test runs: generates the start map as a caravan camp |
-| `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_Coast_CoastTerrainAt.cs` | 3-layers-ground-terrain | `L16` | Stops vanilla painting beach sand over the mod's coast |
+| `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_Coast_CoastTerrainAt.cs` | 3-layers-ground-terrain | `L16` | Stops vanilla painting beach sand over the mod's coast; decides shallow or deep sea by the wading law |
 | `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_GeneratePostElevationFertility.cs` | 3-layers-ground-terrain | `T14` | Stops modelled tile mutators rewriting the elevation grid |
 | `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_GeneratePostTerrain.cs` | 3-layers-ground-terrain | `L16` | Stops modelled tile mutators painting their own water |
 | `Source/LivingLandscapes/Patches/Patch_TileMutatorWorker_Headwater_ProcessCell.cs` | 3-layers-ground-terrain | `RW16` | Stops vanilla painting its headwater lake on carved rivers |

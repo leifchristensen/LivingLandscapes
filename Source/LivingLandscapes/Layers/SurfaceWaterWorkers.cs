@@ -55,7 +55,7 @@ public static class SurfaceWaterModel
         /// <summary>Water depth in metres; 0 on dry ground.</summary>
         public float[] Depth;
 
-        /// <summary>Flow speed 0..1 in stream channels; 0 on dry ground and in still water.</summary>
+        /// <summary>1 where water runs in a stream channel; 0 on dry ground and in still water (a flag, not a speed).</summary>
         public float[] Flow;
     }
 
@@ -174,7 +174,7 @@ public class SurfaceWaterWorker : EnvironmentLayerWorker
     }
 }
 
-/// <summary>Flow speed 0..1 of surface water in stream channels; 0 in still water and on land (<see cref="SurfaceWaterModel"/>).</summary>
+/// <summary>Where surface water runs: 1 in stream channels, 0 in still water and on land (<see cref="SurfaceWaterModel"/>). Its speed in metres per second is <see cref="Geology.WadingField.Speeds"/>.</summary>
 public class WaterFlowWorker : EnvironmentLayerWorker
 {
     public override GenerationStage StageFor(Map map) => EnvironmentLayerDefOf.LL_Landform.Worker.StageFor(map);
