@@ -64,6 +64,97 @@ public class PrescribedCourseTests
     }
 
     [Fact]
+    public void ACourseNeverLiesBelowTheSeaAndClimbsInlandAtItsOwnSlope()
+    {
+        // Cell 4 is the sea, whose bed is left alone. Cells 1 to 3 lie too low; cell 0 stands higher than it must and stays.
+        float[] g = { 3f, -2f, 0.1f, 0.2f, -5f };
+        int[] r = Receivers(5, new[] { 0, 1, 2, 3, 4 });
+        Assert.Equal(3, PrescribedCourse.RaiseToSea(g, r, new[] { false, false, false, false, true }, 0f, 0.25f, 5));
+        Assert.Equal(new[] { 3f, 0.75f, 0.5f, 0.25f, -5f }, g);
+    }
+
+    [Fact]
+    public void ADipUpstreamCannotPullTheCourseBelowTheSea()
+    {
+        // Without the bound the dip at cell 1 would cut cells 2 and 3 to -2.25 and -2.5.
+        float[] g = { 3f, -2f, 2f, 2f, -5f };
+        int[] r = Receivers(5, new[] { 0, 1, 2, 3, 4 });
+        PrescribedCourse.RaiseToSea(g, r, new[] { false, false, false, false, true }, 0f, 0.25f, 5);
+        PrescribedCourse.CutDownhill(g, r, 0.25f);
+        Assert.Equal(new[] { 3f, 0.75f, 0.5f, 0.25f, -5f }, g);
+    }
+
+    [Fact]
+    public void ACourseThatLeavesBesideTheSeaEndsNoLowerThanTheSea()
+    {
+        float[] g = { 4f, 1f, 1f };
+        PrescribedCourse.RaiseToSea(g, Receivers(3, new[] { 0, 1, 2 }), new bool[3], 2f, 0.5f, 3);
+        Assert.Equal(new[] { 4f, 2.5f, 2f }, g);
+    }
+
+    [Fact]
+    public void WithoutASeaACourseIsLeftAsItIs()
+    {
+        float[] g = { 1f, -3f, -9f };
+        Assert.Equal(0, PrescribedCourse.RaiseToSea(g, Receivers(3, new[] { 0, 1, 2 }), new bool[3], float.NaN, 0.5f, 3));
+        Assert.Equal(new[] { 1f, -3f, -9f }, g);
+    }
+
+    [Fact]
+    public void LandTheCourseReachesBeyondTheSeaIsNotCutToTheSeaBed()
+    {
+        // Land, land, sea, land, exit: the course crosses a bay and leaves over the far shore.
+        float[] g = { 3f, 1f, -5f, 1f, -1f };
+        bool[] sea = { false, false, true, false, false };
+        int[] r = Receivers(5, new[] { 0, 1, 2, 3, 4 });
+        PrescribedCourse.RaiseToSea(g, r, sea, 0f, 0.25f, 5);
+        PrescribedCourse.CutDownhill(g, r, 0.25f, sea);
+        Assert.Equal(new[] { 3f, 1f, -5f, 1f, 0f }, g);
+    }
+
+    [Fact]
+    public void ADiagonalStepClimbsByItsOwnLength()
+    {
+        // Two by two cells: cell 0 drains diagonally to cell 3, the sea.
+        float[] g = { -1f, 0f, 0f, -5f };
+        PrescribedCourse.RaiseToSea(g, Receivers(4, new[] { 0, 3 }), new[] { false, false, false, true }, 0f, 0.5f, 2);
+        Assert.Equal(0.5f * 1.414f, g[0], 5);
+    }
+
+    [Fact]
+    public void ACourseThatEndsOnLandInsideTheMapStillFallsToTheSeaBesideIt()
+    {
+        // Three by three cells: the course runs from cell 3 to the middle cell 4 and stops there, beside the sea at cell 5. At the
+        // sea's own level the last cell would have no lower neighbour, and the river would end on land.
+        var g = new float[9];
+        g[3] = g[4] = -1f;
+        PrescribedCourse.RaiseToSea(g, Receivers(9, new[] { 3, 4 }), new[] { false, false, false, false, false, true, false, false, false }, 0f, 0.25f, 3);
+        Assert.Equal(0.25f, g[4]);
+        Assert.Equal(0.5f, g[3]);
+    }
+
+    [Fact]
+    public void ACourseThatEndsInlandStandsTheFallOverItsWayToTheSeaAboveIt()
+    {
+        // Six by three cells, the sea at cell 10: the course ends at cell 7, three cells from it.
+        var g = new float[18];
+        g[6] = g[7] = -1f;
+        var sea = new bool[18];
+        sea[10] = true;
+        PrescribedCourse.RaiseToSea(g, Receivers(18, new[] { 6, 7 }), sea, 0f, 0.25f, 6);
+        Assert.Equal(0.75f, g[7]);
+        Assert.Equal(1f, g[6]);
+    }
+
+    [Fact]
+    public void OnlyCellsOfTheCourseAreRaisedToTheSea()
+    {
+        float[] g = { -1f, -1f, -1f, -1f };
+        PrescribedCourse.RaiseToSea(g, Receivers(4, new[] { 0, 1 }), new[] { false, true, false, false }, 0f, 0.5f, 4);
+        Assert.Equal(new[] { 0.5f, -1f, -1f, -1f }, g);
+    }
+
+    [Fact]
     public void CutDownhillLowersAClimbingCellToItsUpstreamNeighbour()
     {
         float[] g = { 5f, 3f, 4f, 2f };
@@ -367,7 +458,7 @@ public class ChannelTreeTests
     {
         RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
         int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11);
         // Reach 3.5 plus half a cell: the cells 1, 2 and 3 away lie inside, the cell 4 away is the bank.
         for (int z = 6; z <= 8; z++)
             Assert.Equal(5 * 11 + 5, host[z * 11 + 5]);
@@ -383,7 +474,7 @@ public class ChannelTreeTests
     {
         RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 7f);
         int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11);
         // No channel cell lies in another channel's water (ground that is no channel does: see the test of ground beside a river).
         Assert.All(cells, c => Assert.Equal(-1, host[c]));
     }
@@ -393,7 +484,7 @@ public class ChannelTreeTests
     {
         RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
         int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => 0f, 11, 11);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => 0f, null, 11, 11);
         Assert.All(host, h => Assert.Equal(-1, h));
     }
 
@@ -402,14 +493,44 @@ public class ChannelTreeTests
     {
         RiverWithTributary(out List<int> cells, out int[] receiver, out int[] main, out float[] width, 7f, 1f);
         int[] stream = ChannelReach.Streams(cells, receiver, main);
-        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11);
         // A cell that is no channel, 2 cells off the river at x = 2: in the water of the river cell straight across from it.
         Assert.Equal(5 * 11 + 2, host[3 * 11 + 2]);
         // 4 cells off: outside the reach of 3.5 plus half a cell.
         Assert.Equal(-1, host[1 * 11 + 2]);
         // A held cell (an outlet, a prescribed course) lies in nobody's water.
-        int[] kept = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11, i => i == 3 * 11 + 2);
+        int[] kept = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11, i => i == 3 * 11 + 2);
         Assert.Equal(-1, kept[3 * 11 + 2]);
+    }
+
+    [Fact]
+    public void AChannelCellInTheSeaHoldsNoLandAsItsWater()
+    {
+        // A river runs along z = 5 to the sea at x = 8; a second wide channel cell lies in the sea beside its end, at (8, 3).
+        var cells = new List<int>();
+        var stream = Enumerable.Repeat(-1, 121).ToArray();
+        var width = new float[121];
+        var sea = new bool[121];
+        for (int i = 0; i < 121; i++)
+            sea[i] = i % 11 >= 8;
+        for (int x = 0; x <= 8; x++)
+        {
+            cells.Add(5 * 11 + x);
+            stream[5 * 11 + x] = 0;
+            width[5 * 11 + x] = 7f;
+        }
+        int inSea = 3 * 11 + 8;
+        cells.Add(inSea);
+        stream[inSea] = 1;
+        width[inSea] = 9f;
+
+        // Without the sea it takes the land beside the river's last stretch as its own water.
+        int[] before = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, null, 11, 11);
+        Assert.Equal(inSea, before[4 * 11 + 6]);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, sea, 11, 11);
+        Assert.DoesNotContain(host, h => h >= 0 && sea[h]);
+        // That land lies in the water of the river's own stretch, straight across from it.
+        Assert.Equal(5 * 11 + 6, host[4 * 11 + 6]);
     }
 
     /// <summary>The river and tributary of <see cref="RiverWithTributary"/> on a plain 10 m high, the river's line cut to 4 m falling 0.01 m per cell.</summary>
@@ -421,7 +542,7 @@ public class ChannelTreeTests
             ground[5 * 11 + x] = 4f - 0.01f * x;
         int[] stream = ChannelReach.Streams(cells, receiver, main);
         float[] w = width;
-        return new RiverBodies(ChannelReach.Hosts(cells, stream, width, c => w[c] * 0.5f, 11, 11), 11, 11, stream);
+        return new RiverBodies(ChannelReach.Hosts(cells, stream, width, c => w[c] * 0.5f, null, 11, 11), 11, 11, stream);
     }
 
     [Fact]
