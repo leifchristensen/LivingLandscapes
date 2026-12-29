@@ -30,6 +30,9 @@ public static class WorldRiverCourse
         /// <summary>Water depth (m) of a river of a given width (map cells).</summary>
         public Func<float, float> Depth;
 
+        /// <summary>How easily the rock at a map position wears, against river sediment (1); none: every bank is sediment.</summary>
+        public Func<Vector2, float> RockWear;
+
         /// <summary>Height (m) the land is expected to stand at a map position, before there is ground; none: level land.</summary>
         public Func<Vector2, float> LandHeight;
 
@@ -142,7 +145,8 @@ public static class WorldRiverCourse
         // The river's water lies at the level of its valley's middle there; what the land stands above that is the bank's height.
         Func<Vector2, float> land = conditions.LandHeight;
         result = MeanderGrowth.Grow(nodes, growth, bankHeight: land == null ? null
-            : (node, x, z) => land(new Vector2(x, z)) - land(new Vector2(node.AxisX, node.AxisZ)));
+            : (node, x, z) => land(new Vector2(x, z)) - land(new Vector2(node.AxisX, node.AxisZ)),
+            rockWear: conditions.RockWear == null ? null : (x, z) => conditions.RockWear(new Vector2(x, z)));
 
         // The stretch between the ends, laid through the world's points: each stretch between two of them is shifted evenly.
         int from = Nearest(result.Line, first), to = Nearest(result.Line, last), at = hub >= 0 ? Nearest(result.Line, hub) : -1;

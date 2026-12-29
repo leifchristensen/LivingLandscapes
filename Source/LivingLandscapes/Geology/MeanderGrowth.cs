@@ -217,10 +217,11 @@ public static class MeanderGrowth
     }
 
     /// <summary>
-    /// How much a high bank slows node <paramref name="i"/> on its way toward <paramref name="rate"/>'s outer side, from the ground at the
+    /// How much a high or rocky bank slows node <paramref name="i"/> on its way toward <paramref name="rate"/>'s outer side, from the ground at the
     /// bank it moves into, half a channel width away.
     /// </summary>
-    private static float HighBank(List<Node> line, int i, float rate, Func<Node, float, float, float> bankHeight, WornGround worn)
+    private static float HighBank(List<Node> line, int i, float rate, Func<Node, float, float, float> bankHeight, Func<float, float, float> rockWear,
+        Func<float, float, float> soil, WornGround worn)
     {
         Node nd = line[i], a = line[Math.Max(0, i - 1)], b = line[Math.Min(line.Count - 1, i + 1)];
         float tx = b.X - a.X, tz = b.Z - a.Z, tl = MathF.Sqrt(tx * tx + tz * tz);
@@ -229,7 +230,14 @@ public static class MeanderGrowth
         // The channel moves against the left normal where the rate is positive (see the step in Grow).
         float reach = (rate > 0f ? -0.5f : 0.5f) * nd.Width / tl;
         float x = nd.X - tz * reach, z = nd.Z + tx * reach;
-        return worn.At(x, z) ? 1f : Principles.BankStress.HighBankRetreatFloat(nd.Depth, bankHeight(nd, x, z));
+        if (worn.At(x, z))
+            return 1f;
+        float height = bankHeight(nd, x, z), slowed = Principles.BankStress.HighBankRetreatFloat(nd.Depth, height);
+        if (rockWear == null)
+            return slowed;
+        // The valley floor is what the river laid there, as deep as its channel (Limaye and Lamb 2014); higher ground is rock under its soil.
+        float rock = Principles.BankStress.RockShareFloat(nd.Depth, height, soil == null ? nd.Depth : Math.Max(nd.Depth, soil(x, z)));
+        return slowed * Principles.BankStress.MixedBankErodibilityFloat(1f, rockWear(x, z), rock);
     }
 
     /// <summary>
@@ -306,7 +314,10 @@ public static class MeanderGrowth
 
     /// <summary>Grows the line for the age of the river (<see cref="Settings.AgeInWidths"/>), or, where none is given, until it has the sinuosity its nodes ask for; or to a safety stop. Ends stay where they are (their Free is 0).</summary>
     /// <param name="bankHeight">Height (m) of the ground above a node's water at a map position; none: every bank is level with the water.</param>
-    public static Result Grow(IList<Node> start, Settings p, bool linearOnlyForTests = false, Func<Node, float, float, float> bankHeight = null)
+    /// <param name="rockWear">How easily the rock at a map position wears, against river sediment (1); none: every bank is sediment.</param>
+    /// <param name="soil">Soil depth (m) at a map position; none: loose ground is only as deep as the river's channel.</param>
+    public static Result Grow(IList<Node> start, Settings p, bool linearOnlyForTests = false, Func<Node, float, float, float> bankHeight = null,
+        Func<float, float, float> rockWear = null, Func<float, float, float> soil = null)
     {
         var line = Resample(start);
         var result = new Result();
@@ -356,7 +367,7 @@ public static class MeanderGrowth
                 memory[i] = carried;
                 rate[i] = (float)Principles.ChannelPlanform.BankMigrationSpeed(nd.Erodibility, nd.Speed, memory[i]) * nd.Free;
                 if (bankHeight != null)
-                    rate[i] *= HighBank(line, i, rate[i], bankHeight, worn);
+                    rate[i] *= HighBank(line, i, rate[i], bankHeight, rockWear, soil, worn);
                 if (p.Counts(nd))
                     biggest = Math.Max(biggest, MathF.Abs(rate[i]));
             }

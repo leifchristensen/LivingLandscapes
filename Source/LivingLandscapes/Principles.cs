@@ -708,6 +708,41 @@ internal static class BankStress
         depth <= 0f ? 0f : depth / (depth + Math.Max(0f, heightAboveWater));
 
     /// <summary>
+    /// Share of a bank, from the channel's bed to the water's level, that is rock: the ground stands H above the water and carries loose
+    /// sediment of thickness c, so its rock begins H - c above the water. 0: all sediment; 1: rock down to the bed's level.
+    /// </summary>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="heightAboveWater">H (m).</param>
+    /// <param name="looseCover">c (m).</param>
+    public static double RockShare(double depth, double heightAboveWater, double looseCover) =>
+        depth <= 0 ? 1 : PrincipleMath.Clamp01((depth + heightAboveWater - looseCover) / depth);
+
+    /// <summary>Float twin of <see cref="RockShare"/> for the terrain core (issue #262).</summary>
+    public static float RockShareFloat(float depth, float heightAboveWater, float looseCover) =>
+        depth <= 0f ? 1f : PrincipleMath.Clamp01Float((depth + heightAboveWater - looseCover) / depth);
+
+    /// <summary>
+    /// How easily a bank of sediment and rock wears: k = ks (1 - f) + kb f, each by its share (Limaye and Lamb 2014, eq. 7; 2016, eq. 8).
+    /// </summary>
+    /// <param name="sediment">ks, of loose river sediment.</param>
+    /// <param name="rock">kb, of the rock.</param>
+    /// <param name="rockShare">f, from <see cref="RockShare"/>.</param>
+    public static double MixedBankErodibility(double sediment, double rock, double rockShare) =>
+        sediment * (1 - rockShare) + rock * rockShare;
+
+    /// <summary>Float twin of <see cref="MixedBankErodibility"/> for the terrain core (issue #262).</summary>
+    public static float MixedBankErodibilityFloat(float sediment, float rock, float rockShare) =>
+        sediment * (1f - rockShare) + rock * rockShare;
+
+    /// <summary>
+    /// How easily rock wears against river sediment (1), between the weakest and the hardest rock: geometric in the rock's strength, the
+    /// form <see cref="MaterialResistance"/> has. Rivers move about 1 m a year in sediment, rarely more than a few cm in weak
+    /// sedimentary rock and about 1 mm in resistant rock (Montgomery 2004, as used by Limaye and Lamb 2014, 2016).
+    /// </summary>
+    public static double RockWear(double weakest, double hardest, double rockStrength) =>
+        weakest * Math.Pow(hardest / weakest, PrincipleMath.Clamp01(rockStrength));
+
+    /// <summary>
     /// Critical bed stress of loose grains from the Shields criterion: tau_c = theta_c (rho_s - rho) g d.
     /// </summary>
     /// <param name="grainDiameter">Grain diameter d (m).</param>

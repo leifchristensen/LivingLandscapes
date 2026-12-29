@@ -343,12 +343,19 @@ public static partial class TerrainChannels
                 receiver = Fill();
             if (pass == 0 && p.meander.enabled)
             {
-                // Bends: grow them by bank scour and point bars to the sinuosity the regimes ask for, carve the course as a trench, then route again.
+                // Bends: grow them by bank scour and point bars for the streams' age, carve the course as a trench, then route again.
                 var grownStems = new List<Meanders.GrownStem>();
-                // The world river's line already grew its bends (before the land): they count toward what it asks for.
-                worldCourse.CountBends(sinuosity, sizeX);
-                Carve(() => carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p.meander,
-                    grownStems, out cutoffs));
+                // The soil the ground carries now, by the same model the soil layer uses on the finished ground.
+                float[] Soil()
+                {
+                    float cell = (Environment.EnvironmentLayerDefOf.LL_Landform.GetModExtension<GeologyGenerationExtension>() ?? new GeologyGenerationExtension()).cellSize;
+                    SoilModelExtension model = Environment.EnvironmentLayerDefOf.LL_SoilDepth.GetModExtension<SoilModelExtension>() ?? new SoilModelExtension();
+                    return SoilModel.SoilDepth(GridMath.Slope(height, sizeX, sizeZ), GridMath.FlowAccumulationMfd(filled, sizeX, sizeZ), cell, model, rockStrength);
+                }
+                // The world river's line already grew its bends for the river's age (before the land): it is not grown a second time.
+                var grownBefore = new HashSet<int>(worldCourse.Legs.SelectMany(leg => leg));
+                Carve(() => carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, grownBefore, rockStrength, sizeX, sizeZ, p.meander,
+                    p.Geometry, p.sediment.accumulationYears, Soil, grownStems, out cutoffs));
                 if (carvedMeanders > 0)
                 {
                     // A world river is pinned at its entry and exit only: between them its course follows the bends that grew (#293).

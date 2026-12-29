@@ -169,12 +169,12 @@ public sealed class WorldRiverBand
     /// growing the band moves no other random number.
     /// </summary>
     /// <param name="holdMeeting">A feature of the water regime (an island, a basin) lies at the meeting.</param>
-    /// <param name="erodibility">Bank erodibility at a model position.</param>
+    /// <param name="rockWear">How easily the rock at a model position wears, against river sediment (1).</param>
     /// <param name="landHeight">Height (m) the land is expected to stand at a model position, regions included.</param>
     /// <param name="depth">Water depth (m) of a channel of a width (map cells).</param>
     /// <param name="ageInWidths">The age of a river of a width (map cells), in the times it could have moved by its own width.</param>
     /// <param name="sinuosity">The sinuosity a channel of a width (map cells) asks for at a model position.</param>
-    public void Grow(ModelGrid grid, bool holdMeeting, MeanderSettings meander, System.Func<Vector2, float> erodibility,
+    public void Grow(ModelGrid grid, bool holdMeeting, MeanderSettings meander, System.Func<Vector2, float> rockWear,
         System.Func<Vector2, float, float> sinuosity, System.Func<Vector2, float> landHeight, System.Func<float, float> depth,
         System.Func<float, float> ageInWidths)
     {
@@ -190,7 +190,7 @@ public sealed class WorldRiverBand
             Rand.PopState();
             List<Vector2> grown = WorldRiverCourse.Grow(line, width, held, leaving, new WorldRiverCourse.Conditions
             {
-                Erodibility = q => erodibility(grid.ToModel(q)), Sinuosity = (q, w) => sinuosity(grid.ToModel(q), w),
+                Erodibility = _ => 1f, RockWear = q => rockWear(grid.ToModel(q)), Sinuosity = (q, w) => sinuosity(grid.ToModel(q), w),
                 Seed = x => (float)perlin.GetValue(x, 0.0, 0.0), SeedWidths = meander.seedWidths, Growth = meander.growth,
                 LandHeight = q => landHeight(grid.ToModel(q)), Depth = depth, AgeInWidths = ageInWidths,
             }, out split, out MeanderGrowth.Result result);

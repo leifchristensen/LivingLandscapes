@@ -435,7 +435,7 @@ public static class LandscapeGenerator
             float AgeOf(float channel) => (float)Principles.ChannelPlanform.AgeInWidths(bends.floodplainErodibility,
                 Principles.FlowResistance.Speed(geometry.DepthOfMapWidth(channel), geometry.GradedSlopeOfMapWidth(channel, bends.manningN), bends.manningN),
                 p.terrainChannels.sediment.accumulationYears, geometry.RealWidthOfMapWidth(channel));
-            band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK, SinuosityAt,
+            band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => bends.RockWear(StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK, SinuosityAt,
                 m => Mathf.Max(0f, withRiver[CellAt(m)]) / highestWithRiver * relief,
                 geometry.DepthOfMapWidth, AgeOf);
             Log.Message($"[LivingLandscapes] World river band: {band.ModelPieces.Count} courses, {widths}; {band.Growth}; headings at the meeting {band.MeetingHeadings}).");
