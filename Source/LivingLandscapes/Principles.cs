@@ -858,28 +858,9 @@ internal static class Backwater
 internal static class ConfluenceHydraulics
 {
     /// <summary>
-    /// Water depth in the scour hole at a confluence, in mean depths of the rivers flowing in: ds / d = 2.24 + 0.031 theta (theta in
-    /// degrees). The map sizes its holes with the float twin and <see cref="ScourHoleDepthFloat"/>, which scales a weaker side river's
-    /// part above 1; the momentum ratio here scales the whole ratio and is superseded there.
-    /// </summary>
-    /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped 15 to 165.</param>
-    /// <param name="maxRatio">Cap on the ratio so a pool is not a bottomless pit (positive infinity for none, as the map uses).</param>
-    /// <param name="momentumRatio">Momentum flux ratio Mr of the tributary to the main stream, scales small tributaries down (null for full scour).</param>
-    /// <param name="baseRatio">Ratio at a zero angle (2.24, Ashmore and Parker 1983).</param>
-    /// <param name="ratioPerDegree">Growth of the ratio per degree of junction angle (0.031, Ashmore and Parker 1983).</param>
-    public static double ScourDepthRatio(double junctionAngleDegrees, double maxRatio, double? momentumRatio = null,
-        double baseRatio = 2.24, double ratioPerDegree = 0.031)
-    {
-        double theta = Math.Max(15, Math.Min(165, junctionAngleDegrees));
-        double ratio = baseRatio + ratioPerDegree * theta;
-        if (momentumRatio.HasValue) ratio *= Math.Min(1, momentumRatio.Value);
-        return Math.Min(maxRatio, ratio);
-    }
-
-    /// <summary>
-    /// Float twin of <see cref="ScourDepthRatio"/> (without the momentum ratio) for the terrain core: baseRatio +
-    /// ratioPerDegree x theta in float as the junction code always did. The double law rounds once at the end and can give
-    /// a different last digit, which changes the scour hole's depth and so map cells (#262).
+    /// Water depth in the scour hole at a confluence of like rivers, in mean depths of the rivers flowing in: ds / d = baseRatio +
+    /// ratioPerDegree x theta = 2.24 + 0.031 theta (theta in degrees). In float, as the junction code always computed it (#262).
+    /// <see cref="ScourHoleDepthFloat"/> makes the hole shallower for a weaker side river.
     /// </summary>
     /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped minDegrees to maxDegrees.</param>
     /// <param name="maxRatio">Cap on the ratio (positive infinity for none).</param>
