@@ -26,6 +26,8 @@ public static class WaterPassage
     /// on its course <see cref="InlandFrom"/> to <see cref="InlandTo"/> cells from its <paramref name="mouth"/>, or the map shows no open sea.
     /// <paramref name="sea"/> is the coast as first laid out, so a cell of it counts only while it still holds water: sediment laid since
     /// makes it land. Open sea reaches the map's edge; a pool cut off behind a bank is not open sea.
+    /// <paramref name="course"/> may hold several rivers' cells: where two rivers' mouths lie within <see cref="InlandTo"/> cells of each other,
+    /// a closed one can read the other's opening.
     /// </summary>
     public static float RiverToSea(Func<int, bool> isWater, bool[] sea, IEnumerable<int> course, int mouth, int sizeX, int sizeZ)
     {

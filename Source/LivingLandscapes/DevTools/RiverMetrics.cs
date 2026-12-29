@@ -554,7 +554,8 @@ public static class RiverMetrics
     /// <summary>
     /// The narrowest point on the widest way by water from each world river to the open sea (<see cref="WaterPassage"/>, issue 418), at the
     /// sea cell most of its water ends in; the case-level number is the narrowest of them. Rivers that meet before the coast share a mouth
-    /// and read the same. Reported only: nothing passes or fails on it.
+    /// and read the same. The course cells are those of all the map's world rivers together, so a closed mouth close to another river's open
+    /// one can read the other's. Reported only: nothing passes or fails on it.
     /// </summary>
     private static void Mouths(MapComponent_Environment environment, float[] water, int sizeX, int sizeZ, StringBuilder text, List<(string, float)> scalars)
     {
