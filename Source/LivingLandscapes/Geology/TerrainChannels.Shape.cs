@@ -8,14 +8,14 @@ using Verse.Noise;
 namespace LivingLandscapes.Geology;
 
 /// <summary>
-/// Stage 3, channel shape: what the water looks like where it runs. Width and depth from discharge (hydraulic geometry) and
-/// stream power, nudged by the channel regimes the place matches, roughened by noise; flow directions; the valley floor
+/// Stage 3, channel shape: what the water looks like where it runs. Width and depth from discharge (hydraulic geometry),
+/// the width nudged by the channel regimes the place matches and roughened by noise; flow directions; the valley floor
 /// around each channel.
 /// </summary>
 public static partial class TerrainChannels
 {
     /// <summary>
-    /// Width and depth of each channel cell from its discharge, stream power and noise, nudged by the channel regimes
+    /// Width and depth of each channel cell from its discharge; the width is nudged by noise and by the channel regimes
     /// its data matches (Docs/WATER-AUDIT.md, step 4). Fields: Discharge (log10), Slope (water drop per cell over a few
     /// cells), BankStrength (rock strength 0..1), Confinement (valley floor width over channel width). Returns the bank
     /// noise amplitude per cell and counts the dominant regime per cell for the log. The noise is the map's own, the same in every
@@ -25,7 +25,7 @@ public static partial class TerrainChannels
         float dischargeScale,
         Vector2[] direction, int sizeX, int sizeZ, WaterRegimeDef water, TerrainChannelSettings p, float[] width, float[] depth,
         float[] spread, bool[] moving, float[] power, Dictionary<string, int> regimes, float[] sinuosity, float[] valley,
-        float[] seepCapacity, Perlin widthNoise, Perlin depthNoise)
+        float[] seepCapacity, Perlin widthNoise)
     {
         // Slope over a few cells downstream (single D8 steps across filled flats are nearly zero).
         var slope = new float[cells.Count];
@@ -68,12 +68,9 @@ public static partial class TerrainChannels
             float floorWidth = moving[c] ? Mathf.Max(p.minWidth, p.seepCapacityWidth) : p.minWidth;
             width[c] = Mathf.Max(floorWidth, baseWidth * nudge.width
                                              * (1f + p.widthNoise * nudge.widthNoise * (float)widthNoise.GetValue(x, 0.0, z)));
-            // P3 depth with stream-power scour: the real depth of the real river this channel is drawn from (issue 388, owner
-            // 2026-12-24), deeper on steep reaches and shallower on flat ones.
-            float scour = (float)Principles.HydraulicGeometry.ScourAdjustedDepth(depth: 1.0, slope: Mathf.Max(slope[k], 1e-6f) / reference,
-                referenceSlope: 1.0, p.scourExponent, p.scourRange.min, p.scourRange.max);
-            depth[c] = Mathf.Max(p.minDepth, p.Geometry.Depth(q) * scour * nudge.depth
-                                             * (1f + Mathf.Clamp(p.depthNoise * nudge.depthNoise, 0f, 0.9f) * (float)depthNoise.GetValue(x, 0.0, z)));
+            // P3 depth: the real mean depth of the real river this channel is drawn from (issue #388, owner 2026-12-24), from its water
+            // alone. Shallows and deeps come from the bed's own laws, not from factors on this depth (issue #447, owner 2026-12-29).
+            depth[c] = Mathf.Max(p.minDepth, p.Geometry.Depth(q));
             bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
             spread[c] = nudge.spread;
             sinuosity[c] = nudge.sinuosity;

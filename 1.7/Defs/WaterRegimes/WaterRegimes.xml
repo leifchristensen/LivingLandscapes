@@ -13,7 +13,7 @@
     marshland: 0..1, how much damp ground becomes marsh (ground rules field Marshland).
     channelRegimes: weights on channel regimes (0 forbids; unlisted weigh 1; exclusive regimes only where listed).
     nudges: map-wide factors on the channel processes (Docs/WATER-AUDIT.md, step 4): discharge (where channels start;
-    below 1 a denser network), width, depth, widthNoise, depthNoise, bankNoise, spread (water divides more readily).
+    below 1 a denser network), width, widthNoise, bankNoise, spread (water divides more readily).
     Keep within about 0.5..3.
     Features as erosion inputs (W5): at the river centre, centreRadiusShare of the map across, basinUpliftDrop (0..1, the
     share of rock uplift taken away: erosion forms a closed basin that spills at the river) or knobErodibility (below 1:
@@ -71,7 +71,6 @@
     <centreRadiusShare>0.1</centreRadiusShare>
     <nudges>
       <discharge>0.7</discharge>
-      <depth>0.9</depth>
     </nudges>
     <order>13</order>
     <mutators><li>Headwater</li></mutators>
@@ -90,7 +89,6 @@
     <nudges>
       <discharge>0.5</discharge>
       <width>0.8</width>
-      <depth>0.6</depth>
       <bankNoise>1.6</bankNoise>
       <spread>2.5</spread>
     </nudges>
@@ -112,7 +110,6 @@
     <defName>LL_Lakeland</defName>
     <label>lakeland</label>
     <nudges>
-      <depth>1.1</depth>
     </nudges>
     <order>15</order>
     <mutators><li>Lake</li><li>LakeWithIsland</li><li>LakeWithIslands</li><li>Pond</li><li>Lakeshore</li><li>Oasis</li><li>CaveLakes</li></mutators>
@@ -144,8 +141,6 @@
     <nudges>
       <discharge>2</discharge>
       <width>1.4</width>
-      <depth>0.5</depth>
-      <depthNoise>1.5</depthNoise>
       <spread>1.8</spread>
     </nudges>
     <order>20</order>
@@ -167,7 +162,6 @@
     <label>dry ground</label>
     <nudges>
       <discharge>2</discharge>
-      <depth>0.6</depth>
     </nudges>
     <order>18</order>
     <mutators><li>DryGround</li></mutators>
@@ -184,7 +178,6 @@
     <nudges>
       <discharge>0.8</discharge>
       <width>0.85</width>
-      <depth>1.1</depth>
     </nudges>
     <order>30</order>
     <conditions>
