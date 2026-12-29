@@ -109,6 +109,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/WaterFieldTests.cs` | 3-layers-ground-terrain | `W13` | Unit tests for how water sources combine into wetness |
 | `Source/LivingLandscapes.Tests/WaterFormulaOnceTests.cs` | 3-layers-ground-terrain | `W13` | Unit tests for the water formula existing in one place only |
 | `Source/LivingLandscapes.Tests/WaterMomentumTests.cs` | 2-model-and-rivers | `R10` | Unit tests for water momentum |
+| `Source/LivingLandscapes.Tests/WaterPassageTests.cs` | 2-model-and-rivers | `RW10` | Unit tests for the narrowest point of a way through water |
 | `Source/LivingLandscapes.Tests/WatershedMathTests.cs` | 1-world-and-plan | `RW2` | Unit tests for world watershed arithmetic |
 | `Source/LivingLandscapes.Tests/WorldAltitudeMathTests.cs` | 1-world-and-plan | `H3` | Unit tests for world altitude arithmetic |
 | `Source/LivingLandscapes.Tests/WorldRiverCheckTests.cs` | 2-model-and-rivers | `RW10` | Unit tests for the world-river reaches-the-exit check |
@@ -143,6 +144,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/DevTools/TerrainInvariants.cs` | 3-layers-ground-terrain | `L12` | Terrain measurements reported in the export summary |
 | `Source/LivingLandscapes/DevTools/TestRun.cs` | 5-shared | `X5` | Runs automated exports, benchmarks and quit from launch arguments |
 | `Source/LivingLandscapes/DevTools/TimeDebugActions.cs` | 4-plants-and-colony | `Z21` | Dev menu actions for the mod's clock |
+| `Source/LivingLandscapes/DevTools/WaterPassage.cs` | 2-model-and-rivers | `RW10` | Measures how wide the narrowest point is on the widest way by water between two places |
 | `Source/LivingLandscapes/DevTools/WorldAltitudeReport.cs` | 1-world-and-plan | `H3` | Measures smoothness of world tile altitudes |
 | `Source/LivingLandscapes/DevTools/WorldWaterReport.cs` | 1-world-and-plan | `RW2` | Counts the world's rivers, lakes and seas |
 | `Source/LivingLandscapes/DevTools/WorldWatershedReport.cs` | 1-world-and-plan | `RW2` | Counts what the world watershed rule would add to rivers |
