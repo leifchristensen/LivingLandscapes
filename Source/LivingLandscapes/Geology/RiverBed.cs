@@ -472,8 +472,11 @@ public static class ChannelReach
     /// <param name="level">The water surface per cell, or null. With it a cell lies only with a cell that stands no higher than itself:
     /// a river falls along its course, so water beside it that is a little lower than the nearest stretch is level with the river
     /// farther down, and runs on to there.</param>
+    /// <param name="sea">The sea's water, or null. The sea is where a river ends (base level), not a stretch of it: a channel cell in it
+    /// holds no other cell. Otherwise it takes the land within half a river's width as its own water, and the river's last stretch
+    /// is handed straight to the sea past the channel it runs in, which is then never cut (issue #418).</param>
     public static int[] Hosts(IReadOnlyList<int> cells, int[] stream, float[] width, Func<int, float> reach, int sizeX, int sizeZ,
-        Func<int, bool> held = null, float[] level = null)
+        Func<int, bool> held = null, float[] level = null, bool[] sea = null)
     {
         int n = stream.Length;
         var host = new int[n];
@@ -499,7 +502,7 @@ public static class ChannelReach
             if (stream[c] != working)
                 Weigh();
             working = stream[c];
-            float own = reach(c);
+            float own = sea != null && sea[c] ? 0f : reach(c);
             if (!(own > 0f))
                 continue;
             float edge = own + HalfCell;

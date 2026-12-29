@@ -206,7 +206,7 @@ public static partial class TerrainChannels
             bool[] course = worldCourse.Cells(n);
             stream = ChannelReach.Streams(cells, routed, main);
             return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
-                sizeX, sizeZ, i => !all && (course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ))), surface);
+                sizeX, sizeZ, i => !all && (course[i] || isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ))), surface, worldCourse.SeaWater);
         }
         // The surface the water is routed over, made afresh with the rivers' bodies in it. Inside a filled hollow the surface falls
         // toward its spill, so ground across a wide river can come out lower than the stretch it was levelled with: it lies with

@@ -503,6 +503,36 @@ public class ChannelTreeTests
         Assert.Equal(-1, kept[3 * 11 + 2]);
     }
 
+    [Fact]
+    public void AChannelCellInTheSeaHoldsNoLandAsItsWater()
+    {
+        // A river runs along z = 5 to the sea at x = 8; a second wide channel cell lies in the sea beside its end, at (8, 3).
+        var cells = new List<int>();
+        var stream = Enumerable.Repeat(-1, 121).ToArray();
+        var width = new float[121];
+        var sea = new bool[121];
+        for (int i = 0; i < 121; i++)
+            sea[i] = i % 11 >= 8;
+        for (int x = 0; x <= 8; x++)
+        {
+            cells.Add(5 * 11 + x);
+            stream[5 * 11 + x] = 0;
+            width[5 * 11 + x] = 7f;
+        }
+        int inSea = 3 * 11 + 8;
+        cells.Add(inSea);
+        stream[inSea] = 1;
+        width[inSea] = 9f;
+
+        // Without the sea it takes the land beside the river's last stretch as its own water.
+        int[] before = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11);
+        Assert.Equal(inSea, before[4 * 11 + 6]);
+        int[] host = ChannelReach.Hosts(cells, stream, width, c => width[c] * 0.5f, 11, 11, sea: sea);
+        Assert.DoesNotContain(host, h => h >= 0 && sea[h]);
+        // That land lies in the water of the river's own stretch, straight across from it.
+        Assert.Equal(5 * 11 + 6, host[4 * 11 + 6]);
+    }
+
     /// <summary>The river and tributary of <see cref="RiverWithTributary"/> on a plain 10 m high, the river's line cut to 4 m falling 0.01 m per cell.</summary>
     private static RiverBodies BodiesOnAPlain(out float[] ground, out int[] receiver, out List<int> cells)
     {
