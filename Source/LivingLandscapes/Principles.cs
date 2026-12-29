@@ -151,12 +151,27 @@ internal static class HydraulicGeometry
         discharge <= 0 ? 0 : depthCoefficient * Math.Pow(discharge, depthExponent);
 
     /// <summary>
-    /// Depth adjustment for slope: a steeper reach scours deeper (the code scales depth by (S / S_ref)^k, k about 0.25).
+    /// The depth of the same water in a channel of another width. Conservation of mass with Manning's equation
+    /// (<see cref="FlowResistance.ManningSpeed"/>): at one discharge, slope and roughness Q ~ W d^(5/3) stays the same, so
+    /// d2 = d1 (W1 / W2)^(3/5). A channel made narrower runs deeper, a wider one shallower; no water is gained or lost.
+    /// </summary>
+    /// <param name="depth">d1, the mean depth (m) at <paramref name="width"/>.</param>
+    /// <param name="width">W1.</param>
+    /// <param name="otherWidth">W2, in the same unit.</param>
+    public static double DepthAtWidth(double depth, double width, double otherWidth) =>
+        depth <= 0 || width <= 0 || otherWidth <= 0 ? 0 : depth * Math.Pow(width / otherWidth, 3.0 / 5.0);
+
+    /// <summary>Float twin of <see cref="DepthAtWidth"/> for the terrain core (issue #262).</summary>
+    public static float DepthAtWidthFloat(float depth, float width, float otherWidth) =>
+        depth <= 0f || width <= 0f || otherWidth <= 0f ? 0f : depth * MathF.Pow(width / otherWidth, 0.6f);
+
+    /// <summary>
+    /// Depth adjustment for slope: a steeper reach scours deeper (depth times (S / S_ref)^k). Not used by the map since issue #447: depth comes from the water alone.
     /// </summary>
     /// <param name="depth">Depth from <see cref="Depth"/> (m).</param>
     /// <param name="slope">Reach slope S (m / m).</param>
     /// <param name="referenceSlope">Slope at which no adjustment is made (for example the median reach slope).</param>
-    /// <param name="scourExponent">Strength of the adjustment (0.25 in the code).</param>
+    /// <param name="scourExponent">Strength of the adjustment.</param>
     /// <param name="minFactor">Lower clamp of the factor so a flat reach is not drained.</param>
     /// <param name="maxFactor">Upper clamp of the factor so a steep reach is not a trench.</param>
     public static double ScourAdjustedDepth(double depth, double slope, double referenceSlope, double scourExponent,
@@ -679,6 +694,20 @@ internal static class BankStress
         stress <= criticalStress ? 0 : erodibility * (stress - criticalStress);
 
     /// <summary>
+    /// How much slower a bank higher than the river is deep retreats: d / (d + H). Conservation of mass: the flow takes away the same
+    /// volume of bank per metre of river, and a bank that stands H above the water holds (d + H) of ground for each metre it retreats,
+    /// against d where the ground is level with the water. 1 at a bank no higher than the water; never 0, so no bank stops a river.
+    /// </summary>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="heightAboveWater">Height H of the bank above the water (m); below 0 counts as 0.</param>
+    public static double HighBankRetreat(double depth, double heightAboveWater) =>
+        depth <= 0 ? 0 : depth / (depth + Math.Max(0, heightAboveWater));
+
+    /// <summary>Float twin of <see cref="HighBankRetreat"/> for the terrain core (issue #262).</summary>
+    public static float HighBankRetreatFloat(float depth, float heightAboveWater) =>
+        depth <= 0f ? 0f : depth / (depth + Math.Max(0f, heightAboveWater));
+
+    /// <summary>
     /// Critical bed stress of loose grains from the Shields criterion: tau_c = theta_c (rho_s - rho) g d.
     /// </summary>
     /// <param name="grainDiameter">Grain diameter d (m).</param>
@@ -794,10 +823,12 @@ internal static class Backwater
 internal static class ConfluenceHydraulics
 {
     /// <summary>
-    /// Scour depth below the mean depth at a confluence, in mean depths: ds / d = 2.24 + 0.031 theta (theta in degrees).
+    /// Water depth in the scour hole at a confluence, in mean depths of the rivers flowing in: ds / d = 2.24 + 0.031 theta (theta in
+    /// degrees). The map sizes its holes with the float twin and <see cref="ScourHoleDepthFloat"/>, which scales a weaker side river's
+    /// part above 1; the momentum ratio here scales the whole ratio and is superseded there.
     /// </summary>
     /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped 15 to 165.</param>
-    /// <param name="maxRatio">Cap on the ratio so a pool is not a bottomless pit (4 in the code).</param>
+    /// <param name="maxRatio">Cap on the ratio so a pool is not a bottomless pit (positive infinity for none, as the map uses).</param>
     /// <param name="momentumRatio">Momentum flux ratio Mr of the tributary to the main stream, scales small tributaries down (null for full scour).</param>
     /// <param name="baseRatio">Ratio at a zero angle (2.24, Ashmore and Parker 1983).</param>
     /// <param name="ratioPerDegree">Growth of the ratio per degree of junction angle (0.031, Ashmore and Parker 1983).</param>
@@ -828,6 +859,37 @@ internal static class ConfluenceHydraulics
         float ratio = baseRatio + ratioPerDegree * theta;
         return Math.Min(ratio, maxRatio);   // Math.Min keeps a NaN ratio NaN, as the old inline sum did
     }
+
+    /// <summary>
+    /// Momentum flux ratio of a side river to the main river, Mr = (W d u^2)_side / (W d u^2)_main, all real sizes: how hard the
+    /// side river pushes against the stream it joins. 0 where either carries nothing.
+    /// </summary>
+    /// <param name="sideWidth">Width of the side river (m).</param>
+    /// <param name="sideDepth">Mean depth of the side river (m).</param>
+    /// <param name="sideSpeed">Mean speed of the side river (m / s).</param>
+    /// <param name="mainWidth">Width of the main river above the join (m).</param>
+    /// <param name="mainDepth">Mean depth of the main river above the join (m).</param>
+    /// <param name="mainSpeed">Mean speed of the main river above the join (m / s).</param>
+    public static float MomentumRatioFloat(float sideWidth, float sideDepth, float sideSpeed, float mainWidth, float mainDepth, float mainSpeed)
+    {
+        float side = sideWidth * sideDepth * sideSpeed * sideSpeed, main = mainWidth * mainDepth * mainSpeed * mainSpeed;
+        return side <= 0f || main <= 0f ? 0f : side / main;
+    }
+
+    /// <summary>
+    /// Water depth in the scour hole where two rivers meet (m), from the surface to the bottom of the hole:
+    /// D = (1 + (r - 1) min(1, Mr)) x mean depth of the two rivers flowing in, with r the scour ratio at the junction angle
+    /// (<see cref="ScourDepthRatioFloat"/>). Two equal rivers dig the full ratio; a weak side river digs next to nothing.
+    /// The angle law is Ashmore and Parker's (1983), measured on channels of like size. That the hole shrinks with a weaker side
+    /// river is reported there and by Best (1988), but no equation for it was found: the straight scaling with Mr is an assumption
+    /// (owner decision 2026-12-29, issue #447).
+    /// </summary>
+    /// <param name="scourRatio">r: water depth in the hole over the mean depth of the inflowing rivers, for rivers of like size.</param>
+    /// <param name="momentumRatio">Mr from <see cref="MomentumRatioFloat"/>.</param>
+    /// <param name="mainDepth">Mean depth of the main river above the join (m).</param>
+    /// <param name="sideDepth">Mean depth of the side river (m).</param>
+    public static float ScourHoleDepthFloat(float scourRatio, float momentumRatio, float mainDepth, float sideDepth) =>
+        (1f + (scourRatio - 1f) * Math.Min(1f, momentumRatio)) * 0.5f * (mainDepth + sideDepth);
 
     /// <summary>
     /// Speed-up of the water squeezed past the separation zone (continuity): v_max / v = W / (W - ws). The effective width is
@@ -972,6 +1034,27 @@ internal static class ChannelPlanform
         erodibility * meanSpeed * relativeExcess;
 
     /// <summary>
+    /// A river's age counted in the times it could have moved by its own width: E U T / W, from <see cref="BankMigrationSpeed"/> with the
+    /// near-bank excess as large as the mean speed. Dimensionless, so a river drawn narrower than it is keeps its real age.
+    /// </summary>
+    /// <param name="erodibility">E of the bank. Measured values are migration over whole years, so the time between floods is already in E.</param>
+    /// <param name="meanSpeed">U (m / s) at the flow that fills the channel.</param>
+    /// <param name="years">T (years).</param>
+    /// <param name="width">W (m), the real river's.</param>
+    public static double AgeInWidths(double erodibility, double meanSpeed, double years, double width) =>
+        width <= 0 ? 0 : erodibility * meanSpeed * years * 365.25 * 86400.0 / width;
+
+    /// <summary>
+    /// The age (<see cref="AgeInWidths"/>) by which a river's bends have settled: new bends grow as fast as old ones are cut off, and
+    /// more time changes where the bends are but not how much the river winds. Camporeale, Perona, Porporato and Ridolfi (2005) find it
+    /// after 25 to 30 times T0 = L^2 / (b U E), with L the adaptation length and b half the width; here 30, so 60 (L / W)^2.
+    /// </summary>
+    /// <param name="adaptationLength">L, in the same unit as the width.</param>
+    /// <param name="width">W.</param>
+    public static double SettledAgeInWidths(double adaptationLength, double width) =>
+        width <= 0 ? 0 : 60.0 * (adaptationLength / width) * (adaptationLength / width);
+
+    /// <summary>
     /// Weight of the bend upstream on the speed excess here: the flow keeps its distorted velocity profile for a while after a
     /// curve (the lag that makes bends migrate downstream and fixes their wavelength). w(s) = exp(-s / L) for a distance s
     /// upstream, with L the adaptation length of the flow: d / (2 Cf) at true scale
@@ -1030,6 +1113,115 @@ internal static class ChannelPlanform
     /// <param name="relief">Relief of the land (m).</param>
     /// <param name="hillWavelength">Wavelength of the hills (m).</param>
     public static double HillslopeGradient(double relief, double hillWavelength) => relief / Math.Max(hillWavelength / 2, 1e-6);
+}
+
+/// <summary>
+/// The shape of a river's bed across its width (issue #447). The bed's sand and gravel is pushed sideways by the bend's spiral
+/// flow and pulled down-slope by gravity: in a long bend the two balance and the bed leans, deep outside and shallow inside.
+/// Sources: bend balance and spiral-flow factor, Crosato (2008, thesis, equations 5.10 and 5.11), read; pull of gravity, Talmon,
+/// Struiksma and van Mierlo (1995), as quoted by Crosato and by Tritthart et al. (2024).
+/// </summary>
+internal static class RiverBedShape
+{
+    private const double Karman = 0.4;
+
+    /// <summary>
+    /// Shields stress of a uniform flow on a bed of one grain size: theta = d S / (R D), R = rho_s / rho - 1.
+    /// </summary>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="slope">Slope S along the river (m / m).</param>
+    /// <param name="grainDiameter">Grain size D (m).</param>
+    public static double ShieldsStress(double depth, double slope, double grainDiameter) =>
+        grainDiameter <= 0 ? 0 : Math.Max(0, depth) * Math.Max(0, slope)
+            / ((PhysicalConstants.SedimentDensity - PhysicalConstants.WaterDensity) / PhysicalConstants.WaterDensity * grainDiameter);
+
+    /// <summary>
+    /// Strength of the spiral flow in a bend, A = (2 a / k^2) (1 - sqrt(g) / (k C)), with C = d^(1/6) / n the Chezy coefficient of
+    /// Manning's law and k = 0.4: the flow at the bed turns inward by A d / r. Never below 0.
+    /// </summary>
+    /// <param name="depth">Mean depth d (m).</param>
+    /// <param name="manningN">Manning's roughness n.</param>
+    /// <param name="calibration">a: 0.4 to 1.2 in practice (Crosato 2008); 1 is the theory unadjusted.</param>
+    public static double SpiralFlowFactor(double depth, double manningN, double calibration = 1.0)
+    {
+        if (depth <= 0 || manningN <= 0) return 0;
+        double chezy = Math.Pow(depth, 1.0 / 6.0) / manningN;
+        return Math.Max(0, 2 * calibration / (Karman * Karman) * (1 - Math.Sqrt(PhysicalConstants.Gravity) / (Karman * chezy)));
+    }
+
+    /// <summary>
+    /// How steep a sideways slope the moving bed can hold against gravity: f = 9 (D / d)^0.3 sqrt(theta) (Talmon et al. 1995, the
+    /// form for natural rivers). The map's rivers all fall at one grade (issue #399), which puts the Shields stress of a large sand
+    /// river near 3 and of a huge one near 7, beyond the measurements the law was fitted to: there it is an extrapolation.
+    /// </summary>
+    /// <param name="grainDiameter">Grain size D (m).</param>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="shieldsStress">theta from <see cref="ShieldsStress"/>.</param>
+    public static double SideSlopeFactor(double grainDiameter, double depth, double shieldsStress) =>
+        grainDiameter <= 0 || depth <= 0 ? 0 : 9 * Math.Pow(grainDiameter / depth, 0.3) * Math.Sqrt(Math.Max(0, shieldsStress));
+
+    /// <summary>
+    /// Sideways slope of the bed in a long bend, deeper toward the outer bank: dz / dn = A f d / r.
+    /// </summary>
+    /// <param name="spiralFlow">A from <see cref="SpiralFlowFactor"/>.</param>
+    /// <param name="sideSlope">f from <see cref="SideSlopeFactor"/>.</param>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="bendRadius">Radius of the bend r (m).</param>
+    public static double BendSideSlope(double spiralFlow, double sideSlope, double depth, double bendRadius) =>
+        bendRadius <= 0 ? 0 : spiralFlow * sideSlope * depth / bendRadius;
+
+    /// <summary>
+    /// Length along the river over which its bed takes up a new sideways shape: (W / (pi m))^2 f / d (de Vriend and Struiksma 1984,
+    /// as given by Crosato 2008). It grows with the square of the width, so a wide river never reaches the full lean of its bends.
+    /// </summary>
+    /// <param name="width">Width W (m).</param>
+    /// <param name="depth">Mean depth d (m).</param>
+    /// <param name="sideSlope">f from <see cref="SideSlopeFactor"/>.</param>
+    /// <param name="mode">m: half waves across the river (1 for a bend's lean).</param>
+    public static double BedAdaptationLength(double width, double depth, double sideSlope, double mode = 1)
+    {
+        if (depth <= 0 || mode <= 0) return 0;
+        double across = width / (Math.PI * mode);
+        return across * across * Math.Max(0, sideSlope) / depth;
+    }
+
+    /// <summary>
+    /// Depth across a bend over the river's mean depth: the bend balance <see cref="BendSideSlope"/> integrated over the width,
+    /// h ~ r^(A f), and divided by its mean, so the section keeps its area.
+    /// </summary>
+    /// <param name="across">Place across the river, -1 (the bank the curve is measured away from) to 1 (the bank inside a positive curve).</param>
+    /// <param name="halfWidthOverRadius">Half the width over the bend's radius, W / 2r; negative for a bend the other way.</param>
+    /// <param name="exponent">A f: spiral flow times side slope factor.</param>
+    public static double BendDepthRatio(double across, double halfWidthOverRadius, double exponent)
+    {
+        double a = Math.Max(-1, Math.Min(1, halfWidthOverRadius)); // no radius under half the width: the inner bank would pass its own centre
+        if (Math.Abs(a) < 1e-6 || exponent <= 0) return 1;
+        double mean = (Math.Pow(1 + a, exponent + 1) - Math.Pow(1 - a, exponent + 1)) / (2 * a * (exponent + 1));
+        return Math.Pow(Math.Max(0, 1 - a * across), exponent) / mean;
+    }
+
+    /// <summary>Float twin of <see cref="BendDepthRatio"/> for the terrain core (issue #262).</summary>
+    public static float BendDepthRatioFloat(float across, float halfWidthOverRadius, float exponent)
+    {
+        float a = Math.Max(-1f, Math.Min(1f, halfWidthOverRadius));
+        if (Math.Abs(a) < 1e-4f || exponent <= 0f) return 1f; // below this the float difference of the two powers is only rounding
+        float mean = (MathF.Pow(1f + a, exponent + 1f) - MathF.Pow(1f - a, exponent + 1f)) / (2f * a * (exponent + 1f));
+        return MathF.Pow(Math.Max(0f, 1f - a * across), exponent) / mean;
+    }
+
+    /// <summary>
+    /// Depth near a bank of loose grains over the depth of the flat bed: h(x) / h = sin(mu x / h) up to x = pi h / (2 mu), flat
+    /// beyond (the threshold bank, Glover and Florey 1951).
+    /// </summary>
+    /// <param name="fromBank">Distance from the water's edge x (m).</param>
+    /// <param name="depth">Depth of the flat bed h (m).</param>
+    /// <param name="friction">mu: tangent of the grains' angle of repose.</param>
+    public static double BankDepthRatio(double fromBank, double depth, double friction) =>
+        depth <= 0 || fromBank <= 0 ? 0 : Math.Sin(Math.Min(Math.PI / 2, friction * fromBank / depth));
+
+    /// <summary>Float twin of <see cref="BankDepthRatio"/> for the terrain core (issue #262).</summary>
+    public static float BankDepthRatioFloat(float fromBank, float depth, float friction) =>
+        depth <= 0f || fromBank <= 0f ? 0f : MathF.Sin(Math.Min(MathF.PI / 2f, friction * fromBank / depth));
 }
 
 /// <summary>

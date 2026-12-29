@@ -90,15 +90,15 @@ public static partial class TerrainChannels
 
     /// <summary>
     /// Lays the water around each channel's centre line: a disc of the channel's width, its edge roughened by bank
-    /// noise, each cell taking the channel cell that gives it the deepest water. Depth falls from the centre to the
-    /// bank; the bed is lowered to the water surface less that depth (ground is only ever lowered). Where the filled
+    /// noise, each cell taking the channel cell it lies nearest to. The bed's shape across the river is
+    /// <see cref="RiverBedForm"/>'s: flat, leaning in bends; the bed is lowered to the water surface less that depth (ground is only ever lowered). Where the filled
     /// surface lies deeper above the ground than the channel's own depth the channel crosses a hollow: the lake model
     /// fills it where the hollow can hold a lake (<see cref="Layers.SurfaceWaterExtension.HoldsLake"/> at its spill level,
     /// #180); a hollow too shallow for one keeps the channel painted through it, so the water does not stop at its rim.
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, RiverBodies bodies = null, int[] branchFrom = null, int[] leavesBy = null)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, RiverBodies bodies = null, int[] branchFrom = null, int[] leavesBy = null)
     {
         int n = height.Length;
         var best = new float[n];
@@ -122,8 +122,12 @@ public static partial class TerrainChannels
         // Each hollow's floor (the lowest ground in its connected filled area), to ask whether it can hold a lake.
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
         LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
+        var bankNoiseAt = new float[n];
+        for (int i = 0; i < n; i++)
+            bankNoiseAt[i] = float.NaN;
         var bank = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        var shoalNoise = new Perlin(1.0 / p.shoalWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        var bed = new RiverBedForm(cells, main, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps,
+            p.sediment.grains[p.sediment.grains.Count / 2].diameter);
         foreach (int c in cells)
         {
             if (hollowOf[c] >= 0 && standing.HandedToLake(c, height[c], depthBeforeScour[c], lake.HoldsLake(hollowFloor[hollowOf[c]], filled[c])))
@@ -152,6 +156,17 @@ public static partial class TerrainChannels
                 LayAlong(c, wayOut == branchFrom[c] ? c : wayOut, branchFrom[c], false);
             }
         }
+        // Bank noise belongs to the place, not to the channel cell: read once per map cell.
+        float NoiseAt(int i) => float.IsNaN(bankNoiseAt[i]) ? bankNoiseAt[i] = (float)bank.GetValue(i % sizeX, 0.0, i / sizeX) : bankNoiseAt[i];
+        // Water spreads over ground near its surface, not through high ground: banks, knobs and valley
+        // sides higher than this stay dry, so the channel narrows there and splits around islands.
+        // The channel is cut to its bankfull depth: its width came from the discharge (hydraulic geometry, where the banks
+        // are in balance with the flow), so the water takes the width it was given in ground up to that far above its surface.
+        // Banks stronger than the flow narrow it through the width itself (the gorge regime), not by refusing the cut here.
+        // Not on a world river's course: its line is prescribed and cut only one cell wide where the ground rises, so
+        // this test would leave all but that cell dry. A river holding its course through rising ground cuts its whole
+        // channel (invariant 13).
+        bool TooHigh(int c, int i, float r) => r > 0f && !onCourse[c] && height[i] > filled[c] + depth[c];
         // The channel cell's water laid as a disc around (cx, cz); a yielding disc loses every cell another channel's water reaches, but
         // for the channel's own cell, which only the river's cell it is handed over to takes.
         void Lay(int c, int cx, int cz, bool yields)
@@ -165,27 +180,17 @@ public static partial class TerrainChannels
                     int x = cx + dx, z = cz + dz;
                     if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
                         continue;
-                    float edge = half * (1f + bankAmplitude[c] * (float)bank.GetValue(x, 0.0, z)) + ChannelReach.HalfCell;
+                    int i = z * sizeX + x;
+                    float edge = half * (1f + bankAmplitude[c] * NoiseAt(i)) + ChannelReach.HalfCell;
                     float r = Mathf.Sqrt(dx * dx + dz * dz);
-                    if (r >= edge)
-                        continue;
-                    // Water spreads over ground near its surface, not through high ground: banks, knobs and valley
-                    // sides higher than this stay dry, so the channel narrows there and splits around islands.
-                    // The channel is cut to its bankfull depth: its width came from the discharge (hydraulic geometry, where the banks
-                    // are in balance with the flow), so the water takes the width it was given in ground up to that far above its surface.
-                    // Banks stronger than the flow narrow it through the width itself (the gorge regime), not by refusing the cut here.
-                    // Not on a world river's course: its line is prescribed and cut only one cell wide where the ground rises, so
-                    // this test would leave all but that cell dry. A river holding its course through rising ground cuts its whole
-                    // channel (invariant 13).
-                    if (r > 0f && !onCourse[c] && height[z * sizeX + x] > filled[c] + depth[c])
+                    if (r >= edge || TooHigh(c, i, r))
                         continue;
                     float t = r / edge;
-                    float d = depth[c] * (1f - t * t);
-                    // Shoals are sampled per cell, so their edges follow the noise, not the channel's cells.
-                    if (width[c] >= p.minShoalWidth)
-                        d *= Mathf.Lerp(1f, p.shoalShare, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.shoalThreshold, p.shoalThreshold + 0.25f, (float)shoalNoise.GetValue(x, 0.0, z))));
+                    float d = bed.DepthAt(c, direction[c].x * dz - direction[c].y * dx, r, edge);
+                    // A junction's scour hole is a bowl of its own in that bed.
+                    if (depth[c] > depthBeforeScour[c])
+                        d = Mathf.Max(d, depth[c] * (1f - t * t));
                     d = Mathf.Max(p.minDepth, d);
-                    int i = z * sizeX + x;
                     // A cell takes the water of the channel cell it lies nearest to across the channel (distance over
                     // the channel's own edge): a centre-line cell always keeps its own, never-rising level, and a
                     // river keeps the cells within its width against a creek joining it. A yielding disc counts as
@@ -238,6 +243,44 @@ public static partial class TerrainChannels
                 }
             }
             speck[i] = !joined;
+        }
+        BlendSections();
+        // The bed between two sections of one river runs smoothly from the one to the other: every section whose disc reaches a cell
+        // counts there, less the farther off it lies and not at all at its own edge. A section alone would end in a step in the bed
+        // where the next one's cells begin. Each river keeps to its own sections; a junction's scour holes stay the deepest there.
+        void BlendSections()
+        {
+            int[] river = RiverBedForm.RiverOf(cells, main, n);
+            float[] sum = new float[n], weight = new float[n], hole = new float[n];
+            foreach (int c in cells)
+            {
+                if (!moving[c] || system.HandedToLake[c])
+                    continue;
+                int cx = c % sizeX, cz = c / sizeX, reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell);
+                for (int z = Mathf.Max(0, cz - reach); z <= Mathf.Min(sizeZ - 1, cz + reach); z++)
+                {
+                    for (int x = Mathf.Max(0, cx - reach); x <= Mathf.Min(sizeX - 1, cx + reach); x++)
+                    {
+                        int i = z * sizeX + x, dx = x - cx, dz = z - cz;
+                        if (owner[i] < 0 || river[owner[i]] != river[c])
+                            continue;
+                        float edge = width[c] * 0.5f * (1f + bankAmplitude[c] * NoiseAt(i)) + ChannelReach.HalfCell;
+                        float r = Mathf.Sqrt(dx * dx + dz * dz);
+                        if (r >= edge || TooHigh(c, i, r))
+                            continue;
+                        float t = r / edge, near = 1f - t * t, share = near * near, left = direction[c].x * dz - direction[c].y * dx;
+                        sum[i] += share * bed.DepthAt(c, left, Mathf.Abs(left), edge);
+                        weight[i] += share;
+                        if (depth[c] > depthBeforeScour[c])
+                            hole[i] = Mathf.Max(hole[i], depth[c] * near);
+                    }
+                }
+            }
+            for (int i = 0; i < n; i++)
+            {
+                if (weight[i] > 0f)
+                    best[i] = Mathf.Max(p.minDepth, Mathf.Max(hole[i], sum[i] / weight[i]));
+            }
         }
         for (int i = 0; i < n; i++)
         {

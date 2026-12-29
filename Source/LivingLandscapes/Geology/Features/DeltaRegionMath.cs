@@ -28,7 +28,7 @@ public static class DeltaRegionMath
     /// <summary>How far a walk looks for the shore from where the rivers meet, in map widths: the erosion model's region round the map.</summary>
     private const float ShoreSearchWidths = 1.5f;
 
-    /// <summary>How far a walk up the river goes before giving up, in map widths: a bent course across the map and its surroundings is shorter.</summary>
+    /// <summary>How far a walk up the river goes before giving up, in map widths: a course across the map and its surroundings is shorter.</summary>
     private const float CourseWalkWidths = 3f;
 
     /// <summary>Least slope the backwater length divides by: only a guard against a flat or missing slope, far below any river's.</summary>
@@ -100,7 +100,7 @@ public static class DeltaRegionMath
 
     /// <summary>
     /// How far up the river from the shore the map goes: walking up the river a cell at a time along
-    /// <paramref name="backAlong"/> (the point a distance up the river from the shore, such as the world river's bent course,
+    /// <paramref name="backAlong"/> (the point a distance up the river from the shore, such as the world river's course,
     /// <see cref="UpTheCourse"/>), the last point on the map before the way leaves it. The walk starts where the way first lies
     /// on the map (the shore can lie beyond its edge); <paramref name="reachesMap"/> false if the way never crosses the map.
     /// Shares of the map width.
@@ -126,7 +126,7 @@ public static class DeltaRegionMath
     }
 
     /// <summary>
-    /// The way up the world river from the shore along its bent course (the world river band's pieces, map-width fractions,
+    /// The way up the world river from the shore along its course (the world river band's pieces, map-width fractions,
     /// entries first and each run downstream, the exit last): from the shore to the exit course's nearest point, up the exit
     /// course to the meeting, then up the first entry course (the main river, as the straight way takes it) to where it comes
     /// in, and on in that piece's last direction past it. Null if there is no course, or it has no length from the shore.

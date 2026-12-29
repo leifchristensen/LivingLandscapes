@@ -8,14 +8,14 @@ using Verse;
 namespace LivingLandscapes.Geology;
 
 /// <summary>
-/// Gentle nudges on the channel processes (Docs/WATER-AUDIT.md, step 4): factors on width and depth (hydraulic
-/// geometry), on the width, depth and bank noise, on flow spreading (above 1: water divides more readily where the
+/// Gentle nudges on the channel processes (Docs/WATER-AUDIT.md, step 4): factors on width (hydraulic
+/// geometry), on the width and bank noise, on flow spreading (above 1: water divides more readily where the
 /// ground falls away more than one way, so channels split around islands), and (water regimes only) on the discharge
 /// where channels start (below 1: a denser network). 1 leaves a process as it is; keep factors within about 0.5..3.
 /// </summary>
 public class ChannelNudges
 {
-    public float width = 1f, depth = 1f, widthNoise = 1f, depthNoise = 1f, bankNoise = 1f, spread = 1f, discharge = 1f;
+    public float width = 1f, widthNoise = 1f, bankNoise = 1f, spread = 1f, discharge = 1f;
 
     /// <summary>How winding the channel wants to be (channel length over valley length): 1 straight, 1.5 or more meandering. See <see cref="Meanders"/>.</summary>
     public float sinuosity = 1f;
@@ -26,16 +26,14 @@ public class ChannelNudges
     public static ChannelNudges Blend(List<(ChannelNudges nudges, float weight)> parts, float neutralWeight)
     {
         float total = neutralWeight;
-        float w = 0f, d = 0f, wn = 0f, dn = 0f, bn = 0f, sp = 0f, q = 0f, sin = 0f;
+        float w = 0f, wn = 0f, bn = 0f, sp = 0f, q = 0f, sin = 0f;
         foreach ((ChannelNudges n, float weight) in parts)
         {
             if (weight <= 0f)
                 continue;
             total += weight;
             w += weight * Mathf.Log(n.width);
-            d += weight * Mathf.Log(n.depth);
             wn += weight * Mathf.Log(n.widthNoise);
-            dn += weight * Mathf.Log(n.depthNoise);
             bn += weight * Mathf.Log(n.bankNoise);
             sp += weight * Mathf.Log(n.spread);
             q += weight * Mathf.Log(n.discharge);
@@ -45,16 +43,16 @@ public class ChannelNudges
             return None;
         return new ChannelNudges
         {
-            width = Mathf.Exp(w / total), depth = Mathf.Exp(d / total), widthNoise = Mathf.Exp(wn / total),
-            depthNoise = Mathf.Exp(dn / total), bankNoise = Mathf.Exp(bn / total), spread = Mathf.Exp(sp / total),
+            width = Mathf.Exp(w / total), widthNoise = Mathf.Exp(wn / total),
+            bankNoise = Mathf.Exp(bn / total), spread = Mathf.Exp(sp / total),
             discharge = Mathf.Exp(q / total), sinuosity = Mathf.Exp(sin / total),
         };
     }
 
     public ChannelNudges Times(ChannelNudges o) => new ChannelNudges
     {
-        width = width * o.width, depth = depth * o.depth, widthNoise = widthNoise * o.widthNoise,
-        depthNoise = depthNoise * o.depthNoise, bankNoise = bankNoise * o.bankNoise, spread = spread * o.spread,
+        width = width * o.width, widthNoise = widthNoise * o.widthNoise,
+        bankNoise = bankNoise * o.bankNoise, spread = spread * o.spread,
         discharge = discharge * o.discharge, sinuosity = sinuosity * o.sinuosity,
     };
 }

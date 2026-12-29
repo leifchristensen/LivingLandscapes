@@ -122,30 +122,12 @@ public class TerrainChannelSettings
     private ChannelGeometry geometry;
 
     /// <summary>
-    /// Stream power scour: depth is multiplied by (slope / the map's median channel slope)^this, within the range, so
-    /// steep reaches scour deep threads and flat reaches shoal.
-    /// </summary>
-    public float scourExponent = 0.25f;
-    public FloatRange scourRange = new FloatRange(0.7f, 1.4f);
-
-    /// <summary>
-    /// Noise, as vanilla's river: width varies along the channel, depth in patches (vanilla's "shallowizer"), and the
+    /// Noise, as vanilla's river: width varies along the channel, and the
     /// bank line cell by cell. Amplitudes are shares; wavelengths in cells.
     /// </summary>
     public float widthNoise = 0.15f;
     public float widthNoiseWavelength = 40f;
-    public float depthNoise = 0.35f;
 
-    /// <summary>
-    /// Shoals (vanilla's "shallowizer"): where a second, slower noise passes the threshold the bed rises toward the
-    /// surface, leaving this share of the depth, so wide deep rivers break into deep pools and shallow fords. Only in
-    /// channels at least <see cref="minShoalWidth"/> cells wide; wavelength in cells.
-    /// </summary>
-    public float shoalShare = 0.2f;
-    public float shoalThreshold = 0.05f;
-    public float shoalWavelength = 26f;
-    public float minShoalWidth = 5f;
-    public float depthNoiseWavelength = 18f;
     public float bankNoise = 0.2f;
     public float bankNoiseWavelength = 6f;
 

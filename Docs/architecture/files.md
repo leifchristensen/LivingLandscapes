@@ -83,6 +83,8 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/DivideReportTests.cs` | 1-world-and-plan | `H4` | Unit tests for the angles and compass headings of the world map reading report |
 | `Source/LivingLandscapes.Tests/ReliefSourceTests.cs` | 2-model-and-rivers | `H7` | Unit tests for the counts behind the report on where the model's height comes from |
 | `Source/LivingLandscapes.Tests/RiverBandTests.cs` | 1-world-and-plan | `RW5` | Unit tests for river band width |
+| `Source/LivingLandscapes.Tests/RiverBedFormTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the bed drawn under a river |
+| `Source/LivingLandscapes.Tests/RiverBedShapeTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the laws of a river bed's shape and of depth at another width |
 | `Source/LivingLandscapes.Tests/RiverBedTests.cs` | 2-model-and-rivers | `RW7` | Unit tests for a world river's forced course and the rivers' bodies of water |
 | `Source/LivingLandscapes.Tests/RiverEntryLoadTests.cs` | 2-model-and-rivers | `S10` | Unit tests for the sediment a river brings onto the map and takes from its bed |
 | `Source/LivingLandscapes.Tests/RiverEntryRulesTests.cs` | 2-model-and-rivers | `RW10` | Unit tests for where world rivers enter the map |
@@ -110,6 +112,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/WaterFieldTests.cs` | 3-layers-ground-terrain | `W13` | Unit tests for how water sources combine into wetness |
 | `Source/LivingLandscapes.Tests/WaterFormulaOnceTests.cs` | 3-layers-ground-terrain | `W13` | Unit tests for the water formula existing in one place only |
 | `Source/LivingLandscapes.Tests/WaterMomentumTests.cs` | 2-model-and-rivers | `R10` | Unit tests for water momentum |
+| `Source/LivingLandscapes.Tests/WaterPassageTests.cs` | 2-model-and-rivers | `RW10` | Unit tests for the narrowest point of a way through water |
 | `Source/LivingLandscapes.Tests/WatershedMathTests.cs` | 1-world-and-plan | `RW2` | Unit tests for world watershed arithmetic |
 | `Source/LivingLandscapes.Tests/WorldAltitudeMathTests.cs` | 1-world-and-plan | `H3` | Unit tests for world altitude arithmetic |
 | `Source/LivingLandscapes.Tests/WorldRiverCheckTests.cs` | 2-model-and-rivers | `RW10` | Unit tests for the world-river reaches-the-exit check |
@@ -144,6 +147,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/DevTools/TerrainInvariants.cs` | 3-layers-ground-terrain | `L12` | Terrain measurements reported in the export summary |
 | `Source/LivingLandscapes/DevTools/TestRun.cs` | 5-shared | `X5` | Runs automated exports, benchmarks and quit from launch arguments |
 | `Source/LivingLandscapes/DevTools/TimeDebugActions.cs` | 4-plants-and-colony | `Z21` | Dev menu actions for the mod's clock |
+| `Source/LivingLandscapes/DevTools/WaterPassage.cs` | 2-model-and-rivers | `RW10` | Measures how wide the narrowest point is on the widest way by water between two places |
 | `Source/LivingLandscapes/DevTools/WorldAltitudeReport.cs` | 1-world-and-plan | `H3` | Measures smoothness of world tile altitudes |
 | `Source/LivingLandscapes/DevTools/WorldWaterReport.cs` | 1-world-and-plan | `RW2` | Counts the world's rivers, lakes and seas |
 | `Source/LivingLandscapes/DevTools/WorldWatershedReport.cs` | 1-world-and-plan | `RW2` | Counts what the world watershed rule would add to rivers |
@@ -224,7 +228,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/LandscapeScaleRules.cs` | 5-shared | `X1` | The landscape scale's rules that are not laws, as plain arithmetic: the ceiling on lengths that follow river width |
 | `Source/LivingLandscapes/Geology/LandscapeScaleSettings.cs` | 5-shared | `X1` | The landscape scale's values from XML and the scale that applies to the next map |
 | `Source/LivingLandscapes/Geology/LooseGround.cs` | 2-model-and-rivers | `K8` | Blends exported rock erodibility toward loose sediment where deposits lie |
-| `Source/LivingLandscapes/Geology/MeanderGrowth.cs` | 2-model-and-rivers | `R10` | Game-free growth of river bends by bank scour and point bars |
+| `Source/LivingLandscapes/Geology/MeanderGrowth.cs` | 2-model-and-rivers | `R10` | Game-free growth of river bends by bank wear, for an age or to a wanted winding |
 | `Source/LivingLandscapes/Geology/Meanders.cs` | 2-model-and-rivers | `R10` | Grows meanders on the map's channels toward the wanted sinuosity |
 | `Source/LivingLandscapes/Geology/Outlets.Keeping.cs` | 2-model-and-rivers | `R7` | Game-free part of the outlet rules, for unit tests |
 | `Source/LivingLandscapes/Geology/Outlets.cs` | 2-model-and-rivers | `R7` | Where water may leave a grid and at what level |
@@ -234,6 +238,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/ReliefSource.cs` | 2-model-and-rivers | `H7` | Measures how much of the model land's height differences follow uneven uplift and how much rock was removed; report only |
 | `Source/LivingLandscapes/Geology/RichSoilCap.cs` | 3-layers-ground-terrain | `O13` | Limits rich soil to a share of the map, thickest deposits first |
 | `Source/LivingLandscapes/Geology/RiverBed.cs` | 2-model-and-rivers | `RW7` | Forced course of a world river; which channel lies in which river's water, and the hand-over at the bank (also R10, RW10) |
+| `Source/LivingLandscapes/Geology/RiverBedForm.cs` | 2-model-and-rivers | `H10` | Shape of a river's bed across its width: flat, leaning in bends, rising at the banks |
 | `Source/LivingLandscapes/Geology/RiverCourse.cs` | 1-world-and-plan | `RW4` | World river's painted width and polyline reduction to segments |
 | `Source/LivingLandscapes/Geology/RiverEntryRules.cs` | 2-model-and-rivers | `RW10` | Where rivers enter the map and whether tributaries join the exit river |
 | `Source/LivingLandscapes/Geology/RiverExitFacts.cs` | 1-world-and-plan | `RW4` | Raw world facts (coast, the river-delta trait, river links, which of them lead into the sea) and the yardstick's answer on where the river leaves; read by the delta region and by the map check |
@@ -259,7 +264,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/TerrainChannels.Drain.cs` | 2-model-and-rivers | `R10` | River step stage 1: hollow fill, receivers, inflow from beyond the map |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Feedback.cs` | 2-model-and-rivers | `S10` | River step feedback: deposits raise the ground between routing rounds |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Impact.cs` | 2-model-and-rivers | `H10` | River step impact: water deflects or erodes the bank it hits |
-| `Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs` | 2-model-and-rivers | `H10` | River step carving: channels cut into ground, spring pools |
+| `Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs` | 2-model-and-rivers | `H10` | River step carving: channels cut into ground, sections of a river blended, spring pools |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Report.cs` | 2-model-and-rivers | `R10` | Log measures of the world river's network, branches and deltas |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Route.cs` | 2-model-and-rivers | `R10` | River step stage 2: how much water each cell carries |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Shape.cs` | 2-model-and-rivers | `R10` | River step stage 3: channel width, depth and valley floor |

@@ -54,6 +54,48 @@ public static class Invariants
         Accommodation(map, summary);
         StagesAgree(map, summary);
         TerrainInvariants.Report(map, landform.ToArray(), water?.ToArray(), summary);
+        RiversCanFlood(map, summary);
+    }
+
+    /// <summary>
+    /// Invariant 22 (owner 2026-12-29, issue 447): a river is a source of the Odyssey expansion's floods. The game's own flood is
+    /// started and asked where its water would come from, then taken away before it spreads: the spring flood must start on the banks
+    /// of moving water, the heavy-rain flood on the shores of fresh water. A flood that finds no source removes itself.
+    /// </summary>
+    private static void RiversCanFlood(Map map, StringBuilder summary)
+    {
+        const string Name = "invariant 22 (rivers are sources of floods)";
+        if (!ModsConfig.OdysseyActive || !(map.TileInfo is RimWorld.Planet.SurfaceTile tile) || tile.Rivers.NullOrEmpty())
+        {
+            summary.AppendLine($"{Name}: not run | needs Odyssey and a world river on the tile");
+            return;
+        }
+        int spring = FloodSources(map, "SeasonalFlood"), rain = FloodSources(map, "TorrentialRainFlood");
+        if (spring < 0 || rain < 0)
+        {
+            summary.AppendLine($"{Name}: not run | the game's flood keeps its sources under another name than this check knows");
+            return;
+        }
+        summary.AppendLine($"{Name}: {(spring > 0 && rain > 0 ? "ok" : "FAIL")} | the spring flood starts from {spring} cells, the heavy-rain flood from {rain}");
+    }
+
+    /// <summary>Cells the flood would start from; -1 when the game no longer has the field they are read from.</summary>
+    private static int FloodSources(Map map, string defName)
+    {
+        Rand.PushState();
+        try
+        {
+            Thing flood = GenSpawn.Spawn(DefDatabase<ThingDef>.GetNamed(defName), map.Center, map);
+            var open = HarmonyLib.Traverse.Create(flood).Field("openCellWeights").GetValue<HashSet<IntVec3>[]>();
+            int sources = open?.Sum(cells => cells?.Count ?? 0) ?? -1;
+            if (!flood.Destroyed)
+                flood.Destroy();
+            return sources;
+        }
+        finally
+        {
+            Rand.PopState();
+        }
     }
 
     /// <summary>

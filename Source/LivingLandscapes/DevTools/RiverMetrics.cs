@@ -48,6 +48,7 @@ public static class RiverMetrics
         "valleyDepth", "valleyDepth.trunk", "valleyDepth.tributary", "valleyShare", "valleyShare50Rise",
         "seamStepMax", "seamStepP95", "awayStepMax", "awayStepP95", "seamStepRatio",
         "deltaBuiltLandShare", "deltaMouths", "deltaMainBranches", "deltaLobeSolidity", "deltaLobeAspect", "deltaLedgerClosure",
+        "mouthPassage",
         "edgeAspectConcentration", "interiorAspectConcentration", "edgeAspectRatio", "edgeFlowAccumulation", "interiorFlowAccumulation", "edgeFlowRatio",
         "generationMs", "erosionMs",
     };
@@ -90,6 +91,8 @@ public static class RiverMetrics
         if (valley != null && smooth != null && water != null)
             ValleyShares(rivers, valley, smooth, water, sizeX, sizeZ, text, scalars);
         Delta(text, scalars);
+        if (water != null)
+            Mouths(environment, water, sizeX, sizeZ, text, scalars);
         Edge(environment, sizeX, sizeZ, text, scalars);
         text.AppendLine(FormattableString.Invariant(
             $"time geology {GenerationTimes.GeologyMs} ms, erosion {GenerationTimes.ErosionMs} ms, channels {GenerationTimes.ChannelsMs} ms"));
@@ -546,6 +549,40 @@ public static class RiverMetrics
         scalars.Add(("deltaLobeSolidity", First(line, @"solidity ([\d.]+)")));
         scalars.Add(("deltaLobeAspect", First(line, @"\(aspect ([\d.]+)\)")));
         scalars.Add(("deltaLedgerClosure", First(line, @"ledger closure ([\d.]+)")));
+    }
+
+    /// <summary>
+    /// The narrowest point on the widest way by water from each world river to the open sea (<see cref="WaterPassage"/>, issue 418), at the
+    /// sea cell most of its water ends in; the case-level number is the narrowest of them. Rivers that meet before the coast share a mouth
+    /// and read the same. The course cells are those of all the map's world rivers together, so a closed mouth close to another river's open
+    /// one can read the other's. Reported only: nothing passes or fails on it.
+    /// </summary>
+    private static void Mouths(MapComponent_Environment environment, float[] water, int sizeX, int sizeZ, StringBuilder text, List<(string, float)> scalars)
+    {
+        RiverSystem system = environment.PlannedRivers;
+        bool[] sea = system?.WorldExitSea;
+        if (sea == null)
+        {
+            text.AppendLine("river mouths: no world river ends in the sea");
+            return;
+        }
+        float narrowest = float.NaN;
+        foreach (WorldRiverWater river in system.WorldDischarge)
+        {
+            var ends = river.Ends.Where(e => sea[e.cell]).ToList();
+            if (ends.Count == 0)
+                continue;
+            int mouth = ends.OrderByDescending(e => e.water).First().cell;
+            float passage = WaterPassage.RiverToSea(i => water[i] > 0f, sea, system.WorldCourseWidths.Select(w => w.cell), mouth, sizeX, sizeZ);
+            string entry = river.Entry < 0 ? "rising on the map" : $"entering at ({river.Entry % sizeX},{river.Entry / sizeX})";
+            string found = float.IsNaN(passage)
+                ? FormattableString.Invariant($"not measured (no river water on its course {WaterPassage.InlandFrom}-{WaterPassage.InlandTo} cells inland, or no open sea on the map)")
+                : FormattableString.Invariant($"narrowest point on the way to the open sea {passage:F1} cells");
+            text.AppendLine($"river mouth at ({mouth % sizeX},{mouth / sizeX}) of the world river {entry}: {found}");
+            if (!float.IsNaN(passage) && !(passage >= narrowest))
+                narrowest = passage;
+        }
+        scalars.Add(("mouthPassage", narrowest));
     }
 
     private static float First(string line, string pattern)

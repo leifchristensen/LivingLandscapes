@@ -44,14 +44,14 @@ public class FeaturePlan
     public IReadOnlyList<FeatureRegion> Regions => regions;
 
     /// <summary>
-    /// The world rivers' grown centre lines (map-width fractions from the map centre, one piece per course), on which every
+    /// The world rivers' centre lines before their bends are grown (map-width fractions from the map centre, one piece per course), on which every
     /// region placed along world rivers is laid as one bending band (design PHASE2-DESIGN.md 4.2). Null on a tile with no river.
     /// </summary>
     private readonly List<List<Vector2>> worldCourse;
 
     /// <param name="water">The water regime: its basin or knob at the river centre is a region (W5, <see cref="WaterFeatureMath"/>).</param>
     /// <param name="settings">The generation settings: the river's depth and the world tile's size place a delta. Null lays no delta.</param>
-    /// <param name="worldCourse">The world rivers' bent centre lines (see <see cref="worldCourse"/>), or null on a tile with no river.</param>
+    /// <param name="worldCourse">The world rivers' centre lines before their bends are grown (see <see cref="worldCourse"/>), or null on a tile with no river.</param>
     public FeaturePlan(Map map, WorldContext world, WaterRegimeDef water = null, GeologyGenerationExtension settings = null,
         List<List<Vector2>> worldCourse = null)
     {
@@ -258,7 +258,7 @@ public class FeaturePlan
         float halfZ = sizeZ * 0.5f / sizeX;
         bool OnMap(Vector2 f) => Mathf.Abs(f.x) <= 0.5f && Mathf.Abs(f.y) <= halfZ;
         Vector2 upstream = world.RiverInflows.Count > 0 ? world.RiverInflows[0].From.normalized : -exit;
-        // Up the river along its bent course where the tile has one (its bluffs follow the bends), else straight.
+        // Up the river along the line its regions are laid on, before its bends are grown (issue 447), where the tile has one; else straight.
         List<Vector2> way = DeltaRegionMath.UpTheCourse(shore, worldCourse);
         Vector2 BackAlong(float s) => way != null ? DeltaRegionMath.Along(way, s) : DeltaRegionMath.BackAlong(world.RiverCentre, upstream, shore, s);
         // How far up the river the map goes. High ground does not limit the apex (owner, 2026-12-25: the delta is laid by its
