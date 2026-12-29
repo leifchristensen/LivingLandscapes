@@ -5,7 +5,7 @@ namespace LivingLandscapes.DevTools;
 
 /// <summary>
 /// Test runs with "-ll-export-raw": the erosion model's own grid (heights, routing, drainage, the antecedent floor) at a few
-/// steps of the run, and the map window before and after the regional tilt, written next to the layer exports as
+/// steps of the run, and the map window before and after the fall of the land and the fine roughness, written next to the layer exports as
 /// Model_*.f32 (row-major, x fastest) with their sizes and notes in Model.txt. For measuring the model, not the map.
 /// </summary>
 public static class ErosionGridExport

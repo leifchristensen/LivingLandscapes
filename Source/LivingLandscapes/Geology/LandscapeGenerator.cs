@@ -592,7 +592,7 @@ public static class LandscapeGenerator
             level = (sorted[sorted.Length / 2] - min) / Mathf.Max(max - min, 1e-6f);
         }
         ErosionGridExport.Write("Window", window, sizeX, sizeZ);
-        // Dev: -ll-tilt=<scale> scales the regional tilt (0 turns it off) to test what it does to the map.
+        // Dev: -ll-tilt=<scale> scales the regional tilt (0 turns it off) to test what it does to a map without a world river's grade.
         float tiltScale = GenCommandLine.TryGetCommandLineArg("ll-tilt", out string tiltArg)
             ? float.Parse(tiltArg, System.Globalization.CultureInfo.InvariantCulture) : 1f;
         int microSeed = Rand.Int;
@@ -648,8 +648,9 @@ public static class LandscapeGenerator
         // The river's grade (#352): a world river's region is laid before the ground, so the ground is made with the fall the river
         // needs. The model's own bed falls next to nothing in metres (its heights are relative), so where they become metres the
         // land climbs along each world river from its outlet at the river's own slope (Manning read from flow to slope, for a
-        // river of its width in metres, cells times the cell size), beside the world's regional tilt. Smoothed like the window, at the model
-        // cell size. Dev: -ll-grade=<scale> scales it (0 turns it off).
+        // river of its width in metres, cells times the cell size). It stands in place of the world's regional tilt, which on a
+        // river's tile is the same river's fall (GradedPlain.LandRise, #388). Smoothed like the window, at the model
+        // cell size. Dev: -ll-grade=<scale> scales it (0 turns it off and brings the regional tilt back).
         float gradeScale = GenCommandLine.TryGetCommandLineArg("ll-grade", out string gradeArg)
             ? float.Parse(gradeArg, System.Globalization.CultureInfo.InvariantCulture) : 1f;
         float[] riverRise = null;
@@ -663,7 +664,13 @@ public static class LandscapeGenerator
             }
             List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths,
                 w => p.terrainChannels.Geometry.GradedSlopeOfMapWidth(w, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
-            riverRise = GridMath.Blur(GradedPlain.RiseField(coursePoints, rises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
+            var landPoints = new List<IReadOnlyList<(float x, float z)>>(coursePoints);
+            var landRises = new List<float[]>(rises);
+            // No river enters, and none came in from the sea's side: the river rises here, and the land above its spring keeps the world's fall.
+            if (entries.Count == 0 && InflowsAtSea == 0)
+                (landPoints[0], landRises[0]) = GradedPlain.AboveSpring(coursePoints[0], rises[0], -world.Downhill.x, -world.Downhill.y,
+                    world.RegionalGradient * p.cellSize, sizeX, sizeZ);
+            riverRise = GridMath.Blur(GradedPlain.RiseField(landPoints, landRises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
             Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {p.terrainChannels.Geometry.GradedSlopeOfMapWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
         }
         for (int z = 0; z < sizeZ; z++)
@@ -696,7 +703,7 @@ public static class LandscapeGenerator
                         p.coast.PlainWidthFor(world.Hilliness), p.coast.plainGradient)
                     : -Vector2.Dot(new Vector2(x, z) - centre, world.Downhill) * p.cellSize * world.RegionalGradient * tiltScale;
                 float rough = (float)micro.GetValue(x, 0.0, z) * p.microRelief;
-                smooth[z * sizeX + x] = world.Elevation + (rel - level) * relief + tilt + (riverRise != null ? riverRise[z * sizeX + x] * gradeScale : 0f);
+                smooth[z * sizeX + x] = world.Elevation + (rel - level) * relief + GradedPlain.LandRise(riverRise, z * sizeX + x, gradeScale, tilt);
                 result[z * sizeX + x] = smooth[z * sizeX + x] + rough;
             }
         }

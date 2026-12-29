@@ -208,7 +208,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/FlowWriter.cs` | 4-plants-and-colony | `R17` | Writes moving water's direction into vanilla's river flow map |
 | `Source/LivingLandscapes/Geology/GenerationTimes.cs` | 2-model-and-rivers | `Z7` | Stage timings of the last map generation, for the metrics export |
 | `Source/LivingLandscapes/Geology/GeologicalTerrain.cs` | 1-world-and-plan | `Z4` | Decides if a map gets the mod's terrain or inferred height |
-| `Source/LivingLandscapes/Geology/GradedPlain.cs` | 2-model-and-rivers | `H8` | Adds the world river valley's fall when model heights become metres |
+| `Source/LivingLandscapes/Geology/GradedPlain.cs` | 2-model-and-rivers | `H8` | Gives the land the world river's fall, in place of the regional tilt, when model heights become metres |
 | `Source/LivingLandscapes/Geology/GridMath.cs` | 5-shared | `X3` | Shared raster toolbox: blur, distance, hollow fill, flow accumulation, slope |
 | `Source/LivingLandscapes/Geology/GroundCover.cs` | 3-layers-ground-terrain | `T13` | List of ground classes the geology places itself |
 | `Source/LivingLandscapes/Geology/GroundRules.cs` | 3-layers-ground-terrain | `T13` | XML ground rules that classify each cell from its field values |
