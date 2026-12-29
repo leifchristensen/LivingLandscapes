@@ -17,9 +17,6 @@ public class ChannelNudges
 {
     public float width = 1f, depth = 1f, widthNoise = 1f, depthNoise = 1f, bankNoise = 1f, spread = 1f, discharge = 1f;
 
-    /// <summary>How readily sediment settles into bars where the flow loses power (islands, fords).</summary>
-    public float deposition = 1f;
-
     /// <summary>How winding the channel wants to be (channel length over valley length): 1 straight, 1.5 or more meandering. See <see cref="Meanders"/>.</summary>
     public float sinuosity = 1f;
 
@@ -29,7 +26,7 @@ public class ChannelNudges
     public static ChannelNudges Blend(List<(ChannelNudges nudges, float weight)> parts, float neutralWeight)
     {
         float total = neutralWeight;
-        float w = 0f, d = 0f, wn = 0f, dn = 0f, bn = 0f, sp = 0f, q = 0f, dep = 0f, sin = 0f;
+        float w = 0f, d = 0f, wn = 0f, dn = 0f, bn = 0f, sp = 0f, q = 0f, sin = 0f;
         foreach ((ChannelNudges n, float weight) in parts)
         {
             if (weight <= 0f)
@@ -41,7 +38,6 @@ public class ChannelNudges
             dn += weight * Mathf.Log(n.depthNoise);
             bn += weight * Mathf.Log(n.bankNoise);
             sp += weight * Mathf.Log(n.spread);
-            dep += weight * Mathf.Log(n.deposition);
             q += weight * Mathf.Log(n.discharge);
             sin += weight * Mathf.Log(n.sinuosity);
         }
@@ -51,7 +47,7 @@ public class ChannelNudges
         {
             width = Mathf.Exp(w / total), depth = Mathf.Exp(d / total), widthNoise = Mathf.Exp(wn / total),
             depthNoise = Mathf.Exp(dn / total), bankNoise = Mathf.Exp(bn / total), spread = Mathf.Exp(sp / total),
-            discharge = Mathf.Exp(q / total), deposition = Mathf.Exp(dep / total), sinuosity = Mathf.Exp(sin / total),
+            discharge = Mathf.Exp(q / total), sinuosity = Mathf.Exp(sin / total),
         };
     }
 
@@ -59,7 +55,7 @@ public class ChannelNudges
     {
         width = width * o.width, depth = depth * o.depth, widthNoise = widthNoise * o.widthNoise,
         depthNoise = depthNoise * o.depthNoise, bankNoise = bankNoise * o.bankNoise, spread = spread * o.spread,
-        discharge = discharge * o.discharge, deposition = deposition * o.deposition, sinuosity = sinuosity * o.sinuosity,
+        discharge = discharge * o.discharge, sinuosity = sinuosity * o.sinuosity,
     };
 }
 

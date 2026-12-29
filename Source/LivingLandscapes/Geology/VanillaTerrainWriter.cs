@@ -26,7 +26,8 @@ public static class VanillaTerrainWriter
     /// <summary>
     /// The fields ground rules can test (<see cref="GroundFields"/>): every layer computed so far, plus the derived ones.
     /// </summary>
-    public static GroundFields BuildFields(Map map, Environment.MapComponent_Environment environment, SoilModelExtension p, float cellSize, float climate)
+    public static GroundFields BuildFields(Map map, Environment.MapComponent_Environment environment, SoilModelExtension p, float cellSize, float climate,
+        WadingSettings wading)
     {
         int sizeX = map.Size.x, sizeZ = map.Size.z;
         var fields = new GroundFields();
@@ -72,6 +73,17 @@ public static class VanillaTerrainWriter
         }
         if (water != null)
             fields.Add("WaterDistance", WaterDefinition.DistanceByDepth(water, sizeX, sizeZ));
+        // Wading (issue 389): each water cell's speed from its river's own speed, and how close the cell is to the limit of
+        // safe wading; the deep-water rules read the second.
+        if (water != null && environment.TryGetGrid(Environment.EnvironmentLayerDefOf.LL_WaterFlow, out var flowGrid))
+        {
+            GrainLoads walk = environment.PlannedRivers?.FinalGrains;
+            float[] speed = WadingField.Speeds(water, flowGrid.ToArray(), walk?.Speed, walk?.Depth, sizeX, sizeZ, out int unreached);
+            if (unreached > 0)
+                Log.Message($"[LivingLandscapes] Wading on {map}: {unreached} cells of running water have no river speed (no walked river cell reaches them through running water); the depth limit alone judges them.");
+            fields.Add("WaterSpeed", speed);
+            fields.Add("Wading", WadingField.Hazard(water, speed, wading));
+        }
         // Hollows hold water up to their spill level toward the map's base levels (#97, #98).
         float[] filled = environment.TryGetGrid(Environment.EnvironmentLayerDefOf.LL_SpillDepth, out var spillGrid) ? spillGrid.ToArray() : null;
         if (filled != null)

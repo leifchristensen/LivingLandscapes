@@ -47,7 +47,7 @@ public static class Patch_GenStep_ElevationFertility_Generate
             var terraces = EnvironmentLayerDefOf.LL_Height.GetModExtension<TerraceExtension>() ?? new TerraceExtension();
             var wetnessModel = EnvironmentLayerDefOf.LL_Wetness.GetModExtension<Layers.WetnessExtension>() ?? new Layers.WetnessExtension();
             var ground = EnvironmentLayerDefOf.LL_Wetness.GetModExtension<GroundWriterExtension>() ?? new GroundWriterExtension();
-            GroundFields fields = VanillaTerrainWriter.BuildFields(map, environment, soilModel, generation.cellSize, wetnessModel.ClimateOf(map));
+            GroundFields fields = VanillaTerrainWriter.BuildFields(map, environment, soilModel, generation.cellSize, wetnessModel.ClimateOf(map), generation.wading);
             environment.PlannedCliffs = VanillaTerrainWriter.Write(map, fields, DefDatabase<GroundRulesDef>.GetNamed("LL_GroundRules"),
                 soil.ToArray(), landform.ToArray(), generation.cellSize, terraces, out GroundCover[] cover);
             environment.PlannedCover = cover;

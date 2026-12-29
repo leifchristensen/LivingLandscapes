@@ -18,8 +18,8 @@ namespace LivingLandscapes.Geology;
 /// crosses a hollow deeper than itself the lake model fills the hollow instead.
 ///
 /// The work is split by stage into partial files: Drain (where water enters and runs), Route (how much each cell
-/// carries), Shape (width, depth, regimes), Impact (deflect or erode), Trace (channel plans), Paint (carving, springs,
-/// bars) and Report (log measures). <see cref="Build"/> runs them in order and logs the result: the routing and shaping in
+/// carries), Shape (width, depth, regimes), Impact (deflect or erode), Trace (channel plans), Paint (carving,
+/// springs) and Report (log measures). <see cref="Build"/> runs them in order and logs the result: the routing and shaping in
 /// rounds, two more than the rounds that lay sediment (five by default). From the second round on each river is one
 /// level body of water across its width (<see cref="RiverBodies"/>), and its water is routed on the widths it is drawn with.
 /// </summary>
@@ -96,7 +96,7 @@ public static partial class TerrainChannels
         int splits = 0;
         float dischargeScale = 1f;
         bool[] moving = null;
-        float[] power = null, deposition = null, sinuosity = null, valley = null;
+        float[] power = null, sinuosity = null, valley = null;
         int carvedMeanders = 0, cutoffs = 0, impactCuts = 0, impactCells = 0;
         var gouged = new float[n];
         int fedBasinsLifted = 0;
@@ -181,13 +181,12 @@ public static partial class TerrainChannels
             depth = new float[n];
             spread = new float[n];
             power = new float[n];
-            deposition = new float[n];
             sinuosity = new float[n];
             valley = new float[n];
             regimes = new Dictionary<string, int>();
             // Width and depth from the water the channel still carries after losses into its bed.
             bankAmplitude = Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
-                width, depth, spread, moving = new bool[n], power, deposition, regimes, sinuosity, valley, seepCapacity = new float[n], widthNoise, depthNoise);
+                width, depth, spread, moving = new bool[n], power, regimes, sinuosity, valley, seepCapacity = new float[n], widthNoise, depthNoise);
             // Once water runs as a channel it keeps running downstream (cells are ordered highest first).
             foreach (int c in cells)
             {
@@ -379,7 +378,7 @@ public static partial class TerrainChannels
             int pr = receiver[pc];
             Log.Message($"[LivingLandscapes] PROBE ({probe}): height {height[pc] - seaLevel:F2} above the sea, filled {filled[pc] - seaLevel:F2}, sea {sea?[pc]}, outlet {isOutlet(pc)}, discharge {discharge[pc]:F0}, width {width[pc]:F1}; receiver {(pr < 0 ? "none" : $"({pr % sizeX},{pr / sizeX}) height {height[pr] - seaLevel:F2} sea {sea?[pr]} outlet {isOutlet(pr)} width {width[pr]:F1}")}");
         }
-        // Stage 5, channel plans (TerrainChannels.Trace.cs); stage 6, carving, springs and bars (TerrainChannels.Paint.cs),
+        // Stage 5, channel plans (TerrainChannels.Trace.cs); stage 6, carving and springs (TerrainChannels.Paint.cs),
         // with the sediment budget (Sediment) in between.
         // Junctions (Confluences, #20): where a tributary joins, the flow slows on its side and the scour hole deepens the bed.
         // Junctions in still water (the sea, lakes) have none.
@@ -416,8 +415,7 @@ public static partial class TerrainChannels
         for (int i = 0; i < n; i++)
             baseLevel[i] = system.Still[i] || stillBefore[i];
         system.CountedStanding = baseLevel;
-        // The sediment budget: in-channel deposits make bars (also below confluences, where a tributary brings more than the
-        // joined flow can carry), and the floodplain fields.
+        // The finished network's sediment walk, for the junction check and the reports. It lays nothing.
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX);
         grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
@@ -430,7 +428,7 @@ public static partial class TerrainChannels
         for (int i = 0; i < n; i++)
             gougedInTransit += Mathf.Max(gouged[i] - gougedLaid[i], 0f);
         // The alluvium and grain layers are the ledger's record of what the passes laid (one laying, one record). The walk above is
-        // the finished network's, for the bars, the junction audit and the reports; it lays nothing.
+        // the finished network's, for the junction audit and the reports; it lays nothing.
         string sedimentSummary = Sediment.Layers(filled.Length, p.sediment, ledger, system, baseLevel);
         // The junction audit reads the deposit dropped in each junction's zone on running water only, exactly as before L16: a
         // seep lays none of its drop where it fell, and still water whose water does not run is left out of the audit as before
@@ -441,7 +439,8 @@ public static partial class TerrainChannels
             if (!moving[c])
                 laidAtCell[c] = 0f;
         }
-        // Measurement only (#186 grain order 4): the final walk's grain loads, for the invariant 9 diagnosis table.
+        // The final walk's grain loads (#186 grain order 4): its speed and depth along each river decide where deep water is drawn
+        // (WadingField, issue 389); the rest is measurement only, for the invariant 9 diagnosis table.
         system.FinalGrains = grains;
         if (grains != null)
         {
@@ -453,7 +452,6 @@ public static partial class TerrainChannels
         system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
             inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system);
         system.Junctions = Confluences.Audit(zones, cells, receiver, width, moving, laidAtCell, sizeX);
-        int bars = Bars(height, cells, width, depth, moving, deposit, deposition, system.Alluvium, direction, sizeX, sizeZ, p, system, out int islands, zones);
         // Report (TerrainChannels.Report.cs and the log lines below).
         var worldEnds = new List<string>();
         foreach (int c in cells)
@@ -484,7 +482,7 @@ public static partial class TerrainChannels
             maxDepth = Mathf.Max(maxDepth, depth[c]);
         }
         Log.Message($"[LivingLandscapes] Channels: {plans.Count} channels over {cells.Count} centre cells ({inHollows} in hollows the lake model fills, {splits} splits), " +
-                    $"{painted} water cells, {bars} bars ({islands} islands), {System.Array.FindAll(system.Seep, v => v).Length} seep cells (runoff {runoff:0.##}, own discharge x{dischargeScale:0.###}{ownWater}, transmission loss {loss:0.#}){(springLake > 0 ? $" ({springLake} in the lake a source rises in)" : "")}, widest {maxWidth:F1} cells, deepest {maxDepth:F2} m, climate {climate:F2}; {carvedMeanders} cells carved for meanders, {cutoffs} neck cutoffs, {impactCuts} impact cuts ({impactCells} cells, {gougedTotal:0} m3 into the load, of which {gougedInTransit:0} no pass laid), {aggradedVolume:0} m3 aggraded over {p.feedback.passes} feedback passes, {delta}; {zones.Junctions} junctions (strongest {zones.Strongest:F2}); {sedimentSummary}; " +
+                    $"{painted} water cells, {System.Array.FindAll(system.Seep, v => v).Length} seep cells (runoff {runoff:0.##}, own discharge x{dischargeScale:0.###}{ownWater}, transmission loss {loss:0.#}){(springLake > 0 ? $" ({springLake} in the lake a source rises in)" : "")}, widest {maxWidth:F1} cells, deepest {maxDepth:F2} m, climate {climate:F2}; {carvedMeanders} cells carved for meanders, {cutoffs} neck cutoffs, {impactCuts} impact cuts ({impactCells} cells, {gougedTotal:0} m3 into the load, of which {gougedInTransit:0} no pass laid), {aggradedVolume:0} m3 aggraded over {p.feedback.passes} feedback passes, {delta}; {zones.Junctions} junctions (strongest {zones.Strongest:F2}); {sedimentSummary}; " +
                     $"regimes by channel cell [{string.Join(", ", regimes.OrderByDescending(r => r.Value).Select(r => $"{r.Key} {100 * r.Value / cells.Count}%"))}].");
         // D1 measurement (DELTA-MODEL-PLAN.md): its own line, so the "Channels:" line stays as it was.
         if (mouth.Present)

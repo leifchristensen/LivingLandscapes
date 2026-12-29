@@ -43,12 +43,12 @@ public static class Patch_TileMutatorWorker_Coast_CoastTerrainAt
             return;
         }
         // Shallow or deep by the sea floor's own depth: bars, delta fronts and channels show in the water; ground the rivers built
-        // above the sea is land.
+        // above the sea is land. Deep is decided by the wading law, as for rivers and lakes (still water: by its depth alone).
         if ((__result == TerrainDefOf.WaterOceanShallow || __result == TerrainDefOf.WaterOceanDeep) && !float.IsNaN(environment.PlannedSeaLevel)
             && !float.IsNaN(environment.PlannedShallowDepth) && environment.HasLayer(EnvironmentLayerDefOf.LL_Landform))
         {
             float below = environment.PlannedSeaLevel - environment.ValueAt(EnvironmentLayerDefOf.LL_Landform, cell, environment.PlannedSeaLevel);
-            __result = below <= 0f ? null : below < environment.PlannedShallowDepth ? TerrainDefOf.WaterOceanShallow : TerrainDefOf.WaterOceanDeep;
+            __result = below <= 0f ? null : Principles.Wading.Hazard(below, 0, environment.PlannedShallowDepth) >= 1 ? TerrainDefOf.WaterOceanDeep : TerrainDefOf.WaterOceanShallow;
         }
     }
 }
