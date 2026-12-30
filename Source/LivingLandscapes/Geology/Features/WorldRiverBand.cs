@@ -173,9 +173,8 @@ public sealed class WorldRiverBand
     /// <param name="landHeight">Height (m) the land is expected to stand at a model position, regions included.</param>
     /// <param name="depth">Water depth (m) of a channel of a width (map cells).</param>
     /// <param name="ageInWidths">The age of a river of a width (map cells), in the times it could have moved by its own width.</param>
-    /// <param name="sinuosity">The sinuosity a channel of a width (map cells) asks for at a model position.</param>
     public void Grow(ModelGrid grid, bool holdMeeting, MeanderSettings meander, System.Func<Vector2, float> rockWear,
-        System.Func<Vector2, float, float> sinuosity, System.Func<Vector2, float> landHeight, System.Func<float, float> depth,
+        System.Func<Vector2, float> landHeight, System.Func<float, float> depth,
         System.Func<float, float> ageInWidths)
     {
         if (BentExitLeg == null)
@@ -190,11 +189,11 @@ public sealed class WorldRiverBand
             Rand.PopState();
             List<Vector2> grown = WorldRiverCourse.Grow(line, width, held, leaving, new WorldRiverCourse.Conditions
             {
-                Erodibility = _ => 1f, RockWear = q => rockWear(grid.ToModel(q)), Sinuosity = (q, w) => sinuosity(grid.ToModel(q), w),
+                Erodibility = _ => 1f, RockWear = q => rockWear(grid.ToModel(q)),
                 Seed = x => (float)perlin.GetValue(x, 0.0, 0.0), SeedWidths = meander.seedWidths, Growth = meander.growth,
                 LandHeight = q => landHeight(grid.ToModel(q)), Depth = depth, AgeInWidths = ageInWidths,
             }, out split, out MeanderGrowth.Result result);
-            log.Add($"{result.Sinuosity:F2} in {result.Steps} steps, age {result.AgeInWidths:F0} widths{(result.ReachedTarget ? "" : " (stopped)")}, {result.Cutoffs.Count} cutoffs");
+            log.Add($"{result.Sinuosity:F2} in {result.Steps} steps, age {result.AgeInWidths:F0} widths{(result.ReachedAge ? "" : " (stopped)")}, {result.Cutoffs.Count} cutoffs");
             return grown;
         }
 
@@ -266,12 +265,6 @@ public sealed class WorldRiverBand
         return new ValleyWidth(G(RimWorld.Planet.Hilliness.SmallHills), G(RimWorld.Planet.Hilliness.Impassable),
             G(RimWorld.Planet.Hilliness.Flat), narrowestChannel, widestChannel);
     }
-
-    /// <summary>The valley floor over the channel width on the tile's own land (the regimes' Confinement), from the valley width law.</summary>
-    public float TileValleyInChannelWidths(GeologyGenerationExtension p, RimWorld.Planet.Hilliness hilliness, SimpleCurve worldRiverWidth,
-        ModelGrid grid, float channel) =>
-        (float)(2.0 * Law(p, worldRiverWidth).HalfStrength(ValleyWidth.Gradient(p.ReliefFor(hilliness), p.LandformWavelengthFor(hilliness)),
-            channel, Mathf.Min(grid.SizeX, grid.SizeZ)) / Mathf.Max(channel, 1f));
 
     /// <summary>
     /// Sets the valley's size and edge at every band vertex from the valley width law (design 5.1): the tile's hillslope

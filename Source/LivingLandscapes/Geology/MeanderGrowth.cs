@@ -13,8 +13,8 @@ namespace LivingLandscapes.Geology;
 /// bend more speed, after the water's momentum has first carried it along the inner bank; friction makes the flow forget the bend
 /// over its adaptation length, so short wiggles die out and bends grow at their own length; the outer bank retreats at a speed
 /// proportional to it and the point bar builds on the inner side, so the whole channel moves outward at that speed with its width kept.
-/// Steps go on until the line has the sinuosity the slope, discharge and bank strength ask for (<see cref="Node.Target"/>, from the
-/// channel regimes), or a bend closes on itself (a neck cutoff, which takes the loop off the course).
+/// Steps go on for the age of the river (<see cref="Settings.AgeInWidths"/>). A bend that closes on itself is cut off (a neck cutoff,
+/// which takes the loop off the course).
 /// </summary>
 public static class MeanderGrowth
 {
@@ -49,8 +49,6 @@ public static class MeanderGrowth
         public float AxisX, AxisZ;
         /// <summary>Position along the original course (in nodes, so node i starts with i): carried with the node, so ground levels can be read for it.</summary>
         public float Index;
-        /// <summary>The sinuosity this reach asks for (channel length over valley length).</summary>
-        public float Target;
     }
 
     public sealed class Result
@@ -62,7 +60,8 @@ public static class MeanderGrowth
         public float Sinuosity;
         /// <summary>How long the bends grew (<see cref="Settings.AgeInWidths"/>).</summary>
         public float AgeInWidths;
-        public bool ReachedTarget;
+        /// <summary>The bends grew for the whole age asked for; false: a safety stop ended the growth first.</summary>
+        public bool ReachedAge;
     }
 
     public sealed class Settings
@@ -72,14 +71,14 @@ public static class MeanderGrowth
         /// <summary>The line moves at most this far (cells) in one step; time is scaled to it (only the relative speeds matter).</summary>
         public float StepCells = 0.15f;
         /// <summary>
-        /// The same limit in channel widths, used where it is the larger and the bends grow for an age: a wide river's bends are long, so
+        /// The same limit in channel widths, used where it is the larger: a wide river's bends are long, so
         /// it can take longer steps for the same shape (0.03 gives the same winding as the short step). A matter of accuracy only.
         /// Never more than half the spacing of the nodes: a line that moves further than its nodes are apart folds over itself.
         /// </summary>
         public float StepWidths = 0.03f;
         /// <summary>Safety stop for the number of nodes, far more than a river on any map has: a line that folds up would grow without end.</summary>
         public int MaxNodes = 20000;
-        /// <summary>Safety stop for the number of steps (it never decides the shape: the river's age, the target sinuosity or a cutoff does).</summary>
+        /// <summary>Safety stop for the number of steps (it never decides the shape: the river's age does).</summary>
         public int MaxSteps = 4000;
         /// <summary>A bend is cut off when two reaches of the channel come closer than this many channel widths.</summary>
         public float CutoffWidths = 1f;
@@ -92,7 +91,7 @@ public static class MeanderGrowth
         /// <summary>How far from the map edge the line stays, in channel widths (never nearer than its distance from a held end).</summary>
         public float EdgeWidths = 1.5f;
         /// <summary>
-        /// The stretch that counts, by <see cref="Node.Index"/>: its sinuosity is compared with the target and its fastest bank sets the
+        /// The stretch that counts, by <see cref="Node.Index"/>: its sinuosity is reported and its fastest bank sets the
         /// time step. Nodes outside it are the river beyond the map, which brings bends in and carries them away.
         /// </summary>
         public float CountFrom = float.NegativeInfinity, CountTo = float.PositiveInfinity;
@@ -116,10 +115,10 @@ public static class MeanderGrowth
 
         /// <summary>
         /// How long the river has been moving, in the times it could have moved by its own width
-        /// (<see cref="Principles.ChannelPlanform.AgeInWidths"/>). Above 0 the bends grow for this long, whatever sinuosity they reach;
-        /// 0: until they have the sinuosity the nodes ask for.
+        /// (<see cref="Principles.ChannelPlanform.AgeInWidths"/>). The bends grow for this long. Not
+        /// set (a unit test): until a safety stop.
         /// </summary>
-        public float AgeInWidths { get; set; }
+        public float AgeInWidths { get; set; } = float.PositiveInfinity;
 
         /// <summary>
         /// The river above the line is the same river, bends and all: the flow comes in at the top with the speed excess it has where it
@@ -169,7 +168,7 @@ public static class MeanderGrowth
             X = L(a.X, b.X), Z = L(a.Z, b.Z), Width = L(a.Width, b.Width), Speed = L(a.Speed, b.Speed),
             Erodibility = L(a.Erodibility, b.Erodibility), Memory = L(a.Memory, b.Memory), FroudeSquared = L(a.FroudeSquared, b.FroudeSquared), Free = L(a.Free, b.Free),
             Room = L(a.Room, b.Room), AxisX = L(a.AxisX, b.AxisX), AxisZ = L(a.AxisZ, b.AxisZ), Index = L(a.Index, b.Index),
-            Target = L(a.Target, b.Target), Depth = L(a.Depth, b.Depth),
+            Depth = L(a.Depth, b.Depth),
         };
     }
 
@@ -312,7 +311,7 @@ public static class MeanderGrowth
         }
     }
 
-    /// <summary>Grows the line for the age of the river (<see cref="Settings.AgeInWidths"/>), or, where none is given, until it has the sinuosity its nodes ask for; or to a safety stop. Ends stay where they are (their Free is 0).</summary>
+    /// <summary>Grows the line for the age of the river (<see cref="Settings.AgeInWidths"/>), or to a safety stop. Ends stay where they are (their Free is 0).</summary>
     /// <param name="bankHeight">Height (m) of the ground above a node's water at a map position; none: every bank is level with the water.</param>
     /// <param name="rockWear">How easily the rock at a map position wears, against river sediment (1); none: every bank is sediment.</param>
     /// <param name="soil">Soil depth (m) at a map position; none: loose ground is only as deep as the river's channel.</param>
@@ -321,30 +320,15 @@ public static class MeanderGrowth
     {
         var line = Resample(start);
         var result = new Result();
-        float target = 1f;
-        if (line.Count > 0)
-        {
-            float sum = 0f;
-            int counted = 0;
-            foreach (Node nd in line)
-            {
-                if (!p.Counts(nd))
-                    continue;
-                sum += nd.Target;
-                counted++;
-            }
-            target = Math.Max(1f, sum / Math.Max(1, counted));
-        }
         WornGround worn = bankHeight != null && line.Count > 0 ? new WornGround(line) : null;
         float leaving = 0f, age = 0f, meanWidth = Math.Max(1f, line.Where(p.Counts).Select(nd => nd.Width).DefaultIfEmpty(1f).Average());
-        bool byAge = p.AgeInWidths > 0f;
-        float stepCells = byAge ? Math.Max(p.StepCells, Math.Min(0.5f, p.StepWidths * meanWidth)) : p.StepCells;
+        float stepCells = Math.Max(p.StepCells, Math.Min(0.5f, p.StepWidths * meanWidth));
         int step = 0;
         for (; step < p.MaxSteps && line.Count >= 5 && line.Count <= p.MaxNodes; step++)
         {
-            if (byAge ? age >= p.AgeInWidths : SinuosityOf(line, p) >= target)
+            if (age >= p.AgeInWidths)
             {
-                result.ReachedTarget = true;
+                result.ReachedAge = true;
                 break;
             }
             int n = line.Count;
@@ -427,8 +411,6 @@ public static class MeanderGrowth
         result.Line = line;
         result.Sinuosity = SinuosityOf(line, p);
         result.AgeInWidths = age;
-        if (!byAge && result.Sinuosity >= target)
-            result.ReachedTarget = true;
         return result;
     }
 

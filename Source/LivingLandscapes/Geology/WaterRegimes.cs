@@ -17,16 +17,13 @@ public class ChannelNudges
 {
     public float width = 1f, widthNoise = 1f, bankNoise = 1f, spread = 1f, discharge = 1f;
 
-    /// <summary>How winding the channel wants to be (channel length over valley length): 1 straight, 1.5 or more meandering. See <see cref="Meanders"/>.</summary>
-    public float sinuosity = 1f;
-
     public static readonly ChannelNudges None = new ChannelNudges();
 
     /// <summary>The weighted geometric mean of each factor; the neutral weight pulls every factor toward 1.</summary>
     public static ChannelNudges Blend(List<(ChannelNudges nudges, float weight)> parts, float neutralWeight)
     {
         float total = neutralWeight;
-        float w = 0f, wn = 0f, bn = 0f, sp = 0f, q = 0f, sin = 0f;
+        float w = 0f, wn = 0f, bn = 0f, sp = 0f, q = 0f;
         foreach ((ChannelNudges n, float weight) in parts)
         {
             if (weight <= 0f)
@@ -37,7 +34,6 @@ public class ChannelNudges
             bn += weight * Mathf.Log(n.bankNoise);
             sp += weight * Mathf.Log(n.spread);
             q += weight * Mathf.Log(n.discharge);
-            sin += weight * Mathf.Log(n.sinuosity);
         }
         if (total <= 0f)
             return None;
@@ -45,7 +41,7 @@ public class ChannelNudges
         {
             width = Mathf.Exp(w / total), widthNoise = Mathf.Exp(wn / total),
             bankNoise = Mathf.Exp(bn / total), spread = Mathf.Exp(sp / total),
-            discharge = Mathf.Exp(q / total), sinuosity = Mathf.Exp(sin / total),
+            discharge = Mathf.Exp(q / total),
         };
     }
 
@@ -53,7 +49,7 @@ public class ChannelNudges
     {
         width = width * o.width, widthNoise = widthNoise * o.widthNoise,
         bankNoise = bankNoise * o.bankNoise, spread = spread * o.spread,
-        discharge = discharge * o.discharge, sinuosity = sinuosity * o.sinuosity,
+        discharge = discharge * o.discharge,
     };
 }
 

@@ -7,8 +7,8 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// Meanders (Docs/RIVER-PLANFORM.md, issue #42; growth by bank scour and point bars, issue #293, replacing rule R10, issue #296).
-/// The sinuosity the river wants comes from the channel regimes (the <c>sinuosity</c> nudge: slope, discharge, bank strength and
-/// confinement decide where it is high); the bends grow toward it by <see cref="MeanderGrowth"/>.
+/// The bends grow for as long as the river has been moving (<see cref="MeanderGrowth"/>); how winding it gets follows from its age, its
+/// width and how easily its banks wear.
 /// </summary>
 public class MeanderSettings
 {
@@ -218,7 +218,7 @@ public static class Meanders
             {
                 X = q[i].x + normal[i].x * seed * free, Z = q[i].y + normal[i].y * seed * free, Width = w, Speed = speed, Erodibility = 1f,
                 Memory = Mathf.Max(memory, 1f), FroudeSquared = froude * froude, Free = free, Room = float.MaxValue, Depth = d, AxisX = q[i].x, AxisZ = q[i].y,
-                Index = i, Target = 1f,
+                Index = i,
             });
         }
         // Confluences: momentum is conserved, so below a junction the water leaves along the sum of the inflows' momentum fluxes
@@ -274,7 +274,7 @@ public static class Meanders
         MeanderGrowth.Result grownLine = MeanderGrowth.Grow(start, growth, bankHeight: BankHeight, rockWear: rockStrength == null ? null : (x, z) => p.RockWear(rockStrength[CellOf(x, z)]),
             soil: (x, z) => soil[CellOf(x, z)]);
         Log.Message($"[LivingLandscapes] Meander growth: stem of {count} cells from ({start[0].X:F0},{start[0].Z:F0}) to ({start[count - 1].X:F0},{start[count - 1].Z:F0}), mean width {start[count / 2].Width:F1}, speed {start[count / 2].Speed:F2}, free {start[count / 2].Free:F2}, memory {start[count / 2].Memory:F0}, " +
-                    $"age {grownLine.AgeInWidths:F0} of {growth.AgeInWidths:F0} widths ({(growth.RiverGoesOnUpstream ? "from beyond the map" : "rises here or at a junction")}): {grownLine.Steps} steps, sinuosity {grownLine.Sinuosity:F2}{(grownLine.ReachedTarget ? "" : " (stopped)")}, {grownLine.Cutoffs.Count} cutoffs.");
+                    $"age {grownLine.AgeInWidths:F0} of {growth.AgeInWidths:F0} widths ({(growth.RiverGoesOnUpstream ? "from beyond the map" : "rises here or at a junction")}): {grownLine.Steps} steps, sinuosity {grownLine.Sinuosity:F2}{(grownLine.ReachedAge ? "" : " (stopped)")}, {grownLine.Cutoffs.Count} cutoffs.");
         List<MeanderGrowth.Node> nodes = grownLine.Line;
         if (nodes.Count < 5 || (grownLine.Sinuosity < 1.02f && grownLine.Cutoffs.Count == 0))
             return 0;

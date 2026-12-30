@@ -96,7 +96,7 @@ public static partial class TerrainChannels
         int splits = 0;
         float dischargeScale = 1f;
         bool[] moving = null;
-        float[] power = null, sinuosity = null, valley = null;
+        float[] power = null;
         int carvedMeanders = 0, cutoffs = 0, impactCuts = 0, impactCells = 0, slumpedCells = 0;
         float slumpedVolume = 0f;
         var gouged = new float[n];
@@ -191,12 +191,10 @@ public static partial class TerrainChannels
             depth = new float[n];
             spread = new float[n];
             power = new float[n];
-            sinuosity = new float[n];
-            valley = new float[n];
             regimes = new Dictionary<string, int>();
             // Width and depth from the water the channel still carries after losses into its bed.
             bankAmplitude = Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
-                width, depth, spread, moving = new bool[n], power, regimes, sinuosity, valley, seepCapacity = new float[n], widthNoise);
+                width, depth, spread, moving = new bool[n], power, regimes, seepCapacity = new float[n], widthNoise);
             // Once water runs as a channel it keeps running downstream (cells are ordered highest first).
             foreach (int c in cells)
             {

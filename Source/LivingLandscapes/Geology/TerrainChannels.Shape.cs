@@ -24,7 +24,7 @@ public static partial class TerrainChannels
     private static float[] Shape(List<int> cells, float[] natural, float[] filled, float[] rockStrength, int[] receiver, float[] discharge,
         float dischargeScale,
         Vector2[] direction, int sizeX, int sizeZ, WaterRegimeDef water, TerrainChannelSettings p, float[] width, float[] depth,
-        float[] spread, bool[] moving, float[] power, Dictionary<string, int> regimes, float[] sinuosity, float[] valley,
+        float[] spread, bool[] moving, float[] power, Dictionary<string, int> regimes,
         float[] seepCapacity, Perlin widthNoise)
     {
         // Slope over a few cells downstream (single D8 steps across filled flats are nearly zero).
@@ -55,7 +55,6 @@ public static partial class TerrainChannels
             fields["BankStrength"] = rockStrength != null ? rockStrength[c] : 0.5f;
             float floor = ValleyFloor(natural, filled[c], c, direction[c], baseWidth, sizeX, sizeZ, p);
             fields["Confinement"] = floor / baseWidth;
-            valley[c] = floor;
             ChannelNudges nudge = WaterRegimes.Nudges(fields, water, out ChannelRegimeDef dominant);
             string key = dominant?.defName ?? "none";
             regimes[key] = regimes.TryGetValue(key, out int count) ? count + 1 : 1;
@@ -76,7 +75,6 @@ public static partial class TerrainChannels
                 p.Geometry.RealWidth(carried), p.Geometry.RealWidthOfMapWidth(width[c])));
             bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
             spread[c] = nudge.spread;
-            sinuosity[c] = nudge.sinuosity;
             // Stream power per unit width: the flow's capacity to carry sediment.
             power[c] = q * Mathf.Max(slope[k], 0f) / Mathf.Max(width[c], 1f);
         }

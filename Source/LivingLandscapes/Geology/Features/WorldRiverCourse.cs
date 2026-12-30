@@ -18,9 +18,6 @@ public static class WorldRiverCourse
         /// <summary>How erodible the bank is at a map position (relative; hard rock near 0).</summary>
         public Func<Vector2, float> Erodibility;
 
-        /// <summary>The sinuosity a river of a given width asks for at a map position (from the channel regimes).</summary>
-        public Func<Vector2, float, float> Sinuosity;
-
         /// <summary>Smooth noise along the river, by distance in channel widths: the unevenness of real banks the bends grow from.</summary>
         public Func<float, float> Seed;
 
@@ -38,7 +35,7 @@ public static class WorldRiverCourse
 
         /// <summary>
         /// The age of a river of a given width (map cells), in the times it could have moved by its own width
-        /// (<see cref="Principles.ChannelPlanform.AgeInWidths"/>); none: its bends grow to the sinuosity asked for.
+        /// (<see cref="Principles.ChannelPlanform.AgeInWidths"/>); none: they grow to a safety stop.
         /// </summary>
         public Func<float, float> AgeInWidths;
 
@@ -126,7 +123,7 @@ public static class WorldRiverCourse
             nodes.Add(new MeanderGrowth.Node
             {
                 X = p.x, Z = p.y, Width = w, Speed = 1f, Erodibility = Math.Max(0f, conditions.Erodibility(axis[i])), Memory = memory, Free = free,
-                Room = float.MaxValue, AxisX = axis[i].x, AxisZ = axis[i].y, Index = i, Target = Math.Max(1f, conditions.Sinuosity(axis[i], w)),
+                Room = float.MaxValue, AxisX = axis[i].x, AxisZ = axis[i].y, Index = i,
                 Depth = conditions.Depth != null ? conditions.Depth(w) : 1f,
             });
         }
