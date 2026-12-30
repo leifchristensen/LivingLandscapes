@@ -5,8 +5,8 @@ using Xunit;
 namespace LivingLandscapes.Tests;
 
 /// <summary>
-/// The grain laws of the sediment model (#186): the fall velocity of a grain in still water (Ferguson and Church 2004), the
-/// and half width of a plane mouth jet. Nothing in the game
+/// The grain laws of the sediment model (#186): the fall velocity of a grain in still water (Ferguson and Church 2004) and
+/// the half width of a plane mouth jet. Nothing in the game
 /// calls these yet; they are pinned here so later steps of the grain model start from checked equations.
 /// The reference values are calculated from Ferguson and Church's formula and from its two limits.
 /// </summary>
