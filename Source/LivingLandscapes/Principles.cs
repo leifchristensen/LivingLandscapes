@@ -1704,6 +1704,18 @@ internal static class SlopeStability
         AngleDegrees(grade) > reposeAngleDegrees;
 
     /// <summary>
+    /// Steepest grade loose ground rests at with water seeping out along it: tan(repose) (1 - m gamma_w / gamma), m the share of the
+    /// sliding layer under the water table (the infinite slope with seepage along it; WSDOT Geotechnical Design Manual, chapter 7, gives
+    /// the saturated case, buoyant over saturated weight: about half as steep as dry ground). Float only: terrain core (issue #262).
+    /// </summary>
+    /// <param name="saturatedShare">m, 0 (dry) to 1 (saturated to the surface).</param>
+    /// <param name="unitWeight">gamma: weight of the wet soil (kN / m3).</param>
+    /// <param name="reposeAngleDegrees">Angle the dry ground rests at.</param>
+    public static float SeepingReposeGradeFloat(float saturatedShare, float unitWeight, float reposeAngleDegrees) =>
+        MathF.Tan(reposeAngleDegrees * MathF.PI / 180f)
+        * Math.Max(0f, 1f - PrincipleMath.Clamp01Float(saturatedShare) * (float)(PhysicalConstants.WaterDensity * PhysicalConstants.Gravity / 1000.0) / unitWeight);
+
+    /// <summary>
     /// Cohesion (kPa) of a soil bank by the plants whose roots hold it (issue 447, owner 2026-12-30): whole banks of gravel rivers in
     /// Britain (Hey and Thorne 1986), back-calculated by Eaton 2006: 1.0 to 1.5 under grass, 1.5 to 2.3 with 1 to 5% trees, 2.5 to 3.8
     /// with 5 to 50%, 3.0 to 4.5 with more. Here from the least at no trees to the most at full cover, through the middle of each class
@@ -2841,6 +2853,10 @@ internal static class TerrainWetness
     public static double GroundwaterCloseness(double heightAboveDrainage, double floodScale) =>
         Math.Exp(-Math.Max(heightAboveDrainage, 0) / Math.Max(floodScale, 1e-9));
 
+    /// <summary>Float twin of <see cref="GroundwaterCloseness"/> for the terrain core (issue #262).</summary>
+    public static float GroundwaterClosenessFloat(float heightAboveDrainage, float floodScale) =>
+        MathF.Exp(-Math.Max(heightAboveDrainage, 0f) / Math.Max(floodScale, 1e-9f));
+
     /// <summary>
     /// Depth of the water table under a seep (#315; Darcy 1856). A seep is water moving through saturated ground: at a given
     /// slope and conductivity the flow is proportional to the saturated thickness, so the share of its capacity a seep
@@ -2872,6 +2888,10 @@ internal static class TerrainWetness
     /// <param name="aridSharpening">Power applied in a fully dry climate (3).</param>
     public static double ClimateSharpened(double topographicWetness, double climate, double aridSharpening) =>
         Math.Pow(PrincipleMath.Clamp01(topographicWetness), PrincipleMath.Lerp(aridSharpening, 1, PrincipleMath.Clamp01(climate)));
+
+    /// <summary>Float twin of <see cref="ClimateSharpened"/> for the terrain core (issue #262).</summary>
+    public static float ClimateSharpenedFloat(float topographicWetness, float climate, float aridSharpening) =>
+        MathF.Pow(PrincipleMath.Clamp01Float(topographicWetness), aridSharpening + (1f - aridSharpening) * PrincipleMath.Clamp01Float(climate));
 
     /// <summary>
     /// Throughflow: water moving through the soil as convergence x movement x exp(-HAND (1 - convergence) / reach), a stand-in for

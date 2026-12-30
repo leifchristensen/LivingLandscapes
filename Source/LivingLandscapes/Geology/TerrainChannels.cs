@@ -254,6 +254,17 @@ public static partial class TerrainChannels
             SoilModelExtension model = Environment.EnvironmentLayerDefOf.LL_SoilDepth.GetModExtension<SoilModelExtension>() ?? new SoilModelExtension();
             return SoilModel.SoilDepth(GridMath.Slope(height, sizeX, sizeZ), GridMath.FlowAccumulationMfd(filled, sizeX, sizeZ), cellMetres, model, rockStrength);
         }
+        // How wet the rivers' banks are, by the law and the values of the wetness layer, on the water as it runs now. The law takes the
+        // ground a river drains, so its water is divided by the runoff, as the inflow handed to the drainage is.
+        BankWater BankGroundwater()
+        {
+            var wet = Environment.EnvironmentLayerDefOf.LL_Wetness.GetModExtension<Layers.WetnessExtension>() ?? new Layers.WetnessExtension();
+            var scale = new float[n];
+            foreach (int c in cells)
+                scale[c] = (float)Principles.TerrainWetness.FloodScale(wet.heightAboveDrainageScale, wet.floodGrowthPerDecade, discharge[c] / runoff, Mathf.Pow(10f, wet.channelArea))
+                           * (water?.floodplainScale ?? 1f);
+            return new BankWater(scale, climate, wet.aridSharpening, p.slump.soilUnitWeight);
+        }
         // The loose ground on the rock: the soil and what the rivers have laid.
         float[] LooseGround()
         {
@@ -384,7 +395,7 @@ public static partial class TerrainChannels
                 if (p.slump.enabled)
                 {
                     int[] river = Banks(out bool[] still, out float[] loose);
-                    standsTo = BankSlump.StandingSurface(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump);
+                    standsTo = BankSlump.StandingSurface(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump, BankGroundwater());
                 }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
                     moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo);
@@ -419,7 +430,7 @@ public static partial class TerrainChannels
             {
                 float before = gouged.Sum();
                 int[] river = Banks(out bool[] still, out float[] loose);
-                int fell = BankSlump.Apply(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump, gouged);
+                int fell = BankSlump.Apply(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump, gouged, BankGroundwater());
                 slumpedCells += fell;
                 slumpedVolume += gouged.Sum() - before;
                 reroute |= fell > 0;

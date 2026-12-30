@@ -16,16 +16,45 @@ public class BankSlumpSettings
 }
 
 /// <summary>
+/// How wet the banks are: the groundwater law the ground's wetness follows (<see cref="Principles.TerrainWetness"/>), read as the share
+/// of the bank's sliding layer that is under water (this mod's own step). Full at the river, less with height above it, sooner so in a
+/// dry climate; then the slope it rests at (owner 2026-12-30, issue 447).
+/// </summary>
+public readonly struct BankWater
+{
+    private readonly float[] scale;
+    private readonly float climate, sharpening, unitWeight;
+
+    /// <param name="scale">Per channel cell the height (m) over which its groundwater falls to 1/e.</param>
+    /// <param name="climate">Wetness of the climate, 0..1.</param>
+    /// <param name="sharpening">Power applied in a fully dry climate.</param>
+    /// <param name="unitWeight">Unit weight (kN/m3) of wet soil.</param>
+    public BankWater(float[] scale, float climate, float sharpening, float unitWeight)
+    {
+        this.scale = scale;
+        this.climate = climate;
+        this.sharpening = sharpening;
+        this.unitWeight = unitWeight;
+    }
+
+    /// <summary>Grade fallen ground rests at, this high (m) above the water of a channel cell. Without scales the banks are dry.</summary>
+    public float Grade(int channel, float above)
+    {
+        float wet = scale == null ? 0f : Principles.TerrainWetness.ClimateSharpenedFloat(
+            Principles.TerrainWetness.GroundwaterClosenessFloat(above, scale[channel]), climate, sharpening);
+        return Principles.SlopeStability.SeepingReposeGradeFloat(wet, scale == null ? 1f : unitWeight, (float)Principles.SlopeStability.ReposeAngleDegrees);
+    }
+}
+
+/// <summary>
 /// Undercut banks fall (issue #447). A river's bank stands as a steep face only as high as its material holds together
 /// (<see cref="Principles.SlopeStability.StandingBankHeight"/>). A higher one falls, the river carries the fallen ground away, and
-/// the bank is left at the angle its loose ground rests at. The rock under it stands: even very poor rock (59 kPa and more by Hoek's
+/// the bank is left at the slope its loose ground rests at, gentler where water seeps out of it (<see cref="BankWater"/>). The rock under it stands: even very poor rock (59 kPa and more by Hoek's
 /// equation 17) holds a face of about 8 m, common rock tens of metres, and the mountainsides above belong to the landscape model,
 /// whose distances are compressed to the map: judged as they stand in map cells they would all come down. The bank under the water is part of the bed's own form (<see cref="RiverBedForm"/>), so the face counts from the water's level up.
 /// </summary>
 public static class BankSlump
 {
-    private static readonly float LooseGrade = (float)Math.Tan(Principles.SlopeStability.ReposeAngleDegrees * Math.PI / 180.0);
-
     /// <summary>Lowers the banks that cannot stand and adds the ground that fell to the load of the river cell it fell into.</summary>
     /// <param name="river">Per map cell the channel cell whose water covers it; -1: dry.</param>
     /// <param name="level">Per channel cell its water level (m).</param>
@@ -34,10 +63,11 @@ public static class BankSlump
     /// <param name="sand">Loose beach sand; null: none.</param>
     /// <param name="soilCohesion">How well soil and river sediment hold together (kPa), by the plants on them (<see cref="Principles.SlopeStability.CohesionUnderTrees"/>).</param>
     /// <param name="held">Cells that are not a river's bank (the sea, lakes).</param>
+    /// <param name="water">How wet the banks are; default: dry.</param>
     /// <param name="fallen">Metres of ground per channel cell, added to.</param>
     /// <returns>Cells lowered.</returns>
     public static int Apply(int[] river, float[] level, float[] height, float[] loose, bool[] sand, float soilCohesion, Func<int, bool> held,
-        int sizeX, int sizeZ, float cellSize, BankSlumpSettings p, float[] fallen)
+        int sizeX, int sizeZ, float cellSize, BankSlumpSettings p, float[] fallen, BankWater water = default)
     {
         int n = height.Length;
         // The slope a failed bank is left with, spreading up from the water: the lowest reaches each cell first.
@@ -46,7 +76,7 @@ public static class BankSlump
         // The slope goes on into a cell a run away; the rock there stands up out of it.
         void Reach(int i, float from, float run, int into)
         {
-            float top = Math.Max(from + LooseGrade * run, height[i] - loose[i]);
+            float top = Math.Max(from + water.Grade(into, from - level[into]) * run, height[i] - loose[i]);
             if (top < height[i])
                 open.Enqueue((i, top, into), top);
         }
@@ -93,34 +123,34 @@ public static class BankSlump
     /// </summary>
     /// <inheritdoc cref="Apply" path="/param"/>
     public static float[] StandingSurface(int[] river, float[] level, float[] height, float[] loose, bool[] sand, float soilCohesion, Func<int, bool> held, int sizeX, int sizeZ,
-        float cellSize, BankSlumpSettings p)
+        float cellSize, BankSlumpSettings p, BankWater water = default)
     {
         int n = height.Length;
         var surface = new float[n];
-        var open = new PriorityQueue<(int cell, float top, float foot), float>();
+        var open = new PriorityQueue<(int cell, float top, int from), float>();
         float Face(float cohesion) => Principles.SlopeStability.StandingBankHeightFloat(cohesion, p.soilUnitWeight, (float)Principles.SlopeStability.ReposeAngleDegrees);
         float soilFace = Face(soilCohesion), sandFace = Face(p.sandCohesion);
         var slope = new float[n];
-        void Reach(int i, float from, float run, float foot)
+        void Reach(int i, float from, float run, int into)
         {
-            float top = Math.Max(from + LooseGrade * run, height[i] - loose[i]);
+            float top = Math.Max(from + water.Grade(into, from - level[into]) * run, height[i] - loose[i]);
             if (river[i] >= 0 || held(i) || top >= slope[i])
                 return;
             slope[i] = top;
-            surface[i] = Math.Max(top, Math.Max(foot, height[i] - loose[i]) + (sand != null && sand[i] ? sandFace : soilFace));
-            open.Enqueue((i, top, foot), top);
+            surface[i] = Math.Max(top, Math.Max(level[into], height[i] - loose[i]) + (sand != null && sand[i] ? sandFace : soilFace));
+            open.Enqueue((i, top, into), top);
         }
         for (int i = 0; i < n; i++)
             surface[i] = slope[i] = float.PositiveInfinity;
         for (int i = 0; i < n; i++)
         {
             if (river[i] >= 0 && !held(i))
-                ForEachAround(i, sizeX, sizeZ, (nb, step) => Reach(nb, level[river[i]], step * cellSize, level[river[i]]));
+                ForEachAround(i, sizeX, sizeZ, (nb, step) => Reach(nb, level[river[i]], step * cellSize, river[i]));
         }
         while (open.TryDequeue(out var next, out _))
         {
             if (next.top <= slope[next.cell])
-                ForEachAround(next.cell, sizeX, sizeZ, (nb, step) => Reach(nb, next.top, step * cellSize, next.foot));
+                ForEachAround(next.cell, sizeX, sizeZ, (nb, step) => Reach(nb, next.top, step * cellSize, next.from));
         }
         return surface;
     }

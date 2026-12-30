@@ -105,4 +105,17 @@ public class BankSlumpTests
         for (double c = 0; c < 1; c += 0.05)
             Assert.True(Of(c + 0.05) > Of(c));
     }
+
+    [Fact]
+    public void WetGround_RestsAboutHalfAsSteep_AndDryCountrySteeperThanWet()
+    {
+        float dry = Principles.SlopeStability.SeepingReposeGradeFloat(0f, 18f, 33f), full = Principles.SlopeStability.SeepingReposeGradeFloat(1f, 18f, 33f);
+        Assert.Equal(System.Math.Tan(33 * System.Math.PI / 180), dry, 4);
+        Assert.Equal((18 - 9.81) / 18, full / dry, 4); // buoyant over wet weight
+        BankWater Of(float climate) => new BankWater(new[] { 3f }, climate, 3f, 18f);
+        Assert.Equal(full, Of(1f).Grade(0, 0f), 5);   // at the water every bank is wet
+        Assert.True(Of(0f).Grade(0, 1f) > Of(1f).Grade(0, 1f));
+        Assert.True(Of(1f).Grade(0, 2f) > Of(1f).Grade(0, 1f));
+        Assert.Equal(dry, default(BankWater).Grade(0, 1f), 5);
+    }
 }
