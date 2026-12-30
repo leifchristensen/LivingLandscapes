@@ -224,6 +224,14 @@ public static class SedimentChecks
     public static float RoundingGuard(float amount) => 1e-4f * Math.Abs(amount) + 1e-4f;
 
     /// <summary>
+    /// What a difference of two sums as large as <paramref name="sum"/> can be off by, however small the difference itself is: a
+    /// single-precision number is right to 2^-24 of itself, and the walk rounds such a sum up to four times (the load, what the cell
+    /// adds, what its bed gives in exchange, and the sum of the last two). Not a tolerance: it is
+    /// how finely the number itself can be written (owner 2026-12-30).
+    /// </summary>
+    public static float DifferenceRounding(float sum) => 4f / (1 << 24) * Math.Abs(sum);
+
+    /// <summary>
     /// Check 1 on the walk, per cell: with in = arrived + added (<see cref="GrainLoads.DropLoad"/>) and out = settled + flooded +
     /// handed on, the ladder holds and the total closes. <c>ByClass</c>: per class, out - in summed over the cells (0 for books
     /// that close per class, as they do while no wear is modelled).
@@ -310,7 +318,7 @@ public static class SedimentChecks
                 float arrived = g.Walked[c] ? g.DropLoad[i][c] - g.Added[i][c] : b != null ? b.Offered[i][c] : 0f;
                 float gap = handed[i][c] - arrived;
                 lost[i] += gap;
-                if (Math.Abs(gap) > RoundingGuard(Math.Max(handed[i][c], arrived)))
+                if (Math.Abs(gap) > RoundingGuard(Math.Max(handed[i][c], arrived)) + (g.Walked[c] ? DifferenceRounding(g.DropLoad[i][c]) : 0f))
                 {
                     broke = true;
                     result.Break(Math.Abs(gap), c, i);

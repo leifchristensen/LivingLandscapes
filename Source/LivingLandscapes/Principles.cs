@@ -166,23 +166,6 @@ internal static class HydraulicGeometry
         depth <= 0f || width <= 0f || otherWidth <= 0f ? 0f : depth * MathF.Pow(width / otherWidth, 0.6f);
 
     /// <summary>
-    /// Depth adjustment for slope: a steeper reach scours deeper (depth times (S / S_ref)^k). Not used by the map since issue #447: depth comes from the water alone.
-    /// </summary>
-    /// <param name="depth">Depth from <see cref="Depth"/> (m).</param>
-    /// <param name="slope">Reach slope S (m / m).</param>
-    /// <param name="referenceSlope">Slope at which no adjustment is made (for example the median reach slope).</param>
-    /// <param name="scourExponent">Strength of the adjustment.</param>
-    /// <param name="minFactor">Lower clamp of the factor so a flat reach is not drained.</param>
-    /// <param name="maxFactor">Upper clamp of the factor so a steep reach is not a trench.</param>
-    public static double ScourAdjustedDepth(double depth, double slope, double referenceSlope, double scourExponent,
-        double minFactor, double maxFactor)
-    {
-        if (referenceSlope <= 0 || slope <= 0) return depth * minFactor;
-        double f = Math.Pow(slope / referenceSlope, scourExponent);
-        return depth * Math.Max(minFactor, Math.Min(maxFactor, f));
-    }
-
-    /// <summary>
     /// Width of the channel below a confluence. Because width ~ sqrt(Q) and discharge adds, widths add in quadrature.
     /// </summary>
     /// <param name="tributaryWidths">Widths of the channels that join (m).</param>
@@ -2101,26 +2084,6 @@ internal static class SedimentTransport
             * PrincipleMath.LerpClampedFloat(0.7f, 1f, rockStrength));
 
     /// <summary>
-    /// Floodplain deposit spread: a Gaussian away from the channel, sigma = reach / 2, reach a few channel widths; overbank
-    /// flow drops its load near the channel and fines further out.
-    /// </summary>
-    /// <param name="distanceFromChannel">Distance from the channel edge (m).</param>
-    /// <param name="channelWidth">Channel width (m).</param>
-    /// <param name="reachWidths">Reach of the deposit in channel widths (4 in the code).</param>
-    public static double FloodplainDeposit(double distanceFromChannel, double channelWidth, double reachWidths) =>
-        PrincipleMath.Gaussian(distanceFromChannel, reachWidths * channelWidth / 2);
-
-    /// <summary>
-    /// Float twin of <see cref="FloodplainDeposit"/> for the terrain core: sigma = reachWidths x channelWidth / 2 formed in float
-    /// and the Gaussian of <see cref="PrincipleMath.GaussianFloat"/>, as the floodplain spread always computed it (#262).
-    /// </summary>
-    /// <param name="distanceFromChannel">Distance from the channel (cells).</param>
-    /// <param name="channelWidth">Channel width (cells).</param>
-    /// <param name="reachWidths">Reach of the deposit in channel widths.</param>
-    public static float FloodplainDepositFloat(float distanceFromChannel, float channelWidth, float reachWidths) =>
-        PrincipleMath.GaussianFloat(distanceFromChannel, reachWidths * channelWidth / 2f);
-
-    /// <summary>
     /// Mean bed shear stress of a steady uniform flow, the depth-slope product tau = rho g d S (Chow 1959, Open-Channel
     /// Hydraulics, section 8-1; the hydraulic radius taken as the depth, as for a wide channel).
     /// </summary>
@@ -2176,19 +2139,6 @@ internal static class SedimentTransport
     /// <returns>Height of the flood surface above the bankfull water surface (m).</returns>
     public static double FloodStage(double bankfullDepth, double depthsAboveBankfull) =>
         depthsAboveBankfull * Math.Max(bankfullDepth, 0);
-
-    /// <summary>
-    /// Flood reach of a channel: how far across the floodplain its deposit is carried, in the same units as the width:
-    /// reachWidths x width x lateral, where lateral is the grain's settling reach relative to the reference grain
-    /// (<see cref="LateralLengthRatio"/>): a floodplain scales with the channel that builds it (Leopold, Wolman and Miller 1964,
-    /// Fluvial Processes in Geomorphology; Rosgen's entrenchment ratio of floodplain to bankfull width, above 2.2 for an unconfined
-    /// river). No floor: a narrow channel has a narrow floodplain.
-    /// </summary>
-    /// <param name="width">Bankfull width of the channel (cells).</param>
-    /// <param name="reachWidths">Floodplain half-reach in channel widths (4 in the code).</param>
-    /// <param name="lateral">The grain's lateral length ratio (1 for the reference grain).</param>
-    public static double FloodReach(double width, double reachWidths, double lateral) =>
-        reachWidths * Math.Max(width, 0) * Math.Max(lateral, 0);
 }
 
 /// <summary>

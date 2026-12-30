@@ -227,21 +227,4 @@ public class NoUpstreamSpreadTests
         Assert.Equal(0f, laid[inBed]);
         Assert.True(laid[hollow + 1] > 0f, "the bank beside the hollow, under the flood surface, still takes its share");
     }
-
-    [Fact]
-    public void TheFloodplainLawsFloatTwinIsTheSpreadsOldKernel()
-    {
-        // The spread used GaussianFloat(d, reach x 0.5); it now calls FloodplainDepositFloat(d, reach, 1), which must be the same
-        // float for every input (#262), and the double law within float rounding.
-        foreach (float reach in new[] { 0.37f, 1f, 2.5f, 7.9f, 13.3f, 30f })
-        {
-            for (float d = 0f; d <= reach; d += 0.173f)
-            {
-                float old = Principles.PrincipleMath.GaussianFloat(d, reach * 0.5f);
-                Assert.Equal(old, Principles.SedimentTransport.FloodplainDepositFloat(d, reach, 1f));
-                double law = Principles.SedimentTransport.FloodplainDeposit(d, reach, 1.0);
-                Assert.True(Math.Abs(law - Principles.SedimentTransport.FloodplainDepositFloat(d, reach, 1f)) < 1e-6, $"d {d}, reach {reach}");
-            }
-        }
-    }
 }

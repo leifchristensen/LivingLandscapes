@@ -803,7 +803,7 @@ public static class Invariants
         }
         for (int k = 0; k < channels.Count; k++)
         {
-            if (!(channels[k].VanillaWidth > 0f && channels[k].EntryArea > 0f))
+            if (!(channels[k].VanillaWidth > 0f && channels[k].WorldEntry))
                 continue;
             bool joins = RiverEntryRules.Joins(k, parent, isWorldRiver, endsInside);
             // A river that enters and leaves again within a few cells of the same edge never crossed the map: the world river it
@@ -1113,7 +1113,7 @@ public static class Invariants
                 else
                     bad.Append($" channel {k} leaves {(!(atEdge || atSea) ? "nowhere: it ends inside the map" : expectSea ? "over land, not into the sea" : "on the wrong side")} at {PointOf(plan.Main, false)};");
             }
-            if (plan.VanillaWidth > 0f && plan.EntryArea > 0f)
+            if (plan.VanillaWidth > 0f && plan.WorldEntry)
             {
                 entries++;
                 Vector2 start = plan.Main[0];
@@ -1131,6 +1131,9 @@ public static class Invariants
         }
         // Each world river comes in once: no more places bringing world water in across the edge than the world map has rivers.
         int worldRivers = world.RiverInflows.Count;
+        // It may come in along a channel that joins the one leaving, so every channel counts here.
+        if (worldRivers > LandscapeGenerator.InflowsAtSea && !channels.Exists(c => c.WorldEntry))
+            bad.Append($" the world map has {worldRivers} rivers coming in and none enters;");
         if (rivers.WorldEdgeSources > worldRivers)
             bad.Append($" {rivers.WorldEdgeSources} places bring world river water in across the edge, the world map has {worldRivers} rivers coming in;");
         string expected = expectSea ? "sea" : FormattableString.Invariant($"link ({expectHeading.x:F2},{expectHeading.y:F2})");

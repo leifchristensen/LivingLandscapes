@@ -109,14 +109,6 @@ public class PhysicalDepositsTests
         Assert.Equal(0.8f, Sediment.FloodStage(0.8f, new SedimentSettings()), 6);
     }
 
-    [Fact]
-    public void FloodReach_ScalesWithTheWidthWithNoFloor()
-    {
-        Assert.Equal(4 * 0.5 * 1, SedimentTransport.FloodReach(0.5, 4, 1), 12);
-        Assert.Equal(4 * 15 * 2, SedimentTransport.FloodReach(15, 4, 2), 12);
-        Assert.Equal(0.0, SedimentTransport.FloodReach(0, 4, 1));
-    }
-
     // ---- Unit conversion ----
 
     [Fact]
