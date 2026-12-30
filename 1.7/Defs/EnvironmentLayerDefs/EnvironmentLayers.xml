@@ -90,9 +90,9 @@
             <li><biome>ExtremeDesert</biome><absorption>0.7</absorption></li>
           </biomeAbsorption>
           <sediment>
-            <!-- Overbank floods: how much of a river's mud passes in flood, 0 to 1. Each running
-                 channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its floodplain (w the fines' fall
-                 speed, A the floodable ground beside that cell, Q the water passing). 0 switches the floods off. Calibrated (we-8) on g1 and h1
+            <!-- Overbank floods: how much of a river's suspended load passes in flood, 0 to 1. Each running
+                 channel cell leaves floodShare x (1 - exp(-w A / Q)) of each grain it holds in suspension on its floodplain (w its fall
+                 speed, A the ground it settles over beside that cell, Q the water passing). 0 switches the floods off. Calibrated (we-8) on g1 and h1
                  against the single-lump path since deleted (grain-6): 1 put the silty share of the sediment cells closest to
                  that reference without exceeding it (0.25 and 0.5 stayed further below). -->
             <floodShare>1</floodShare>
@@ -545,7 +545,16 @@
         <deepSoil>2</deepSoil>
         <!-- Throughflow enrichment (#187, Geology/Throughflow.cs): moving water in saturated subsoil along drainage lines. -->
         <fertilityThroughflow>1.4</fertilityThroughflow>
-        <richSoilScale>1.5</richSoilScale>
+        <!-- Rich soil (Geology/RichSoil.cs; five lines approved by the owner 2026-12-30, issue 447): organic carbon %, soil depth m,
+             share of the water plants could use, and rain over evaporation from which nutrients wash out. -->
+        <richSoil>
+          <carbonLine>2</carbonLine>
+          <depthLine>0.25</depthLine>
+          <waterLine>0.5</waterLine>
+          <leachingLine>1</leachingLine>
+          <clayShareOfFines>0.5</clayShareOfFines>
+          <easilyRottedShare>0.2</easilyRottedShare>
+        </richSoil>
         <throughflowAreaMin>0.5</throughflowAreaMin>
         <throughflowAreaFull>2.5</throughflowAreaFull>
         <throughflowMovingGradient>0.03</throughflowMovingGradient>

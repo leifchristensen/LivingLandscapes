@@ -173,6 +173,35 @@ public class ConfluencesTests
     }
 
     [Fact]
+    public void ASideRiverComingInByTwoArms_DigsAsOneRiver()
+    {
+        // The side river (as big as the main one) divides one cell above the bank: half goes on by (10,4), half by (11,4), both into the join.
+        ConfluenceZones whole = Zones(10f, out _);
+        var (cells, receiver, main, discharge, _, width) = Tee(10f);
+        int divides = At(10, 3), left = At(10, 4), right = At(11, 4);
+        for (int z = 2; z <= 4; z++)
+            main[At(10, z)] = At(10, z - 1);
+        var secondary = new int[receiver.Length];
+        for (int i = 0; i < secondary.Length; i++)
+            secondary[i] = -1;
+        var share = new float[receiver.Length];
+        secondary[divides] = right;
+        share[divides] = 0.5f;
+        discharge[left] = discharge[right] = 5f;
+        receiver[right] = JoinCell;
+        width[right] = 2f;
+        cells.Insert(cells.IndexOf(left) + 1, right);
+        Vector2[] total = Hydraulics.Momentum(cells, receiver, discharge, SizeX);
+        Vector2[] push = Hydraulics.JoinPush(cells, receiver, main, discharge, SizeX, secondary, share, total, out _);
+        ConfluenceZones arms = Confluences.Find(cells, receiver, main, discharge, width, null, SizeX, new ConfluenceSettings(), push, Rivers, 1f, secondary, share);
+        ConfluenceZones apart = Confluences.Find(cells, receiver, main, discharge, width, null, SizeX, new ConfluenceSettings(), push, Rivers, 1f);
+        Assert.Equal(1, arms.Junctions);
+        Assert.Equal(2, apart.Junctions);
+        Assert.True(arms.Scour[JoinCell] > 1.2f * apart.Scour[JoinCell], $"{arms.Scour[JoinCell]} against {apart.Scour[JoinCell]}");
+        Assert.True(arms.Scour[JoinCell] <= whole.Scour[JoinCell] * 1.001f);
+    }
+
+    [Fact]
     public void Audit_FlagsAChannelNarrowerThanItsArms_AndPassesOneThatIsNot()
     {
         var (cells, receiver, main, discharge, _, width) = Tee(6f);

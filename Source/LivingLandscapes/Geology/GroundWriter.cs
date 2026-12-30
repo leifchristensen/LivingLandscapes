@@ -22,11 +22,8 @@ public class GroundWriterExtension : DefModExtension
     /// </summary>
     public float fertilityThroughflow = 1.4f;
 
-    /// <summary>
-    /// Rich soil covers this many times the biome's vanilla share of the map. Throughflow spreads rich soil out of patches
-    /// into lines, which would leave fewer contiguous rich zones to plant crops in; the larger share makes up for it (#187).
-    /// </summary>
-    public float richSoilScale = 1.5f;
+    /// <summary>What makes soil rich (<see cref="RichSoil"/>, issue 447).</summary>
+    public RichSoilSettings richSoil = new RichSoilSettings();
 
     /// <summary>Drainage area (log10 cells) where throughflow starts, and where a cell carries it in full.</summary>
     public float throughflowAreaMin = 0.5f;
@@ -55,8 +52,8 @@ public class GroundWriterExtension : DefModExtension
 /// Makes vanilla's soils follow the geology ("On" mode). Vanilla picks soil, rich soil, sand and so on from its
 /// fertility grid, and patches (rich soil, moss...) from each biome's patch-maker noise. Both are rank-mapped from our
 /// fields: the wettest, deepest-soiled cells get vanilla's highest fertility values and the patch makers' highest
-/// noise values. Each biome keeps its own share of every soil type; only where it lies changes. Water, marsh and mud
-/// are not left to noise: the ground rules place them from the surface water model.
+/// noise values. Each biome keeps its own share of its ordinary soils; only where they lie changes. Water, marsh and mud
+/// are not left to noise: the ground rules place them from the surface water model. Nor is rich soil: <see cref="PlaceRichSoil"/>.
 /// </summary>
 public static class GroundWriter
 {
@@ -100,11 +97,8 @@ public static class GroundWriter
                        + p.fertilityThroughflow * (throughflow == null ? 0f : throughflow[i])
                        + p.fertilityNoise * (0.5f + 0.5f * (float)noise.GetValue(c.x, 0.0, c.z));
         }
-        // The biome's richest soil class begins at its last fertility threshold; it covers richSoilScale times its vanilla share.
-        List<TerrainThreshold> soils = map.Biome.terrainsByFertility;
-        float richFrom = soils.NullOrEmpty() ? float.PositiveInfinity : soils[soils.Count - 1].min;
         // Only ground that stays soil takes part: water, rock and gravel keep their cells out of the ranking, or they would use
-        // up the rich soil share (the wettest cells are the ones that become lakes) and leave the drainage lines none.
+        // up the best soils' share (the wettest cells are the ones that become lakes) and leave the drainage lines none.
         MapGenFloatGrid elevation0 = MapGenerator.Elevation;
         var land = new List<int>();
         for (int i = 0; i < n; i++)
@@ -119,20 +113,14 @@ public static class GroundWriter
             landScore[k] = score[land[k]];
             landVanilla[k] = vanilla[land[k]];
         }
-        float[] landRanked = RankMath.Map(landScore, landVanilla, p.richSoilScale, richFrom);
+        float[] landRanked = RankMath.Map(landScore, landVanilla);
         var ranked = (float[])vanilla.Clone();
-        int richBefore = 0, richAfter = 0;
         for (int k = 0; k < land.Count; k++)
-        {
             ranked[land[k]] = landRanked[k];
-            richBefore += landVanilla[k] >= richFrom ? 1 : 0;
-            richAfter += landRanked[k] >= richFrom ? 1 : 0;
-        }
-        Log.Message($"[LivingLandscapes] Rich soil (fertility from {richFrom:0.00}): {richBefore * 100f / Mathf.Max(1, land.Count):0.0}% of {land.Count} soil cells in vanilla, {richAfter * 100f / Mathf.Max(1, land.Count):0.0}% here.");
         for (int i = 0; i < n; i++)
             fertility[map.cellIndices.IndexToCell(i)] = ranked[i];
 
-        // Soil patches (rich soil, moss...) in the wettest ground; never on rock or rough stone.
+        // Soil patches (moss...) in the wettest ground; never on rock or rough stone.
         MapGenFloatGrid elevation = MapGenerator.Elevation;
         int wetMakers = 0;
         foreach (TerrainPatchMaker maker in map.Biome.terrainPatchMakers)
@@ -157,9 +145,60 @@ public static class GroundWriter
     }
 
     /// <summary>
-    /// Patch makers of wet or rich ground. Steered toward wet cells so their rich soil lies there; their water, marsh
-    /// and mud are replaced (<see cref="Patches.Patch_MapGenUtility_GetNaturalTerrainAt"/>) because the ground rules
-    /// place those.
+    /// Makes soil rich where the soil law says so (<see cref="RichSoil"/>), from each cell's grains (a river's visible deposit, else
+    /// the rock beneath), soil depth, groundwater and climate. Only ground that is soil takes part: swampy ground, water, sand,
+    /// gravel and rock keep what the ground rules gave them.
+    /// </summary>
+    public static void PlaceRichSoil(Map map, GroundCover[] cover, Environment.MapComponent_Environment environment, ThingDef[] rock,
+        List<GrainClass> grains, RichSoilSettings p)
+    {
+        float[] Layer(Environment.EnvironmentLayerDef def) => environment.TryGetGrid(def, out Environment.EnvironmentGrid g) ? g.ToArray() : null;
+        float[] depth = Layer(Environment.EnvironmentLayerDefOf.LL_SoilDepth), wetness = Layers.WaterField.TerrainWater(environment, map);
+        float[] grain = Layer(DefDatabase<Environment.EnvironmentLayerDef>.GetNamed("LL_GrainSize"));
+        if (depth == null || wetness == null)
+            return;
+        var fines = new Dictionary<ThingDef, float>();
+        float sandIndex = grains.Find(g => g.name == "sand").index, finesIndex = grains.Find(g => g.name == "fines").index;
+        var surface = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
+        float rain = map.TileInfo?.rainfall ?? 0f, temperature = WorldAltitude.TemperatureAt(map.Tile, map.TileInfo);
+        float[] rainByCell = Climate.ClimateSlide.Rainfall(map), warmer = Climate.ClimateSlide.Temperature(map);   // mixed-biome maps only
+        MapGenFloatGrid elevation = MapGenerator.Elevation;
+        int soils = 0, rich = 0, richRiver = 0;
+        for (int i = 0; i < cover.Length; i++)
+        {
+            bool river = cover[i] == GroundCover.Soil;
+            if (!river && (cover[i] != GroundCover.None || elevation[map.cellIndices.IndexToCell(i)] >= SoilElevation))
+                continue;
+            soils++;
+            float ofRock = RockProperties.Of(null).siltAndClay;
+            if (!river && rock?[i] != null && !fines.TryGetValue(rock[i], out ofRock))
+                fines[rock[i]] = ofRock = RockProperties.Of(rock[i]).siltAndClay;
+            float t = temperature + (warmer?[i] ?? 0f);
+            var site = new RichSoil.Site
+            {
+                Fines = river ? RichSoil.FinesOf(grain?[i] ?? sandIndex, sandIndex, finesIndex) : ofRock,
+                Depth = depth[i],
+                Wetness = wetness[i],
+                RiverSoil = river,
+                Rain = rainByCell?[i] ?? rain,
+                Evaporation = surface.Evaporation(t),
+                Temperature = t,
+            };
+            if (!RichSoil.Is(site, p))
+                continue;
+            cover[i] = GroundCover.RichSoil;
+            rich++;
+            richRiver += river ? 1 : 0;
+        }
+        Log.Message($"[LivingLandscapes] Rich soil on {map}: {100f * rich / Mathf.Max(1, soils):0.0}% of {soils} soil cells ({richRiver} on river deposits), " +
+                    $"rain {rain:0} mm, evaporation {surface.Evaporation(temperature):0} mm, {temperature:0.0} C; silt and clay by rock: " +
+                    string.Join(", ", System.Linq.Enumerable.Select(fines, f => $"{f.Key.defName} {f.Value:P0}")) + ".");
+    }
+
+    /// <summary>
+    /// Patch makers of wet or rich ground. Steered toward wet cells so what else they hold (moss) lies there; their water,
+    /// marsh, mud and rich soil are replaced (<see cref="Patches.Patch_MapGenUtility_GetNaturalTerrainAt"/>) because the ground rules
+    /// and the soil law place those.
     /// </summary>
     private static bool IsWetPatchMaker(TerrainPatchMaker maker)
     {

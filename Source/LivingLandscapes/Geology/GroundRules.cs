@@ -74,17 +74,6 @@ public class GroundRulesDef : Def
 {
     public List<GroundRule> rules = new List<GroundRule>();
 
-    /// <summary>
-    /// Rule stand-in (owner 2026-12-10: rich alluvial soil is at most 10% of any map): the cells the rules make rich soil
-    /// (<see cref="GroundCover.RichSoil"/>) are at most this share of the map; past it the thickest deposits keep it
-    /// (<see cref="GroundFields.CapRichSoil"/>). Stands in for a soil model in which only the thickest, longest-built floodplain
-    /// carries a mature fertile soil. 1: no cap.
-    /// </summary>
-    public float maxRichSoilShare = RichSoilCap.OwnerShare;
-
-    /// <summary>The field whose thickness ranks the rich soil cells for <see cref="maxRichSoilShare"/>.</summary>
-    public string richSoilRankField = "LL_Alluvium";
-
     public override IEnumerable<string> ConfigErrors()
     {
         foreach (string error in base.ConfigErrors())
@@ -93,10 +82,6 @@ public class GroundRulesDef : Def
             yield return "no ground rules";
         else if (rules[rules.Count - 1].conditions.Count > 0)
             yield return "the last ground rule should have no conditions (the default ground)";
-        if (!(maxRichSoilShare >= 0f && maxRichSoilShare <= 1f))
-            yield return $"maxRichSoilShare {maxRichSoilShare} must lie between 0 and 1 (the share of the map that may be rich soil)";
-        if (!rules.NullOrEmpty() && rules[rules.Count - 1].cover == GroundCover.RichSoil && maxRichSoilShare < 1f)
-            yield return "the last ground rule is rich soil, so the rich soil cap has no rule to move capped cells to";
     }
 }
 
@@ -156,20 +141,6 @@ public class GroundFields
         return result;
     }
 
-    /// <summary>
-    /// The rich soil cap (<see cref="GroundRulesDef.maxRichSoilShare"/>, <see cref="RichSoilCap"/>): when the cells classified as rich
-    /// soil are more than that share of <paramref name="cellCount"/>, the thickest of them by <see cref="GroundRulesDef.richSoilRankField"/>
-    /// keep it and the rest take the first later rule that matches and is not rich soil. Returns the number of cells moved.
-    /// </summary>
-    public int CapRichSoil(GroundRulesDef def, int[] rule, int cellCount)
-    {
-        var isRich = new bool[def.rules.Count];
-        for (int r = 0; r < isRich.Length; r++)
-            isRich[r] = def.rules[r].cover == GroundCover.RichSoil;
-        string field = def.richSoilRankField;
-        return RichSoilCap.Apply(rule, isRich, i => Value(field, i), cellCount, def.maxRichSoilShare, (r, i) => Matches(def.rules[r], i));
-    }
-
     private bool Matches(GroundRule rule, int cell)
     {
         foreach (FieldCondition condition in rule.conditions)
@@ -206,6 +177,7 @@ public static class GroundCovers
             case GroundCover.Gravel: return map.BiomeAt(cell).gravelTerrain ?? TerrainDefOf.Gravel;
             case GroundCover.Sand: return DryBeach(MapGenUtility.LakeshoreTerrainAt(cell, map));
             case GroundCover.RichSoil: return RichestSoil(map.BiomeAt(cell));
+            case GroundCover.Soil: return OrdinarySoil(map.BiomeAt(cell));
             case GroundCover.MarshySoil: return DefDatabase<TerrainDef>.GetNamedSilentFail("MarshyTerrain");
             case GroundCover.Playa: return DefDatabase<TerrainDef>.GetNamedSilentFail("DryLakeBed") ?? TerrainDefOf.Sand;
             default: return null;
@@ -215,12 +187,30 @@ public static class GroundCovers
     /// <summary>The biome's lake beach where it is dry ground (sand, gravel, ice); sand where the biome's beach is marsh or mud.</summary>
     private static TerrainDef DryBeach(TerrainDef beach) => beach != null && !IsWetGround(beach) ? beach : TerrainDefOf.Sand;
 
-    /// <summary>The biome's soil for its highest fertility (rich soil in most biomes).</summary>
+    /// <summary>The biome's own rich soil; the game's where its best soil is no more than ordinary (deserts). Null on ground nothing grows on (ice).</summary>
     private static TerrainDef RichestSoil(BiomeDef biome)
     {
         List<TerrainThreshold> soils = biome.terrainsByFertility;
-        return soils.NullOrEmpty() ? TerrainDefOf.SoilRich : soils[soils.Count - 1].terrain;
+        if (soils.NullOrEmpty())
+            return TerrainDefOf.SoilRich;
+        TerrainDef best = soils[soils.Count - 1].terrain;
+        return IsRichSoil(best) ? best : best.fertility > 0f ? TerrainDefOf.SoilRich : null;
     }
+
+    /// <summary>The biome's best soil that is not rich.</summary>
+    public static TerrainDef OrdinarySoil(BiomeDef biome)
+    {
+        List<TerrainThreshold> soils = biome.terrainsByFertility;
+        for (int i = (soils?.Count ?? 0) - 1; i >= 0; i--)
+        {
+            if (!IsRichSoil(soils[i].terrain))
+                return soils[i].terrain;
+        }
+        return TerrainDefOf.Soil;
+    }
+
+    /// <summary>Soil that grows crops faster than ordinary soil: only where the soil law says so (<see cref="RichSoil"/>).</summary>
+    public static bool IsRichSoil(TerrainDef terrain) => terrain != null && terrain.fertility > 1f;
 
     /// <summary>Water, marsh or mud: ground the geology places, so vanilla's noise must not.</summary>
     public static bool IsWetGround(TerrainDef terrain) =>

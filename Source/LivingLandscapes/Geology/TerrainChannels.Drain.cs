@@ -177,36 +177,6 @@ public static partial class TerrainChannels
         }
 
         /// <summary>
-        /// Takes the bends a course already has off the sinuosity its cells ask for. Sinuosity is the river's length over the straight
-        /// distance down its valley; the length is measured over points a few cells apart, so the steps between cells do not count.
-        /// </summary>
-        public void CountBends(float[] sinuosity, int sizeX)
-        {
-            const int Stride = 6;
-            var counted = new HashSet<int>();
-            foreach (IReadOnlyList<int> leg in Legs)
-            {
-                if (leg.Count < 2 * Stride)
-                    continue;
-                Vector2 At(int k) => new Vector2(leg[k] % sizeX, leg[k] / sizeX);
-                float length = 0f;
-                int last = 0;
-                for (int k = Stride; k < leg.Count; k += Stride)
-                {
-                    length += (At(k) - At(last)).magnitude;
-                    last = k;
-                }
-                length += (At(leg.Count - 1) - At(last)).magnitude;
-                float has = (float)Principles.ChannelPlanform.Sinuosity(length, (At(leg.Count - 1) - At(0)).magnitude);
-                foreach (int c in leg)
-                {
-                    if (counted.Add(c))
-                        sinuosity[c] = Mathf.Max(1f, sinuosity[c] / Mathf.Max(1f, has));
-                }
-            }
-        }
-
-        /// <summary>
         /// The river's bends: where a grown stem begins and ends on a leg, the leg runs along the grown course between them instead
         /// (the course is pinned at its ends and free between, issue #293). The binding follows the new line.
         /// </summary>
@@ -600,6 +570,11 @@ public static partial class TerrainChannels
         Outlets.Fill(filled, sizeX, sizeZ, baseLevel, p.fillGradient);
         // A filled hollow's surface falls toward its spill by distance, not along the course that crosses it: graded again.
         worldCourse?.Grade(filled, sizeX);
+        // Graded, a course can stand higher than the water beside it (the sea holds it up, RaiseToSea), and a river that has left its
+        // planned line and runs beside it would lie in a hollow with no way out: that water stands up to the course it drains to. The
+        // course itself falls to its end, so it is a way out here and keeps its level.
+        if (worldCourse != null)
+            GridMath.FillDepressions(filled, sizeX, sizeZ, i => Outlets.IsOutlet(baseLevel, i) || worldCourse.Receivers[i] >= 0, p.fillGradient, includeEdges: false);
         int[] receiver = GridMath.Receivers(filled, sizeX, sizeZ);
         for (int i = 0; i < receiver.Length; i++)
         {

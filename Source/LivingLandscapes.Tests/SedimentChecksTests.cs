@@ -510,6 +510,26 @@ public class SedimentChecksTests
         Assert.Equal(0, up.WorstClass);
     }
 
+    /// <summary>
+    /// What arrived is read as the load there less what the cell added. Where the cell adds a great deal the difference is only as exact
+    /// as the great number: that rounding is no loss, anything beyond it is.
+    /// </summary>
+    [Fact]
+    public void RoundingOfAGreatLoadIsNoLossButARealLossBesideItIs()
+    {
+        var river = new River(false, true);
+        int c = river.CarryingCell(), next = river.Receiver[c];
+        const float Great = 30000f;
+        float arrived = river.Grains.DropLoad[1][next] - river.Grains.Added[1][next];
+        river.Grains.Added[1][next] = Great;
+        river.Grains.DropLoad[1][next] = arrived + Great + 0.002f; // the next number up single precision can write
+        Assert.Equal(0, SedimentChecks.HandedOn(river.Grains).Breaks);
+        river.Grains.DropLoad[1][next] = arrived + Great - 0.02f;
+        SedimentCheck lost = SedimentChecks.HandedOn(river.Grains);
+        Assert.Equal(1, lost.Breaks);
+        Assert.Equal(next, lost.WorstCell);
+    }
+
     [Fact]
     public void LoadLostBetweenTwoCellsFailsConservation()
     {

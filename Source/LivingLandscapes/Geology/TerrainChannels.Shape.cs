@@ -9,14 +9,14 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// Stage 3, channel shape: what the water looks like where it runs. Width and depth from discharge (hydraulic geometry),
-/// the width nudged by the channel regimes the place matches and roughened by noise; flow directions; the valley floor
+/// the width set by the trees on the banks and roughened by noise; flow directions; the valley floor
 /// around each channel.
 /// </summary>
 public static partial class TerrainChannels
 {
     /// <summary>
-    /// Width and depth of each channel cell from its discharge; the width is nudged by noise and by the channel regimes
-    /// its data matches (Docs/WATER-AUDIT.md, step 4). Fields: Discharge (log10), Slope (water drop per cell over a few
+    /// Width and depth of each channel cell from its discharge; the width follows the trees on the banks and varies along
+    /// the course; the channel regimes its data matches set how ragged the banks are and how readily water divides. Fields: Discharge (log10), Slope (water drop per cell over a few
     /// cells), BankStrength (rock strength 0..1), Confinement (valley floor width over channel width). Returns the bank
     /// noise amplitude per cell and counts the dominant regime per cell for the log. The noise is the map's own, the same in every
     /// round: a river's width changes only with its water and its ground, so the widths the water was routed on hold (issue #403).
@@ -24,8 +24,8 @@ public static partial class TerrainChannels
     private static float[] Shape(List<int> cells, float[] natural, float[] filled, float[] rockStrength, int[] receiver, float[] discharge,
         float dischargeScale,
         Vector2[] direction, int sizeX, int sizeZ, WaterRegimeDef water, TerrainChannelSettings p, float[] width, float[] depth,
-        float[] spread, bool[] moving, float[] power, Dictionary<string, int> regimes, float[] sinuosity, float[] valley,
-        float[] seepCapacity, Perlin widthNoise)
+        float[] spread, bool[] moving, float[] power, Dictionary<string, int> regimes,
+        float[] seepCapacity, Perlin widthNoise, float widthUnderTrees, bool[] hardRock, float[] looseGround)
     {
         // Slope over a few cells downstream (single D8 steps across filled flats are nearly zero).
         var slope = new float[cells.Count];
@@ -55,33 +55,67 @@ public static partial class TerrainChannels
             fields["BankStrength"] = rockStrength != null ? rockStrength[c] : 0.5f;
             float floor = ValleyFloor(natural, filled[c], c, direction[c], baseWidth, sizeX, sizeZ, p);
             fields["Confinement"] = floor / baseWidth;
-            valley[c] = floor;
             ChannelNudges nudge = WaterRegimes.Nudges(fields, water, out ChannelRegimeDef dominant);
             string key = dominant?.defName ?? "none";
             regimes[key] = regimes.TryGetValue(key, out int count) ? count + 1 : 1;
 
-            // Moving where the water exceeds the seep (nudged like the width), decided without noise so a channel near
+            // Moving where the water exceeds the seep decided without noise so a channel near
             // its head does not flicker between running and seeping.
-            moving[c] = q * nudge.width * nudge.width > seep;
+            moving[c] = q > seep;
             // With the shared hydraulics, water that has just outrun the seep emerges as a stream as wide as the seep it came from
             // (continuity at the spring), so a headwater begins 2-3 cells wide instead of 1-2.
             float floorWidth = moving[c] ? Mathf.Max(p.minWidth, p.seepCapacityWidth) : p.minWidth;
-            width[c] = Mathf.Max(floorWidth, baseWidth * nudge.width
-                                             * (1f + p.widthNoise * nudge.widthNoise * (float)widthNoise.GetValue(x, 0.0, z)));
+            float carried = Mathf.Max(0f, q - seep);
+            float rockBanks = HardRockBanks(natural, filled[c], p.Geometry.Depth(carried), c, direction[c], baseWidth, hardRock, looseGround, sizeX, sizeZ);
+            float held = rockBanks <= 0f ? widthUnderTrees : (float)Principles.HydraulicGeometry.WidthBetweenBanks(widthUnderTrees,
+                Principles.HydraulicGeometry.WidthInHardRock(p.Geometry.RealWidthOfMapWidth(baseWidth)), rockBanks);
+            width[c] = Mathf.Max(floorWidth, baseWidth * held
+                                             * Mathf.Max(0f, 1f + p.widthVariation / WidthNoiseDeviation * (float)widthNoise.GetValue(x, 0.0, z)));
             // P3 depth: the real mean depth of the real river this channel is drawn from (issue #388, owner 2026-12-24), from the water
             // the channel carries (what the seep takes runs through the ground), spread over the width drawn above: narrower than that
             // water asks for is deeper, wider is shallower, in the real river's widths (issue #447, owner 2026-12-29).
-            float carried = Mathf.Max(0f, q - seep);
             depth[c] = Mathf.Max(p.minDepth, Principles.HydraulicGeometry.DepthAtWidthFloat(p.Geometry.Depth(carried),
                 p.Geometry.RealWidth(carried), p.Geometry.RealWidthOfMapWidth(width[c])));
             bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
             spread[c] = nudge.spread;
-            sinuosity[c] = nudge.sinuosity;
             // Stream power per unit width: the flow's capacity to carry sediment.
             power[c] = q * Mathf.Max(slope[k], 0f) / Mathf.Max(width[c], 1f);
         }
         return bankAmplitude;
     }
+
+    /// <summary>
+    /// Share of the two banks, from the bed to the water's level, that is hard rock, along a stretch as long as the river is wide.
+    /// A bank beyond the map is not counted.
+    /// </summary>
+    private static float HardRockBanks(float[] ground, float level, float depth, int c, Vector2 direction, float width, bool[] hardRock, float[] looseGround,
+        int sizeX, int sizeZ)
+    {
+        if (hardRock == null || looseGround == null || direction == Vector2.zero || depth <= 0f)
+            return 0f;
+        var across = new Vector2(-direction.y, direction.x);
+        var middle = new Vector2(c % sizeX + 0.5f, c / sizeX + 0.5f);
+        int along = Mathf.FloorToInt(width * 0.5f), counted = 0;
+        float rock = 0f;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int t = -along; t <= along; t++)
+            {
+                Vector2 v = middle + across * (side * (width * 0.5f + 1f)) + direction * t;
+                int x = Mathf.FloorToInt(v.x), z = Mathf.FloorToInt(v.y);
+                if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
+                    continue;
+                int i = z * sizeX + x;
+                counted++;
+                if (hardRock[i])
+                    rock += Principles.BankStress.RockShareFloat(depth, ground[i] - level, looseGround[i]);
+            }
+        }
+        return counted == 0 ? 0f : rock / counted;
+    }
+
+    /// <summary>Standard deviation of the width noise (two octaves of the game's Perlin noise), measured over ten maps (0.35 to 0.45).</summary>
+    private const float WidthNoiseDeviation = 0.41f;
 
     /// <summary>
     /// Width (cells) of the valley floor across a channel cell: ground no higher than the water surface plus

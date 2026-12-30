@@ -25,6 +25,10 @@ public class RiverPlan
 
     public bool WorldRiver;
 
+    /// <summary>The world map's river comes onto the map along this channel (<see cref="RiverEntryRules.WorldEntries"/>); false for a creek
+    /// from beyond the map's edge, also one that runs on into a river rising here.</summary>
+    public bool WorldEntry;
+
     /// <summary>Vanilla's width for a world river along this channel (0 for the map's own channels).</summary>
     public float VanillaWidth;
 }

@@ -7,8 +7,8 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// Meanders (Docs/RIVER-PLANFORM.md, issue #42; growth by bank scour and point bars, issue #293, replacing rule R10, issue #296).
-/// The sinuosity the river wants comes from the channel regimes (the <c>sinuosity</c> nudge: slope, discharge, bank strength and
-/// confinement decide where it is high); the bends grow toward it by <see cref="MeanderGrowth"/>.
+/// The bends grow for as long as the river has been moving (<see cref="MeanderGrowth"/>); how winding it gets follows from its age, its
+/// width and how easily its banks wear.
 /// </summary>
 public class MeanderSettings
 {
@@ -25,6 +25,12 @@ public class MeanderSettings
     /// River: 1.6e-7 to 4.4e-7 under forest, 3.9e-7 to 7.9e-7 in farmland (Micheli, Kirchner and Larsen 2004).
     /// </summary>
     public float floodplainErodibility = 3e-7f;
+
+    /// <summary>How easily the weakest and the hardest rock wear, against river sediment (<see cref="Principles.BankStress.RockWear"/>).</summary>
+    public float weakRockWear = 0.03f, hardRockWear = 0.001f;
+
+    /// <summary>How easily rock of a strength (0 to 1) wears, against river sediment.</summary>
+    public float RockWear(float strength) => (float)Principles.BankStress.RockWear(weakRockWear, hardRockWear, strength);
 
     /// <summary>The growth law's own settings (see <see cref="MeanderGrowth.Settings"/>).</summary>
     public MeanderGrowth.Settings growth = new MeanderGrowth.Settings();
@@ -50,14 +56,16 @@ public static class Meanders
     }
 
     /// <summary>
-    /// Grows the course of each wide enough channel stem by bank scour and point-bar deposition (<see cref="MeanderGrowth"/>) until it
-    /// has the sinuosity the regimes ask for, carved into <paramref name="height"/> and <paramref name="filled"/> (a trench along the
+    /// Grows the course of each wide enough channel stem by bank scour and point-bar deposition (<see cref="MeanderGrowth"/>) for as long
+    /// as the river has been moving (<paramref name="years"/>) or until its bends have settled, against the banks as they stand, carved into <paramref name="height"/> and <paramref name="filled"/> (a trench along the
     /// new line, down to the old course's water profile, so the next routing follows it and the water still never climbs). Returns the
     /// number of cells carved; <paramref name="cutoffs"/> the number of neck cutoffs (a bend that closed on itself and was cut off the course); <paramref name="grown"/>
-    /// each stem's new cells.
+    /// each stem's new cells. <paramref name="grownBefore"/>: cells of a world river's line, which grew its bends for the river's age
+    /// before there was ground; they stay where they are. <paramref name="soilDepth"/>: the soil (m) on the ground as it stands, worked out only when a stream bends.
     /// </summary>
-    public static int Apply(float[] height, float[] filled, List<int> cells, int[] receiver, int[] main, float[] width, float[] depth, float[] sinuosity,
-        float[] valley, float[] rockStrength, int sizeX, int sizeZ, MeanderSettings p, List<GrownStem> grown, out int cutoffs)
+    public static int Apply(float[] height, float[] filled, List<int> cells, int[] receiver, int[] main, float[] width, float[] depth, HashSet<int> grownBefore,
+        float[] rockStrength, int sizeX, int sizeZ, MeanderSettings p, ChannelGeometry geometry, float years, System.Func<float[]> soilDepth, List<GrownStem> grown,
+        out int cutoffs)
     {
         cutoffs = 0;
         int n = height.Length;
@@ -119,8 +127,9 @@ public static class Meanders
             float speed = (float)Principles.FlowResistance.Speed(d, slope, p.manningN);
             inflows[trunk].Add(new Inflow { Cell = last, Dx = dx / len, Dz = dz / len, Flux = w * w * speed });
         }
+        float[] soil = stems.Count > 0 ? soilDepth() : null;
         for (int k = 0; k < stems.Count; k++)
-            carved += CarveStem(stems[k], inflows[k], filled, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p, trench, ref cutoffs, grown);
+            carved += CarveStem(stems[k], inflows[k], height, filled, width, depth, grownBefore, rockStrength, sizeX, sizeZ, p, geometry, years, soil, trench, ref cutoffs, grown);
         for (int i = 0; i < n; i++)
         {
             if (trench[i] < float.MaxValue)
@@ -132,10 +141,12 @@ public static class Meanders
         return carved;
     }
 
-    private static int CarveStem(List<int> stem, List<Inflow> inflows, float[] filled, float[] width, float[] depth, float[] sinuosity, float[] valley, float[] rockStrength,
-        int sizeX, int sizeZ, MeanderSettings p, float[] trench, ref int cutoffs, List<GrownStem> grown)
+    private static int CarveStem(List<int> stem, List<Inflow> inflows, float[] height, float[] filled, float[] width, float[] depth, HashSet<int> grownBefore, float[] rockStrength,
+        int sizeX, int sizeZ, MeanderSettings p, ChannelGeometry geometry, float years, float[] soil, float[] trench, ref int cutoffs, List<GrownStem> grown)
     {
         int count = stem.Count;
+        if (stem.TrueForAll(grownBefore.Contains))
+            return 0;
         // The valley axis: the routed cells' centres, smoothed over a few cells.
         var q = new Vector2[count];
         for (int i = 0; i < count; i++)
@@ -181,7 +192,7 @@ public static class Meanders
         var inWidths = new float[count];
         for (int i = 1; i < count; i++)
             inWidths[i] = inWidths[i - 1] + (arc[i] - arc[i - 1]) / Mathf.Max(1f, width[stem[i]]);
-        float meanTarget = 0f;
+        float meanSpeed = 0f, meanWidth = 0f, meanMemory = 0f;
         for (int i = 0; i < count; i++)
         {
             int c = stem[i];
@@ -194,26 +205,20 @@ public static class Meanders
             float froude = (float)Principles.FlowResistance.Froude(speed, d);
             float memory = (float)Principles.ChannelPlanform.AdaptationLength(p.growth.BendSpacing(w), froude * froude,
                 p.growth.ScourFactor);
-            float strength = rockStrength != null ? Mathf.Clamp01(rockStrength[c]) : 0.5f;
-            // The measured valley floor is only the low ground the river has already made; a river cuts its own valley where the
-            // bank rock is weak. So the room is at least the half-amplitude of a meander of the sinuosity asked for (the existing
-            // planform law), scaled by how erodible the bank is: only hard rock holds the river to the floor measured today.
-            float target0 = Mathf.Max(sinuosity[c], 1f);
-            float amplitude = (float)Principles.ChannelPlanform.MeanderAmplitude(p.growth.BendSpacing(w), target0);
-            float room = Mathf.Max(Mathf.Max(0f, (valley[c] - w) * 0.5f - 1f), amplitude * (1f - strength));
             // The seed: smooth noise across the valley axis, a fraction of the width.
             float seed = p.seedWidths * w * (float)seedNoise.GetValue(inWidths[i], 0.0, 0.0);
             float toEnd = Mathf.Min(arc[i], length - arc[i]);
-            // Held at the ends, free beyond one memory length of the flow (a quarter of the stem where that is shorter): the water
-            // cannot change direction faster than it forgets the way it was going.
-            float ramp = Mathf.Max(Mathf.Min(memory, length * 0.25f), 4f);
-            float target = Mathf.Max(sinuosity[c], 1f);
-            meanTarget += target;
+            // Held at the ends, free beyond one memory length of the flow: the water cannot change direction faster than it forgets
+            // the way it was going, so a stretch too short for a bend stays as it is.
+            float free = grownBefore.Contains(c) ? 0f : Mathf.SmoothStep(0f, 1f, toEnd / Mathf.Max(memory, 4f));
+            meanSpeed += speed / count;
+            meanWidth += w / count;
+            meanMemory += Mathf.Max(memory, 1f) / count;
             start.Add(new MeanderGrowth.Node
             {
-                X = q[i].x + normal[i].x * seed, Z = q[i].y + normal[i].y * seed, Width = w, Speed = speed, Erodibility = 1f - strength,
-                Memory = Mathf.Max(memory, 1f), FroudeSquared = froude * froude, Free = Mathf.SmoothStep(0f, 1f, toEnd / ramp), Room = room, AxisX = q[i].x, AxisZ = q[i].y,
-                Index = i, Target = target,
+                X = q[i].x + normal[i].x * seed * free, Z = q[i].y + normal[i].y * seed * free, Width = w, Speed = speed, Erodibility = 1f,
+                Memory = Mathf.Max(memory, 1f), FroudeSquared = froude * froude, Free = free, Room = float.MaxValue, Depth = d, AxisX = q[i].x, AxisZ = q[i].y,
+                Index = i,
             });
         }
         // Confluences: momentum is conserved, so below a junction the water leaves along the sum of the inflows' momentum fluxes
@@ -251,11 +256,25 @@ public static class Meanders
                 start[i] = nd;
             }
         }
-        p.growth.MapSizeX = sizeX;
-        p.growth.MapSizeZ = sizeZ;
-        MeanderGrowth.Result grownLine = MeanderGrowth.Grow(start, p.growth);
-        Log.Message($"[LivingLandscapes] Meander growth: stem of {count} cells from ({start[0].X:F0},{start[0].Z:F0}) to ({start[count - 1].X:F0},{start[count - 1].Z:F0}), mean width {start[count / 2].Width:F1}, speed {start[count / 2].Speed:F2}, room {start[count / 2].Room:F1}, free {start[count / 2].Free:F2}, memory {start[count / 2].Memory:F0}, " +
-                    $"asks sinuosity {meanTarget / count:F2}: {grownLine.Steps} steps, reached {grownLine.Sinuosity:F2}{(grownLine.ReachedTarget ? "" : " (stopped)")}, {grownLine.Cutoffs.Count} cutoffs.");
+        MeanderGrowth.Settings growth = p.growth.Copy();
+        growth.MapSizeX = sizeX;
+        growth.MapSizeZ = sizeZ;
+        // The river's age in the times it could have moved by its own width, at the real river's speed and width; past the age at which
+        // bends have settled more time moves them about but makes the stream no more winding. The same as a world river's planned line.
+        float ageNow = (float)Principles.ChannelPlanform.AgeInWidths(p.floodplainErodibility, meanSpeed, years, geometry.RealWidthOfMapWidth(meanWidth));
+        growth.AgeInWidths = Mathf.Min(ageNow, (float)Principles.ChannelPlanform.SettledAgeInWidths(meanMemory, meanWidth));
+        if (growth.AgeInWidths <= 0f)
+            return 0;
+        // A stream that comes in over the map's edge is the same stream above it, bends and all; one that rises on the map has nothing above it.
+        int hx = stem[0] % sizeX, hz = stem[0] / sizeX;
+        growth.RiverGoesOnUpstream = hx == 0 || hz == 0 || hx == sizeX - 1 || hz == sizeZ - 1;
+        // The bank's height is what the ground stands above the stream's own water there.
+        int CellOf(float x, float z) => Mathf.Clamp(Mathf.FloorToInt(z), 0, sizeZ - 1) * sizeX + Mathf.Clamp(Mathf.FloorToInt(x), 0, sizeX - 1);
+        float BankHeight(MeanderGrowth.Node node, float x, float z) => height[CellOf(x, z)] - ProfileAt(node.Index);
+        MeanderGrowth.Result grownLine = MeanderGrowth.Grow(start, growth, bankHeight: BankHeight, rockWear: rockStrength == null ? null : (x, z) => p.RockWear(rockStrength[CellOf(x, z)]),
+            soil: (x, z) => soil[CellOf(x, z)]);
+        Log.Message($"[LivingLandscapes] Meander growth: stem of {count} cells from ({start[0].X:F0},{start[0].Z:F0}) to ({start[count - 1].X:F0},{start[count - 1].Z:F0}), mean width {start[count / 2].Width:F1}, speed {start[count / 2].Speed:F2}, free {start[count / 2].Free:F2}, memory {start[count / 2].Memory:F0}, " +
+                    $"age {grownLine.AgeInWidths:F0} of {growth.AgeInWidths:F0} widths ({(growth.RiverGoesOnUpstream ? "from beyond the map" : "rises here or at a junction")}): {grownLine.Steps} steps, sinuosity {grownLine.Sinuosity:F2}{(grownLine.ReachedAge ? "" : " (stopped)")}, {grownLine.Cutoffs.Count} cutoffs.");
         List<MeanderGrowth.Node> nodes = grownLine.Line;
         if (nodes.Count < 5 || (grownLine.Sinuosity < 1.02f && grownLine.Cutoffs.Count == 0))
             return 0;

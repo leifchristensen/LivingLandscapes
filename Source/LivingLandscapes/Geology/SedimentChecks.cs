@@ -26,11 +26,10 @@ public sealed class LaidBooks
     /// <summary>Per source cell, the kind of water that laid its deposit (<see cref="Running"/>, <see cref="StillWater"/>, <see cref="Seep"/>).</summary>
     public byte[] Kind;
 
-    /// <summary>Per source cell, the flood mud (fines) the floodplain took from it: part of <see cref="Laid"/> for the fines, laid beside the channel by the overbank law, not on its bed.</summary>
-    public float[] MudLaid;
+    /// <summary>Per source cell, what the floodplain took from its floods, by class: part of <see cref="Laid"/>, laid beside the channel by the overbank law, not on its bed.</summary>
+    public float[][] FloodLaid;
 
     private int source = -1, cls = -1;
-    private bool mud;
 
     internal void Start(int classes, int n)
     {
@@ -54,17 +53,27 @@ public sealed class LaidBooks
         Unplaced = new float[classes];
         UnplacedNoClass = 0f;
         Kind = new byte[n];
-        MudLaid = new float[n];
+        FloodLaid = Make();
         source = cls = -1;
     }
 
-    /// <summary>Everything booked from here on comes from source cell <paramref name="c"/>; until a class is named it is <paramref name="firstClass"/> (the flood mud: fines).</summary>
-    internal void From(int c, int firstClass)
+    /// <summary>Everything booked from here on comes from source cell <paramref name="c"/>; the class is named by what is booked first (<see cref="Flooded"/>, <see cref="Arrives"/>).</summary>
+    internal void From(int c)
     {
         source = c;
-        cls = firstClass;
-        mud = true;
+        cls = -1;
     }
+
+    /// <summary>The part of what floods took over the bank at the source cell that came down on the plains.</summary>
+    internal void Flooded(int k, float units)
+    {
+        cls = k;
+        Laid[k][source] += units;
+        FloodLaid[k][source] += units;
+    }
+
+    /// <summary>What a sheet of flood water laid on a cell of ground; the river cells it came from book their part (<see cref="Flooded"/>).</summary>
+    internal void OnGround(int k, int cell, float units) => OnBed[k][cell] += units;
 
     internal void Offer(int k, float units, bool due)
     {
@@ -76,7 +85,6 @@ public sealed class LaidBooks
     internal void Arrives(int k, float carried, float due, byte kind)
     {
         cls = k;
-        mud = false;
         Carried[k][source] = carried;
         Due[k][source] += due;
         Kind[source] = kind;
@@ -88,18 +96,15 @@ public sealed class LaidBooks
             return;
         Laid[cls][source] += units;
         OnBed[cls][cell] += units;
-        if (mud)
-            MudLaid[source] += units;
     }
 
     internal void Leaves(int k, float units) => Out[k][source] += units;
 
-    /// <summary>The source cell, class and flood-mud mark the books stood at (<see cref="EntersStill"/>, <see cref="Back"/>).</summary>
+    /// <summary>The source cell and class the books stood at (<see cref="EntersStill"/>, <see cref="Back"/>).</summary>
     internal readonly struct Source
     {
         public readonly int Cell, Class;
-        public readonly bool Mud;
-        public Source(int cell, int cls, bool mud) { Cell = cell; Class = cls; Mud = mud; }
+        public Source(int cell, int cls) { Cell = cell; Class = cls; }
     }
 
     /// <summary>
@@ -109,10 +114,9 @@ public sealed class LaidBooks
     /// </summary>
     internal Source EntersStill(int cell, int k, float units)
     {
-        var from = new Source(source, cls, mud);
+        var from = new Source(source, cls);
         source = cell;
         cls = k;
-        mud = false;
         Carried[k][cell] += units;
         Due[k][cell] += units;
         Kind[cell] = StillWater;
@@ -127,10 +131,9 @@ public sealed class LaidBooks
     /// </summary>
     internal Source TakesFromWalk(int cell, int k, float units)
     {
-        var from = new Source(source, cls, mud);
+        var from = new Source(source, cls);
         source = cell;
         cls = k;
-        mud = false;
         Offered[k][cell] += units;
         Due[k][cell] += units;
         Kind[cell] = StillWater;
@@ -142,7 +145,6 @@ public sealed class LaidBooks
     {
         source = from.Cell;
         cls = from.Class;
-        mud = from.Mud;
     }
 
     internal void Ends(float[] end, int k, float units) => end[k] += units;
@@ -206,8 +208,8 @@ public sealed class SedimentCheck
 /// 3. Selective deposition: the load left in the water after the bed has taken its share is never coarser than the load that
 ///    reached the cell. A coarser class is harder to move and falls faster, so a larger share of it stays on the bed; the load
 ///    can only fine until new sediment joins. This is the law behind "finer downstream", with no fixed limit and no assumption
-///    about the flow. Flood mud is counted with the load left in the water: a flood takes fines only, by its own law (overbank
-///    settling), onto the floodplain and not the bed.
+///    about the flow. What floods take is counted with the load left in the water: only grains held in suspension leave, by their
+///    own law (overbank settling), onto the floodplain and not the bed.
 /// The only allowance is <see cref="RoundingGuard"/> for single-precision sums. Game-free, so unit tests can run them.
 /// </summary>
 public static class SedimentChecks
@@ -220,6 +222,14 @@ public static class SedimentChecks
     /// and 6e-5 units on loads under 0.03 units (f7, c4; 2026-12-22). 1e-4 units is 1.6 mm of ground on one cell at the default kappa.
     /// </summary>
     public static float RoundingGuard(float amount) => 1e-4f * Math.Abs(amount) + 1e-4f;
+
+    /// <summary>
+    /// What a difference of two sums as large as <paramref name="sum"/> can be off by, however small the difference itself is: a
+    /// single-precision number is right to 2^-24 of itself, and the walk rounds such a sum up to four times (the load, what the cell
+    /// adds, what its bed gives in exchange, and the sum of the last two). Not a tolerance: it is
+    /// how finely the number itself can be written (owner 2026-12-30).
+    /// </summary>
+    public static float DifferenceRounding(float sum) => 4f / (1 << 24) * Math.Abs(sum);
 
     /// <summary>
     /// Check 1 on the walk, per cell: with in = arrived + added (<see cref="GrainLoads.DropLoad"/>) and out = settled + flooded +
@@ -241,7 +251,7 @@ public static class SedimentChecks
             for (int i = 0; i < k; i++)
             {
                 double into = g.DropLoad[i][c];
-                double outOf = g.Deposit[i][c] + g.Onward[i][c] + g.OnwardSecond[i][c] + (i == fines && g.Overbank != null ? g.Overbank[c] : 0f);
+                double outOf = g.Deposit[i][c] + g.Onward[i][c] + g.OnwardSecond[i][c] + (g.Overbank != null ? g.Overbank[i][c] : 0f);
                 byClass[i] += outOf - into;
                 cumIn += into;
                 cumOut += outOf;
@@ -308,7 +318,7 @@ public static class SedimentChecks
                 float arrived = g.Walked[c] ? g.DropLoad[i][c] - g.Added[i][c] : b != null ? b.Offered[i][c] : 0f;
                 float gap = handed[i][c] - arrived;
                 lost[i] += gap;
-                if (Math.Abs(gap) > RoundingGuard(Math.Max(handed[i][c], arrived)))
+                if (Math.Abs(gap) > RoundingGuard(Math.Max(handed[i][c], arrived)) + (g.Walked[c] ? DifferenceRounding(g.DropLoad[i][c]) : 0f))
                 {
                     broke = true;
                     result.Break(Math.Abs(gap), c, i);
@@ -429,7 +439,7 @@ public static class SedimentChecks
     /// <summary>
     /// Check 2 on the laying step: from a running-water cell the ground takes no more of a class than the drop law gives for the
     /// walk's load there plus the load carried to it (and never less is allowed than the walk's own drop, which check 2 on the walk
-    /// covers), plus the flood's mud for the fines; a seep lays nothing. Still water lays all it is given (the jet and the
+    /// covers), plus what its floods laid beside it; a seep lays nothing. Still water lays all it is given (the jet and the
     /// still-water fill), so it is not measured here. <c>ByClass</c>: units laid beyond the law.
     /// </summary>
     public static SedimentCheck LaysWhereFlowAllows(GrainLoads g, LaidBooks b)
@@ -457,8 +467,8 @@ public static class SedimentChecks
             bool broke = false;
             for (int i = 0; i < k; i++)
             {
-                // The flood's mud is laid by the overbank law whatever the cell's own water does, so it is allowed on both kinds.
-                float allowed = (kind == LaidBooks.Seep ? 0f : Math.Max(drop[i], g.Deposit[i][c])) + (i == fines ? b.MudLaid[c] : 0f);
+                // What floods carry is laid by the overbank law whatever the cell's own water does, so it is allowed on both kinds.
+                float allowed = (kind == LaidBooks.Seep ? 0f : Math.Max(drop[i], g.Deposit[i][c])) + b.FloodLaid[i][c];
                 float over = b.Laid[i][c] - allowed;
                 if (over > RoundingGuard(kind == LaidBooks.Seep ? b.Laid[i][c] : load[i]))
                 {
@@ -506,8 +516,8 @@ public static class SedimentChecks
     /// Check 3: the load left after the bed has taken its share is never coarser than the load that reached the cell. For every
     /// size below the finest, the share of the classes that coarse or coarser in the load left is no larger than their share in the
     /// load that arrived (plus what the cell added). On the walk alone (<paramref name="b"/> null): in =
-    /// <see cref="GrainLoads.DropLoad"/>, left = handed on + the flood's mud. With the laying step: in also counts the load carried to
-    /// the cell for want of room upstream, and left what went on again (<see cref="LaidBooks.Out"/>) and the mud the floodplain
+    /// <see cref="GrainLoads.DropLoad"/>, left = handed on + what floods took. With the laying step: in also counts the load carried to
+    /// the cell for want of room upstream, and left what went on again (<see cref="LaidBooks.Out"/>) and what the floodplain
     /// took, so it is the water's whole load less what the laying step put on the bed. <c>Worst</c> is the
     /// largest rise as a share of the load that reached the cell; <c>ByClass</c> the units of each size (that class and coarser)
     /// carried on beyond their share.
@@ -527,10 +537,9 @@ public static class SedimentChecks
             {
                 into[i] = (walked ? g.DropLoad[i][c] : b.Offered[i][c]) + (b != null ? b.Carried[i][c] : 0f);
                 on[i] = (walked ? g.Onward[i][c] + g.OnwardSecond[i][c] : 0f) + (b != null ? b.Out[i][c] : 0f);
-                // The flood's mud left the channel with the water, by the overbank law: with the books of the laying step, the part
+                // What floods took left the channel with the water, by the overbank law: with the books of the laying step, the part
                 // the floodplain took (what it refused is in Out already); on the walk alone, all of it.
-                if (i == fines)
-                    on[i] += b != null ? b.MudLaid[c] : walked && g.Overbank != null ? g.Overbank[c] : 0f;
+                on[i] += b != null ? b.FloodLaid[i][c] : walked && g.Overbank != null ? g.Overbank[i][c] : 0f;
                 inTotal += into[i];
                 onTotal += on[i];
             }

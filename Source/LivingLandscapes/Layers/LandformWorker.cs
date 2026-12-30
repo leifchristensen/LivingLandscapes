@@ -51,7 +51,8 @@ public class LandformWorker : EnvironmentLayerWorker
                 lakeShare: Geology.WaterBalance.LakeShare(map, out _),
                 sand: Coastline.BeachCells(map),
                 edgeOpen: LandscapeGenerator.MapEdgeOpen, upstreamEdge: LandscapeGenerator.MapEdgeUpstream, worldCourses: LandscapeGenerator.WorldCourses,
-                mouth: world.Mouth, coast: generation.coast, hilliness: world.Hilliness);
+                mouth: world.Mouth, coast: generation.coast, hilliness: world.Hilliness, treeCover: TreeCover(map.Biome),
+                hardRock: System.Array.ConvertAll(rock, r => RockProperties.Of(r).narrowsRivers));
             GenerationTimes.ChannelsMs = GenerationTimes.Since(channelsStart);
             var environment = map.GetComponent<MapComponent_Environment>();
             if (environment != null)
@@ -93,4 +94,8 @@ public class LandformWorker : EnvironmentLayerWorker
             inferred[i] = tileElevation + (inferred[i] - inference.rockThreshold * 0.5f) * metresPerUnit;
         return inferred;
     }
+
+    /// <summary>Share of the ground under tree crowns in a biome: its trees per cell and the typical crown (the one the shade uses).</summary>
+    private static float TreeCover(RimWorld.BiomeDef biome) => biome == null ? float.NaN
+        : (float)Principles.LightTransmission.CrownCover(biome.TreeDensity, Flora.ShadeRadiusRules.CanopyDefault);
 }

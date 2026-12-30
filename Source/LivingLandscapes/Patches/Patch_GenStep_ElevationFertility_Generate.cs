@@ -27,6 +27,8 @@ public static class Patch_GenStep_ElevationFertility_Generate
                 return;
             environment.ComputeLayers(GenerationStage.Elevation);
             StrataRockNoise.Apply(map, environment.PlannedRock);
+            DevTools.LayerImageExporter.ExportRock(environment.PlannedRock);
+            ThingDef[] rock = environment.PlannedRock;
             environment.PlannedRock = null;
             if (!environment.TryGetGrid(EnvironmentLayerDefOf.LL_SoilDepth, out EnvironmentGrid soil)
                 || !environment.TryGetGrid(EnvironmentLayerDefOf.LL_Landform, out EnvironmentGrid landform))
@@ -61,6 +63,7 @@ public static class Patch_GenStep_ElevationFertility_Generate
                     Layer(EnvironmentLayerDefOf.LL_HeightAboveDrainage), generation.cellSize, ground, map.Size.x, map.Size.z);
                 GroundWriter.Write(map, wetness, soil.ToArray(), ground, throughflow, Layer(EnvironmentLayerDefOf.LL_SurfaceWater));
             }
+            GroundWriter.PlaceRichSoil(map, cover, environment, rock, generation.terrainChannels.sediment.grains, ground.richSoil);
         }
         catch (Exception e)
         {
