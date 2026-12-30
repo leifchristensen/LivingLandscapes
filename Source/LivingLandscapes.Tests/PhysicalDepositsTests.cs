@@ -8,7 +8,7 @@ namespace LivingLandscapes.Tests;
 
 /// <summary>
 /// Layer 14 (owner decisions 2026-12-10): deposits in real units. Guards the new shared laws (threshold of motion, bed stress, the
-/// grain-size Shields number, flood stage and reach, the unit conversion), how the sediment model uses them, and the rich soil cap.
+/// grain-size Shields number, flood stage and reach, the unit conversion) and how the sediment model uses them.
 /// </summary>
 public class PhysicalDepositsTests
 {
@@ -303,37 +303,5 @@ public class PhysicalDepositsTests
                 $"the contrast (sand {sand}): with the threshold off the same flow must take up gravel, got {withoutThreshold.Supplied[0]}");
             Assert.True(withThreshold.Supplied[1] > 0f, $"sand still moves at this stress (sand bed {sand})");
         }
-    }
-
-    // ---- Rich soil cap ----
-
-    [Fact]
-    public void RichSoilCap_KeepsTheThickestDeposits_AndMovesTheRestToTheNextRule()
-    {
-        // Rules: 0 alluvial soil (rich), 1 wash (holds where wet), 2 default soil.
-        bool[] isRich = { true, false, false };
-        const int n = 100;
-        var alluvium = new float[n];
-        var rule = new int[n];
-        for (int i = 0; i < n; i++)
-            rule[i] = 2;
-        for (int i = 0; i < 30; i++)
-        {
-            alluvium[i] = 0.3f + 0.01f * i; // 30 rich soil cells: the thickest are 20..29
-            rule[i] = 0;
-        }
-        bool Matches(int r, int i) => r == 2 || (r == 1 && i == 0) || (r == 0 && alluvium[i] >= 0.25f);
-        int moved = RichSoilCap.Apply(rule, isRich, i => alluvium[i], n, 0.1f, Matches);
-        Assert.Equal(20, moved);
-        for (int i = 0; i < 20; i++)
-            Assert.Equal(i == 0 ? 1 : 2, rule[i]); // cell 0 matches the wash rule, the others fall to the default
-        for (int i = 20; i < 30; i++)
-            Assert.Equal(0, rule[i]);
-        int rich = 0;
-        foreach (int r in rule)
-            rich += r == 0 ? 1 : 0;
-        Assert.Equal(10, rich); // exactly the owner's tenth of the map
-        // Under the cap nothing moves.
-        Assert.Equal(0, RichSoilCap.Apply(rule, isRich, i => alluvium[i], n, 0.5f, Matches));
     }
 }

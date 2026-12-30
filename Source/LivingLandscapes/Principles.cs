@@ -2503,6 +2503,69 @@ internal static class KnickpointAndPlunge
 // =====================================================================================================================
 
 /// <summary>
+/// What makes soil fertile (issue 447; owner 2026-12-30). Organic matter settles where decay takes what plants supply (Jenny 1941;
+/// Olson 1963); warmth, water and air set the pace of decay (RothC, Coleman and Jenkinson 1996; CENTURY, Parton and others 1987); fine
+/// grains protect it (Hassink 1997). No single published law joins them: the joining is this mod's own.
+/// </summary>
+internal static class SoilFertility
+{
+    /// <summary>Yearly plant growth (g dry matter / m2) from climate, the scarcer of warmth and rain (Miami model, Lieth 1975).</summary>
+    /// <param name="temperature">T: mean yearly temperature (degrees C).</param>
+    /// <param name="rainfall">P: yearly rain (mm).</param>
+    public static double PlantGrowth(double temperature, double rainfall) =>
+        Math.Min(3000 / (1 + Math.Exp(1.315 - 0.119 * temperature)), 3000 * (1 - Math.Exp(-0.000664 * rainfall)));
+
+    /// <summary>Carbon the plants give the soil in a year (t / ha): 0.47 of their dry matter is carbon (IPCC 2006).</summary>
+    public static double CarbonInput(double plantGrowth) => 0.47 * plantGrowth / 100;
+
+    /// <summary>
+    /// Pace of decay against a standard field: warmth x water x air x cover. Warmth 47.91 / (1 + e^(106.06 / (T + 18.27))) and 0.6 for
+    /// ground under plants are RothC's; water 1 / (1 + 30 e^(-8.5 AI)) and the slowing to 0.3 without air are CENTURY's. That
+    /// groundwater wets the soil and shuts out the air in proportion to its closeness is this mod's own step.
+    /// </summary>
+    /// <param name="temperature">T: mean yearly temperature (degrees C).</param>
+    /// <param name="aridityIndex">AI: yearly rain over potential evaporation.</param>
+    /// <param name="wetness">Closeness of the groundwater, 0..1.</param>
+    public static double DecayFactor(double temperature, double aridityIndex, double wetness)
+    {
+        double w = PrincipleMath.Clamp01(wetness);
+        double warmth = temperature <= -18.27 ? 0 : 47.91 / (1 + Math.Exp(106.06 / (temperature + 18.27)));
+        double water = Math.Max(1 / (1 + 30 * Math.Exp(-8.5 * aridityIndex)), w);
+        return 0.6 * warmth * water * (1 - 0.7 * w);
+    }
+
+    /// <summary>
+    /// Organic carbon (% of the top 23 cm) where decay takes what comes in: RothC's stores, each its inflow over its own rate of decay
+    /// (10, 0.3, 0.66 and 0.02 a year), summed, in soil of 1.3 t / m3. Clay keeps more of what decays.
+    /// </summary>
+    /// <param name="carbonInput">Carbon in (t / ha a year).</param>
+    /// <param name="decayFactor">Pace of decay, from <see cref="DecayFactor"/>.</param>
+    /// <param name="clayPercent">Clay (% of the grains).</param>
+    /// <param name="easilyRottedShare">Share of the plant matter that rots easily (0.2 wood, 0.4 grass).</param>
+    public static double SettledCarbon(double carbonInput, double decayFactor, double clayPercent, double easilyRottedShare)
+    {
+        double breathedPerKept = 1.67 * (1.85 + 1.60 * Math.Exp(-0.0786 * clayPercent));
+        double years = easilyRottedShare / 10 + (1 - easilyRottedShare) / 0.3 + (0.46 / 0.66 + 0.54 / 0.02) / breathedPerKept;
+        return carbonInput / Math.Max(decayFactor, 1e-9) * years / (23 * 1.3);
+    }
+
+    /// <summary>
+    /// Most organic carbon (% of the soil) its fine grains hold: (4.09 + 0.37 F) g / kg on grains under 0.02 mm (Hassink 1997), which is
+    /// 0.85 of the whole; F = 0.3171 S^1.1647 of silt and clay together (Wenzel and others 2022). 2% takes S = 57%.
+    /// </summary>
+    /// <param name="siltAndClayPercent">S: silt and clay (% of the grains).</param>
+    public static double CarbonHeldByFines(double siltAndClayPercent) =>
+        (4.09 + 0.37 * 0.3171 * Math.Pow(Math.Max(siltAndClayPercent, 0), 1.1647)) / 0.85 / 10;
+
+    /// <summary>
+    /// Share of the water plants could use that they get: rain meets B of the demand (<see cref="WaterBalance.DemandMetByRain"/>) and
+    /// groundwater, by its closeness, that share of the rest: 1 - (1 - B)(1 - wetness).
+    /// </summary>
+    public static double WaterMet(double aridityIndex, double wetness) =>
+        1 - (1 - WaterBalance.DemandMetByRain(aridityIndex)) * (1 - PrincipleMath.Clamp01(wetness));
+}
+
+/// <summary>
 /// Site water balance (P25; Budyko 1974, UNEP 1997). Whether ground is wet or dry depends on the balance between the rain that
 /// falls and the water the sun could evaporate (potential evapotranspiration, PET), the aridity index AI = P / PET. Rain that
 /// does not soak in runs off and feeds rivers and lakes; a lake grows until its evaporation matches what flows in. The same
@@ -2510,6 +2573,15 @@ internal static class KnickpointAndPlunge
 /// </summary>
 internal static class WaterBalance
 {
+    /// <summary>
+    /// Share of the evaporative demand the rain can meet over the years (Fu's 1981 form of Budyko's curve): B = 1 + AI - (1 + AI^w)^(1/w).
+    /// Nearly AI on dry land, where all rain evaporates; toward 1 on wet land, where the demand is the limit.
+    /// </summary>
+    /// <param name="aridityIndex">AI: yearly rain over potential evaporation.</param>
+    /// <param name="w">Fu's parameter (2.6).</param>
+    public static double DemandMetByRain(double aridityIndex, double w = 2.6) =>
+        1 + aridityIndex - Math.Pow(1 + Math.Pow(Math.Max(aridityIndex, 0), w), 1 / w);
+
     /// <summary>
     /// Open-water evaporation: max(floor, base + perKelvin T) mm per year, a linear stand-in for Thornthwaite and Penman.
     /// </summary>

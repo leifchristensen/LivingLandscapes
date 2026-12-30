@@ -237,6 +237,17 @@ public static class LayerImageExporter
         File.WriteAllBytes(path, bytes);
     }
 
+    /// <summary>Test runs with "-ll-export-raw": the rock type under each cell (Rock.f32), as places in the list of names in Rock.txt.</summary>
+    internal static void ExportRock(ThingDef[] rock)
+    {
+        if (rock == null || !GenCommandLine.CommandLineArgPassed("ll-export-raw"))
+            return;
+        List<ThingDef> types = rock.Distinct().ToList();
+        Directory.CreateDirectory(Folder);
+        ExportRaw(rock.Select(r => (float)types.IndexOf(r)).ToArray(), Path.Combine(Folder, "Rock.f32"));
+        File.WriteAllLines(Path.Combine(Folder, "Rock.txt"), types.Select(r => r?.defName ?? "none"));
+    }
+
     private static OverlayProperties GreyRamp(float min, float max) => new OverlayProperties
     {
         colors = new System.Collections.Generic.List<ColorStop>

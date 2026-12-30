@@ -14,6 +14,12 @@ public class RockProperties : DefModExtension
     /// <summary>How easily water dissolves it, 0..1; reserved for cave routing.</summary>
     public float solubility;
 
+    /// <summary>
+    /// Silt and clay in the soil that forms on it, as a share of the grains (owner 2026-12-30; judged from the USDA's soil series, a
+    /// middle of a wide range). Unknown rocks: 0.5, too coarse for rich soil (<see cref="RichSoil"/>).
+    /// </summary>
+    public float siltAndClay = 0.5f;
+
     private static readonly RockProperties Default = new RockProperties();
 
     public static RockProperties Of(ThingDef rock) => rock?.GetModExtension<RockProperties>() ?? Default;

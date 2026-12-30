@@ -221,8 +221,6 @@ public static class VanillaTerrainWriter
     {
         int sizeX = map.Size.x, sizeZ = map.Size.z, n = soilDepth.Length;
         int[] rule = fields.Classify(rules, n);
-        // Rich alluvial soil at most maxRichSoilShare of the map (owner 2026-12-10), the thickest deposits keeping it.
-        int richMoved = fields.CapRichSoil(rules, rule, n);
         var values = new float[n];
         cover = new GroundCover[n];
         var perRule = new int[rules.rules.Count];
@@ -285,7 +283,7 @@ public static class VanillaTerrainWriter
         }
         Log.Message($"[LivingLandscapes] Geological terrain written for {map}: {string.Join(", ", shares)}; stages of {stageHeight:F1} m, " +
                     $"{bands} cliff cells in {scarps} scarps, {knobs} cells of rock knobs; {sizeable} walkable areas " +
-                    $"(largest holds {Percent(largest, Mathf.Max(1, walkable))} of walkable ground); rich soil cap {rules.maxRichSoilShare:P0} moved {richMoved} cells.");
+                    $"(largest holds {Percent(largest, Mathf.Max(1, walkable))} of walkable ground).");
         return plan;
     }
 

@@ -9,7 +9,8 @@ namespace LivingLandscapes.Patches;
 /// <summary>
 /// With geological terrain on, water, marsh and mud come from the ground rules (planned ground cover), not from the
 /// biome's patch-maker noise: planned cover replaces vanilla's choice, and wet ground vanilla's noise would put
-/// elsewhere becomes the dry ground it would otherwise have chosen. Cells under natural rock keep vanilla's choice.
+/// elsewhere becomes the dry ground it would otherwise have chosen. Rich soil likewise lies only where the soil law puts it
+/// (<see cref="RichSoil"/>); vanilla's becomes ordinary soil. Cells under natural rock keep vanilla's choice.
 /// </summary>
 [HarmonyPatch(typeof(MapGenUtility), nameof(MapGenUtility.GetNaturalTerrainAt))]
 public static class Patch_MapGenUtility_GetNaturalTerrainAt
@@ -25,7 +26,7 @@ public static class Patch_MapGenUtility_GetNaturalTerrainAt
         GroundCover planned = cover[map.cellIndices.CellToIndex(cell)];
         if (planned != GroundCover.None)
             __result = GroundCovers.TerrainFor(planned, cell, map) ?? __result;
-        else if (GroundCovers.IsWetGround(__result))
+        else if (GroundCovers.IsWetGround(__result) || GroundCovers.IsRichSoil(__result))
             __result = DryTerrainAt(cell, map);
     }
 
@@ -38,6 +39,7 @@ public static class Patch_MapGenUtility_GetNaturalTerrainAt
             return GenStep_RocksFromGrid.RockDefAt(cell).building.naturalTerrain;
         if (elevation > 0.55f && !biome.noGravel)
             return biome.gravelTerrain ?? TerrainDefOf.Gravel;
-        return TerrainThreshold.TerrainAtValue(biome.terrainsByFertility, MapGenerator.Fertility[cell]) ?? TerrainDefOf.Soil;
+        TerrainDef soil = TerrainThreshold.TerrainAtValue(biome.terrainsByFertility, MapGenerator.Fertility[cell]) ?? TerrainDefOf.Soil;
+        return GroundCovers.IsRichSoil(soil) ? GroundCovers.OrdinarySoil(biome) : soil;
     }
 }

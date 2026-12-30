@@ -75,13 +75,15 @@ public class GroundAlluviumRulesTests
         Assert.True(Bound(Rule("marsh"), "LL_Wetness", "min") > Bound(Rule("marshy soil"), "LL_Wetness", "min"), "a marsh is wetter than marshy soil");
     }
 
-    /// <summary>The rich soil cap is the owner's 10% of the map (2026-12-10).</summary>
+    /// <summary>
+    /// No share of the map is filled with rich soil or held back from it (owner 2026-12-30): the ground rules give a river's fine
+    /// deposit ordinary soil, and the soil law alone (<see cref="RichSoil"/>) makes ground rich.
+    /// </summary>
     [Fact]
-    public void RichSoil_IsCappedAtATenthOfTheMap()
+    public void RichSoil_IsLeftToTheSoilLaw()
     {
-        XElement def = XDocument.Load(RepoFile(Path.Combine("1.7", "Defs", "GroundRules", "GroundRules.xml"))).Descendants("maxRichSoilShare").Single();
-        Assert.Equal(0.1f, float.Parse(def.Value, CultureInfo.InvariantCulture), 4);
-        Assert.Equal(0.1f, RichSoilCap.OwnerShare, 4);
+        Assert.Equal("Soil", (string)Rule("alluvial soil").Element("cover"));
+        Assert.DoesNotContain(Rules(), r => (string)r.Element("cover") == "RichSoil");
     }
 
     /// <summary>Bare rock and outcrop give way where a deposit lies on the rock, at exactly the line the alluvium classes start.</summary>

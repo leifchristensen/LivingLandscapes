@@ -18,7 +18,7 @@ public enum GroundCover
     /// <summary>The biome's lake beach sand (sandy banks and levees).</summary>
     Sand,
 
-    /// <summary>The biome's most fertile soil (fine alluvium of floodplains).</summary>
+    /// <summary>The biome's rich soil, where the soil law finds it (<see cref="Geology.RichSoil"/>).</summary>
     RichSoil,
 
     /// <summary>Marshy soil: damp ground between a marsh and dry soil, where the water table lies just below the surface.</summary>
@@ -26,4 +26,7 @@ public enum GroundCover
 
     /// <summary>A playa: the dry, barren floor of a desert hollow that only floods after rare storms (dry lake bed; sand without Odyssey).</summary>
     Playa,
+
+    /// <summary>The biome's best ordinary soil: fine ground a river laid; the soil law may make it rich (<see cref="Geology.RichSoil"/>).</summary>
+    Soil,
 }

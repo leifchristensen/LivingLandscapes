@@ -65,7 +65,7 @@
     <Compile Include="..\LivingLandscapes\Geology\WadingField.cs" Link="Linked\WadingField.cs" />
     <Compile Include="..\LivingLandscapes\Geology\SedimentChecks.cs" Link="Linked\SedimentChecks.cs" />
     <Compile Include="..\LivingLandscapes\Geology\DepositLedger.cs" Link="Linked\DepositLedger.cs" />
-    <Compile Include="..\LivingLandscapes\Geology\RichSoilCap.cs" Link="Linked\RichSoilCap.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\RichSoil.cs" Link="Linked\RichSoil.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ErosionDeposit.cs" Link="Linked\ErosionDeposit.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ErosionStep.cs" Link="Linked\ErosionStep.cs" />
     <Compile Include="..\LivingLandscapes\Geology\LooseGround.cs" Link="Linked\LooseGround.cs" />

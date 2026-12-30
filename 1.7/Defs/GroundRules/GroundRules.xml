@@ -12,8 +12,6 @@
   <LivingLandscapes.Geology.GroundRulesDef>
     <defName>LL_GroundRules</defName>
     <label>ground rules</label>
-    <!-- Rule stand-in, owner 2026-12-10: rich alluvial soil is at most 10% of any map; past it the thickest deposits keep it. -->
-    <maxRichSoilShare>0.1</maxRichSoilShare>
     <rules>
       <!-- Deep water (issue 389): one rule for all water. Wading is the larger of depth / depth limit and depth x speed / flow
            limit, so it reaches 1 where the water is too deep or too strong to wade. Still water (speed 0) is deep by its
@@ -160,15 +158,14 @@
            are a stand-in for Folk's (1954) classes projected onto that one index, exact only for two-class mixes: gravel
            where gravel is about 30% of a gravel-sand mix (index 0.53; 30% gives 0.534), sand where sand is at least half of
            a sand-mud mix (index 0.285). With all three classes present one index cannot tell them apart (half gravel and
-           half fines gives 0.475 and is drawn as sandy bank, where Folk would say muddy gravel). Finer is mud: fertile
+           half fines gives 0.475 and is drawn as sandy bank, where Folk would say muddy gravel). Finer is mud:
            alluvial soil.
            No distance from the water (owner 2026-12-10, bank deposits from principles, not distance rules): where gravel and
            sand lie follows from where the water can carry them (threshold of motion, settling lengths, flood stage and reach
            from each channel's own depth and width). The former limits (gravel under 3 cells, sand under 8) are removed.
            Thickness line and rounding: the layer is stored in 16-bit steps over the map's own range, so a deposit of
            exactly 0.25 m can read back a hair below the line and fall to the rule below.
-           Rich soil cap (rule stand-in, owner 2026-12-10: rich alluvial soil is at most 10% of any map): GroundRulesDef
-           maxRichSoilShare below keeps the thickest alluvial-soil cells up to that share; the rest fall to the rules after it. -->
+           Fine alluvium is soil; whether it is rich the soil law decides (Geology/RichSoil.cs, owner 2026-12-30). -->
       <li>
         <label>gravel bar</label>
         <conditions>
@@ -191,7 +188,7 @@
           <li><field>LL_Alluvium</field><min>0.25</min></li>
           <li><field>LL_GrainSize</field><max>0.285</max></li>
         </conditions>
-        <cover>RichSoil</cover>
+        <cover>Soil</cover>
       </li>
       <li>
         <label>scree</label>
