@@ -33,7 +33,7 @@ public static partial class TerrainChannels
         float climate, string biome, float[] rockStrength, WaterRegimeDef water, TerrainChannelSettings p, SimpleCurve worldRiverWidth,
         bool[] sea = null, List<WorldContext.RiverInflow> worldInflows = null, float worldFlow = float.NaN, float seaLevel = float.NaN,
         bool[] sand = null, bool[] edgeOpen = null, bool[] upstreamEdge = null, float lakeShare = float.PositiveInfinity, List<List<Vector2>> worldCourses = null,
-        WorldContext.RiverMouth mouth = default, CoastlineExtension coast = null, Hilliness hilliness = Hilliness.Undefined)
+        WorldContext.RiverMouth mouth = default, CoastlineExtension coast = null, Hilliness hilliness = Hilliness.Undefined, float treeCover = float.NaN)
     {
         int n = sizeX * sizeZ;
         // The beach is land (loose sand): the sea, for the water, is the water.
@@ -130,6 +130,8 @@ public static partial class TerrainChannels
         // The bodies of water of the channels (issue #403, owner 2026-12-27): across its width a river is level and one body, water
         // reaching it is handed over at its bank, and it divides at its bank. None in the first round, whose bends move the courses.
         RiverBodies bodies = null;
+        // Roots hold the banks: rivers under trees run narrower and deeper (the general width where the trees are not known).
+        float widthUnderTrees = float.IsNaN(treeCover) ? 1f : (float)Principles.HydraulicGeometry.WidthUnderTrees(treeCover);
         // The unevenness of the channels' width, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         // The unevenness of the banks belongs to the place, not to the channel cell: read once per map cell, the same in every round and
@@ -194,7 +196,7 @@ public static partial class TerrainChannels
             regimes = new Dictionary<string, int>();
             // Width and depth from the water the channel still carries after losses into its bed.
             bankAmplitude = Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
-                width, depth, spread, moving = new bool[n], power, regimes, seepCapacity = new float[n], widthNoise);
+                width, depth, spread, moving = new bool[n], power, regimes, seepCapacity = new float[n], widthNoise, widthUnderTrees);
             // Once water runs as a channel it keeps running downstream (cells are ordered highest first).
             foreach (int c in cells)
             {

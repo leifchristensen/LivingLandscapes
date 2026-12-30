@@ -120,6 +120,20 @@ internal static class HydraulicGeometry
     }
 
     /// <summary>
+    /// Width of a sandy river against the general width for its water, by the trees on its banks: roots hold a bank, so a river under
+    /// trees runs narrower and deeper (issue 447, owner 2026-12-30). Measured on 58 sand-bed rivers: W = 5.19 Q^0.5 with less than half
+    /// of the bank under trees, 3.31 Q^0.5 with more, 4.24 Q^0.5 for all (Soar and Thorne 2001, in the US National Engineering Handbook
+    /// 654, chapter 9). Between the middles of the two classes, 25% and 75% cover, the width changes evenly by ratio (this mod's own
+    /// step); beyond them it stays at the measured value.
+    /// </summary>
+    /// <param name="treeCover">Share of the bank under tree crowns, 0..1.</param>
+    public static double WidthUnderTrees(double treeCover)
+    {
+        double t = PrincipleMath.Clamp01((treeCover - 0.25) / 0.5);
+        return 5.19 * Math.Pow(3.31 / 5.19, t) / 4.24;
+    }
+
+    /// <summary>
     /// The discharge a channel of this width carries: the inverse of <see cref="Width"/> without bed losses,
     /// Q = (width / widthPerSqrtDischarge)^(1 / <see cref="WidthExponent"/>). Used where a width is given (a world river's
     /// width class, a seep's capacity) and the routing needs its discharge.
@@ -3015,6 +3029,12 @@ internal static class GrowingSeason
 /// </summary>
 internal static class LightTransmission
 {
+    /// <summary>Share of the ground under crowns where trees stand at random: 1 - e^(-N pi r^2).</summary>
+    /// <param name="treesPerCell">N: trees per cell.</param>
+    /// <param name="crownRadius">r: radius of a crown (cells).</param>
+    public static double CrownCover(double treesPerCell, double crownRadius) =>
+        1 - Math.Exp(-Math.Max(0, treesPerCell) * Math.PI * crownRadius * crownRadius);
+
     /// <summary>Light at depth: I = I0 exp(-k L).</summary>
     /// <param name="lightAbove">I0: light above the canopy (0..1 of full sun).</param>
     /// <param name="extinctionCoefficient">k: how strongly leaves absorb light (about 0.5 for broad leaves).</param>

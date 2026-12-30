@@ -13,7 +13,7 @@
     marshland: 0..1, how much damp ground becomes marsh (ground rules field Marshland).
     channelRegimes: weights on channel regimes (0 forbids; unlisted weigh 1; exclusive regimes only where listed).
     nudges: map-wide factors on the channel processes (Docs/WATER-AUDIT.md, step 4): discharge (where channels start;
-    below 1 a denser network), width, widthNoise, bankNoise, spread (water divides more readily).
+    below 1 a denser network), bankNoise, spread (water divides more readily).
     Keep within about 0.5..3.
     Features as erosion inputs (W5): at the river centre, centreRadiusShare of the map across, basinUpliftDrop (0..1, the
     share of rock uplift taken away: erosion forms a closed basin that spills at the river) or knobErodibility (below 1:
@@ -51,7 +51,6 @@
     <knobErodibility>0.2</knobErodibility>
     <centreRadiusShare>0.06</centreRadiusShare>
     <nudges>
-      <widthNoise>1.3</widthNoise>
       <spread>3</spread>
     </nudges>
     <order>12</order>
@@ -88,7 +87,6 @@
     <label>marsh web</label>
     <nudges>
       <discharge>0.5</discharge>
-      <width>0.8</width>
       <bankNoise>1.6</bankNoise>
       <spread>2.5</spread>
     </nudges>
@@ -125,9 +123,6 @@
   <LivingLandscapes.Geology.WaterRegimeDef>
     <defName>LL_Basin</defName>
     <label>basin</label>
-    <nudges>
-      <width>1.1</width>
-    </nudges>
     <order>17</order>
     <mutators><li>Basin</li></mutators>
     <sourceShare>0.015~0.025</sourceShare>
@@ -138,7 +133,6 @@
     <label>arid washes</label>
     <nudges>
       <discharge>2</discharge>
-      <width>1.4</width>
       <spread>1.8</spread>
     </nudges>
     <order>20</order>
@@ -175,7 +169,6 @@
     <label>mountain torrents</label>
     <nudges>
       <discharge>0.8</discharge>
-      <width>0.85</width>
     </nudges>
     <order>30</order>
     <conditions>
