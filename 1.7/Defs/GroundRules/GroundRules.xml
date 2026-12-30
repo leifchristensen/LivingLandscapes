@@ -12,8 +12,6 @@
   <LivingLandscapes.Geology.GroundRulesDef>
     <defName>LL_GroundRules</defName>
     <label>ground rules</label>
-    <!-- Rule stand-in, owner 2026-12-10: rich alluvial soil is at most 10% of any map; past it the thickest deposits keep it. -->
-    <maxRichSoilShare>0.1</maxRichSoilShare>
     <rules>
       <!-- Deep water (issue 389): one rule for all water. Wading is the larger of depth / depth limit and depth x speed / flow
            limit, so it reaches 1 where the water is too deep or too strong to wade. Still water (speed 0) is deep by its
@@ -94,11 +92,16 @@
         </conditions>
         <cover>Playa</cover>
       </li>
+      <!-- Swampy ground (owner 2026-12-30): where groundwater stands at or near the surface and the rivers have laid little on
+           top, on any slope; what a river has built up (a visible deposit, 0.25 m) stays the soil it is made of. Until then only
+           nearly level ground counted (Stagnation), 1 to 4% of the land, so swamp maps had almost no swamp. The lines 0.88 and
+           0.6 are stand-ins on the 0..1 closeness of the groundwater (issue 314). -->
       <li>
         <label>marsh</label>
         <conditions>
-          <li><field>Stagnation</field><min>0.88</min></li>
+          <li><field>LL_Wetness</field><min>0.88</min></li>
           <li><field>Climate</field><min>0.5</min></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <cover>Marsh</cover>
       </li>
@@ -121,8 +124,9 @@
       <li>
         <label>marshy soil</label>
         <conditions>
-          <li><field>Stagnation</field><min>0.6</min></li>
+          <li><field>LL_Wetness</field><min>0.6</min></li>
           <li><field>Climate</field><min>0.5</min></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <cover>MarshySoil</cover>
       </li>
@@ -130,6 +134,7 @@
         <label>mud</label>
         <conditions>
           <li><field>Stagnation</field><min>0.8</min></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <cover>Mud</cover>
       </li>
@@ -138,11 +143,12 @@
         <conditions>
           <li><field>WaterDistance</field><max>1.5</max></li>
           <li><field>Stagnation</field><min>0.6</min></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <cover>Mud</cover>
       </li>
       <!-- Alluvium (Docs/SEDIMENT-PLAN.md, Docs/GRAIN-MODEL.md): what the rivers laid down, by grain size. Gravel bars, sandy
-           banks and levees, fine fertile floodplain soil. Back swamps are caught by the marsh and mud rules above.
+           banks and levees, fine fertile floodplain soil. Swampy ground with little sediment is caught by the rules above.
            Thickness (layer 14, owner 2026-12-10): deposits are in real units, the same metres on every map (SedimentSettings,
            Principles.SedimentBudget.MetresPerBudgetUnit), so a map of small streams may show little or none. A deposit is drawn
            as its own ground from 0.25 m (SedimentSettings.visibleThickness): the plough layer (Ap horizon) is 20-30 cm deep
@@ -152,15 +158,14 @@
            are a stand-in for Folk's (1954) classes projected onto that one index, exact only for two-class mixes: gravel
            where gravel is about 30% of a gravel-sand mix (index 0.53; 30% gives 0.534), sand where sand is at least half of
            a sand-mud mix (index 0.285). With all three classes present one index cannot tell them apart (half gravel and
-           half fines gives 0.475 and is drawn as sandy bank, where Folk would say muddy gravel). Finer is mud: fertile
+           half fines gives 0.475 and is drawn as sandy bank, where Folk would say muddy gravel). Finer is mud:
            alluvial soil.
            No distance from the water (owner 2026-12-10, bank deposits from principles, not distance rules): where gravel and
            sand lie follows from where the water can carry them (threshold of motion, settling lengths, flood stage and reach
            from each channel's own depth and width). The former limits (gravel under 3 cells, sand under 8) are removed.
            Thickness line and rounding: the layer is stored in 16-bit steps over the map's own range, so a deposit of
            exactly 0.25 m can read back a hair below the line and fall to the rule below.
-           Rich soil cap (rule stand-in, owner 2026-12-10: rich alluvial soil is at most 10% of any map): GroundRulesDef
-           maxRichSoilShare below keeps the thickest alluvial-soil cells up to that share; the rest fall to the rules after it. -->
+           Fine alluvium is soil; whether it is rich the soil law decides (Geology/RichSoil.cs, owner 2026-12-30). -->
       <li>
         <label>gravel bar</label>
         <conditions>
@@ -183,7 +188,7 @@
           <li><field>LL_Alluvium</field><min>0.25</min></li>
           <li><field>LL_GrainSize</field><max>0.285</max></li>
         </conditions>
-        <cover>RichSoil</cover>
+        <cover>Soil</cover>
       </li>
       <li>
         <label>scree</label>

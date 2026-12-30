@@ -21,6 +21,23 @@ public static class RiverEntryRules
     }
 
     /// <summary>
+    /// Which channels a world river comes onto the map along: those with a cell on the map's border where its water comes in
+    /// (<paramref name="worldSource"/>). A creek that comes in from beyond the map is none, even where it runs on into the head of a
+    /// river that rises here from its springs and so becomes one channel with it.
+    /// </summary>
+    /// <param name="channelOf">The channel of each cell, -1 for none.</param>
+    public static bool[] WorldEntries(bool[] worldSource, int[] channelOf, int channels, int sizeX, int sizeZ)
+    {
+        var enters = new bool[channels];
+        for (int i = 0; i < worldSource.Length; i++)
+        {
+            if (worldSource[i] && channelOf[i] >= 0 && IsEdgeCell(i, sizeX, sizeZ))
+                enters[channelOf[i]] = true;
+        }
+        return enters;
+    }
+
+    /// <summary>
     /// Following Parent links from channel <paramref name="start"/> reaches the world river's channel, every hop ending
     /// inside the map. A channel that has no parent, or whose last point lies outside the map, does not join.
     /// </summary>

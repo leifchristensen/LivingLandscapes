@@ -51,13 +51,14 @@ public class JunctionLawsTests
     }
 
     [Fact]
-    public void ScourDepthRatioFloat_AgreesWithTheDoubleLaw()
+    public void ScourDepthRatioFloat_IsThePublishedLaw()
     {
-        foreach (double theta in new[] { 0.0, 15.0, 33.3, 90.0, 140.0, 165.0, 180.0 })
+        // Ashmore and Parker (1983): 2.24 + 0.031 theta, the angle held within 15..165 degrees; with a cap, no more than the cap.
+        foreach (double theta in new[] { 0.0, 15.0, 33.3, 45.0, 90.0, 140.0, 165.0, 180.0 })
         {
-            Assert.Equal(ConfluenceHydraulics.ScourDepthRatio(theta, 4), ConfluenceHydraulics.ScourDepthRatioFloat((float)theta, 4f), 5);
-            Assert.Equal(ConfluenceHydraulics.ScourDepthRatio(theta, double.PositiveInfinity),
-                ConfluenceHydraulics.ScourDepthRatioFloat((float)theta, float.PositiveInfinity), 5);
+            double law = 2.24 + 0.031 * Math.Max(15, Math.Min(165, theta));
+            Assert.Equal(Math.Min(4, law), ConfluenceHydraulics.ScourDepthRatioFloat((float)theta, 4f), 5);
+            Assert.Equal(law, ConfluenceHydraulics.ScourDepthRatioFloat((float)theta, float.PositiveInfinity), 5);
         }
     }
 
@@ -86,18 +87,6 @@ public class JunctionLawsTests
         Assert.Equal(15.0, ConfluenceHydraulics.JunctionAngleDegrees(0.0, 0.5));
         Assert.Equal(20.0, ConfluenceHydraulics.JunctionAngleDegrees(0.0, 0.5, 20, 100));
         Assert.Equal(60.0, ConfluenceHydraulics.JunctionAngleDegrees(1.0, 1.0, 20, 60));
-    }
-
-    [Fact]
-    public void ScourDepthRatio_DefaultCoefficientsAreToday()
-    {
-        foreach (double theta in new[] { 0.0, 15.0, 45.0, 90.0, 140.0, 165.0, 180.0 })
-        {
-            double t = Math.Max(15, Math.Min(165, theta));
-            Assert.Equal(Math.Min(4, 2.24 + 0.031 * t), ConfluenceHydraulics.ScourDepthRatio(theta, 4));
-            Assert.Equal(Math.Min(4, (2.24 + 0.031 * t) * 0.5), ConfluenceHydraulics.ScourDepthRatio(theta, 4, 0.5));
-        }
-        Assert.Equal(1.0 + 0.1 * 90, ConfluenceHydraulics.ScourDepthRatio(90, double.PositiveInfinity, null, 1.0, 0.1), 12);
     }
 
     [Fact]

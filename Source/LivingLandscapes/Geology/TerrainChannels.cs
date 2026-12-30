@@ -33,7 +33,7 @@ public static partial class TerrainChannels
         float climate, string biome, float[] rockStrength, WaterRegimeDef water, TerrainChannelSettings p, SimpleCurve worldRiverWidth,
         bool[] sea = null, List<WorldContext.RiverInflow> worldInflows = null, float worldFlow = float.NaN, float seaLevel = float.NaN,
         bool[] sand = null, bool[] edgeOpen = null, bool[] upstreamEdge = null, float lakeShare = float.PositiveInfinity, List<List<Vector2>> worldCourses = null,
-        WorldContext.RiverMouth mouth = default, CoastlineExtension coast = null, Hilliness hilliness = Hilliness.Undefined)
+        WorldContext.RiverMouth mouth = default, CoastlineExtension coast = null, Hilliness hilliness = Hilliness.Undefined, float treeCover = float.NaN, bool[] hardRock = null)
     {
         int n = sizeX * sizeZ;
         // The beach is land (loose sand): the sea, for the water, is the water.
@@ -96,8 +96,9 @@ public static partial class TerrainChannels
         int splits = 0;
         float dischargeScale = 1f;
         bool[] moving = null;
-        float[] power = null, sinuosity = null, valley = null;
-        int carvedMeanders = 0, cutoffs = 0, impactCuts = 0, impactCells = 0;
+        float[] power = null;
+        int carvedMeanders = 0, cutoffs = 0, impactCuts = 0, impactCells = 0, slumpedCells = 0;
+        float slumpedVolume = 0f;
         var gouged = new float[n];
         int fedBasinsLifted = 0;
         var gougedLaid = new float[n]; // of gouged, what a pass has already put into its load
@@ -112,6 +113,9 @@ public static partial class TerrainChannels
         // Dev: -ll-feedback=passes overrides the number of rounds for sweeps (they always lay one load between them).
         if (GenCommandLine.TryGetCommandLineArg("ll-feedback", out string feedbackArg))
             p.feedback.passes = int.Parse(feedbackArg);
+        // Dev: -ll-slump=0 leaves undercut banks standing, to compare maps with and without them falling.
+        if (GenCommandLine.TryGetCommandLineArg("ll-slump", out string slumpArg))
+            p.slump.enabled = slumpArg != "0";
         // Dev: -ll-flood=share overrides the overbank floods' share (we-8) for calibration.
         if (GenCommandLine.TryGetCommandLineArg("ll-flood", out string floodArg))
             p.sediment.floodShare = float.Parse(floodArg, System.Globalization.CultureInfo.InvariantCulture);
@@ -126,8 +130,21 @@ public static partial class TerrainChannels
         // The bodies of water of the channels (issue #403, owner 2026-12-27): across its width a river is level and one body, water
         // reaching it is handed over at its bank, and it divides at its bank. None in the first round, whose bends move the courses.
         RiverBodies bodies = null;
+        // The loose ground the banks are judged on, afresh each round: hard rock above it narrows the river.
+        float[] bankSoil = null;
+        // Roots hold the banks: rivers under trees run narrower and deeper (the general width where the trees are not known).
+        float widthUnderTrees = float.IsNaN(treeCover) ? 1f : (float)Principles.HydraulicGeometry.WidthUnderTrees(treeCover);
+        // The same roots decide how high a soil bank stands before it falls (half cover where the trees are not known).
+        float soilCohesion = Principles.SlopeStability.CohesionUnderTreesFloat(float.IsNaN(treeCover) ? 0.5f : treeCover);
         // The unevenness of the channels' width, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        // The unevenness of the banks belongs to the place, not to the channel cell: read once per map cell, the same in every round and
+        // for the drawn water.
+        var bankNoise = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
+        var bankNoiseRead = new float[n];
+        for (int i = 0; i < n; i++)
+            bankNoiseRead[i] = float.NaN;
+        float BankNoiseAt(int i) => float.IsNaN(bankNoiseRead[i]) ? bankNoiseRead[i] = (float)bankNoise.GetValue(i % sizeX, 0.0, i / sizeX) : bankNoiseRead[i];
         // Where the round's routing has its rivers divide, while its hand-overs are completed; null while the water is routed afresh.
         int[] chosenSecond = null;
         float[] chosenShare = null;
@@ -180,12 +197,11 @@ public static partial class TerrainChannels
             depth = new float[n];
             spread = new float[n];
             power = new float[n];
-            sinuosity = new float[n];
-            valley = new float[n];
             regimes = new Dictionary<string, int>();
             // Width and depth from the water the channel still carries after losses into its bed.
             bankAmplitude = Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
-                width, depth, spread, moving = new bool[n], power, regimes, sinuosity, valley, seepCapacity = new float[n], widthNoise);
+                width, depth, spread, moving = new bool[n], power, regimes, seepCapacity = new float[n], widthNoise, widthUnderTrees,
+                hardRock, bankSoil ??= LooseGround());
             // Once water runs as a channel it keeps running downstream (cells are ordered highest first).
             foreach (int c in cells)
             {
@@ -231,9 +247,71 @@ public static partial class TerrainChannels
                     routingRelief[i] = filled[i] - height[i];
             }
         }
+        float cellMetres = (Environment.EnvironmentLayerDefOf.LL_Landform.GetModExtension<GeologyGenerationExtension>() ?? new GeologyGenerationExtension()).cellSize;
+        // The soil the ground carries now, by the same model the soil layer uses on the finished ground.
+        float[] Soil()
+        {
+            SoilModelExtension model = Environment.EnvironmentLayerDefOf.LL_SoilDepth.GetModExtension<SoilModelExtension>() ?? new SoilModelExtension();
+            return SoilModel.SoilDepth(GridMath.Slope(height, sizeX, sizeZ), GridMath.FlowAccumulationMfd(filled, sizeX, sizeZ), cellMetres, model, rockStrength);
+        }
+        // How wet the rivers' banks are, by the law and the values of the wetness layer, on the water as it runs now. The law takes the
+        // ground a river drains, so its water is divided by the runoff, as the inflow handed to the drainage is.
+        BankWater BankGroundwater()
+        {
+            var wet = Environment.EnvironmentLayerDefOf.LL_Wetness.GetModExtension<Layers.WetnessExtension>() ?? new Layers.WetnessExtension();
+            var scale = new float[n];
+            foreach (int c in cells)
+                scale[c] = Principles.TerrainWetness.FloodScaleFloat(wet.heightAboveDrainageScale, wet.floodGrowthPerDecade, discharge[c] / runoff, Mathf.Pow(10f, wet.channelArea))
+                           * (water?.floodplainScale ?? 1f);
+            return new BankWater(scale, climate, wet.aridSharpening, p.slump.soilUnitWeight);
+        }
+        // The loose ground on the rock: the soil and what the rivers have laid.
+        float[] LooseGround()
+        {
+            float[] cover = Soil();
+            for (int i = 0; i < n && ledger.Aggraded != null; i++)
+                cover[i] += ledger.Aggraded[i];
+            return cover;
+        }
+        // The channel cell whose water covers each cell, as wide and uneven as it is drawn (-1: dry), and the
+        // loose ground on the rock: what the banks' stability is judged on (BankSlump).
+        int[] Banks(out bool[] still, out float[] loose)
+        {
+            var river = new int[n];
+            var nearest = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                river[i] = -1;
+                nearest[i] = float.MaxValue;
+            }
+            bool[] onCourse = worldCourse.Cells(n);
+            still = StillWater(standing, height, depth, bodies);
+            foreach (int c in cells)
+            {
+                if (!moving[c] || still[c])
+                    continue;
+                int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell), cx = c % sizeX, cz = c / sizeX;
+                for (int z = Mathf.Max(0, cz - reach); z <= Mathf.Min(sizeZ - 1, cz + reach); z++)
+                {
+                    for (int x = Mathf.Max(0, cx - reach); x <= Mathf.Min(sizeX - 1, cx + reach); x++)
+                    {
+                        int i = z * sizeX + x;
+                        float t = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)) / DrawnEdge(width[c], bankAmplitude[c], BankNoiseAt(i));
+                        // Ground the drawing step leaves dry in the channel's way (Paint's bank height test) is bank here too.
+                        if (t >= 1f || t >= nearest[i] || (i != c && !onCourse[c] && height[i] > filled[c] + depth[c]))
+                            continue;
+                        nearest[i] = t;
+                        river[i] = c;
+                    }
+                }
+            }
+            loose = LooseGround();
+            return river;
+        }
         for (int pass = 0; pass < passes; pass++)
         {
             chosenSecond = null;
+            bankSoil = null;
             if (!Network())
                 return system;
             if (pass > 0)
@@ -312,8 +390,15 @@ public static partial class TerrainChannels
                     gougedUnits[i] = cut / passKappa;
                     gougedLaid[i] = gouged[i];
                 }
+                // What the floods lay beside the river stands no higher than loose ground can.
+                float[] standsTo = null;
+                if (p.slump.enabled)
+                {
+                    int[] river = Banks(out bool[] still, out float[] loose);
+                    standsTo = BankSlump.StandingSurface(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump, BankGroundwater());
+                }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
-                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies);
+                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo);
                 if (raised > 0)
                 {
                     reroute = true;
@@ -339,16 +424,27 @@ public static partial class TerrainChannels
                     impactCells += cutCells;
                 }
             }
+            // Banks undercut by the river fall into it, on the course its bends have grown to; like the cuts above, the ground that
+            // falls joins the next laying pass's load.
+            if (pass > 0 && layingFollows && p.slump.enabled)
+            {
+                float before = gouged.Sum();
+                int[] river = Banks(out bool[] still, out float[] loose);
+                int fell = BankSlump.Apply(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump, gouged, BankGroundwater());
+                slumpedCells += fell;
+                slumpedVolume += gouged.Sum() - before;
+                reroute |= fell > 0;
+            }
             if (reroute)
                 receiver = Fill();
             if (pass == 0 && p.meander.enabled)
             {
-                // Bends: grow them by bank scour and point bars to the sinuosity the regimes ask for, carve the course as a trench, then route again.
+                // Bends: grow them by bank scour and point bars for the streams' age, carve the course as a trench, then route again.
                 var grownStems = new List<Meanders.GrownStem>();
-                // The world river's line already grew its bends (before the land): they count toward what it asks for.
-                worldCourse.CountBends(sinuosity, sizeX);
-                Carve(() => carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, sinuosity, valley, rockStrength, sizeX, sizeZ, p.meander,
-                    grownStems, out cutoffs));
+                // The world river's line already grew its bends for the river's age (before the land): it is not grown a second time.
+                var grownBefore = new HashSet<int>(worldCourse.Legs.SelectMany(leg => leg));
+                Carve(() => carvedMeanders = Meanders.Apply(height, filled, cells, receiver, main, width, depth, grownBefore, rockStrength, sizeX, sizeZ, p.meander,
+                    p.Geometry, p.sediment.accumulationYears, Soil, grownStems, out cutoffs));
                 if (carvedMeanders > 0)
                 {
                     // A world river is pinned at its entry and exit only: between them its course follows the bends that grew (#293).
@@ -363,6 +459,7 @@ public static partial class TerrainChannels
             }
         }
 
+        Log.Message($"[LivingLandscapes] Bank slumping (issue 447): {slumpedCells} cells lowered, {slumpedVolume:F0} m3 of ground into the rivers' load.");
         if (fedBasinsLifted > 0)
             Log.Message($"[LivingLandscapes] Closed basins a world river's water ran into (P23, #83): {fedBasinsLifted} reopened, so they fill and spill on.");
         // Invariant 14: follow each world river's water down the final routing (report only; changes nothing).
@@ -391,7 +488,8 @@ public static partial class TerrainChannels
         var depthBeforeScour = (float[])depth.Clone();
         bool[] stillBefore = StillWater(standing, height, depthBeforeScour, bodies);
         JunctionMomentum(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, p, out Vector2[] push, out _, bodies?.Bound);
-        ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillBefore, sizeX, p.confluences, push, p.Geometry, dischargeScale);
+        ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillBefore, sizeX, p.confluences, push, p.Geometry, dischargeScale,
+            secondary, secondaryShare);
         // The hole is a water depth of its own, worked out from the real rivers flowing in: the deeper of it and the channel holds,
         // so it never multiplies what else made the channel deep there (issue #447).
         foreach (int c in cells)
@@ -408,7 +506,7 @@ public static partial class TerrainChannels
         List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] planOf,
             worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
         var natural = (float[])height.Clone();
-        int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, direction, planOf, sizeX, sizeZ, p, system,
+        int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, BankNoiseAt, direction, planOf, sizeX, sizeZ, p, system,
             worldCourse.Cells(n), stillBefore, main, bodies, branchFrom, leavesBy);
         // How close each seep comes to running: its water as a share of what the seep can hold.
         foreach (int c in cells)
@@ -419,6 +517,9 @@ public static partial class TerrainChannels
         system.Channels = plans;
         RecordWorldCourseWidths(worldCourse, width, moving, sizeX, system);
         system.WorldEdgeSources = System.Linq.Enumerable.Range(0, n).Count(i => worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ));
+        bool[] entries = RiverEntryRules.WorldEntries(worldSource, planOf, plans.Count, sizeX, sizeZ);
+        for (int k = 0; k < plans.Count; k++)
+            plans[k].WorldEntry = entries[k];
         int springLake = SpringLake(natural, standing, inflow, worldSource, sizeX, sizeZ, p, system);
         // Base level: the sea, lakes and hollows the water stands in. Rivers drop their load there.
         var baseLevel = new bool[n];
@@ -427,6 +528,8 @@ public static partial class TerrainChannels
         system.CountedStanding = baseLevel;
         // The finished network's sediment walk, for the junction check and the reports. It lays nothing.
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX);
+        grains.RealWidth = c => p.Geometry.RealWidth(discharge[c] * dischargeScale);
+        grains.SectionWidth = c => p.Geometry.RealWidthOfMapWidth(width[c]);
         grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,

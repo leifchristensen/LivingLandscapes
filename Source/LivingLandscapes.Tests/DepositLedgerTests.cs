@@ -1009,8 +1009,8 @@ public class DepositLedgerTests
     [Fact]
     public void WhatALakeBedHasNoRoomForTravelsOnWithTheWater()
     {
-        // The channel along the row drops sand at x = 2; the cells at x = 3 and 4 may rise by only 1 cm (a lake bed's room). With the
-        // cap given to the spread they take exactly that, and the rest is in the ledger's other terms: nothing is cut off afterwards.
+        // The channel along the row drops sand at x = 3; the cells at x = 3 and 4 may rise by only 1 cm (a lake bed's room). With the
+        // cap given to the spread they take no more than that, and the rest is in the ledger's other terms: nothing is cut off afterwards.
         var p = new SedimentSettings { minThickness = 0f, accommodation = false };
         int n = SizeX * SizeZ, classes = p.grains.Count;
         var cells = new List<int>();
@@ -1039,7 +1039,7 @@ public class DepositLedgerTests
         var grains = new GrainLoads(p, speed, depth) { Deposit = new float[classes][] };
         for (int k = 0; k < classes; k++)
             grains.Deposit[k] = new float[n];
-        int a = Row * SizeX + 2;
+        int a = Row * SizeX + 3;
         grains.Deposit[1][a] = 1f;
         deposit[a] = 1f;
         var ledger = new DepositLedger(p);

@@ -147,9 +147,9 @@ public class RiverBandTests
     private static Func<float, float> Noise(int seed) =>
         x => (float)(0.6 * Math.Sin(2 * Math.PI * 0.007 * x + seed) + 0.4 * Math.Sin(2 * Math.PI * 0.014 * x + 2.1 * seed));
 
-    private static WorldRiverCourse.Conditions Soft(Func<Vector2, float> erodibility = null, float sinuosity = 1.5f) => new WorldRiverCourse.Conditions
+    private static WorldRiverCourse.Conditions Soft(Func<Vector2, float> erodibility = null, float age = 1000f) => new WorldRiverCourse.Conditions
     {
-        Erodibility = erodibility ?? (_ => 0.5f), Sinuosity = (_, _) => sinuosity, SeedWidths = 0.3f,
+        Erodibility = erodibility ?? (_ => 0.5f), AgeInWidths = _ => age, SeedWidths = 0.3f,
         Seed = x => (float)(0.6 * Math.Sin(0.57 * x + 1.0) + 0.4 * Math.Sin(1.3 * x)),
         Growth = new MeanderGrowth.Settings { MapSizeX = 250, MapSizeZ = 250 },
     };
@@ -163,14 +163,14 @@ public class RiverBandTests
     [Theory]
     [InlineData(4f)]
     [InlineData(7.5f)]
-    public void ValleyLine_KeepsItsEnds_WindsAsAsked_AndStaysOnTheMap(float width)
+    public void ValleyLine_KeepsItsEnds_GrowsForItsAge_AndStaysOnTheMap(float width)
     {
         // The ends may lie one model cell beyond the map.
         Vector2 a = new Vector2(-2f, 120f), b = new Vector2(251f, 130f);
         List<Vector2> line = Grown(a, b, width, Soft(), out MeanderGrowth.Result result);
         Assert.Equal(a, line[0]);
         Assert.Equal(b, line[line.Count - 1]);
-        Assert.True(result.ReachedTarget, $"stopped at {result.Sinuosity} after {result.Steps} steps");
+        Assert.True(result.ReachedAge, $"stopped at {result.Sinuosity} after {result.Steps} steps");
         Assert.All(line.Skip(1).Take(line.Count - 2), q => Assert.True(q.x >= 0f && q.y >= 0f && q.x <= 250f && q.y <= 250f, $"{q} off the map"));
     }
 
@@ -178,8 +178,8 @@ public class RiverBandTests
     public void ValleyLine_BendsAllAlong_NotOnlyWhereBendsPileUpAtTheExit()
     {
         // Tile 91886: bends travel downstream; held at the map's edge they piled up there and the rest of the river stayed straight.
-        List<Vector2> line = Grown(new Vector2(140f, 250f), new Vector2(156f, 0f), 6f, Soft(sinuosity: 1.6f), out MeanderGrowth.Result result);
-        Assert.True(result.ReachedTarget, $"stopped at {result.Sinuosity} after {result.Steps} steps");
+        List<Vector2> line = Grown(new Vector2(140f, 250f), new Vector2(156f, 0f), 6f, Soft(), out MeanderGrowth.Result result);
+        Assert.True(result.ReachedAge, $"stopped at {result.Sinuosity} after {result.Steps} steps");
         foreach ((float low, float high) in new[] { (10f, 85f), (85f, 165f), (165f, 240f) })
         {
             List<Vector2> part = line.Where(q => q.y > low && q.y < high).ToList();
@@ -196,7 +196,6 @@ public class RiverBandTests
     {
         // A step longer than the nodes are apart folded the line over itself, and it grew without end (issue 447).
         WorldRiverCourse.Conditions conditions = Soft();
-        conditions.AgeInWidths = _ => 1000f;
         conditions.Growth.LongestFollowingLength = 150f;
         List<Vector2> line = Grown(new Vector2(0f, 120f), new Vector2(250f, 130f), width, conditions, out MeanderGrowth.Result result);
         Assert.True(result.Steps < conditions.Growth.MaxSteps && result.Line.Count < conditions.Growth.MaxNodes, $"stopped after {result.Steps} steps, {result.Line.Count} nodes");
@@ -229,7 +228,7 @@ public class RiverBandTests
         int held = line.Count - 1;
         line.AddRange(WorldRiverCourse.Straight(hub, b).Skip(1));
         Vector2 leaving = new Vector2(0.958f, 0.287f);
-        List<Vector2> grown = WorldRiverCourse.Grow(line, Enumerable.Repeat(6f, line.Count).ToList(), held, leaving, Soft(sinuosity: 1.2f), out int split, out _);
+        List<Vector2> grown = WorldRiverCourse.Grow(line, Enumerable.Repeat(6f, line.Count).ToList(), held, leaving, Soft(age: 15f), out int split, out _);
         Assert.Equal(hub, grown[split]);
         Vector2 left = grown[split + 4] - grown[split];
         Assert.True((left.x * leaving.x + left.y * leaving.y) / left.magnitude > 0.9f, $"leaves along " + string.Join(" ", grown.Skip(split - 6).Take(16).Select(q => $"({q.x:F1},{q.y:F1})")));

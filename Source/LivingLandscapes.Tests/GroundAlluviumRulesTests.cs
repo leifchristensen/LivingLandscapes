@@ -60,13 +60,30 @@ public class GroundAlluviumRulesTests
         }
     }
 
-    /// <summary>The rich soil cap is the owner's 10% of the map (2026-12-10).</summary>
+    /// <summary>
+    /// Swampy ground is where groundwater stands high and the rivers laid little (owner 2026-12-30): marsh and marshy soil read the
+    /// groundwater whatever the slope, and give way to a visible deposit at exactly the line the alluvium classes start.
+    /// </summary>
     [Fact]
-    public void RichSoil_IsCappedAtATenthOfTheMap()
+    public void SwampyGround_FollowsGroundwater_AndGivesWayToADeposit()
     {
-        XElement def = XDocument.Load(RepoFile(Path.Combine("1.7", "Defs", "GroundRules", "GroundRules.xml"))).Descendants("maxRichSoilShare").Single();
-        Assert.Equal(0.1f, float.Parse(def.Value, CultureInfo.InvariantCulture), 4);
-        Assert.Equal(0.1f, RichSoilCap.OwnerShare, 4);
+        float start = Bound(Rule("alluvial soil"), Alluvium, "min");
+        foreach (string label in new[] { "marsh", "marshy soil", "mud", "shore mud" })
+            Assert.Equal(start, Bound(Rule(label), Alluvium, "max"), 4);
+        foreach (string label in new[] { "marsh", "marshy soil" })
+            Assert.DoesNotContain(Rule(label).Element("conditions").Elements("li"), c => (string)c.Element("field") == "Stagnation");
+        Assert.True(Bound(Rule("marsh"), "LL_Wetness", "min") > Bound(Rule("marshy soil"), "LL_Wetness", "min"), "a marsh is wetter than marshy soil");
+    }
+
+    /// <summary>
+    /// No share of the map is filled with rich soil or held back from it (owner 2026-12-30): the ground rules give a river's fine
+    /// deposit ordinary soil, and the soil law alone (<see cref="RichSoil"/>) makes ground rich.
+    /// </summary>
+    [Fact]
+    public void RichSoil_IsLeftToTheSoilLaw()
+    {
+        Assert.Equal("Soil", (string)Rule("alluvial soil").Element("cover"));
+        Assert.DoesNotContain(Rules(), r => (string)r.Element("cover") == "RichSoil");
     }
 
     /// <summary>Bare rock and outcrop give way where a deposit lies on the rock, at exactly the line the alluvium classes start.</summary>

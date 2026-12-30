@@ -398,17 +398,6 @@ public static class LandscapeGenerator
             RockStrata beds = strata;
             float StrengthAt(Vector2 m) => beds.Strength(sites[CellAt(m)], meanUplift[CellAt(m)] / highest * reliefCells);
             float regionK = Mathf.Max(1e-6f, meanRegionErodibility.Max());
-            var reach = new Dictionary<string, float>();
-            float SinuosityAt(Vector2 m, float channel)
-            {
-                // The channel regimes, read with what is known before there is ground: the river's own discharge, the valley width law
-                // and the rock. A world river's bed is nearly level at map scale, so the slope is taken as 0.
-                reach["Discharge"] = Mathf.Log10(Mathf.Max(1f, Principles.HydraulicGeometry.DischargeForWidthFloat(channel, p.terrainChannels.widthPerSqrtDischarge)));
-                reach["Slope"] = 0f;
-                reach["BankStrength"] = StrengthAt(m);
-                reach["Confinement"] = band.TileValleyInChannelWidths(p, tile.Hilliness, p.WorldRiverWidth(), modelGrid, channel);
-                return WaterRegimes.Nudges(reach, regime, out _).sinuosity;
-            }
             bool centreFeature = regime != null && (regime.basinUpliftDrop > 0f || regime.knobErodibility < 1f);
             string widths = band.SetValleyWidths(valley, others, land, modelGrid, p, world.Hilliness, p.WorldRiverWidth());
             // The water regime's basin or knob at the river centre is sized from the valley's width there (design 5.1).
@@ -435,7 +424,7 @@ public static class LandscapeGenerator
             float AgeOf(float channel) => (float)Principles.ChannelPlanform.AgeInWidths(bends.floodplainErodibility,
                 Principles.FlowResistance.Speed(geometry.DepthOfMapWidth(channel), geometry.GradedSlopeOfMapWidth(channel, bends.manningN), bends.manningN),
                 p.terrainChannels.sediment.accumulationYears, geometry.RealWidthOfMapWidth(channel));
-            band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => (1f - StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK, SinuosityAt,
+            band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => bends.RockWear(StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK,
                 m => Mathf.Max(0f, withRiver[CellAt(m)]) / highestWithRiver * relief,
                 geometry.DepthOfMapWidth, AgeOf);
             Log.Message($"[LivingLandscapes] World river band: {band.ModelPieces.Count} courses, {widths}; {band.Growth}; headings at the meeting {band.MeetingHeadings}).");

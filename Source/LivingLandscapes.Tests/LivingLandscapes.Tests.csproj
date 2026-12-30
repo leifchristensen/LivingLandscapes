@@ -17,6 +17,8 @@
   <ItemGroup>
     <Compile Include="..\LivingLandscapes\Principles.cs" Link="Linked\Principles.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBedForm.cs" Link="Linked\RiverBedForm.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\BankSlump.cs" Link="Linked\BankSlump.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\FloodPlains.cs" Link="Linked\FloodPlains.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RankMath.cs" Link="Linked\RankMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Throughflow.cs" Link="Linked\Throughflow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\DeltaMath.cs" Link="Linked\DeltaMath.cs" />
@@ -63,7 +65,7 @@
     <Compile Include="..\LivingLandscapes\Geology\WadingField.cs" Link="Linked\WadingField.cs" />
     <Compile Include="..\LivingLandscapes\Geology\SedimentChecks.cs" Link="Linked\SedimentChecks.cs" />
     <Compile Include="..\LivingLandscapes\Geology\DepositLedger.cs" Link="Linked\DepositLedger.cs" />
-    <Compile Include="..\LivingLandscapes\Geology\RichSoilCap.cs" Link="Linked\RichSoilCap.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\RichSoil.cs" Link="Linked\RichSoil.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ErosionDeposit.cs" Link="Linked\ErosionDeposit.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ErosionStep.cs" Link="Linked\ErosionStep.cs" />
     <Compile Include="..\LivingLandscapes\Geology\LooseGround.cs" Link="Linked\LooseGround.cs" />

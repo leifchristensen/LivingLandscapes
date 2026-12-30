@@ -122,12 +122,14 @@ public class TerrainChannelSettings
     private ChannelGeometry geometry;
 
     /// <summary>
-    /// Noise, as vanilla's river: width varies along the channel, and the
-    /// bank line cell by cell. Amplitudes are shares; wavelengths in cells.
+    /// How much a river's width varies along its course (standard deviation over mean), and over what length (cells). A rule, sized by
+    /// one measured river (owner 2026-12-30, issue 447): the Lochsa in Idaho, 61.4 m wide, varies by 9.6 m over 230 places (Dunne and
+    /// Jerolmack 2020). The water stays the same, so narrow places run deeper.
     /// </summary>
-    public float widthNoise = 0.15f;
+    public float widthVariation = 0.16f;
     public float widthNoiseWavelength = 40f;
 
+    /// <summary>Noise, as vanilla's river: the bank line varies cell by cell. The amplitude is a share; the wavelength in cells.</summary>
     public float bankNoise = 0.2f;
     public float bankNoiseWavelength = 6f;
 
@@ -230,6 +232,9 @@ public class TerrainChannelSettings
 
     /// <summary>Impact of turned water on the ground ahead: deflect or erode (P6, <see cref="ImpactSettings"/>).</summary>
     public ImpactSettings impact = new ImpactSettings();
+
+    /// <summary>Undercut banks fall as their material cannot hold them up (<see cref="BankSlump"/>, issue #447).</summary>
+    public BankSlumpSettings slump = new BankSlumpSettings();
 
     /// <summary>Meander planform and oxbows (<see cref="Meanders"/>).</summary>
     public MeanderSettings meander = new MeanderSettings();

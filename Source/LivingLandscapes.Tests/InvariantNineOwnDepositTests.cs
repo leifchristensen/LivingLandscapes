@@ -19,7 +19,7 @@ public class InvariantNineOwnDepositTests
     /// wide, on the same gentle slope), laid by the real <see cref="Sediment.Spread"/> with each cell's channel given. Channel A drops
     /// <paramref name="headUnits"/> of class <paramref name="aHead"/> a cell in its first four cells and <paramref name="tailUnits"/>
     /// of class <paramref name="aTail"/> below (grain class indices, budget units); channel B drops <paramref name="bGravel"/> units of
-    /// gravel a cell from x=4 down, so its floodplain lays gravel on A's bed. Accommodation off: every cell takes what it is offered,
+    /// gravel a cell from x=4 down. Accommodation off: every cell takes what it is offered,
     /// so the fixture is about who laid what, not room.
     /// </summary>
     private static void TwoChannels(int aHead, float headUnits, int aTail, float tailUnits, float bGravel, out List<int> walkA, out float[] mixedGrain, out float[] mixedAlluvium,
@@ -77,7 +77,7 @@ public class InvariantNineOwnDepositTests
         string.Join(" ", System.Linq.Enumerable.Select(walk, c => $"{grain[c]:F2}/{alluvium[c]:F2}"));
 
     [Fact]
-    public void ACoarseNeighboursDepositOnTheBedNoLongerFailsARiverThatFines()
+    public void ACoarseNeighbourLaysNothingOnTheBedOfARiverThatFines()
     {
         int fines = new SedimentSettings().grains.Count - 1;
         // A: sand, then fines (one unit a cell); B: one unit of gravel a cell beside A's fines.
@@ -85,14 +85,28 @@ public class InvariantNineOwnDepositTests
         float tolerance = p.coarsenTolerance;
         float mixed = GrainLoads.WorstDownstreamCoarsening(walk, mixedGrain, mixedAlluvium, null, out _, p.minDepositShare, p.depositGapCells);
         float ownClimb = GrainLoads.WorstDownstreamCoarsening(walk, own.GrainSize, own.Alluvium, null, out _, p.minDepositShare, p.depositGapCells);
-        Assert.True(mixed > tolerance,
-            $"the neighbour's gravel must make the mixed bed climb, or the fixture proves nothing: measured {mixed:F3} " + Profile(walk, mixedGrain, mixedAlluvium) + " OWN " + Profile(walk, own.GrainSize, own.Alluvium));
+        // Each river's drop stays in its own bed or goes over its own bank (#447); it used to spread over the neighbour's bed too.
+        Assert.True(mixed <= tolerance,
+            $"the neighbour's gravel must not land on A's bed: measured {mixed:F3} " + Profile(walk, mixedGrain, mixedAlluvium) + " OWN " + Profile(walk, own.GrainSize, own.Alluvium));
         Assert.True(ownClimb <= tolerance,
             $"what river A laid itself (sand, then fines) fines downstream and must pass: measured a climb of {ownClimb:F3} over the " +
             $"tolerance {tolerance:F2}");
         // The own deposit is part of the bed, never more.
         foreach (int c in walk)
             Assert.True(own.Alluvium[c] <= mixedAlluvium[c] + 1e-4f, $"own deposit {own.Alluvium[c]} exceeds the bed {mixedAlluvium[c]} at {c}");
+
+        // The check itself, on a bed that holds another river's gravel all the same (laid before the river moved there): the whole
+        // bed climbs, and what river A laid passes.
+        foreach (int c in walk)
+        {
+            if (own.GrainSize[c] < 0.4f)
+            {
+                mixedGrain[c] = (own.GrainSize[c] * own.Alluvium[c] + 0.8f * 4f * own.Alluvium[c]) / (5f * own.Alluvium[c]);
+                mixedAlluvium[c] = 5f * own.Alluvium[c];
+            }
+        }
+        Assert.True(GrainLoads.WorstDownstreamCoarsening(walk, mixedGrain, mixedAlluvium, null, out _, p.minDepositShare, p.depositGapCells) > tolerance,
+            "a bed with a neighbour's gravel on it climbs, so the river is judged by its own deposit");
     }
 
     /// <summary>

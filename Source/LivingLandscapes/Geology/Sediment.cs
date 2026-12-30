@@ -27,21 +27,16 @@ public class SedimentSettings
     public float coarseSlope = 0.15f;
 
     /// <summary>
-    /// Floodplain: a channel cell's deposit spreads over ground no higher than its flood stage above its water, out to
-    /// <see cref="floodplainWidths"/> channel widths times the grain's lateral reach (Gaussian, most near the channel), at most
-    /// <see cref="maxReach"/> cells. The flood stage is this many of the channel's own bankfull depths above its water
+    /// How high a deposit in the river's own bed can raise it in one laying, and the flood surface of water that spills from a full lake
+    /// over ground with no channel: this many of the channel's own bankfull depths above its water
     /// (<see cref="Principles.SedimentTransport.FloodStage"/>): 1 is Rosgen's (1994) flood-prone area, the ground below twice the
     /// bankfull depth from the thalweg, about the 50-year flood (owner 2026-12-10: flood reach follows each channel, not one
     /// height for every river). It replaced one flood height of 1.5 m for every channel.
     /// </summary>
     public float floodStageDepths = 1f;
-    public float floodplainWidths = 4f;
 
-    /// <summary>
-    /// Stand-in (a cost cap, not a law): the floodplain search never looks further than this many cells. With the flood reach
-    /// following the channel width the fines' reach on the widest rivers would otherwise search hundreds of cells per channel cell.
-    /// </summary>
-    public float maxReach = 30f;
+    /// <summary>What floods lay beside a river (<see cref="FloodPlains"/>, issue #447).</summary>
+    public FloodPlainSettings floods = new FloodPlainSettings();
 
     /// <summary>
     /// Point bars: in a bend the flow spirals and sweeps sediment to the inner bank. A deposit's spread leans toward the inside of
@@ -189,11 +184,10 @@ public class SedimentSettings
     public float competenceSharpness = 6f;
 
     /// <summary>
-    /// Overbank floods (we-8, issues #275 and #186; WATER-ENERGY.md section 7): how much of a river's mud passes in flood, 0..1.
-    /// Each running channel cell leaves floodShare x (1 - exp(-w A / Q)) of the fines passing it on its
-    /// floodplain (w the fines' fall speed, A the floodable ground belonging to that cell, Q the water passing), laid by the
-    /// floodplain spread with the fines' grain. Small rivers keep silty plains, big ones much less. Only fines flood; sand and
-    /// gravel already lie by the channel. 0: no floods. The one tuning value of the floods
+    /// Overbank floods (we-8, issues #275 and #186; WATER-ENERGY.md section 7): how much of a river's suspended load passes in flood, 0..1.
+    /// Each running channel cell leaves floodShare x (1 - exp(-w A / Q)) of each grain it carries in suspension on
+    /// its floodplain (w the grain's fall speed, A the ground it settles over, Q the water passing; #447). Small rivers keep silty
+    /// plains, big ones much less; sand comes down close to the bank, gravel stays in the bed. 0: no floods. The one tuning value of the floods
     /// (the -ll-flood=share switch overrides it for calibration).
     /// </summary>
     public float floodShare = 1f;
@@ -296,25 +290,60 @@ public static partial class Sediment
     }
 
     /// <summary>
-    /// Lays one deposit of a channel cell over the floodplain: ground near its water, within reach, Gaussian, leaning to the inside
-    /// of a bend or the slow side of a junction, and only across and down the flow, never on ground upstream of the cell (sediment
-    /// moves with the water, L18). The deposit is one grain class: <paramref name="classGrain"/> is its grain index and
-    /// its lateral reach is <paramref name="lateral"/> times the common one (S3b): coarse stays by the channel, fines are carried
-    /// across the plain. The flood surface stands <paramref name="stage"/> metres above the channel's water and its reach follows the
-    /// channel's width with no floor (<see cref="Principles.SedimentTransport.FloodReach"/>); a cell takes at most
-    /// the room under it (<see cref="SpreadBed.Lay"/>). Returns the part of <paramref name="amount"/> that found no room or no ground
-    /// at all (all of it when no ground lies within reach under the flood surface): it stays in the water and travels on (L14b).
-    /// Where this cell's water cannot go (L18) is judged two ways, both from the water itself: a cell whose water surface stands
-    /// above this cell's flood surface (hydraulic head: this cell's water cannot rise to it), and ground behind the line across
-    /// this cell's own flow (advection: the load moves with the water).
+    /// Lays what a river cell drops on its river's bed, which rises as one (Exner across the river's width): as far as the river's own
+    /// cell has room, at most to <paramref name="level"/>. Returns the part of <paramref name="amount"/> that found no room: it stays
+    /// in the water and travels on (L14b). Only floods carry sediment over the bank (<see cref="FloodPlains.Sheet"/>, issue #447).
     /// </summary>
-    private static float Floodplain(int c, float amount, float width, Vector2[] flow, int[] receiver, ConfluenceZones zones, float[] filled,
-        float[] natural, int sizeX, int sizeZ, SedimentSettings p, SpreadBed bed, List<(int cell, float weight, float d)> weights,
-        float classGrain, float lateral, float stage, System.Func<int, bool> stillWater = null)
+    private static float LayBed(int c, float amount, FloodPlains plains, int[] receiver, Vector2[] flow, float[] filled, int sizeX, SpreadBed bed,
+        float classGrain, float level, System.Func<int, bool> stillWater)
     {
-        float reach = Mathf.Min((float)Principles.SedimentTransport.FloodReach(width, p.floodplainWidths, lateral), p.maxReach);
-        float level = filled[c] + stage;
-        // The inside of the bend: the side the flow turns toward over the next few cells, and how sharply.
+        Vector2 downstream = Downstream(c, flow, receiver, sizeX);
+        bool OfBed(int i) =>
+            i == c
+            // Ground that still stands above the water inside the river's width is no bed yet: the river has to cut it first.
+            || filled[i] <= filled[c]
+            // Where the river begins, ground behind the cell gets nothing (sediment moves with the water, L18).
+            && !(plains.Begins(c) && downstream.x * (i % sizeX - c % sizeX) + downstream.y * (i / sizeX - c / sizeX) < 0f)
+            // Still water is no part of the river's bed: the share that falls on it goes on to still water's own law (the jet, P27 and P29).
+            && (stillWater == null || !stillWater(i));
+        int wide = 0;
+        foreach (int i in plains.Bed(c))
+            wide += OfBed(i) ? 1 : 0;
+        if (wide == 0)
+            return amount;
+        // The river's own cell first: the rest of its bed rises with it.
+        float offer = amount / wide, rise = offer - bed.Lay(c, offer, level, classGrain), laid = rise;
+        foreach (int i in plains.Bed(c))
+        {
+            if (i != c && OfBed(i))
+                laid += rise - bed.Lay(i, rise, level, classGrain);
+        }
+        return amount - laid;
+    }
+
+    /// <summary>
+    /// How much more than its even share the ground at <paramref name="i"/> gets of what floods take over the bank at river cell
+    /// <paramref name="c"/>: more on the inside of a bend or the slow side of a junction; none behind the cell where the river begins
+    /// (sediment moves with the water, L18).
+    /// </summary>
+    private static float FloodLean(int i, int c, FloodPlains plains, Vector2[] flow, int[] receiver, ConfluenceZones zones, int sizeX, SedimentSettings p)
+    {
+        var way = new Vector2(i % sizeX - c % sizeX, i / sizeX - c / sizeX);
+        if (plains.Begins(c) && Vector2.Dot(Downstream(c, flow, receiver, sizeX), way) < 0f)
+            return 0f;
+        return Mathf.Max(0.1f, 1f + p.bendBias * Vector2.Dot(InnerSide(c, flow, receiver, zones), way) / way.magnitude);
+    }
+
+    private static Vector2 Downstream(int c, Vector2[] flow, int[] receiver, int sizeX) =>
+        flow != null && flow[c] != Vector2.zero ? flow[c]
+        : receiver[c] >= 0 ? new Vector2(receiver[c] % sizeX - c % sizeX, receiver[c] / sizeX - c / sizeX) : Vector2.zero;
+
+    /// <summary>
+    /// The side the water is slow on: the inside of the bend (the side the flow turns toward over the next few cells, and how sharply),
+    /// or below a junction the tributary's bank, whichever is stronger.
+    /// </summary>
+    private static Vector2 InnerSide(int c, Vector2[] flow, int[] receiver, ConfluenceZones zones)
+    {
         Vector2 inner = Vector2.zero;
         if (flow != null && flow[c] != Vector2.zero)
         {
@@ -325,92 +354,9 @@ public static partial class Sediment
             float turn = f1.x * f2.y - f1.y * f2.x;
             inner = new Vector2(-f1.y, f1.x) * turn;
         }
-        // Below a junction the slow water lies along the tributary's bank: the deposit leans there instead (the stronger
-        // of the two, not both).
         if (zones != null && zones.SlowShare[c] > 0f && zones.SlowShare[c] > inner.magnitude)
             inner = zones.SlowSide[c] * zones.SlowShare[c];
-        int cx = c % sizeX, cz = c / sizeX, r = Mathf.CeilToInt(reach);
-        // Sediment moves with the water (advection, L18): the deposit goes across the flow onto the floodplain and on down it,
-        // never back up against it. The flow's direction here is the water's own (flow[c]); where it has none, the step to the
-        // cell the water runs to. Cells behind the line across the flow through this cell get nothing. With no direction at
-        // all (no flow and no receiver) the water has no "upstream" and the spread stays all round. The receiver step is the
-        // primary way only: where the water divides (#118), ground along the second way can fall behind this line; production
-        // passes the smoothed flow (Hydraulics.Directions), so the fallback is rare.
-        Vector2 downstream = flow != null ? flow[c] : Vector2.zero;
-        if (downstream == Vector2.zero && receiver[c] >= 0)
-            downstream = new Vector2(receiver[c] % sizeX - cx, receiver[c] / sizeX - cz);
-        weights.Clear();
-        float sum = 0f;
-        for (int dz = -r; dz <= r; dz++)
-        {
-            for (int dx = -r; dx <= r; dx++)
-            {
-                int x = cx + dx, z = cz + dz;
-                if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
-                    continue;
-                float d = Mathf.Sqrt(dx * dx + dz * dz);
-                int i = z * sizeX + x;
-                // Hydraulic head (L18): the flood water stands at level; ground above it, and water standing above it (filled: a
-                // lake, a hollow's spill surface or another channel's water), lie higher than this cell's water can rise.
-                if (d > reach || natural[i] > level || filled[i] > level)
-                    continue;
-                if (downstream.x * dx + downstream.y * dz < 0f)
-                    continue; // upstream of the dropping cell: the water does not carry its load there
-                float lean = d > 0f ? Vector2.Dot(inner, new Vector2(dx, dz)) / d : 0f;
-                // The floodplain law (Principles.SedimentTransport.FloodplainDeposit): a Gaussian of sigma = reachWidths x channelWidth
-                // / 2. floodReach is floodplainWidths x width x the grain's lateral ratio (FloodReach), capped at maxReach (the cost
-                // cap), so it is passed as one reach (reachWidths 1) of "channel width" floodReach: the same float sigma as before.
-                float floodReach = reach;
-                float weight = Principles.SedimentTransport.FloodplainDepositFloat(d, floodReach, 1f) * Mathf.Max(0.1f, 1f + p.bendBias * lean);
-                weights.Add((i, weight, d));
-                sum += weight;
-            }
-        }
-        if (sum <= 0f)
-            return amount;
-        // With the graded-bed limit a river cell's room depends on what the cells running into it hold, so the river's cells are
-        // laid first and in order: by the water surface, highest first, and on a level surface by how far down the flow they lie
-        // (then by index, so the order is fixed). Ground beside the river has no such limit and no cell runs into a river cell
-        // from it, so its order does not matter and it is laid after, unsorted (sorting every cell cost half a second a map).
-        if (bed.DonorStart != null)
-        {
-            int rivers = 0;
-            for (int j = 0; j < weights.Count; j++)
-            {
-                if (!bed.InNetwork[weights[j].cell])
-                    continue;
-                (weights[rivers], weights[j]) = (weights[j], weights[rivers]);
-                rivers++;
-            }
-            if (rivers > 1)
-            {
-                weights.Sort(0, rivers, Comparer<(int cell, float weight, float d)>.Create((a, b) =>
-                {
-                    int byLevel = filled[b.cell].CompareTo(filled[a.cell]);
-                    if (byLevel != 0)
-                        return byLevel;
-                    float alongA = downstream.x * (a.cell % sizeX - cx) + downstream.y * (a.cell / sizeX - cz);
-                    float alongB = downstream.x * (b.cell % sizeX - cx) + downstream.y * (b.cell / sizeX - cz);
-                    int byFlow = alongA.CompareTo(alongB);
-                    return byFlow != 0 ? byFlow : a.cell.CompareTo(b.cell);
-                }));
-            }
-        }
-        float refused = 0f;
-        foreach ((int i, float weight, _) in weights)
-        {
-            // The kernel is divided by its sum, so the deposit is offered in full to the ground that is there; a cell takes what
-            // fits under the flood surface and the rest stays in the water. Still water is no floodplain: the share of the kernel
-            // that falls on it stays in the water and goes on with it to still water's own law (the jet, P27 and P29). It is neither
-            // built up to a flood surface above the sea nor pushed onto the land beside it.
-            if (stillWater != null && stillWater(i))
-            {
-                refused += amount * weight / sum;
-                continue;
-            }
-            refused += bed.Lay(i, amount * weight / sum, level, classGrain);
-        }
-        return refused;
+        return inner;
     }
 
     /// <summary>
@@ -625,11 +571,25 @@ public static partial class Sediment
         var outletRegions = new HashSet<int>();
         var sinkRegions = new HashSet<int>();
         var lowPointSinks = new HashSet<int>();
-        var weights = new List<(int cell, float weight, float d)>();
+        var jetWeights = new List<(int cell, float weight, float d)>();
         var jetShape = new List<(int cell, int bin, float gauss)>();
         var fillScratch = new List<(float room, int cell)>();
         if (grains == null || grains.Deposit == null)
             throw new System.ArgumentException("the spread lays each grain class: pass the loads Sediment.Deposits filled", nameof(grains));
+        // The ground each river cell floods, and what its floods carry there: the walk's own where it had floods.
+        FloodPlains plains = grains.Plains ??= new FloodPlains(cells, receiver, width, grains.Depth, filled, natural, still, moving, sizeX, sizeZ, p, grains.ManningN, grains.RealWidth, grains.SectionWidth);
+        // Loads made without a walk: the river carries, all along, the mix it drops.
+        var dropped = new float[grains.Count];
+        for (int k = 0; k < dropped.Length && grains.DropLoad == null; k++)
+        {
+            foreach (int c in cells)
+                dropped[k] += grains.Deposit[k][c];
+        }
+        foreach (int c in cells)
+        {
+            bool byWalk = grains.DropLoad != null && grains.Walked[c];
+            plains.Carries(c, k => byWalk ? grains.DropLoad[k][c] : dropped[k]);
+        }
         // The momentum each cell's water carries (cells are ordered highest first, so donors come before receivers).
         Vector2[] momentum = discharge != null && still != null ? Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare, handOver) : null;
         int classes = grains.Count;
@@ -916,9 +876,9 @@ public static partial class Sediment
             float offer = amount * share, held = amount - offer;
             float remaining = JetProfile.Settle(jetSpeed, jetSteps, u => grains.Length(k, u, jetDepth), jetLaid);
             float unlaid;
-            JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, weights, out unlaid);
+            JetKernel.ProfileWeights(jetShape, jetBinSum, jetLaid, jetSteps, jetWeights, out unlaid);
             float refused = 0f, taken = 0f;
-            foreach ((int i, float weight, float d) in weights)
+            foreach ((int i, float weight, _) in jetWeights)
             {
                 float back = bed.Lay(i, offer * weight, jetLevel, g.index);
                 refused += back;
@@ -1074,6 +1034,38 @@ public static partial class Sediment
                 books?.Back(from);
             }
         }
+        // What the floods lay, over all the plains at once (#447), coarsest first. A sheet of flood water mixes what its rivers bring, so
+        // each river cell gets back the same share of its load: what the sheet found no room for.
+        float[][] floodStays = null, floodRefused = null;
+        if (grains.Overbank != null)
+        {
+            float[] builds = plains.Sheet(grains.Overbank, filled, sizeX, sizeZ, (i, c) => FloodLean(i, c, plains, flow, receiver, zones, sizeX, p),
+                c => Downstream(c, flow, receiver, sizeX).normalized, out float[][] settles, out floodStays);
+            floodRefused = new float[classes][];
+            for (int k = 0; k < classes; k++)
+            {
+                var brought = new float[n + 1];
+                var refused = floodRefused[k] = new float[n + 1];
+                foreach (int c in cells)
+                {
+                    if (bed.ChannelOf != null)
+                        bed.SourceChannel = bed.ChannelOf[c]; // measurement only
+                    foreach ((int i, _) in plains.Beside(c))
+                    {
+                        float offer = settles[k][i];
+                        if (offer <= 0f)
+                            continue;
+                        brought[plains.SheetOf[i]] += offer;
+                        // Still water is no floodplain: what falls on it goes on with the water to still water's own law.
+                        float back = StillWater != null && StillWater(i) ? offer : bed.Lay(i, offer, builds[i], p.grains[k].index);
+                        refused[plains.SheetOf[i]] += back;
+                        books?.OnGround(k, i, offer - back);
+                    }
+                }
+                for (int s = 0; s <= n; s++)
+                    refused[s] = brought[s] > 0f ? refused[s] / brought[s] : 1f;
+            }
+        }
         var own = new float[classes];
         var carriedHere = new float[classes];
         var settlesHere = new float[classes];
@@ -1084,25 +1076,25 @@ public static partial class Sediment
             int r = receiver[c];
             if (bed.ChannelOf != null)
                 bed.SourceChannel = bed.ChannelOf[c]; // measurement only: everything laid in this iteration comes from cell c
-            books?.From(c, classes - 1);
+            books?.From(c);
             if (grains.Walked != null && grains.Walked[c])
             {
                 WalkLoadEntersStill(c, grains.WalkReceiver != null ? grains.WalkReceiver[c] : r, grains.Onward);
                 if (grains.WalkSecondary != null)
                     WalkLoadEntersStill(c, grains.WalkSecondary[c], grains.OnwardSecond);
             }
-            // Overbank floods (we-8): the mud a flood left beside this cell is laid by the floodplain spread as fines, whether or
-            // not the channel itself dropped anything here; what finds no room travels on with the channel's water.
-            if (grains.Overbank != null && grains.Overbank[c] > 0f)
+            // Overbank floods (we-8, #447): what floods took over the bank here is laid beside the river, whether or not the channel
+            // itself dropped anything; what finds no room travels on with the channel's water.
+            for (int k = 0; k < classes && grains.Overbank != null; k++)
             {
-                int fines = grains.Count - 1;
-                float mud = grains.Overbank[c];
-                offered += mud;
-                books?.Offer(fines, mud, due: true);
-                float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, p.grains[fines].FallSpeed);
-                PassOn(c, fines, Floodplain(c, mud, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights,
-                    p.grains[fines].index, lateral, FloodStage(grains.Depth[c], p), StillWater));
-                sideShare = 1f; // the flood's mud is the finest size and is laid by its own law: it sets no limit for the coarser sizes
+                float over = grains.Overbank[k][c];
+                if (over <= 0f)
+                    continue;
+                offered += over;
+                books?.Offer(k, over, due: true);
+                float stays = floodStays[k][c] > 0f ? over : over * floodRefused[k][plains.SheetOf[c]];
+                books?.Flooded(k, over - stays);
+                PassOn(c, k, stays);
             }
             // The cell's own deposit, by class: divided as the classes dropped it.
             System.Array.Clear(own, 0, classes);
@@ -1181,10 +1173,9 @@ public static partial class Sediment
                     coarserShare = LayJet(c, k, amount, coarserShare); // the jet settles each class over its own length
                 else if (amount > 0f)
                 {
-                    float lateral = (float)Principles.SedimentTransport.LateralLengthRatio(grains.ReferenceFall, g.FallSpeed);
                     float offer = amount * coarserShare;
-                    float refused = offer > 0f ? Floodplain(c, offer, width[c], flow, receiver, zones, filled, natural, sizeX, sizeZ, p, bed, weights, g.index,
-                        lateral, FloodStage(grains.Depth[c], p), StillWater) : 0f;
+                    float refused = offer > 0f ? LayBed(c, offer, plains, receiver, flow, filled, sizeX, bed, g.index,
+                        filled[c] + FloodStage(grains.Depth[c], p), StillWater) : 0f;
                     onward += refused + (amount - offer);
                     coarserShare = Principles.SedimentTransport.CoarseFirstShareFloat(coarserShare, offer - refused, amount);
                 }

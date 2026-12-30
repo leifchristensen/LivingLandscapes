@@ -178,4 +178,24 @@ public class RiverEntryRulesTests
         Assert.Equal(5 * 10 + 2, RiverEntryRules.ChainsMeet(r, 5 * 10, 2));
         Assert.Equal(-1, RiverEntryRules.ChainsMeet(r, 5 * 10, 9 * 10 + 9));
     }
+
+    /// <summary>A river comes in along a channel only where its own water crosses the map's border: not a creek, not a spring inside.</summary>
+    [Fact]
+    public void OnlyTheWorldRiversOwnWaterAtTheBorderIsAnEntry()
+    {
+        const int sizeX = 5, sizeZ = 5;
+        var channelOf = new int[sizeX * sizeZ];
+        System.Array.Fill(channelOf, -1);
+        for (int x = 0; x < sizeX; x++)
+        {
+            channelOf[1 * sizeX + x] = 0; // a creek from the east border into the river that rises at (2,1)
+            channelOf[3 * sizeX + x] = 1; // a river from the west border
+        }
+        var worldSource = new bool[sizeX * sizeZ];
+        worldSource[1 * sizeX + 2] = true;
+        worldSource[3 * sizeX] = true;
+        Assert.Equal(new[] { false, true }, RiverEntryRules.WorldEntries(worldSource, channelOf, 2, sizeX, sizeZ));
+        worldSource[1 * sizeX + 4] = true; // the same channel, now fed by a river across the border: an entry, wherever it lies
+        Assert.Equal(new[] { true, true }, RiverEntryRules.WorldEntries(worldSource, channelOf, 2, sizeX, sizeZ));
+    }
 }

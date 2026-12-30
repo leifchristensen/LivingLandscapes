@@ -82,6 +82,11 @@ public static partial class TerrainChannels
         float cosMinTurn = Mathf.Cos(p.minTurn * Mathf.Deg2Rad);
         Vector2 At(int c) => new Vector2(c % sizeX + 0.5f, c / sizeX + 0.5f);
         var path = new List<int>();
+        // Water that has cut itself a way through runs out there: it strikes nothing further down until it is routed again. Where the
+        // cut only shortens a bend, the water is back at the cell where it comes out. Without this every cell along a bank cut its own
+        // way beside the last, and left parallel ribs (issue 447).
+        var leftBy = new bool[height.Length];
+        var backAt = new HashSet<int>();
         // The speed of every cell (reach slope, the momentum of all its donors) and the momentum of the incoming water.
         float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, p.manningN);
         Vector2[] flow = Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare, handOver);
@@ -94,6 +99,9 @@ public static partial class TerrainChannels
         foreach (int c in cells)
         {
             int r = receiver[c];
+            leftBy[c] = main[c] >= 0 && leftBy[main[c]] && !backAt.Contains(c);
+            if (leftBy[c])
+                continue;
             float speed = speeds[c];
             Vector2 own = stem[c];
             Vector2 momentum = own != Vector2.zero
@@ -126,23 +134,27 @@ public static partial class TerrainChannels
             float budget = (float)Principles.BankStress.ErosionRate(stress, resistance, p.cutBudget * Mathf.Max(width[c], 1f) / resistance), bed = filled[c] - depth[c];
             // Momentum cone; the float twin keeps the old float sum (#262 rounding).
             float cone = Mathf.Cos(Principles.FlowMomentum.ConeHalfAngleFloat(momentumCells, bendRadiusWidths, Mathf.Max(width[c], 1f), phi * 0.5f));
-            if (!CheapestCut(c, momentum, cone, reach, budget, bed, height, filled, receiver, isOutlet, sizeX, sizeZ, path))
+            if (!CheapestCut(c, momentum, cone, reach, budget, bed, height, filled, receiver, isOutlet, sizeX, sizeZ, path, out int comesBack))
             {
                 deflected++;
                 continue;
             }
-            // The cut falls gently from the water's surface here to the lower ground, its bed a channel depth below.
+            leftBy[c] = true;
+            if (comesBack >= 0)
+                backAt.Add(comesBack);
+            // The cut falls gently from the water's surface here to the lower ground. It opens the way down to the water's line and no
+            // deeper, as where a bend moves (Meanders, issue 422): the carving stage digs the bed where the river then really runs. Dug to
+            // the river's own depth it stayed behind as a straight slot, metres deep, wherever the river did not take it (issue 447).
             bool removed = false;
             for (int k = 0; k < path.Count; k++)
             {
                 int i = path[k];
                 float level = filled[c] - 1e-4f * (k + 1);
                 filled[i] = Mathf.Min(filled[i], level);
-                float bedHere = level - depth[c];
-                if (height[i] > bedHere)
+                if (height[i] > level)
                 {
-                    gouged[c] += height[i] - bedHere;
-                    height[i] = bedHere;
+                    gouged[c] += height[i] - level;
+                    height[i] = level;
                     removed = true;
                 }
             }
@@ -184,13 +196,16 @@ public static partial class TerrainChannels
 
     /// <summary>
     /// Least-cost path (Dijkstra) from <paramref name="c"/> to ground lower than its water or an outlet: each cell costs the
-    /// ground above the cut's <paramref name="bed"/> (what the water must remove) plus a little per cell; the path stays within
+    /// ground above the cut's <paramref name="bed"/> (what the water must remove before the river can run there; the cut itself takes
+    /// it down to the water line, the carving stage the rest) plus a little per cell; the path stays within
     /// <paramref name="reach"/>, inside the cone around <paramref name="momentum"/> and off the river's own way downstream.
+    /// <paramref name="comesBack"/>: where a cut through a bend meets the river again (-1: it leads to other ground).
     /// Fills <paramref name="path"/> (from c's neighbour onward, excluding the lower ground) if the cost is within budget.
     /// </summary>
     private static bool CheapestCut(int c, Vector2 momentum, float cone, float reach, float budget, float bed, float[] height, float[] filled,
-        int[] receiver, System.Func<int, bool> isOutlet, int sizeX, int sizeZ, List<int> path)
+        int[] receiver, System.Func<int, bool> isOutlet, int sizeX, int sizeZ, List<int> path, out int comesBack)
     {
+        comesBack = -1;
         int n = height.Length;
         if (cutCost == null || cutCost.Length != n)
         {
@@ -250,6 +265,7 @@ public static partial class TerrainChannels
                         {
                             found = at;
                             shortcut = true;
+                            comesBack = nb;
                             break;
                         }
                         continue;

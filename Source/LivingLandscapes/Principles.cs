@@ -120,6 +120,46 @@ internal static class HydraulicGeometry
     }
 
     /// <summary>
+    /// Width of a sandy river against the general width for its water, by the trees on its banks: roots hold a bank, so a river under
+    /// trees runs narrower and deeper (issue 447, owner 2026-12-30). Measured on 58 sand-bed rivers: W = 5.19 Q^0.5 with less than half
+    /// of the bank under trees, 3.31 Q^0.5 with more, 4.24 Q^0.5 for all (Soar and Thorne 2001, in the US National Engineering Handbook
+    /// 654, chapter 9). Between the middles of the two classes, 25% and 75% cover, the width changes evenly by ratio (this mod's own
+    /// step); beyond them it stays at the measured value.
+    /// </summary>
+    /// <param name="treeCover">Share of the bank under tree crowns, 0..1.</param>
+    public static double WidthUnderTrees(double treeCover)
+    {
+        double t = PrincipleMath.Clamp01((treeCover - 0.25) / 0.5);
+        return 5.19 * Math.Pow(3.31 / 5.19, t) / 4.24;
+    }
+
+    /// <summary>
+    /// Width of a river between hard rock (igneous or metamorphic) against its width in loose ground, at the same water: rock gives way
+    /// only to more force, so the river runs narrower and deeper (issue 447, owner 2026-12-30). Measured on 139 reaches in the Scottish
+    /// Highlands: W = 4.57 A^0.30 in rock and 4.61 A^0.41 in loose ground, A the land drained (km^2; Whitbread and others 2015, table 3).
+    /// With A taken out of the two, the ratio follows from the loose width alone. Beyond the largest river measured (300 km^2, 48 m) it
+    /// stays as measured there. Studies elsewhere found less or no narrowing, and none in soft sedimentary rock.
+    /// </summary>
+    /// <param name="looseWidth">Width (m) the river would have in loose ground.</param>
+    public static double WidthInHardRock(double looseWidth)
+    {
+        if (looseWidth <= 0)
+            return 1;
+        double area = Math.Min(300, Math.Pow(looseWidth / 4.61, 1 / 0.41));
+        return Math.Min(1, 4.57 * Math.Pow(area, 0.30) / (4.61 * Math.Pow(area, 0.41)));
+    }
+
+    /// <summary>
+    /// Width by what holds the banks: each hold by its share of the two banks, as ratios multiply. Half rock comes out at 0.84 to 0.73 of
+    /// the loose width for 20 to 300 km^2, where the mixed reaches of the same study (4.35 A^0.37) have 0.84 to 0.75.
+    /// </summary>
+    /// <param name="loose">Width ratio where the bank is loose (<see cref="WidthUnderTrees"/>).</param>
+    /// <param name="rock">Width ratio where it is hard rock (<see cref="WidthInHardRock"/>).</param>
+    /// <param name="rockShare">Share of both banks that is hard rock, 0..1.</param>
+    public static double WidthBetweenBanks(double loose, double rock, double rockShare) =>
+        Math.Pow(loose, 1 - rockShare) * Math.Pow(rock, rockShare);
+
+    /// <summary>
     /// The discharge a channel of this width carries: the inverse of <see cref="Width"/> without bed losses,
     /// Q = (width / widthPerSqrtDischarge)^(1 / <see cref="WidthExponent"/>). Used where a width is given (a world river's
     /// width class, a seep's capacity) and the routing needs its discharge.
@@ -164,23 +204,6 @@ internal static class HydraulicGeometry
     /// <summary>Float twin of <see cref="DepthAtWidth"/> for the terrain core (issue #262).</summary>
     public static float DepthAtWidthFloat(float depth, float width, float otherWidth) =>
         depth <= 0f || width <= 0f || otherWidth <= 0f ? 0f : depth * MathF.Pow(width / otherWidth, 0.6f);
-
-    /// <summary>
-    /// Depth adjustment for slope: a steeper reach scours deeper (depth times (S / S_ref)^k). Not used by the map since issue #447: depth comes from the water alone.
-    /// </summary>
-    /// <param name="depth">Depth from <see cref="Depth"/> (m).</param>
-    /// <param name="slope">Reach slope S (m / m).</param>
-    /// <param name="referenceSlope">Slope at which no adjustment is made (for example the median reach slope).</param>
-    /// <param name="scourExponent">Strength of the adjustment.</param>
-    /// <param name="minFactor">Lower clamp of the factor so a flat reach is not drained.</param>
-    /// <param name="maxFactor">Upper clamp of the factor so a steep reach is not a trench.</param>
-    public static double ScourAdjustedDepth(double depth, double slope, double referenceSlope, double scourExponent,
-        double minFactor, double maxFactor)
-    {
-        if (referenceSlope <= 0 || slope <= 0) return depth * minFactor;
-        double f = Math.Pow(slope / referenceSlope, scourExponent);
-        return depth * Math.Max(minFactor, Math.Min(maxFactor, f));
-    }
 
     /// <summary>
     /// Width of the channel below a confluence. Because width ~ sqrt(Q) and discharge adds, widths add in quadrature.
@@ -708,6 +731,41 @@ internal static class BankStress
         depth <= 0f ? 0f : depth / (depth + Math.Max(0f, heightAboveWater));
 
     /// <summary>
+    /// Share of a bank, from the channel's bed to the water's level, that is rock: the ground stands H above the water and carries loose
+    /// sediment of thickness c, so its rock begins H - c above the water. 0: all sediment; 1: rock down to the bed's level.
+    /// </summary>
+    /// <param name="depth">Water depth d (m).</param>
+    /// <param name="heightAboveWater">H (m).</param>
+    /// <param name="looseCover">c (m).</param>
+    public static double RockShare(double depth, double heightAboveWater, double looseCover) =>
+        depth <= 0 ? 1 : PrincipleMath.Clamp01((depth + heightAboveWater - looseCover) / depth);
+
+    /// <summary>Float twin of <see cref="RockShare"/> for the terrain core (issue #262).</summary>
+    public static float RockShareFloat(float depth, float heightAboveWater, float looseCover) =>
+        depth <= 0f ? 1f : PrincipleMath.Clamp01Float((depth + heightAboveWater - looseCover) / depth);
+
+    /// <summary>
+    /// How easily a bank of sediment and rock wears: k = ks (1 - f) + kb f, each by its share (Limaye and Lamb 2014, eq. 7; 2016, eq. 8).
+    /// </summary>
+    /// <param name="sediment">ks, of loose river sediment.</param>
+    /// <param name="rock">kb, of the rock.</param>
+    /// <param name="rockShare">f, from <see cref="RockShare"/>.</param>
+    public static double MixedBankErodibility(double sediment, double rock, double rockShare) =>
+        sediment * (1 - rockShare) + rock * rockShare;
+
+    /// <summary>Float twin of <see cref="MixedBankErodibility"/> for the terrain core (issue #262).</summary>
+    public static float MixedBankErodibilityFloat(float sediment, float rock, float rockShare) =>
+        sediment * (1f - rockShare) + rock * rockShare;
+
+    /// <summary>
+    /// How easily rock wears against river sediment (1), between the weakest and the hardest rock: geometric in the rock's strength, the
+    /// form <see cref="MaterialResistance"/> has. Rivers move about 1 m a year in sediment, rarely more than a few cm in weak
+    /// sedimentary rock and about 1 mm in resistant rock (Montgomery 2004, as used by Limaye and Lamb 2014, 2016).
+    /// </summary>
+    public static double RockWear(double weakest, double hardest, double rockStrength) =>
+        weakest * Math.Pow(hardest / weakest, PrincipleMath.Clamp01(rockStrength));
+
+    /// <summary>
     /// Critical bed stress of loose grains from the Shields criterion: tau_c = theta_c (rho_s - rho) g d.
     /// </summary>
     /// <param name="grainDiameter">Grain diameter d (m).</param>
@@ -823,28 +881,9 @@ internal static class Backwater
 internal static class ConfluenceHydraulics
 {
     /// <summary>
-    /// Water depth in the scour hole at a confluence, in mean depths of the rivers flowing in: ds / d = 2.24 + 0.031 theta (theta in
-    /// degrees). The map sizes its holes with the float twin and <see cref="ScourHoleDepthFloat"/>, which scales a weaker side river's
-    /// part above 1; the momentum ratio here scales the whole ratio and is superseded there.
-    /// </summary>
-    /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped 15 to 165.</param>
-    /// <param name="maxRatio">Cap on the ratio so a pool is not a bottomless pit (positive infinity for none, as the map uses).</param>
-    /// <param name="momentumRatio">Momentum flux ratio Mr of the tributary to the main stream, scales small tributaries down (null for full scour).</param>
-    /// <param name="baseRatio">Ratio at a zero angle (2.24, Ashmore and Parker 1983).</param>
-    /// <param name="ratioPerDegree">Growth of the ratio per degree of junction angle (0.031, Ashmore and Parker 1983).</param>
-    public static double ScourDepthRatio(double junctionAngleDegrees, double maxRatio, double? momentumRatio = null,
-        double baseRatio = 2.24, double ratioPerDegree = 0.031)
-    {
-        double theta = Math.Max(15, Math.Min(165, junctionAngleDegrees));
-        double ratio = baseRatio + ratioPerDegree * theta;
-        if (momentumRatio.HasValue) ratio *= Math.Min(1, momentumRatio.Value);
-        return Math.Min(maxRatio, ratio);
-    }
-
-    /// <summary>
-    /// Float twin of <see cref="ScourDepthRatio"/> (without the momentum ratio) for the terrain core: baseRatio +
-    /// ratioPerDegree x theta in float as the junction code always did. The double law rounds once at the end and can give
-    /// a different last digit, which changes the scour hole's depth and so map cells (#262).
+    /// Water depth in the scour hole at a confluence of like rivers, in mean depths of the rivers flowing in: ds / d = baseRatio +
+    /// ratioPerDegree x theta = 2.24 + 0.031 theta (theta in degrees). In float, as the junction code always computed it (#262).
+    /// <see cref="ScourHoleDepthFloat"/> makes the hole shallower for a weaker side river.
     /// </summary>
     /// <param name="junctionAngleDegrees">Angle between the joining channels (degrees), clamped minDegrees to maxDegrees.</param>
     /// <param name="maxRatio">Cap on the ratio (positive infinity for none).</param>
@@ -979,15 +1018,6 @@ internal static class ChannelPlanform
     /// <param name="wavelengthWidths">Wavelength in widths (11).</param>
     public static double MeanderWavelength(double width, double wavelengthWidths = MeanderWavelengthWidths) =>
         width * wavelengthWidths;
-
-    /// <summary>
-    /// Amplitude of a sine-generated meander of a given sinuosity: A = lambda / pi x sqrt(P - 1) (a close approximation to the
-    /// Langbein and Leopold curve for modest bends).
-    /// </summary>
-    /// <param name="wavelength">Meander wavelength lambda (m).</param>
-    /// <param name="sinuosity">Sinuosity P, at least 1.</param>
-    public static double MeanderAmplitude(double wavelength, double sinuosity) =>
-        wavelength / Math.PI * Math.Sqrt(Math.Max(0, sinuosity - 1));
 
     /// <summary>
     /// How the excess speed along the outer bank, e = u'/U, changes along a river (1 / m), from the momentum balance of shallow water
@@ -1528,6 +1558,115 @@ internal static class RockMechanics
 }
 
 /// <summary>
+/// How often a river tops its banks and how high its floods build them (issue #447).
+/// </summary>
+internal static class Floods
+{
+    /// <summary>
+    /// Discharge of the flood met once in 100 years over the flood that fills the channel. From the regional curves of 40 gauged
+    /// rivers in Ohio (Sherwood and Huitger 2005, USGS SIR 2005-5153, table 11): Q2 = 3.58 A^1.072 and Q100 = 32.6 A^0.898 (ft3/s; A the
+    /// bankfull section in ft2, 12 to 2,527 there), with the flood growing as the logarithm of its return time between them and down
+    /// to the bankfull flood. Small streams flood many times their bankfull flow, great rivers less than twice. One humid region:
+    /// dry climates flood more steeply.
+    /// </summary>
+    /// <param name="bankfullArea">Bankfull cross-section (m2).</param>
+    /// <param name="bankfullYears">Return time of the flood that fills the channel (years, about 1.5).</param>
+    public static double HundredYearGrowth(double bankfullArea, double bankfullYears)
+    {
+        double a = Math.Max(bankfullArea, 1e-3) * 10.7639;
+        double q2 = 3.58 * Math.Pow(a, 1.072), q100 = 32.6 * Math.Pow(a, 0.898);
+        double perLog = (q100 - q2) / Math.Log(100.0 / 2.0);
+        double full = q2 - perLog * Math.Log(2.0 / bankfullYears);
+        return full > 0 && perLog > 0 ? q100 / full : 1;
+    }
+
+    /// <summary>
+    /// Metres the flood level rises for each e-fold a flood is rarer. A flood fills the channel to y = h / d above its bank and runs over
+    /// the plain h deep (Manning, wide sections, one slope): Q / Qbf = (1 + y)^(5/3) + plain y^(5/3). Solved for the 100-year flood;
+    /// the level is taken as growing evenly with the logarithm of the return time.
+    /// </summary>
+    /// <param name="depth">d: bankfull depth (m).</param>
+    /// <param name="bankfullArea">Bankfull cross-section (m2).</param>
+    /// <param name="plain">Width of the plain over the channel's, times the channel's roughness over the plain's (0: no plain).</param>
+    /// <param name="bankfullYears">Return time of the flood that fills the channel (years).</param>
+    public static double StageRise(double depth, double bankfullArea, double plain, double bankfullYears)
+    {
+        double growth = HundredYearGrowth(bankfullArea, bankfullYears);
+        if (depth <= 0 || growth <= 1)
+            return 0;
+        double low = 0, high = Math.Pow(growth, 0.6) - 1;
+        for (int i = 0; i < 40; i++)
+        {
+            double y = 0.5 * (low + high);
+            if (Math.Pow(1 + y, 5.0 / 3.0) + Math.Max(plain, 0) * Math.Pow(y, 5.0 / 3.0) > growth) high = y;
+            else low = y;
+        }
+        return depth * 0.5 * (low + high) / Math.Log(100.0 / bankfullYears);
+    }
+
+    /// <summary>
+    /// Height floods have built a bank to above the river's full level: each flood that tops it lays about as much, and the higher it stands
+    /// the fewer do (Moody and Troutman 2000, abstract read; Wolman and Leopold 1957). Floods a year above z are N0 e^(-z/s), so
+    /// dz/dt = a N0 e^(-z/s) and z = s ln(1 + a N0 t / s). Derived; real plains stay lower where a river moves over them.
+    /// </summary>
+    /// <param name="perFlood">a: what one flood lays (m).</param>
+    /// <param name="floodsPerYear">N0: floods a year that fill the channel.</param>
+    /// <param name="years">t: age of the bank.</param>
+    /// <param name="stageRise">s: from <see cref="StageRise"/> (m).</param>
+    public static double BankHeight(double perFlood, double floodsPerYear, double years, double stageRise) =>
+        stageRise <= 0 || perFlood <= 0 ? 0 : stageRise * Math.Log(1 + perFlood * floodsPerYear * years / stageRise);
+
+    /// <summary>Float twin of <see cref="HundredYearGrowth"/> for the terrain core (issue #262).</summary>
+    public static float HundredYearGrowthFloat(float bankfullArea, float bankfullYears)
+    {
+        float a = Math.Max(bankfullArea, 1e-3f) * 10.7639f;
+        float q2 = 3.58f * MathF.Pow(a, 1.072f), q100 = 32.6f * MathF.Pow(a, 0.898f);
+        float perLog = (q100 - q2) / MathF.Log(100f / 2f);
+        float full = q2 - perLog * MathF.Log(2f / bankfullYears);
+        return full > 0f && perLog > 0f ? q100 / full : 1f;
+    }
+
+    /// <summary>Float twin of <see cref="StageRise"/> for the terrain core (issue #262).</summary>
+    public static float StageRiseFloat(float depth, float bankfullArea, float plain, float bankfullYears)
+    {
+        float growth = HundredYearGrowthFloat(bankfullArea, bankfullYears);
+        if (depth <= 0f || growth <= 1f)
+            return 0f;
+        float low = 0f, high = MathF.Pow(growth, 0.6f) - 1f;
+        for (int i = 0; i < 24; i++) // a float has no more digits than this
+        {
+            float y = 0.5f * (low + high);
+            if (MathF.Pow(1f + y, 5f / 3f) + Math.Max(plain, 0f) * MathF.Pow(y, 5f / 3f) > growth) high = y;
+            else low = y;
+        }
+        return depth * 0.5f * (low + high) / MathF.Log(100f / bankfullYears);
+    }
+
+    /// <summary>Float twin of <see cref="BankHeight"/> for the terrain core (issue #262).</summary>
+    public static float BankHeightFloat(float perFlood, float floodsPerYear, float years, float stageRise) =>
+        stageRise <= 0f || perFlood <= 0f ? 0f : stageRise * MathF.Log(1f + perFlood * floodsPerYear * years / stageRise);
+
+    /// <summary>
+    /// One point of a sheet of flood water, from the four beside it. A grain stirred out over the plain while it settles lies as
+    /// L^2 lap(C) = C (Pizzuto 1987), which beside a straight bank thins as e^(-x/L); on a grid C = sum / (n + 1/L^2). What does not
+    /// settle (L infinite), the level of slow shallow water included (a diffusion wave at rest), lies as lap(C) = 0: the mean of its neighbours.
+    /// </summary>
+    /// <param name="sumBeside">Sum of the values at the neighbours the water reaches, a grain's each by <see cref="ReachesFloat"/>.</param>
+    /// <param name="beside">n: how many those are (ground above the flood is a wall and is left out), weighed the same way.</param>
+    /// <param name="settlingDistance">L: from <see cref="SedimentTransport.SettlingLength"/> (cells).</param>
+    public static float SheetPointFloat(float sumBeside, float beside, float settlingDistance) =>
+        beside <= 0f || settlingDistance <= 0f ? 0f : sumBeside / (beside + 1f / (settlingDistance * settlingDistance));
+
+    /// <summary>
+    /// How freely grains stirred out over a flooded plain get from one point to the next: fully across the current and down it, and
+    /// not at all straight against it (sediment moves with the water). Between those the part of the way against the current is lost.
+    /// Simplified: eddies do mix a little upstream, over a distance the current keeps short.
+    /// </summary>
+    /// <param name="alongCurrent">Cosine of the angle between the way and the current (-1 straight against it, 1 with it).</param>
+    public static float ReachesFloat(float alongCurrent) => Math.Max(0f, Math.Min(1f, 1f + alongCurrent));
+}
+
+/// <summary>
 /// Slope stability and scarps (P26; Canny 1986 for the tracing). Loose material rests at its angle of repose (about 30 to 35
 /// degrees for rubble) and slides when steeper. Stepped ground (a cliff or scarp) runs along a bed while it stays steep, and a
 /// scarp stands only when its steep length is long enough; it ends where the ground eases, the natural way up.
@@ -1554,6 +1693,49 @@ internal static class SlopeStability
     /// <param name="reposeAngleDegrees">Angle of repose of the material.</param>
     public static bool ExceedsRepose(double grade, double reposeAngleDegrees = ReposeAngleDegrees) =>
         AngleDegrees(grade) > reposeAngleDegrees;
+
+    /// <summary>
+    /// Steepest grade loose ground rests at with water seeping out along it: tan(repose) (1 - m gamma_w / gamma), m the share of the
+    /// sliding layer under the water table (the infinite slope with seepage along it; WSDOT Geotechnical Design Manual, chapter 7, gives
+    /// the saturated case, buoyant over saturated weight: about half as steep as dry ground). Float only: terrain core (issue #262).
+    /// </summary>
+    /// <param name="saturatedShare">m, 0 (dry) to 1 (saturated to the surface).</param>
+    /// <param name="unitWeight">gamma: weight of the wet soil (kN / m3).</param>
+    /// <param name="reposeAngleDegrees">Angle the dry ground rests at.</param>
+    public static float SeepingReposeGradeFloat(float saturatedShare, float unitWeight, float reposeAngleDegrees) =>
+        MathF.Tan(reposeAngleDegrees * MathF.PI / 180f)
+        * Math.Max(0f, 1f - PrincipleMath.Clamp01Float(saturatedShare) * (float)(PhysicalConstants.WaterDensity * PhysicalConstants.Gravity / 1000.0) / unitWeight);
+
+    /// <summary>
+    /// Cohesion (kPa) of a soil bank by the plants whose roots hold it (issue 447, owner 2026-12-30): whole banks of gravel rivers in
+    /// Britain (Hey and Thorne 1986), back-calculated by Eaton 2006: 1.0 to 1.5 under grass, 1.5 to 2.3 with 1 to 5% trees, 2.5 to 3.8
+    /// with 5 to 50%, 3.0 to 4.5 with more. Here from the least at no trees to the most at full cover, through the middle of each class
+    /// between, evenly from one to the next (this mod's own step).
+    /// </summary>
+    /// <param name="treeCover">Share of the bank under tree crowns, 0..1.</param>
+    public static float CohesionUnderTreesFloat(float treeCover)
+    {
+        float[] cover = { 0f, 0.03f, 0.275f, 0.75f, 1f }, cohesion = { 1f, 1.9f, 3.15f, 3.75f, 4.5f };
+        float t = PrincipleMath.Clamp01Float(treeCover);
+        int k = 1;
+        while (k < cover.Length - 1 && t > cover[k])
+            k++;
+        return cohesion[k - 1] + (cohesion[k] - cohesion[k - 1]) * (t - cover[k - 1]) / (cover[k] - cover[k - 1]);
+    }
+
+    /// <summary>
+    /// How high (m) a river's vertical bank stands before it breaks off under its own weight: (2 c / gamma) tan(45 + phi / 2), the
+    /// Culmann plane failure with tension cracks half the bank deep (Thorne 1982, as given by Lawler 1995, eq. 8).
+    /// </summary>
+    /// <param name="cohesion">c (kPa); 0: loose grains, which stand in no vertical face.</param>
+    /// <param name="unitWeight">gamma (kN / m3).</param>
+    /// <param name="frictionAngleDegrees">phi.</param>
+    public static double StandingBankHeight(double cohesion, double unitWeight, double frictionAngleDegrees) =>
+        2 * Math.Max(0, cohesion) / Math.Max(unitWeight, 1e-9) * Math.Tan((45 + frictionAngleDegrees / 2) * Math.PI / 180.0);
+
+    /// <summary>Float twin of <see cref="StandingBankHeight"/> for the terrain core (issue #262).</summary>
+    public static float StandingBankHeightFloat(float cohesion, float unitWeight, float frictionAngleDegrees) =>
+        2f * Math.Max(0f, cohesion) / Math.Max(unitWeight, 1e-9f) * (float)Math.Tan((45f + frictionAngleDegrees / 2f) * Math.PI / 180.0);
 
     /// <summary>
     /// Steepness: how far ground is stepped into stages in proportion to its slope, smoothly from zero (gentle) to full (cliff).
@@ -1897,14 +2079,6 @@ internal static class SedimentTransport
         due > 0f ? Math.Min(shareSoFar, Math.Max(laid, 0f) / due) : shareSoFar;
 
     /// <summary>
-    /// How much farther (or less far) one grain is carried sideways over a floodplain than a reference grain. Mixing carries it
-    /// sideways while it falls (D c'' = w c / d), so the length is sqrt(D d / w) and the ratio of two grains is sqrt(w_ref / w).
-    /// Derived; not checked against a paper.
-    /// </summary>
-    public static double LateralLengthRatio(double referenceFallVelocity, double fallVelocity) =>
-        fallVelocity <= 0 ? double.PositiveInfinity : Math.Sqrt(referenceFallVelocity / fallVelocity);
-
-    /// <summary>
     /// Mean grain index of the part that settles when the coarsest grains settle first: the kept part is enriched in coarse
     /// grains. g_keep = lerp(1, g, share).
     /// </summary>
@@ -1983,26 +2157,6 @@ internal static class SedimentTransport
             * PrincipleMath.LerpClampedFloat(0.7f, 1f, rockStrength));
 
     /// <summary>
-    /// Floodplain deposit spread: a Gaussian away from the channel, sigma = reach / 2, reach a few channel widths; overbank
-    /// flow drops its load near the channel and fines further out.
-    /// </summary>
-    /// <param name="distanceFromChannel">Distance from the channel edge (m).</param>
-    /// <param name="channelWidth">Channel width (m).</param>
-    /// <param name="reachWidths">Reach of the deposit in channel widths (4 in the code).</param>
-    public static double FloodplainDeposit(double distanceFromChannel, double channelWidth, double reachWidths) =>
-        PrincipleMath.Gaussian(distanceFromChannel, reachWidths * channelWidth / 2);
-
-    /// <summary>
-    /// Float twin of <see cref="FloodplainDeposit"/> for the terrain core: sigma = reachWidths x channelWidth / 2 formed in float
-    /// and the Gaussian of <see cref="PrincipleMath.GaussianFloat"/>, as the floodplain spread always computed it (#262).
-    /// </summary>
-    /// <param name="distanceFromChannel">Distance from the channel (cells).</param>
-    /// <param name="channelWidth">Channel width (cells).</param>
-    /// <param name="reachWidths">Reach of the deposit in channel widths.</param>
-    public static float FloodplainDepositFloat(float distanceFromChannel, float channelWidth, float reachWidths) =>
-        PrincipleMath.GaussianFloat(distanceFromChannel, reachWidths * channelWidth / 2f);
-
-    /// <summary>
     /// Mean bed shear stress of a steady uniform flow, the depth-slope product tau = rho g d S (Chow 1959, Open-Channel
     /// Hydraulics, section 8-1; the hydraulic radius taken as the depth, as for a wide channel).
     /// </summary>
@@ -2058,19 +2212,6 @@ internal static class SedimentTransport
     /// <returns>Height of the flood surface above the bankfull water surface (m).</returns>
     public static double FloodStage(double bankfullDepth, double depthsAboveBankfull) =>
         depthsAboveBankfull * Math.Max(bankfullDepth, 0);
-
-    /// <summary>
-    /// Flood reach of a channel: how far across the floodplain its deposit is carried, in the same units as the width:
-    /// reachWidths x width x lateral, where lateral is the grain's settling reach relative to the reference grain
-    /// (<see cref="LateralLengthRatio"/>): a floodplain scales with the channel that builds it (Leopold, Wolman and Miller 1964,
-    /// Fluvial Processes in Geomorphology; Rosgen's entrenchment ratio of floodplain to bankfull width, above 2.2 for an unconfined
-    /// river). No floor: a narrow channel has a narrow floodplain.
-    /// </summary>
-    /// <param name="width">Bankfull width of the channel (cells).</param>
-    /// <param name="reachWidths">Floodplain half-reach in channel widths (4 in the code).</param>
-    /// <param name="lateral">The grain's lateral length ratio (1 for the reference grain).</param>
-    public static double FloodReach(double width, double reachWidths, double lateral) =>
-        reachWidths * Math.Max(width, 0) * Math.Max(lateral, 0);
 }
 
 /// <summary>
@@ -2435,6 +2576,69 @@ internal static class KnickpointAndPlunge
 // =====================================================================================================================
 
 /// <summary>
+/// What makes soil fertile (issue 447; owner 2026-12-30). Organic matter settles where decay takes what plants supply (Jenny 1941;
+/// Olson 1963); warmth, water and air set the pace of decay (RothC, Coleman and Jenkinson 1996; CENTURY, Parton and others 1987); fine
+/// grains protect it (Hassink 1997). No single published law joins them: the joining is this mod's own.
+/// </summary>
+internal static class SoilFertility
+{
+    /// <summary>Yearly plant growth (g dry matter / m2) from climate, the scarcer of warmth and rain (Miami model, Lieth 1975).</summary>
+    /// <param name="temperature">T: mean yearly temperature (degrees C).</param>
+    /// <param name="rainfall">P: yearly rain (mm).</param>
+    public static double PlantGrowth(double temperature, double rainfall) =>
+        Math.Min(3000 / (1 + Math.Exp(1.315 - 0.119 * temperature)), 3000 * (1 - Math.Exp(-0.000664 * rainfall)));
+
+    /// <summary>Carbon the plants give the soil in a year (t / ha): 0.47 of their dry matter is carbon (IPCC 2006).</summary>
+    public static double CarbonInput(double plantGrowth) => 0.47 * plantGrowth / 100;
+
+    /// <summary>
+    /// Pace of decay against a standard field: warmth x water x air x cover. Warmth 47.91 / (1 + e^(106.06 / (T + 18.27))) and 0.6 for
+    /// ground under plants are RothC's; water 1 / (1 + 30 e^(-8.5 AI)) and the slowing to 0.3 without air are CENTURY's. That
+    /// groundwater wets the soil and shuts out the air in proportion to its closeness is this mod's own step.
+    /// </summary>
+    /// <param name="temperature">T: mean yearly temperature (degrees C).</param>
+    /// <param name="aridityIndex">AI: yearly rain over potential evaporation.</param>
+    /// <param name="wetness">Closeness of the groundwater, 0..1.</param>
+    public static double DecayFactor(double temperature, double aridityIndex, double wetness)
+    {
+        double w = PrincipleMath.Clamp01(wetness);
+        double warmth = temperature <= -18.27 ? 0 : 47.91 / (1 + Math.Exp(106.06 / (temperature + 18.27)));
+        double water = Math.Max(1 / (1 + 30 * Math.Exp(-8.5 * aridityIndex)), w);
+        return 0.6 * warmth * water * (1 - 0.7 * w);
+    }
+
+    /// <summary>
+    /// Organic carbon (% of the top 23 cm) where decay takes what comes in: RothC's stores, each its inflow over its own rate of decay
+    /// (10, 0.3, 0.66 and 0.02 a year), summed, in soil of 1.3 t / m3. Clay keeps more of what decays.
+    /// </summary>
+    /// <param name="carbonInput">Carbon in (t / ha a year).</param>
+    /// <param name="decayFactor">Pace of decay, from <see cref="DecayFactor"/>.</param>
+    /// <param name="clayPercent">Clay (% of the grains).</param>
+    /// <param name="easilyRottedShare">Share of the plant matter that rots easily (0.2 wood, 0.4 grass).</param>
+    public static double SettledCarbon(double carbonInput, double decayFactor, double clayPercent, double easilyRottedShare)
+    {
+        double breathedPerKept = 1.67 * (1.85 + 1.60 * Math.Exp(-0.0786 * clayPercent));
+        double years = easilyRottedShare / 10 + (1 - easilyRottedShare) / 0.3 + (0.46 / 0.66 + 0.54 / 0.02) / breathedPerKept;
+        return carbonInput / Math.Max(decayFactor, 1e-9) * years / (23 * 1.3);
+    }
+
+    /// <summary>
+    /// Most organic carbon (% of the soil) its fine grains hold: (4.09 + 0.37 F) g / kg on grains under 0.02 mm (Hassink 1997), which is
+    /// 0.85 of the whole; F = 0.3171 S^1.1647 of silt and clay together (Wenzel and others 2022). 2% takes S = 57%.
+    /// </summary>
+    /// <param name="siltAndClayPercent">S: silt and clay (% of the grains).</param>
+    public static double CarbonHeldByFines(double siltAndClayPercent) =>
+        (4.09 + 0.37 * 0.3171 * Math.Pow(Math.Max(siltAndClayPercent, 0), 1.1647)) / 0.85 / 10;
+
+    /// <summary>
+    /// Share of the water plants could use that they get: rain meets B of the demand (<see cref="WaterBalance.DemandMetByRain"/>) and
+    /// groundwater, by its closeness, that share of the rest: 1 - (1 - B)(1 - wetness).
+    /// </summary>
+    public static double WaterMet(double aridityIndex, double wetness) =>
+        1 - (1 - WaterBalance.DemandMetByRain(aridityIndex)) * (1 - PrincipleMath.Clamp01(wetness));
+}
+
+/// <summary>
 /// Site water balance (P25; Budyko 1974, UNEP 1997). Whether ground is wet or dry depends on the balance between the rain that
 /// falls and the water the sun could evaporate (potential evapotranspiration, PET), the aridity index AI = P / PET. Rain that
 /// does not soak in runs off and feeds rivers and lakes; a lake grows until its evaporation matches what flows in. The same
@@ -2442,6 +2646,15 @@ internal static class KnickpointAndPlunge
 /// </summary>
 internal static class WaterBalance
 {
+    /// <summary>
+    /// Share of the evaporative demand the rain can meet over the years (Fu's 1981 form of Budyko's curve): B = 1 + AI - (1 + AI^w)^(1/w).
+    /// Nearly AI on dry land, where all rain evaporates; toward 1 on wet land, where the demand is the limit.
+    /// </summary>
+    /// <param name="aridityIndex">AI: yearly rain over potential evaporation.</param>
+    /// <param name="w">Fu's parameter (2.6).</param>
+    public static double DemandMetByRain(double aridityIndex, double w = 2.6) =>
+        1 + aridityIndex - Math.Pow(1 + Math.Pow(Math.Max(aridityIndex, 0), w), 1 / w);
+
     /// <summary>
     /// Open-water evaporation: max(floor, base + perKelvin T) mm per year, a linear stand-in for Thornthwaite and Penman.
     /// </summary>
@@ -2623,6 +2836,10 @@ internal static class TerrainWetness
     public static double GroundwaterCloseness(double heightAboveDrainage, double floodScale) =>
         Math.Exp(-Math.Max(heightAboveDrainage, 0) / Math.Max(floodScale, 1e-9));
 
+    /// <summary>Float twin of <see cref="GroundwaterCloseness"/> for the terrain core (issue #262).</summary>
+    public static float GroundwaterClosenessFloat(float heightAboveDrainage, float floodScale) =>
+        MathF.Exp(-Math.Max(heightAboveDrainage, 0f) / Math.Max(floodScale, 1e-9f));
+
     /// <summary>
     /// Depth of the water table under a seep (#315; Darcy 1856). A seep is water moving through saturated ground: at a given
     /// slope and conductivity the flow is proportional to the saturated thickness, so the share of its capacity a seep
@@ -2645,6 +2862,10 @@ internal static class TerrainWetness
     public static double FloodScale(double baseScale, double growthPerDecade, double lineArea, double channelArea) =>
         baseScale * (1 + growthPerDecade * Math.Max(0, Math.Log10(Math.Max(lineArea, 1)) - Math.Log10(Math.Max(channelArea, 1))));
 
+    /// <summary>Float twin of <see cref="FloodScale"/> for the terrain core (issue #262).</summary>
+    public static float FloodScaleFloat(float baseScale, float growthPerDecade, float lineArea, float channelArea) =>
+        baseScale * (1f + growthPerDecade * Math.Max(0f, MathF.Log10(Math.Max(lineArea, 1f)) - MathF.Log10(Math.Max(channelArea, 1f))));
+
     /// <summary>
     /// Wetness sharpened by climate: topographic wetness raised to a power that is 1 in wet climates (wetness spreads widely)
     /// and larger in dry ones (only the lowest, most convergent ground stays wet).
@@ -2654,6 +2875,10 @@ internal static class TerrainWetness
     /// <param name="aridSharpening">Power applied in a fully dry climate (3).</param>
     public static double ClimateSharpened(double topographicWetness, double climate, double aridSharpening) =>
         Math.Pow(PrincipleMath.Clamp01(topographicWetness), PrincipleMath.Lerp(aridSharpening, 1, PrincipleMath.Clamp01(climate)));
+
+    /// <summary>Float twin of <see cref="ClimateSharpened"/> for the terrain core (issue #262).</summary>
+    public static float ClimateSharpenedFloat(float topographicWetness, float climate, float aridSharpening) =>
+        MathF.Pow(PrincipleMath.Clamp01Float(topographicWetness), aridSharpening + (1f - aridSharpening) * PrincipleMath.Clamp01Float(climate));
 
     /// <summary>
     /// Throughflow: water moving through the soil as convergence x movement x exp(-HAND (1 - convergence) / reach), a stand-in for
@@ -2875,6 +3100,12 @@ internal static class GrowingSeason
 /// </summary>
 internal static class LightTransmission
 {
+    /// <summary>Share of the ground under crowns where trees stand at random: 1 - e^(-N pi r^2).</summary>
+    /// <param name="treesPerCell">N: trees per cell.</param>
+    /// <param name="crownRadius">r: radius of a crown (cells).</param>
+    public static double CrownCover(double treesPerCell, double crownRadius) =>
+        1 - Math.Exp(-Math.Max(0, treesPerCell) * Math.PI * crownRadius * crownRadius);
+
     /// <summary>Light at depth: I = I0 exp(-k L).</summary>
     /// <param name="lightAbove">I0: light above the canopy (0..1 of full sun).</param>
     /// <param name="extinctionCoefficient">k: how strongly leaves absorb light (about 0.5 for broad leaves).</param>

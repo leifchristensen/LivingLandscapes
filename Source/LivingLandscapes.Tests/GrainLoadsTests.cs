@@ -72,6 +72,42 @@ public class GrainLoadsTests
         return s;
     }
 
+    /// <summary>
+    /// Load with no room upstream arrives at a cell and takes capacity from the sizes the walk sent on: of all the load in the water a
+    /// finer size never settles at a larger share than a coarser one did (coarse first), whatever was carried in.
+    /// </summary>
+    [Theory]
+    [InlineData(50f, 0f, 200f)]
+    [InlineData(0f, 100f, 400f)]
+    [InlineData(20f, 5f, 1000f)]
+    public void LoadCarriedIn_SettlesCoarseFirst(float gravel, float sand, float fines)
+    {
+        SedimentSettings p = Classes();
+        var river = new Channel(endsInBaseLevel: false);
+        GrainLoads grains = river.Grains(p);
+        river.Deposits(p, grains, out _, out _, out _, out _, out _, out _);
+        float[] carried = { gravel, sand, fines }, settles = new float[3];
+        int settled = 0;
+        foreach (int c in river.Cells)
+        {
+            Assert.True(grains.DropAgain(c, carried, settles));
+            float least = 1f;
+            for (int k = 0; k < 3; k++)
+            {
+                float load = grains.DropLoad[k][c] + carried[k];
+                float share = load > 0f ? (grains.Deposit[k][c] + settles[k]) / load : least;
+                Assert.InRange(settles[k], 0f, carried[k]);
+                if (settles[k] > 0f)
+                {
+                    settled++;
+                    Assert.True(share <= least * 1.0001f, $"cell {c}, size {k}: {share} against {least}");
+                }
+                least = Mathf.Min(least, share);
+            }
+        }
+        Assert.True(settled > 0);
+    }
+
     /// <summary>Mean cell position along the channel of a class's deposit.</summary>
     private static float MeanPosition(float[] deposit)
     {
@@ -517,8 +553,8 @@ public class GrainLoadsTests
     /// the reach above it erodes a supply fine enough (grain index under the sand class's 0.42, Sediment.Grains.cs:243) to carry
     /// fines at all. Two checks:
     /// (1) walking away from the mouth, each class's deposit per cell never grows; (2) fed only one class's load, the jet lays
-    /// that class on the map, and what it lays adds back to the supply Deposits booked. The mouth's still region here is one
-    /// cell inside the map (a closed lake), so nothing leaves as washload: the part still suspended at the end of the march, and
+    /// that class on the map, and what it lays adds back to the supply Deposits booked. The mouth's still region here is a
+    /// closed lake inside the map (x = 19..22, rows 1..9), so nothing leaves as washload: the part still suspended at the end of the march, and
     /// any unlaid share, spreads over that region instead. Changed expectation (order 3, #186): before the march, this test
     /// asserted washload > 0 exactly for the classes whose reach exceeded jetMaxReach (fines left, gravel and sand did not);
     /// now washload = 0 for every class because the region is closed. TheJetBooksItsWashloadAndLaysEachClassOnItsOwnGrain
@@ -530,7 +566,8 @@ public class GrainLoadsTests
         const int Mouth = 19;
         int n = SizeX * SizeZ;
         var still = new bool[n];
-        still[Row * SizeX + Mouth] = true;
+        for (int z = 1; z < SizeZ - 1; z++)
+            for (int x = Mouth; x < SizeX - 1; x++) still[z * SizeX + x] = true;
         var f = JetFixture(Mouth, still);
         var cells = f.Cells;
         var receiver = f.Receiver;
@@ -541,10 +578,11 @@ public class GrainLoadsTests
         var speed = f.Speed;
         var depth = f.Depth;
         var baseLevel = f.BaseLevel;
+        float[] ground = LakeBed(f);
 
         var p = Classes();
         p.minThickness = 0f;
-        p.accommodation = false; // nor the room under the flood surface (the fixture's lake bed is its water surface)
+        p.accommodation = false; // nor the room under the flood surface
         GrainLoads grains = new GrainLoads(p, speed, depth);
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, inflow, null, baseLevel, SizeX, p,
             out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(receiver, filled, inflow, baseLevel, SizeX),
@@ -553,7 +591,7 @@ public class GrainLoadsTests
 
         // All three classes at once: the ledger closes on itself and the axis only thins away from the mouth.
         var combinedLedger = new DepositLedger();
-        LayTotals combined = Sediment.Spread(cells, receiver, null, deposit, grain, width, filled, filled, SizeX, SizeZ, p,
+        LayTotals combined = Sediment.Spread(cells, receiver, null, deposit, grain, width, filled, ground, SizeX, SizeZ, p,
             combinedLedger, out float[] alluviumAll, out _, discharge, baseLevel, grains: grains);
         Assert.Equal(0f, combined.Unplaced, 2);
         Assert.Equal(combined.Offered, combined.Laid + combined.Sea + combined.Lake + combined.Exit + combined.Unplaced + combined.Washload, 2);
@@ -571,7 +609,7 @@ public class GrainLoadsTests
             for (int i = 0; i < n; i++)
                 classGrain[i] = p.grains[k].index;
             var ledger = new DepositLedger();
-            LayTotals t = Sediment.Spread(cells, receiver, null, classDeposit, classGrain, width, filled, filled, SizeX, SizeZ, p,
+            LayTotals t = Sediment.Spread(cells, receiver, null, classDeposit, classGrain, width, filled, ground, SizeX, SizeZ, p,
                 ledger, out float[] alluvium, out _, discharge, baseLevel, grains: only);
             string cls = p.grains[k].name;
             Assert.Equal(0f, t.Unplaced, 4);
@@ -587,6 +625,21 @@ public class GrainLoadsTests
         }
     }
 
+    /// <summary>
+    /// The fixture's ground: the still water is 2 m deep. With its floor at the water surface the jet has no room at all (P29), and
+    /// what these tests took for the jet's deposit was the old flood spread reaching past the mouth from the river above it (#447).
+    /// </summary>
+    private static float[] LakeBed(JetFixtureData f)
+    {
+        var ground = (float[])f.Filled.Clone();
+        for (int i = 0; i < ground.Length; i++)
+        {
+            if (f.BaseLevel[i])
+                ground[i] -= 2f;
+        }
+        return ground;
+    }
+
     /// <summary>Runs the fixture jet for one class and returns the laid alluvium, the ledger and the lay totals.</summary>
     private static (float[] alluvium, DepositLedger ledger, LayTotals totals) JetSpreadOneClass(JetFixtureData f, GrainLoads grains, int k, SedimentSettings p)
     {
@@ -599,7 +652,7 @@ public class GrainLoadsTests
         for (int i = 0; i < n; i++)
             classGrain[i] = p.grains[k].index;
         var ledger = new DepositLedger();
-        LayTotals t = Sediment.Spread(f.Cells, f.Receiver, null, classDeposit, classGrain, f.Width, f.Filled, f.Filled, SizeX, SizeZ, p,
+        LayTotals t = Sediment.Spread(f.Cells, f.Receiver, null, classDeposit, classGrain, f.Width, f.Filled, LakeBed(f), SizeX, SizeZ, p,
             ledger, out float[] alluvium, out _, f.Discharge, f.BaseLevel, grains: only);
         return (alluvium, ledger, t);
     }
@@ -617,7 +670,7 @@ public class GrainLoadsTests
     {
         var p = Classes();
         p.minThickness = 0f;
-        p.accommodation = false; // nor the room under the flood surface (the fixture's lake bed is its water surface)
+        p.accommodation = false; // nor the room under the flood surface
         return p;
     }
 
@@ -761,6 +814,7 @@ public class GrainLoadsTests
         var p = Classes();
         p.minThickness = 0f;
         GrainLoads grains = channel.Grains(p);
+        grains.Floods(channel.Filled, channel.Width, null, SizeZ); // only floods lay ground beyond the river's own bed
         channel.Deposits(p, grains, out float[] deposit, out float[] grain, out _, out _, out _, out _);
         Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, channel.Filled, SizeX, SizeZ, p, new DepositLedger(),
             out float[] alluvium, out float[] grainSize, grains: grains);
@@ -868,21 +922,48 @@ public class GrainLoadsTests
         // 0.0770 / 0.0450, laid 63.56 (still-water mouth 63.49, washload 3.4496).
         // The change is both at once: the new laws and the fixture's cut ground; RiverEntryLoadTests pins the laws alone.
         // The same day the owner added the swap (a full river lifts finer grains for the coarse ones it drops): total 4.4016 before it.
+        // Re-pinned 2026-12-29 (issue 447, owner decision "settle from the bank"): what a river drops stays in its own bed, and only
+        // what floods take over the bank lies beside it. The fixture has no floods, so its beds (3 rows, 1 m of room) fill and the rest
+        // travels on; before, the drop was spread over the plain by a fixed reach. The walk is unchanged. Before: mouth 0.2344 (grain 0.7655) /
+        // 0.8295 (0.7288), laid 70.2777 / 70.1867, trace 0.5437 / 0.5558, sea 0, exit 0.2774 / 0, washload 0 / 4.6255.
         PinFixture(baseLevel: false, total: 4.4513f, atBase: 0.0000f, eroded: 4.7199f, exits: 0.2686f, kappa: 15.8505f,
             dep: new[] { 0.4919f, 0.2546f, 0.0788f, 0.0390f }, grn: new[] { 0.8000f, 0.7945f, 0.7688f, 0.7057f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2344f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7655f },
-            offered: 70.5551f, laid: 70.2777f, trace: 0.5437f, sea: 0.0000f, lake: 0.0000f, exit: 0.2774f, unplaced: 0.0000f, washload: 0.0000f);
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 1.0000f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.8000f },
+            offered: 70.5551f, laid: 60.0000f, trace: 0.0000f, sea: 0.0000f, lake: 0.0000f, exit: 10.5551f, unplaced: 0.0000f, washload: 0.0000f);
         // Re-pinned 2026-12-17 (P29, owner approved): the jet now fills still water only to the depth at which a mouth bar stalls
         // (0.4 of the mouth's depth below the surface), not a flood depth above it, and the share of a flood spread that falls on the open sea stays in the water; the fixture's sea
         // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
         // Coarse first applies in still water too, but only a bed with no room lowers the share: this mouth has room (sea 0), so
-        // what stays in suspension past the jet's reach is washload as before and nothing is held back.
+        // what stays in suspension past the jet's reach is washload as before and nothing is held back. (2026-12-29: the gravel that
+        // now reaches the mouth fills it to its 1.6 m, so part of the load is held back to the sea.)
         PinFixture(baseLevel: true, total: 4.7199f, atBase: 0.3076f, eroded: 4.7199f, exits: 0.0000f, kappa: 15.8505f,
             dep: new[] { 0.4919f, 0.2546f, 0.0788f, 0.3076f }, grn: new[] { 0.8000f, 0.7945f, 0.7688f, 0.4570f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.8295f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7288f },
-            offered: 74.8122f, laid: 70.1867f, trace: 0.5558f, sea: 0.0000f, lake: 0.0000f, exit: 0.0000f, unplaced: 0.0000f, washload: 4.6255f);
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 1.6000f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.8000f },
+            offered: 74.8122f, laid: 58.6000f, trace: 0.0000f, sea: 7.0832f, lake: 0.0000f, exit: 0.0000f, unplaced: 0.0000f, washload: 9.1290f);
     }
 
+
+    /// <summary>A tenth of the time lays a bed below its fill limit, so the way the load spreads along and across the river shows.</summary>
+    [Fact]
+    public void Spread_WithLittleLoad_ThinsDownstream_AndClosesItsLedger()
+    {
+        var channel = new Channel(false);
+        var p = new SedimentSettings();
+        GrainLoads grains = channel.Grains(p);
+        Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
+            SizeX, p, out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(channel.Receiver, channel.Filled, channel.Inflow, channel.BaseLevel, SizeX),
+            gouged: RiverSlopes.CutBanks(channel.Cells, channel.Receiver, channel.Filled, channel.Discharge, channel.BaseLevel, SizeX));
+        LayTotals t = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, (float[])channel.Filled.Clone(),
+            SizeX, SizeZ, p, new DepositLedger(p, 0.3f), out float[] alluvium, out _, channel.Discharge, channel.BaseLevel, grains: grains);
+        float At(int x, int dz = 0) => alluvium[(Row + dz) * SizeX + x];
+        // Pinned 2026-12-30; the bed lies under its fill limit (1 m) everywhere, so a change in how the load is shared out shows.
+        float[] want = { 0.7797f, 0.6363f, 0.4035f, 0.2298f, 0.1250f, 0.0603f };
+        for (int k = 0; k < want.Length; k++)
+            Assert.Equal(want[k], At(6 + 3 * k), 3);
+        Assert.Equal(At(6), At(6, 1), 4);   // even across the bed
+        Assert.Equal(0f, At(6, 4));         // too little for the floods to show on the plain
+        Assert.Equal(t.Offered, t.Laid + t.Sea + t.Lake + t.Exit + t.Unplaced + t.Washload, 2);
+    }
 
     private static void PinFixture(bool baseLevel, float total, float atBase, float eroded, float exits, float kappa,
         float[] dep, float[] grn, float[] all, float[] gs, float offered, float laid, float trace, float sea, float lake, float exit, float unplaced, float washload)
@@ -1467,7 +1548,7 @@ public class GrainLoadsTests
 
     /// <summary>
     /// Overbank floods keep the books: every class's supply is what the channel dropped plus what floods left plus what left at the
-    /// network's end; only the fines flood; the spread lays the flood mud (offered = laid + trace + sea + lake + exit + unplaced + washload) as fines.
+    /// network's end; only grains the river holds in suspension flood (a creek this small: the fines); the spread lays them (offered = laid + trace + sea + lake + exit + unplaced + washload).
     /// </summary>
     [Fact]
     public void FloodsKeepTheSedimentBooks()
@@ -1483,7 +1564,7 @@ public class GrainLoadsTests
         Assert.True(grains.Overbanked[fines] > 0f, "the fines flood");
         for (int k = 0; k < fines; k++)
             Assert.Equal(0f, grains.Overbanked[k]);
-        Assert.Equal(grains.Overbanked[fines], Sum(grains.Overbank), 3);
+        Assert.Equal(grains.Overbanked[fines], Sum(grains.Overbank[fines]), 3);
         for (int k = 0; k < grains.Count; k++)
         {
             AssertClose(grains.Supplied[k], grains.Deposited[k] + grains.Overbanked[k] + grains.Exits[k], $"class {k} books with floods");
@@ -1524,40 +1605,55 @@ public class GrainLoadsTests
     }
 
     /// <summary>
-    /// The floodable area of one channel cell: 0 where all ground beside it is above the water level + 1 m or still water; the strip
-    /// of both banks (never more than 2 x reach x step) where it floods; wider with the fines' lateral reach; scales with the step.
+    /// The ground a river cell floods: none under still water or above the height floods build to, half where one side of the river is
+    /// high, and connected: ground behind a ridge is not reached however low it lies.
     /// </summary>
     [Fact]
-    public void TheFloodableAreaFollowsTheGroundTheWaterCanReach()
+    public void TheFloodedAreaFollowsTheGroundTheWaterCanReach()
     {
-        var channel = new Channel(true);
-        var p = Classes();
-        GrainLoads grains = channel.Grains(p);
-        var ground = new float[SizeX * SizeZ];
-        grains.Floods(ground, channel.Width, null, SizeZ);
-        var network = new bool[SizeX * SizeZ];
-        foreach (int c in channel.Cells)
-            network[c] = true;
         int mid = Row * SizeX + SizeX / 2;
-        float level = 0f;
-        float flat = grains.FloodableArea(mid, level, 1f, network, null, SizeX, 1f);
-        Assert.True(flat > 0f, "flat low ground beside the channel floods");
-        float reach = Math.Min(p.floodplainWidths * 2f, p.maxReach);
-        Assert.True(flat <= 2f * reach, "never more than both banks over one step");
-        Assert.Equal(2f * flat, grains.FloodableArea(mid, level, 2f, network, null, SizeX, 1f), 3);
-        Assert.True(grains.FloodableArea(mid, level, 1f, network, null, SizeX, 1f, 2f) > flat, "the fines' longer lateral reach counts more ground");
-        Assert.Equal(0f, grains.FloodableArea(mid, level - 5f, 1f, network, null, SizeX, 1f), 3);
+        var level = new float[SizeX * SizeZ];
+        int reached = 0;
+        float Area(float[] ground, bool[] still)
+        {
+            var channel = new Channel(false);
+            Array.Copy(level, channel.Filled, level.Length);
+            var p = Classes();
+            GrainLoads grains = channel.Grains(p);
+            grains.Floods(ground, channel.Width, null, SizeZ);
+            grains.PrepareFloods(channel.Cells, channel.Receiver, channel.Filled, null, SizeX);
+            grains.Plains.Carries(mid, k => 1f);
+            var network = new bool[SizeX * SizeZ];
+            foreach (int c in channel.Cells)
+                network[c] = true;
+            // Each cell counts by the share of the grain still in the water over it, so on open ground the area is that sum.
+            float inWater = 0f;
+            foreach ((_, float fromBank) in grains.Plains.Beside(mid))
+                inWater += grains.Plains.Thins(mid, p.grains.Count - 1, fromBank);
+            reached = grains.Plains.Beside(mid).Count;
+            float area = grains.FloodedArea(mid, p.grains.Count - 1, 0f, network, still);
+            Assert.True(still != null || Math.Abs(area - inWater) < 1e-4f, $"area {area}, grain in the water {inWater}");
+            return area;
+        }
+        float[] Ground(Func<int, float> byRow)
+        {
+            var ground = new float[SizeX * SizeZ];
+            for (int i = 0; i < ground.Length; i++)
+                ground[i] = byRow(i / SizeX);
+            return ground;
+        }
+        float flat = Area(Ground(_ => 0f), null);
+        Assert.Equal(SizeZ - 3, reached); // its own column, less the river's bed
+        Assert.InRange(flat, 1f, reached);
+        Assert.Equal(0f, Area(Ground(z => z == Row ? 0f : 50f), null));
+        // One side high: half the ground, under deeper floods (the same water over a narrower plain), so the grain gets a little farther.
+        Assert.InRange(Area(Ground(z => z < Row ? 50f : 0f), null), flat / 2f, 0.75f * flat);
+        Assert.Equal((SizeZ - 3) / 2, reached);
+        Area(Ground(z => z == Row + 2 ? 50f : 0f), null);
+        Assert.Equal((SizeZ - 3) / 2, reached); // none of the ground behind a ridge
         var still = new bool[SizeX * SizeZ];
         Array.Fill(still, true);
-        Assert.Equal(0f, grains.FloodableArea(mid, level, 1f, network, still, SizeX, 1f), 3);
-        // Half the ground above the flood level halves the fraction (ground rows above the channel stay dry).
-        for (int z = 0; z < Row; z++)
-        {
-            for (int x = 0; x < SizeX; x++)
-                ground[z * SizeX + x] = 10f;
-        }
-        float half = grains.FloodableArea(mid, level, 1f, network, null, SizeX, 1f);
-        Assert.True(half > 0f && half < flat, "ground above the water level + 1 m does not flood");
+        Assert.Equal(0f, Area(Ground(_ => 0f), still));
     }
 
     /// <summary>Overbank floods with floodShare 0 give exactly the grain path without floods: every array and total, and the layers.</summary>
