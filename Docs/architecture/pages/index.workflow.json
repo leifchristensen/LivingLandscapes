@@ -798,10 +798,10 @@
    "col": 3,
    "type": "backend",
    "label": "Soil and fertility",
-   "sublabel": "O12 O13 O14",
-   "tag": "3 boxes",
-   "explanation": "3 box(es) on the detail page write this thing in these stages: worked out more than once within this group. O12 Soil depth: Saved layer: soil depth in metres; cells thinner than the bare-rock depth will stand as rock. O13 Rich soil cap: The same rule array changed in place: rich river-laid soil on at most a set share of the map; cells moved are logged. O14 Fertility re-ranked: The game's fertility grid re-ranked, and the biome's wet or rich patch makers given ranked noise instead of their own.",
-   "detail": "Boxes on the detail page:\n- O12 Soil depth: Saved layer: soil depth in metres; cells thinner than the bare-rock depth will stand as rock.\n- O13 Rich soil cap: The same rule array changed in place: rich river-laid soil on at most a set share of the map; cells moved are logged.\n- O14 Fertility re-ranked: The game's fertility grid re-ranked, and the biome's wet or rich patch makers given ranked noise instead of their own.",
+   "sublabel": "O12 O14",
+   "tag": "2 boxes",
+   "explanation": "2 box(es) on the detail page write this thing in these stages: worked out more than once within this group. O12 Soil depth: Saved layer: soil depth in metres; cells thinner than the bare-rock depth will stand as rock. O14 Fertility, rich soil: The game's fertility grid re-ranked, the biome's wet or rich patch makers given ranked noise, and rich soil marked in the planned ground cover by a soil law.",
+   "detail": "Boxes on the detail page:\n- O12 Soil depth: Saved layer: soil depth in metres; cells thinner than the bare-rock depth will stand as rock.\n- O14 Fertility, rich soil: The game's fertility grid re-ranked, the biome's wet or rich patch makers given ranked noise, and rich soil marked in the planned ground cover by a soil law.",
    "width": 165,
    "drilldowns": [
     {
