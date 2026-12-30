@@ -4,19 +4,19 @@
   <Operation Class="PatchOperationAddModExtension">
     <xpath>Defs/ThingDef[defName="Granite"]</xpath>
     <value>
-      <li Class="LivingLandscapes.Geology.RockProperties"><strength>0.9</strength><solubility>0</solubility><siltAndClay>0.35</siltAndClay></li>
+      <li Class="LivingLandscapes.Geology.RockProperties"><strength>0.9</strength><solubility>0</solubility><siltAndClay>0.35</siltAndClay><narrowsRivers>true</narrowsRivers></li>
     </value>
   </Operation>
   <Operation Class="PatchOperationAddModExtension">
     <xpath>Defs/ThingDef[defName="Marble"]</xpath>
     <value>
-      <li Class="LivingLandscapes.Geology.RockProperties"><strength>0.7</strength><solubility>0.5</solubility><siltAndClay>0.6</siltAndClay></li>
+      <li Class="LivingLandscapes.Geology.RockProperties"><strength>0.7</strength><solubility>0.5</solubility><siltAndClay>0.6</siltAndClay><narrowsRivers>true</narrowsRivers></li>
     </value>
   </Operation>
   <Operation Class="PatchOperationAddModExtension">
     <xpath>Defs/ThingDef[defName="Slate"]</xpath>
     <value>
-      <li Class="LivingLandscapes.Geology.RockProperties"><strength>0.6</strength><solubility>0</solubility><siltAndClay>0.7</siltAndClay></li>
+      <li Class="LivingLandscapes.Geology.RockProperties"><strength>0.6</strength><solubility>0</solubility><siltAndClay>0.7</siltAndClay><narrowsRivers>true</narrowsRivers></li>
     </value>
   </Operation>
   <Operation Class="PatchOperationAddModExtension">

@@ -51,7 +51,8 @@ public class LandformWorker : EnvironmentLayerWorker
                 lakeShare: Geology.WaterBalance.LakeShare(map, out _),
                 sand: Coastline.BeachCells(map),
                 edgeOpen: LandscapeGenerator.MapEdgeOpen, upstreamEdge: LandscapeGenerator.MapEdgeUpstream, worldCourses: LandscapeGenerator.WorldCourses,
-                mouth: world.Mouth, coast: generation.coast, hilliness: world.Hilliness, treeCover: TreeCover(map.Biome));
+                mouth: world.Mouth, coast: generation.coast, hilliness: world.Hilliness, treeCover: TreeCover(map.Biome),
+                hardRock: System.Array.ConvertAll(rock, r => RockProperties.Of(r).narrowsRivers));
             GenerationTimes.ChannelsMs = GenerationTimes.Since(channelsStart);
             var environment = map.GetComponent<MapComponent_Environment>();
             if (environment != null)

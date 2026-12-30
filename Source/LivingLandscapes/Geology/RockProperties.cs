@@ -20,6 +20,12 @@ public class RockProperties : DefModExtension
     /// </summary>
     public float siltAndClay = 0.5f;
 
+    /// <summary>
+    /// Igneous or metamorphic rock (granite, marble, slate): banks of it narrow a river. Soft sedimentary rock showed no difference from
+    /// loose ground (owner 2026-12-30, issue 447). Unknown rocks: no.
+    /// </summary>
+    public bool narrowsRivers;
+
     private static readonly RockProperties Default = new RockProperties();
 
     public static RockProperties Of(ThingDef rock) => rock?.GetModExtension<RockProperties>() ?? Default;

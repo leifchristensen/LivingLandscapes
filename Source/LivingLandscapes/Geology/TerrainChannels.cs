@@ -33,7 +33,7 @@ public static partial class TerrainChannels
         float climate, string biome, float[] rockStrength, WaterRegimeDef water, TerrainChannelSettings p, SimpleCurve worldRiverWidth,
         bool[] sea = null, List<WorldContext.RiverInflow> worldInflows = null, float worldFlow = float.NaN, float seaLevel = float.NaN,
         bool[] sand = null, bool[] edgeOpen = null, bool[] upstreamEdge = null, float lakeShare = float.PositiveInfinity, List<List<Vector2>> worldCourses = null,
-        WorldContext.RiverMouth mouth = default, CoastlineExtension coast = null, Hilliness hilliness = Hilliness.Undefined, float treeCover = float.NaN)
+        WorldContext.RiverMouth mouth = default, CoastlineExtension coast = null, Hilliness hilliness = Hilliness.Undefined, float treeCover = float.NaN, bool[] hardRock = null)
     {
         int n = sizeX * sizeZ;
         // The beach is land (loose sand): the sea, for the water, is the water.
@@ -130,6 +130,8 @@ public static partial class TerrainChannels
         // The bodies of water of the channels (issue #403, owner 2026-12-27): across its width a river is level and one body, water
         // reaching it is handed over at its bank, and it divides at its bank. None in the first round, whose bends move the courses.
         RiverBodies bodies = null;
+        // The loose ground the banks are judged on, afresh each round: hard rock above it narrows the river.
+        float[] bankSoil = null;
         // Roots hold the banks: rivers under trees run narrower and deeper (the general width where the trees are not known).
         float widthUnderTrees = float.IsNaN(treeCover) ? 1f : (float)Principles.HydraulicGeometry.WidthUnderTrees(treeCover);
         // The unevenness of the channels' width, one field for the map: every round reads the same.
@@ -196,7 +198,8 @@ public static partial class TerrainChannels
             regimes = new Dictionary<string, int>();
             // Width and depth from the water the channel still carries after losses into its bed.
             bankAmplitude = Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
-                width, depth, spread, moving = new bool[n], power, regimes, seepCapacity = new float[n], widthNoise, widthUnderTrees);
+                width, depth, spread, moving = new bool[n], power, regimes, seepCapacity = new float[n], widthNoise, widthUnderTrees,
+                hardRock, bankSoil ??= LooseGround());
             // Once water runs as a channel it keeps running downstream (cells are ordered highest first).
             foreach (int c in cells)
             {
@@ -249,6 +252,14 @@ public static partial class TerrainChannels
             SoilModelExtension model = Environment.EnvironmentLayerDefOf.LL_SoilDepth.GetModExtension<SoilModelExtension>() ?? new SoilModelExtension();
             return SoilModel.SoilDepth(GridMath.Slope(height, sizeX, sizeZ), GridMath.FlowAccumulationMfd(filled, sizeX, sizeZ), cellMetres, model, rockStrength);
         }
+        // The loose ground on the rock: the soil and what the rivers have laid.
+        float[] LooseGround()
+        {
+            float[] cover = Soil();
+            for (int i = 0; i < n && ledger.Aggraded != null; i++)
+                cover[i] += ledger.Aggraded[i];
+            return cover;
+        }
         // The channel cell whose water covers each cell, as wide and uneven as it is drawn (-1: dry), and the
         // loose ground on the rock: what the banks' stability is judged on (BankSlump).
         int[] Banks(out bool[] still, out float[] loose)
@@ -281,14 +292,13 @@ public static partial class TerrainChannels
                     }
                 }
             }
-            loose = Soil();
-            for (int i = 0; i < n && ledger.Aggraded != null; i++)
-                loose[i] += ledger.Aggraded[i];
+            loose = LooseGround();
             return river;
         }
         for (int pass = 0; pass < passes; pass++)
         {
             chosenSecond = null;
+            bankSoil = null;
             if (!Network())
                 return system;
             if (pass > 0)

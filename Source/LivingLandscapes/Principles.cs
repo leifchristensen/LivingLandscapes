@@ -134,6 +134,32 @@ internal static class HydraulicGeometry
     }
 
     /// <summary>
+    /// Width of a river between hard rock (igneous or metamorphic) against its width in loose ground, at the same water: rock gives way
+    /// only to more force, so the river runs narrower and deeper (issue 447, owner 2026-12-30). Measured on 139 reaches in the Scottish
+    /// Highlands: W = 4.57 A^0.30 in rock and 4.61 A^0.41 in loose ground, A the land drained (km^2; Whitbread and others 2015, table 3).
+    /// With A taken out of the two, the ratio follows from the loose width alone. Beyond the largest river measured (300 km^2, 48 m) it
+    /// stays as measured there. Studies elsewhere found less or no narrowing, and none in soft sedimentary rock.
+    /// </summary>
+    /// <param name="looseWidth">Width (m) the river would have in loose ground.</param>
+    public static double WidthInHardRock(double looseWidth)
+    {
+        if (looseWidth <= 0)
+            return 1;
+        double area = Math.Min(300, Math.Pow(looseWidth / 4.61, 1 / 0.41));
+        return Math.Min(1, 4.57 * Math.Pow(area, 0.30) / (4.61 * Math.Pow(area, 0.41)));
+    }
+
+    /// <summary>
+    /// Width by what holds the banks: each hold by its share of the two banks, as ratios multiply. Half rock comes out at 0.84 to 0.73 of
+    /// the loose width for 20 to 300 km^2, where the mixed reaches of the same study (4.35 A^0.37) have 0.84 to 0.75.
+    /// </summary>
+    /// <param name="loose">Width ratio where the bank is loose (<see cref="WidthUnderTrees"/>).</param>
+    /// <param name="rock">Width ratio where it is hard rock (<see cref="WidthInHardRock"/>).</param>
+    /// <param name="rockShare">Share of both banks that is hard rock, 0..1.</param>
+    public static double WidthBetweenBanks(double loose, double rock, double rockShare) =>
+        Math.Pow(loose, 1 - rockShare) * Math.Pow(rock, rockShare);
+
+    /// <summary>
     /// The discharge a channel of this width carries: the inverse of <see cref="Width"/> without bed losses,
     /// Q = (width / widthPerSqrtDischarge)^(1 / <see cref="WidthExponent"/>). Used where a width is given (a world river's
     /// width class, a seep's capacity) and the routing needs its discharge.

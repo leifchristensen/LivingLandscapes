@@ -25,7 +25,7 @@ public static partial class TerrainChannels
         float dischargeScale,
         Vector2[] direction, int sizeX, int sizeZ, WaterRegimeDef water, TerrainChannelSettings p, float[] width, float[] depth,
         float[] spread, bool[] moving, float[] power, Dictionary<string, int> regimes,
-        float[] seepCapacity, Perlin widthNoise, float widthUnderTrees)
+        float[] seepCapacity, Perlin widthNoise, float widthUnderTrees, bool[] hardRock, float[] looseGround)
     {
         // Slope over a few cells downstream (single D8 steps across filled flats are nearly zero).
         var slope = new float[cells.Count];
@@ -65,12 +65,15 @@ public static partial class TerrainChannels
             // With the shared hydraulics, water that has just outrun the seep emerges as a stream as wide as the seep it came from
             // (continuity at the spring), so a headwater begins 2-3 cells wide instead of 1-2.
             float floorWidth = moving[c] ? Mathf.Max(p.minWidth, p.seepCapacityWidth) : p.minWidth;
-            width[c] = Mathf.Max(floorWidth, baseWidth * widthUnderTrees
+            float carried = Mathf.Max(0f, q - seep);
+            float rockBanks = HardRockBanks(natural, filled[c], p.Geometry.Depth(carried), c, direction[c], baseWidth, hardRock, looseGround, sizeX, sizeZ);
+            float held = rockBanks <= 0f ? widthUnderTrees : (float)Principles.HydraulicGeometry.WidthBetweenBanks(widthUnderTrees,
+                Principles.HydraulicGeometry.WidthInHardRock(p.Geometry.RealWidthOfMapWidth(baseWidth)), rockBanks);
+            width[c] = Mathf.Max(floorWidth, baseWidth * held
                                              * Mathf.Max(0f, 1f + p.widthVariation / WidthNoiseDeviation * (float)widthNoise.GetValue(x, 0.0, z)));
             // P3 depth: the real mean depth of the real river this channel is drawn from (issue #388, owner 2026-12-24), from the water
             // the channel carries (what the seep takes runs through the ground), spread over the width drawn above: narrower than that
             // water asks for is deeper, wider is shallower, in the real river's widths (issue #447, owner 2026-12-29).
-            float carried = Mathf.Max(0f, q - seep);
             depth[c] = Mathf.Max(p.minDepth, Principles.HydraulicGeometry.DepthAtWidthFloat(p.Geometry.Depth(carried),
                 p.Geometry.RealWidth(carried), p.Geometry.RealWidthOfMapWidth(width[c])));
             bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
@@ -79,6 +82,36 @@ public static partial class TerrainChannels
             power[c] = q * Mathf.Max(slope[k], 0f) / Mathf.Max(width[c], 1f);
         }
         return bankAmplitude;
+    }
+
+    /// <summary>
+    /// Share of the two banks, from the bed to the water's level, that is hard rock, along a stretch as long as the river is wide.
+    /// A bank beyond the map is not counted.
+    /// </summary>
+    private static float HardRockBanks(float[] ground, float level, float depth, int c, Vector2 direction, float width, bool[] hardRock, float[] looseGround,
+        int sizeX, int sizeZ)
+    {
+        if (hardRock == null || looseGround == null || direction == Vector2.zero || depth <= 0f)
+            return 0f;
+        var across = new Vector2(-direction.y, direction.x);
+        var middle = new Vector2(c % sizeX + 0.5f, c / sizeX + 0.5f);
+        int along = Mathf.FloorToInt(width * 0.5f), counted = 0;
+        float rock = 0f;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int t = -along; t <= along; t++)
+            {
+                Vector2 v = middle + across * (side * (width * 0.5f + 1f)) + direction * t;
+                int x = Mathf.FloorToInt(v.x), z = Mathf.FloorToInt(v.y);
+                if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
+                    continue;
+                int i = z * sizeX + x;
+                counted++;
+                if (hardRock[i])
+                    rock += Principles.BankStress.RockShareFloat(depth, ground[i] - level, looseGround[i]);
+            }
+        }
+        return counted == 0 ? 0f : rock / counted;
     }
 
     /// <summary>Standard deviation of the width noise (two octaves of the game's Perlin noise), measured over ten maps (0.35 to 0.45).</summary>
