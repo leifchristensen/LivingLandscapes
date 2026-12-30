@@ -1722,10 +1722,10 @@ internal static class SlopeStability
     /// between, evenly from one to the next (this mod's own step).
     /// </summary>
     /// <param name="treeCover">Share of the bank under tree crowns, 0..1.</param>
-    public static double CohesionUnderTrees(double treeCover)
+    public static float CohesionUnderTreesFloat(float treeCover)
     {
-        double[] cover = { 0, 0.03, 0.275, 0.75, 1 }, cohesion = { 1.0, 1.9, 3.15, 3.75, 4.5 };
-        double t = PrincipleMath.Clamp01(treeCover);
+        float[] cover = { 0f, 0.03f, 0.275f, 0.75f, 1f }, cohesion = { 1f, 1.9f, 3.15f, 3.75f, 4.5f };
+        float t = PrincipleMath.Clamp01Float(treeCover);
         int k = 1;
         while (k < cover.Length - 1 && t > cover[k])
             k++;
@@ -2878,6 +2878,10 @@ internal static class TerrainWetness
     /// <param name="channelArea">Drainage area at which a channel starts (cells).</param>
     public static double FloodScale(double baseScale, double growthPerDecade, double lineArea, double channelArea) =>
         baseScale * (1 + growthPerDecade * Math.Max(0, Math.Log10(Math.Max(lineArea, 1)) - Math.Log10(Math.Max(channelArea, 1))));
+
+    /// <summary>Float twin of <see cref="FloodScale"/> for the terrain core (issue #262).</summary>
+    public static float FloodScaleFloat(float baseScale, float growthPerDecade, float lineArea, float channelArea) =>
+        baseScale * (1f + growthPerDecade * Math.Max(0f, MathF.Log10(Math.Max(lineArea, 1f)) - MathF.Log10(Math.Max(channelArea, 1f))));
 
     /// <summary>
     /// Wetness sharpened by climate: topographic wetness raised to a power that is 1 in wet climates (wetness spreads widely)

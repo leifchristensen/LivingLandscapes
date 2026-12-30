@@ -135,7 +135,7 @@ public static partial class TerrainChannels
         // Roots hold the banks: rivers under trees run narrower and deeper (the general width where the trees are not known).
         float widthUnderTrees = float.IsNaN(treeCover) ? 1f : (float)Principles.HydraulicGeometry.WidthUnderTrees(treeCover);
         // The same roots decide how high a soil bank stands before it falls (half cover where the trees are not known).
-        float soilCohesion = (float)Principles.SlopeStability.CohesionUnderTrees(float.IsNaN(treeCover) ? 0.5 : treeCover);
+        float soilCohesion = Principles.SlopeStability.CohesionUnderTreesFloat(float.IsNaN(treeCover) ? 0.5f : treeCover);
         // The unevenness of the channels' width, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         // The unevenness of the banks belongs to the place, not to the channel cell: read once per map cell, the same in every round and
@@ -261,7 +261,7 @@ public static partial class TerrainChannels
             var wet = Environment.EnvironmentLayerDefOf.LL_Wetness.GetModExtension<Layers.WetnessExtension>() ?? new Layers.WetnessExtension();
             var scale = new float[n];
             foreach (int c in cells)
-                scale[c] = (float)Principles.TerrainWetness.FloodScale(wet.heightAboveDrainageScale, wet.floodGrowthPerDecade, discharge[c] / runoff, Mathf.Pow(10f, wet.channelArea))
+                scale[c] = Principles.TerrainWetness.FloodScaleFloat(wet.heightAboveDrainageScale, wet.floodGrowthPerDecade, discharge[c] / runoff, Mathf.Pow(10f, wet.channelArea))
                            * (water?.floodplainScale ?? 1f);
             return new BankWater(scale, climate, wet.aridSharpening, p.slump.soilUnitWeight);
         }

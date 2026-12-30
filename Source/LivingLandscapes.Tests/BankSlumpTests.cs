@@ -96,7 +96,7 @@ public class BankSlumpTests
     [Fact]
     public void Roots_HoldABank_AsMeasured()
     {
-        double Of(double cover) => Principles.SlopeStability.CohesionUnderTrees(cover);
+        double Of(double cover) => Principles.SlopeStability.CohesionUnderTreesFloat((float)cover);
         Assert.Equal(1.0, Of(0), 6);
         Assert.InRange(Of(0.03), 1.5, 2.3);
         Assert.InRange(Of(0.275), 2.5, 3.8);
@@ -118,4 +118,35 @@ public class BankSlumpTests
         Assert.True(Of(1f).Grade(0, 2f) > Of(1f).Grade(0, 1f));
         Assert.Equal(dry, default(BankWater).Grade(0, 1f), 5);
     }
+
+    [Fact]
+    public void AWetHighBank_FallsToAGentlerSlope_AndFloodSoilOnItStays()
+    {
+        int n = Size * Size;
+        bool[] beach = null;
+        int[] river = Enumerable.Range(0, n).Select(i => i % Size == Middle ? i : -1).ToArray();
+        var wet = new BankWater(Enumerable.Repeat(4f, n).ToArray(), 1f, 3f, 18f);
+        float[] Bank() => Enumerable.Range(0, n).Select(i => i % Size == Middle ? -2f : 3f).ToArray();
+        float[] Deep() => Enumerable.Repeat(20f, n).ToArray();
+        float[] dryGround = Bank(), wetGround = Bank();
+        BankSlump.Apply(river, new float[n], dryGround, Deep(), beach, 5f, _ => false, Size, Size, 1f, new BankSlumpSettings(), new float[n]);
+        BankSlump.Apply(river, new float[n], wetGround, Deep(), beach, 5f, _ => false, Size, Size, 1f, new BankSlumpSettings(), new float[n], wet);
+        int beside = Size * (Size / 2) + Middle + 1;
+        Assert.Equal(wet.Grade(0, 0f), wetGround[beside], 4);
+        Assert.True(wetGround[beside] < 0.6f * dryGround[beside]);
+        Assert.True(wetGround[beside + 1] < dryGround[beside + 1]);
+
+        // What a flood lays up to the standing surface does not fall again.
+        float[] ground = Enumerable.Range(0, n).Select(i => i % Size == Middle ? -2f : 0f).ToArray();
+        float[] top = BankSlump.StandingSurface(river, new float[n], ground, Deep(), beach, 5f, _ => false, Size, Size, 1f, new BankSlumpSettings(), wet);
+        float[] built = Enumerable.Range(0, n).Select(i => river[i] >= 0 ? ground[i] : System.Math.Min(top[i], 3f)).ToArray();
+        Assert.Equal(0, BankSlump.Apply(river, new float[n], built, Deep(), beach, 5f, _ => false, Size, Size, 1f, new BankSlumpSettings(), new float[n], wet));
+    }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(3000f)]
+    [InlineData(5e6f)]
+    public void FloodScale_IsTheSameInSinglePrecision(float area) =>
+        Assert.Equal(Principles.TerrainWetness.FloodScale(2, 0.4, area, 316), Principles.TerrainWetness.FloodScaleFloat(2f, 0.4f, area, 316f), 4);
 }

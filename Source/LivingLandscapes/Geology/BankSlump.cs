@@ -61,7 +61,7 @@ public static class BankSlump
     /// <param name="height">Ground (m); lowered.</param>
     /// <param name="loose">Thickness (m) of soil and sediment on the rock, per cell.</param>
     /// <param name="sand">Loose beach sand; null: none.</param>
-    /// <param name="soilCohesion">How well soil and river sediment hold together (kPa), by the plants on them (<see cref="Principles.SlopeStability.CohesionUnderTrees"/>).</param>
+    /// <param name="soilCohesion">How well soil and river sediment hold together (kPa), by the plants on them (<see cref="Principles.SlopeStability.CohesionUnderTreesFloat"/>).</param>
     /// <param name="held">Cells that are not a river's bank (the sea, lakes).</param>
     /// <param name="water">How wet the banks are; default: dry.</param>
     /// <param name="fallen">Metres of ground per channel cell, added to.</param>
