@@ -8,7 +8,8 @@ namespace LivingLandscapes.Geology;
 /// The bed of every running channel (issue #447): flat at the river's mean depth, rising to the bank as loose grains stand, leaning
 /// deep to the outside of bends (<see cref="Principles.RiverBedShape.BendDepthRatio"/>) as far as the bend is long enough for its
 /// width. The lean moves depth about inside the section; it adds and takes none. Laws in the real river's metres, laid over the
-/// drawn width. Sandbars are not drawn: they are to come from the flow scouring and settling the sand, not from a pattern.
+/// drawn width. No sandbars are drawn. A river
+/// wide enough gets the bed its moving water and sand leave instead (<see cref="RiverBedFlow"/>, issue #446); this section stays under narrower ones.
 /// </summary>
 public class RiverBedForm
 {

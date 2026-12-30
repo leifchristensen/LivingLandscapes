@@ -26,9 +26,9 @@ public class RiverBedFlowSettings
     /// <summary>Grid cells across the river. More show finer bars; the time grows with about the third power.</summary>
     public float cellsAcross = 8f;
     /// <summary>A river with fewer grid cells across than this is too narrow to work out bars in, and keeps <see cref="RiverBedForm"/>'s section.
-    /// The grid is never finer than the map.</summary>
+    /// The grid is never finer than the map. A rule, authorized by the owner 2026-12-30, tracked in issue 446.</summary>
     public float leastCellsAcross = 6f;
-    /// <summary>A stretch shorter than this many widths keeps <see cref="RiverBedForm"/>'s section too: its two ends would touch.</summary>
+    /// <summary>A stretch shorter than this many widths keeps <see cref="RiverBedForm"/>'s section too: its two ends would touch. A rule, authorized with the one above.</summary>
     public float leastLengthWidths = 2f;
 
     /// <summary>The river above the map is taken to look like the river this many widths down: the bed at the top end copies that place.</summary>
@@ -39,10 +39,10 @@ public class RiverBedFlowSettings
     /// <summary>
     /// The bed has settled when it changes by less than this share of its own relief while the river moves enough sand to fill
     /// a stretch of itself one width long
-    /// (<see cref="RiverBedFlow.Time"/>). Owner 2026-12-30: "Stop when the bed stops changing".
+    /// (<see cref="RiverBedFlow.Time"/>). Owner 2026-12-30: "Stop when the bed stops changing", at one tenth.
     /// </summary>
     public float settledChange = 0.1f;
-    /// <summary>A bed whose bars keep travelling never settles: the longest it is worked on, in the same unit.</summary>
+    /// <summary>A bed whose bars keep travelling never settles: the longest it is worked on, in the same unit (owner 2026-12-30: 12).</summary>
     public float longestTime = 12f;
 
     /// <summary>Steps of the water for each step of the bed.</summary>
