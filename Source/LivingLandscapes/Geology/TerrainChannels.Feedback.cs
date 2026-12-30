@@ -46,6 +46,7 @@ public static partial class TerrainChannels
             secondary, secondaryShare);
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX);
         grains.RealWidth = c => p.Geometry.RealWidth(discharge[c] * dischargeScale);
+        grains.SectionWidth = c => p.Geometry.RealWidthOfMapWidth(width[c]);
         grains.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare,

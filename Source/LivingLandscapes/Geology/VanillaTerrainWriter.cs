@@ -42,7 +42,7 @@ public static class VanillaTerrainWriter
         float[] terrainWater = Layers.WaterField.TerrainWater(environment, map);
         if (terrainWater != null)
             fields.Add("LL_Wetness", terrainWater);
-        // Stagnation: wetness where the water does not move (#187); the marsh and mud rules read this, not wetness.
+        // Stagnation: wetness where the water does not move (#187); mud and the marsh of wetland tiles read this; marsh and marshy soil elsewhere read the wetness.
         if (terrainWater != null && environment.TryGetGrid(Environment.EnvironmentLayerDefOf.LL_Slope, out var slopeGrid))
         {
             var moving = Environment.EnvironmentLayerDefOf.LL_Wetness.GetModExtension<GroundWriterExtension>() ?? new GroundWriterExtension();

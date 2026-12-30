@@ -16,14 +16,11 @@ public class FloodPlainSettings
     /// </summary>
     public float depositPerFlood = 0.005f;
 
-    /// <summary>How long the bank has stood while floods built it (years): the Holocene.</summary>
-    public float bankAge = 11700f;
-
     /// <summary>Speed of the water away from the bank over the plain, as a share of the river's own (Pizzuto 2008, in Han et al. 2025).</summary>
     public float overbankSpeedShare = 0.1f;
 
-    /// <summary>Manning's roughness of the plain and of the channel (Han et al. 2025; the channel as in the rest of the river step).</summary>
-    public float plainManning = 0.075f, channelManning = 0.035f;
+    /// <summary>Manning's roughness of the plain (Han et al. 2025).</summary>
+    public float plainManning = 0.075f;
 }
 
 /// <summary>
@@ -42,6 +39,7 @@ public sealed class FloodPlains
     private readonly float[] distance;
     private readonly SedimentSettings p;
     private readonly float[][] shares, lengths, suspended;
+    private readonly float channelManning;
 
     /// <summary>The sheet of flood water each cell lies under (<see cref="Sheet"/>), 0 where no flood comes.</summary>
     public int[] SheetOf { get; private set; }
@@ -64,11 +62,17 @@ public sealed class FloodPlains
     /// <summary>Metres the flood level rises for each e-fold a flood is rarer.</summary>
     public float StageRise(int c) => stageRise[c];
 
+    /// <param name="channelManning">Manning's roughness of the rivers' beds, as the river step has it.</param>
+    /// <param name="realWidth">Width (m) of a river with this water in general: its full discharge. Null: the drawn width.</param>
+    /// <param name="sectionWidth">Width (m) of the real river as wide as it is drawn here (narrower under trees and between rock), which
+    /// goes with <paramref name="depth"/>: its section. Null: as <paramref name="realWidth"/>.</param>
     public FloodPlains(List<int> cells, int[] receiver, float[] width, float[] depth, float[] filled, float[] ground, bool[] still,
-        bool[] moving, int sizeX, int sizeZ, SedimentSettings p, Func<int, float> realWidth = null)
+        bool[] moving, int sizeX, int sizeZ, SedimentSettings p, float channelManning, Func<int, float> realWidth = null,
+        Func<int, float> sectionWidth = null)
     {
         int n = ground.Length;
         this.p = p;
+        this.channelManning = channelManning;
         this.depth = depth;
         speed = new float[n];
         water = new float[n];
@@ -81,7 +85,8 @@ public sealed class FloodPlains
         lengths = new float[n][];
         suspended = new float[n][];
         float Width(int c) => Mathf.Max(realWidth?.Invoke(c) ?? width[c], 1e-3f);
-        float Area(int c) => Mathf.Max(Width(c) * depth[c], 1e-3f);
+        float Section(int c) => Mathf.Max(sectionWidth?.Invoke(c) ?? Width(c), 1e-3f);
+        float Area(int c) => Mathf.Max(Section(c) * depth[c], 1e-3f);
         bool Runs(int c) => (still == null || !still[c]) && (moving == null || moving[c]);
         float FromBank(int i, int c)
         {
@@ -108,7 +113,7 @@ public sealed class FloodPlains
         for (int i = 0; i < n; i++)
             bedOf[i] = -1;
         // Ground the rarest flood of the bank's age can reach, were it held between valley walls (its highest level).
-        float rarest = (float)Math.Log(Math.Max(f.floodsPerYear * f.bankAge, 1f));
+        float rarest = (float)Math.Log(Math.Max(f.floodsPerYear * p.accumulationYears, 1f));
         var top = new float[n];
         int[] stream = ChannelReach.Streams(cells, receiver, largest);
         var rivers = new Dictionary<int, List<int>>();
@@ -119,8 +124,8 @@ public sealed class FloodPlains
             // The river's full flow, evenly through its section: the speed at one cell of the map jumps with the ground's small steps.
             float full = (float)Principles.HydraulicGeometry.RealDischargeForWidth(Width(c));
             speed[c] = full / Area(c);
-            water[c] = full * width[c] / Width(c);
-            top[c] = filled[c] + rarest * (float)Principles.Floods.StageRise(depth[c], Area(c), 0.0, 1.0 / f.floodsPerYear);
+            water[c] = full * width[c] / Section(c);
+            top[c] = filled[c] + rarest * Principles.Floods.StageRiseFloat(depth[c], Area(c), 0f, 1f / f.floodsPerYear);
             if (!rivers.TryGetValue(stream[c], out List<int> run))
                 rivers[stream[c]] = run = new List<int>();
             run.Add(c);
@@ -203,7 +208,7 @@ public sealed class FloodPlains
                 across += Mathf.Max(width[c], 1f);
             }
             foreach (int c in run)
-                stageRise[c] = (float)Principles.Floods.StageRise(depth[c], Area(c), land / across * f.channelManning / f.plainManning, 1.0 / f.floodsPerYear);
+                stageRise[c] = Principles.Floods.StageRiseFloat(depth[c], Area(c), land / across * channelManning / f.plainManning, 1f / f.floodsPerYear);
         }
     }
 
@@ -339,7 +344,7 @@ public sealed class FloodPlains
         }
         FloodPlainSettings f = p.floods;
         foreach (int i in plain)
-            level[i] += (float)Principles.Floods.BankHeight(f.depositPerFlood * perFlood[i], f.floodsPerYear, f.bankAge, rise[i]);
+            level[i] += Principles.Floods.BankHeightFloat(f.depositPerFlood * perFlood[i], f.floodsPerYear, p.accumulationYears, rise[i]);
         return level;
     }
 
@@ -354,8 +359,8 @@ public sealed class FloodPlains
     public void Carries(int c, Func<int, float> load)
     {
         int k = p.grains.Count;
-        // The turbulence that holds grains up, from the river's own speed over its bed (Manning's friction, Cf = g n^2 / d^(1/3)).
-        float drag = 9.81f * p.floods.channelManning * p.floods.channelManning / Mathf.Pow(Mathf.Max(depth[c], p.dMin), 1f / 3f);
+        // The turbulence that holds grains up, from the river's own speed over its bed (Manning's friction).
+        float drag = (float)Principles.FlowResistance.DragCoefficient(Mathf.Max(depth[c], p.dMin), channelManning);
         float shearSpeed = (float)Principles.FlowEnergy.ShearSpeed(speed[c], drag), sum = 0f;
         shares[c] = new float[k];
         lengths[c] = new float[k];
@@ -368,7 +373,7 @@ public sealed class FloodPlains
             shares[c][i] = held * Mathf.Max(load(i), 0f);
             sum += shares[c][i];
             // The water over a bank stands on average one e-fold of its level above it, whatever the bank's height.
-            lengths[c][i] = held > 0f ? (float)Principles.Floods.SettlingDistance(p.floods.overbankSpeedShare * speed[c], stageRise[c], fall) : 0f;
+            lengths[c][i] = held > 0f ? p.settlingCompression * (float)Principles.SedimentTransport.SettlingLength(p.floods.overbankSpeedShare * speed[c], stageRise[c], fall) : 0f;
         }
         for (int i = 0; i < k && sum > 0f; i++)
             shares[c][i] /= sum;
@@ -390,7 +395,7 @@ public sealed class FloodPlains
         for (int k = 0; k < shares[c].Length; k++)
             perFlood += shares[c][k] * Thins(c, k, fromBank);
         FloodPlainSettings f = p.floods;
-        return (float)Principles.Floods.BankHeight(f.depositPerFlood * perFlood, f.floodsPerYear, f.bankAge, stageRise[c]);
+        return Principles.Floods.BankHeightFloat(f.depositPerFlood * perFlood, f.floodsPerYear, p.accumulationYears, stageRise[c]);
     }
 
     /// <summary>

@@ -38,7 +38,7 @@ public class MeanderGrowthTests
     {
         var result = MeanderGrowth.Grow(Line(0.8f), new MeanderGrowth.Settings { AgeInWidths = 90f, RiverGoesOnUpstream = true });
         Assert.True(result.ReachedAge, $"stopped at {result.Sinuosity} after {result.Steps} steps");
-        Assert.True(result.Sinuosity > 1.3f, $"{result.Sinuosity}");
+        Assert.InRange(result.Sinuosity, 1.3f, 2.2f); // 1.87 on 2026-12-30: bends grow for the age alone, no longer to an asked winding
         Assert.All(result.Line, n => Assert.False(float.IsNaN(n.X) || float.IsNaN(n.Z)));
     }
 

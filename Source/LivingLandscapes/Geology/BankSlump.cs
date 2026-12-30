@@ -97,13 +97,14 @@ public static class BankSlump
     /// bank is not built up again to a face that would fall. Infinite where no river's water is within reach.
     /// </summary>
     /// <inheritdoc cref="Apply" path="/param"/>
-    public static float[] StandingSurface(int[] river, float[] level, float[] height, float[] loose, Func<int, bool> held, int sizeX, int sizeZ,
+    public static float[] StandingSurface(int[] river, float[] level, float[] height, float[] loose, bool[] sand, Func<int, bool> held, int sizeX, int sizeZ,
         float cellSize, BankSlumpSettings p)
     {
         int n = height.Length;
         var surface = new float[n];
         var open = new PriorityQueue<(int cell, float top, float foot), float>();
-        float face = Principles.SlopeStability.StandingBankHeightFloat(p.soilCohesion, p.soilUnitWeight, (float)Principles.SlopeStability.ReposeAngleDegrees);
+        float Face(float cohesion) => Principles.SlopeStability.StandingBankHeightFloat(cohesion, p.soilUnitWeight, (float)Principles.SlopeStability.ReposeAngleDegrees);
+        float soilFace = Face(p.soilCohesion), sandFace = Face(p.sandCohesion);
         var slope = new float[n];
         void Reach(int i, float from, float run, float foot)
         {
@@ -111,7 +112,7 @@ public static class BankSlump
             if (river[i] >= 0 || held(i) || top >= slope[i])
                 return;
             slope[i] = top;
-            surface[i] = Math.Max(top, Math.Max(foot, height[i] - loose[i]) + face);
+            surface[i] = Math.Max(top, Math.Max(foot, height[i] - loose[i]) + (sand != null && sand[i] ? sandFace : soilFace));
             open.Enqueue((i, top, foot), top);
         }
         for (int i = 0; i < n; i++)

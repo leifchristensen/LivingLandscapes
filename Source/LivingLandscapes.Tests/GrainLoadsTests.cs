@@ -943,6 +943,28 @@ public class GrainLoadsTests
     }
 
 
+    /// <summary>A tenth of the time lays a bed below its fill limit, so the way the load spreads along and across the river shows.</summary>
+    [Fact]
+    public void Spread_WithLittleLoad_ThinsDownstream_AndClosesItsLedger()
+    {
+        var channel = new Channel(false);
+        var p = new SedimentSettings();
+        GrainLoads grains = channel.Grains(p);
+        Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
+            SizeX, p, out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(channel.Receiver, channel.Filled, channel.Inflow, channel.BaseLevel, SizeX),
+            gouged: RiverSlopes.CutBanks(channel.Cells, channel.Receiver, channel.Filled, channel.Discharge, channel.BaseLevel, SizeX));
+        LayTotals t = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, (float[])channel.Filled.Clone(),
+            SizeX, SizeZ, p, new DepositLedger(p, 0.3f), out float[] alluvium, out _, channel.Discharge, channel.BaseLevel, grains: grains);
+        float At(int x, int dz = 0) => alluvium[(Row + dz) * SizeX + x];
+        // Pinned 2026-12-30; the bed lies under its fill limit (1 m) everywhere, so a change in how the load is shared out shows.
+        float[] want = { 0.7797f, 0.6363f, 0.4035f, 0.2298f, 0.1250f, 0.0603f };
+        for (int k = 0; k < want.Length; k++)
+            Assert.Equal(want[k], At(6 + 3 * k), 3);
+        Assert.Equal(At(6), At(6, 1), 4);   // even across the bed
+        Assert.Equal(0f, At(6, 4));         // too little for the floods to show on the plain
+        Assert.Equal(t.Offered, t.Laid + t.Sea + t.Lake + t.Exit + t.Unplaced + t.Washload, 2);
+    }
+
     private static void PinFixture(bool baseLevel, float total, float atBase, float eroded, float exits, float kappa,
         float[] dep, float[] grn, float[] all, float[] gs, float offered, float laid, float trace, float sea, float lake, float exit, float unplaced, float washload)
     {

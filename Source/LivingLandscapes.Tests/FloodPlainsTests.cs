@@ -37,7 +37,7 @@ public class FloodPlainsTests
 
         public FloodPlains Plains()
         {
-            var plains = new FloodPlains(Cells, Receiver, Width, Depth, Filled, Ground, null, null, SizeX, SizeZ, P, c => 60f);
+            var plains = new FloodPlains(Cells, Receiver, Width, Depth, Filled, Ground, null, null, SizeX, SizeZ, P, 0.035f, c => 60f);
             foreach (int c in Cells)
                 plains.Carries(c, k => 1f);
             return plains;
@@ -164,7 +164,10 @@ public class FloodPlainsTests
         double z = Principles.Floods.BankHeight(0.005, 1 / 1.5, 11700, 0.3), dz = Principles.Floods.BankHeight(0.005, 1 / 1.5, 11701, 0.3) - z;
         Assert.Equal(0.005 / 1.5 * Math.Exp(-z / 0.3), dz, 7);
         Assert.Equal(0.0, Principles.Floods.BankHeight(0.0, 1 / 1.5, 11700, 0.3));
-        Assert.Equal(0.1 * 0.5 / 0.01, Principles.Floods.SettlingDistance(0.1, 0.5, 0.01), 9);
+        Assert.Equal(0.1 * 0.5 / 0.01, Principles.SedimentTransport.SettlingLength(0.1, 0.5, 0.01), 9);
+        foreach (double plain in new[] { 0.0, 5.0, 40.0 })
+            Assert.Equal(Principles.Floods.StageRise(2.0, 50.0, plain, 1.5), Principles.Floods.StageRiseFloat(2f, 50f, (float)plain, 1.5f), 4);
+        Assert.Equal(z, Principles.Floods.BankHeightFloat(0.005f, 1 / 1.5f, 11700f, 0.3f), 4);
         // The sheet: a level is the mean of its neighbours; a settling grain beside a straight bank thins as exp(-x / L).
         Assert.Equal(2.5f, Principles.Floods.SheetPointFloat(10f, 4f, float.PositiveInfinity));
         float at = Principles.Floods.SheetPointFloat(2f + (float)(Math.Exp(1 / 20.0) + Math.Exp(-1 / 20.0)), 4f, 20f);

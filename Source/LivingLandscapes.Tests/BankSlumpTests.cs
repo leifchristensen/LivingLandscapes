@@ -67,10 +67,16 @@ public class BankSlumpTests
         int n = Size * Size;
         int[] river = Enumerable.Range(0, n).Select(i => i % Size == Middle ? i : -1).ToArray();
         float[] height = Enumerable.Range(0, n).Select(i => i % Size == Middle ? -2f : 0f).ToArray(), loose = Enumerable.Repeat(1f, n).ToArray();
-        float[] top = BankSlump.StandingSurface(river, new float[n], height, loose, _ => false, Size, Size, 1f, new BankSlumpSettings());
+        float[] top = BankSlump.StandingSurface(river, new float[n], height, loose, null, _ => false, Size, Size, 1f, new BankSlumpSettings());
         float grade = (float)System.Math.Tan(33 * System.Math.PI / 180), face = Principles.SlopeStability.StandingBankHeightFloat(5f, 18f, 33f);
         for (int k = 1; k <= 12; k++)
             Assert.Equal(System.Math.Max(face, k * grade), top[20 * Size + Middle + k], 3);
+        // Beach sand does not hold together: it stands only at the angle it rests at, as where it falls.
+        var sand = new bool[n];
+        System.Array.Fill(sand, true);
+        top = BankSlump.StandingSurface(river, new float[n], height, loose, sand, _ => false, Size, Size, 1f, new BankSlumpSettings());
+        for (int k = 1; k <= 12; k++)
+            Assert.Equal(k * grade, top[20 * Size + Middle + k], 3);
         for (int i = 0; i < n; i++)
         {
             if (river[i] >= 0) continue;

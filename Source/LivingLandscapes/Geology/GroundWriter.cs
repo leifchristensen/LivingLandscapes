@@ -153,7 +153,7 @@ public static class GroundWriter
         List<GrainClass> grains, RichSoilSettings p)
     {
         float[] Layer(Environment.EnvironmentLayerDef def) => environment.TryGetGrid(def, out Environment.EnvironmentGrid g) ? g.ToArray() : null;
-        float[] depth = Layer(Environment.EnvironmentLayerDefOf.LL_SoilDepth), wetness = Layer(Environment.EnvironmentLayerDefOf.LL_Wetness);
+        float[] depth = Layer(Environment.EnvironmentLayerDefOf.LL_SoilDepth), wetness = Layers.WaterField.TerrainWater(environment, map);
         float[] grain = Layer(DefDatabase<Environment.EnvironmentLayerDef>.GetNamed("LL_GrainSize"));
         if (depth == null || wetness == null)
             return;

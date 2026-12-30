@@ -111,7 +111,7 @@ public sealed class GrainLoads
     }
 
     internal void PrepareFloods(List<int> cells, int[] receiver, float[] filled, bool[] still, int sizeX) =>
-        Plains = new FloodPlains(cells, receiver, floodWidth, Depth, filled, floodGround, still, floodMoving, sizeX, floodSizeZ, P, RealWidth);
+        Plains = new FloodPlains(cells, receiver, floodWidth, Depth, filled, floodGround, still, floodMoving, sizeX, floodSizeZ, P, ManningN, RealWidth, SectionWidth);
 
     /// <summary>True when the walk floods cell <paramref name="c"/>: context set, floods switched on, running water, more than one class
     /// (<paramref name="c"/> below 0 asks whether the walk floods at all).</summary>
@@ -132,8 +132,11 @@ public sealed class GrainLoads
     /// <summary>The ground each river cell floods (<see cref="FloodPlains"/>), made by the walk or by <see cref="Sediment.Spread"/>.</summary>
     public FloodPlains Plains;
 
-    /// <summary>Real bankfull width of the river at a cell (m), or null: the drawn width.</summary>
+    /// <summary>Real bankfull width of a river with the water at a cell, in general (m), or null: the drawn width.</summary>
     public System.Func<int, float> RealWidth;
+
+    /// <summary>Width (m) of the real river as wide as it is drawn at a cell: with its depth, its section. Null: as <see cref="RealWidth"/>.</summary>
+    public System.Func<int, float> SectionWidth;
 
     internal float FloodedArea(int c, int k, float level, bool[] network, bool[] still) => Plains.FloodedArea(c, k, level, floodGround, network, still);
 

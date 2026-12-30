@@ -196,7 +196,8 @@ public static partial class TerrainChannels
 
     /// <summary>
     /// Least-cost path (Dijkstra) from <paramref name="c"/> to ground lower than its water or an outlet: each cell costs the
-    /// ground above the cut's <paramref name="bed"/> (what the water must remove) plus a little per cell; the path stays within
+    /// ground above the cut's <paramref name="bed"/> (what the water must remove before the river can run there; the cut itself takes
+    /// it down to the water line, the carving stage the rest) plus a little per cell; the path stays within
     /// <paramref name="reach"/>, inside the cone around <paramref name="momentum"/> and off the river's own way downstream.
     /// <paramref name="comesBack"/>: where a cut through a bend meets the river again (-1: it leads to other ground).
     /// Fills <paramref name="path"/> (from c's neighbour onward, excluding the lower ground) if the cost is within budget.

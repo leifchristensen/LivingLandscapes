@@ -382,7 +382,7 @@ public static partial class TerrainChannels
                 if (p.slump.enabled)
                 {
                     int[] river = Banks(out bool[] still, out float[] loose);
-                    standsTo = BankSlump.StandingSurface(river, filled, height, loose, i => still[i], sizeX, sizeZ, cellMetres, p.slump);
+                    standsTo = BankSlump.StandingSurface(river, filled, height, loose, sand, i => still[i], sizeX, sizeZ, cellMetres, p.slump);
                 }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
                     moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo);
@@ -516,6 +516,7 @@ public static partial class TerrainChannels
         // The finished network's sediment walk, for the junction check and the reports. It lays nothing.
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX);
         grains.RealWidth = c => p.Geometry.RealWidth(discharge[c] * dischargeScale);
+        grains.SectionWidth = c => p.Geometry.RealWidthOfMapWidth(width[c]);
         grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,

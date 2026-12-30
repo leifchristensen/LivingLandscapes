@@ -1625,14 +1625,35 @@ internal static class Floods
     public static double BankHeight(double perFlood, double floodsPerYear, double years, double stageRise) =>
         stageRise <= 0 || perFlood <= 0 ? 0 : stageRise * Math.Log(1 + perFlood * floodsPerYear * years / stageRise);
 
-    /// <summary>
-    /// Distance over which a grain settles out of water running over a plain (m): L = v h / w, so the load thins as e^(-x/L).
-    /// </summary>
-    /// <param name="speed">v: speed of the water away from the bank (m/s).</param>
-    /// <param name="waterDepth">h: depth of the water over the plain (m).</param>
-    /// <param name="fallVelocity">w: the grain's fall velocity (m/s).</param>
-    public static double SettlingDistance(double speed, double waterDepth, double fallVelocity) =>
-        fallVelocity <= 0 ? double.PositiveInfinity : Math.Max(speed, 0) * Math.Max(waterDepth, 0) / fallVelocity;
+    /// <summary>Float twin of <see cref="HundredYearGrowth"/> for the terrain core (issue #262).</summary>
+    public static float HundredYearGrowthFloat(float bankfullArea, float bankfullYears)
+    {
+        float a = Math.Max(bankfullArea, 1e-3f) * 10.7639f;
+        float q2 = 3.58f * MathF.Pow(a, 1.072f), q100 = 32.6f * MathF.Pow(a, 0.898f);
+        float perLog = (q100 - q2) / MathF.Log(100f / 2f);
+        float full = q2 - perLog * MathF.Log(2f / bankfullYears);
+        return full > 0f && perLog > 0f ? q100 / full : 1f;
+    }
+
+    /// <summary>Float twin of <see cref="StageRise"/> for the terrain core (issue #262).</summary>
+    public static float StageRiseFloat(float depth, float bankfullArea, float plain, float bankfullYears)
+    {
+        float growth = HundredYearGrowthFloat(bankfullArea, bankfullYears);
+        if (depth <= 0f || growth <= 1f)
+            return 0f;
+        float low = 0f, high = MathF.Pow(growth, 0.6f) - 1f;
+        for (int i = 0; i < 24; i++) // a float has no more digits than this
+        {
+            float y = 0.5f * (low + high);
+            if (MathF.Pow(1f + y, 5f / 3f) + Math.Max(plain, 0f) * MathF.Pow(y, 5f / 3f) > growth) high = y;
+            else low = y;
+        }
+        return depth * 0.5f * (low + high) / MathF.Log(100f / bankfullYears);
+    }
+
+    /// <summary>Float twin of <see cref="BankHeight"/> for the terrain core (issue #262).</summary>
+    public static float BankHeightFloat(float perFlood, float floodsPerYear, float years, float stageRise) =>
+        stageRise <= 0f || perFlood <= 0f ? 0f : stageRise * MathF.Log(1f + perFlood * floodsPerYear * years / stageRise);
 
     /// <summary>
     /// One point of a sheet of flood water, from the four beside it. A grain stirred out over the plain while it settles lies as
@@ -1641,7 +1662,7 @@ internal static class Floods
     /// </summary>
     /// <param name="sumBeside">Sum of the values at the neighbours the water reaches, a grain's each by <see cref="ReachesFloat"/>.</param>
     /// <param name="beside">n: how many those are (ground above the flood is a wall and is left out), weighed the same way.</param>
-    /// <param name="settlingDistance">L: from <see cref="SettlingDistance"/> (cells).</param>
+    /// <param name="settlingDistance">L: from <see cref="SedimentTransport.SettlingLength"/> (cells).</param>
     public static float SheetPointFloat(float sumBeside, float beside, float settlingDistance) =>
         beside <= 0f || settlingDistance <= 0f ? 0f : sumBeside / (beside + 1f / (settlingDistance * settlingDistance));
 
