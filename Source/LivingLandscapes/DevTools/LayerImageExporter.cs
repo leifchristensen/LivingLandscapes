@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using LivingLandscapes.Environment;
+using RimWorld;
 using LivingLandscapes.Geology;
 using LivingLandscapes.Overlay;
 using UnityEngine;
@@ -273,7 +274,7 @@ public static class LayerImageExporter
                     color = edifice.def.graphicData.color * 0.75f;
                 else if (terrain == null)
                     color = Color.black;
-                else if (terrain.IsWater || terrain.IsRiver)
+                else if (terrain != TerrainDefOf.Marsh && (terrain.IsWater || terrain.IsRiver))
                     color = terrain.passability == Traversability.Impassable || terrain.defName.Contains("Deep")
                         ? new Color(0.12f, 0.25f, 0.55f) : new Color(0.3f, 0.5f, 0.8f);
                 else if (floorRock.TryGetValue(terrain, out Color rockColor))
@@ -322,13 +323,36 @@ public static class LayerImageExporter
                 roofed++;
         }
         summary.AppendLine($"terrain: rock {rock * 100f / map.Area:0.0}% of cells, natural roof {roofed * 100f / map.Area:0.0}%, hilliness {map.TileInfo.hilliness}");
+        int land = 0, rich = 0, marshy = 0, marsh = 0, mud = 0;
+        foreach (IntVec3 c in map.AllCells)
+        {
+            TerrainDef terrain = map.terrainGrid.TerrainAt(c);
+            bool isMarsh = terrain == TerrainDefOf.Marsh;
+            if (terrain == null || (!isMarsh && (terrain.IsWater || terrain.IsRiver)))
+                continue;
+            land++;
+            if (isMarsh)
+                marsh++;
+            else if (terrain.defName == "MarshyTerrain")
+                marshy++;
+            else if (terrain.defName == "Mud")
+                mud++;
+            else if (terrain.fertility > 1f)
+                rich++;
+        }
+        float Share(int cells) => cells * 100f / Mathf.Max(1, land);
+        summary.AppendLine($"terrain: soils as shares of land: rich {Share(rich):0.0}%, marshy {Share(marshy):0.0}%, marsh {Share(marsh):0.0}%, mud {Share(mud):0.0}%");
     }
 
     private static Color GroundColor(TerrainDef terrain)
     {
         string name = terrain.defName;
-        if (name.Contains("Marsh") || name.Contains("Mud"))
-            return new Color(0.33f, 0.36f, 0.22f);
+        if (name.Contains("Marshy"))
+            return new Color(0.55f, 0.72f, 0.32f);
+        if (name.Contains("Marsh"))
+            return new Color(0.05f, 0.42f, 0.36f);
+        if (name.Contains("Mud"))
+            return new Color(0.42f, 0.2f, 0.36f);
         if (name.Contains("Sand"))
             return new Color(0.85f, 0.77f, 0.52f);
         if (name.Contains("Gravel"))

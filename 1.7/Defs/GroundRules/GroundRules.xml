@@ -94,11 +94,16 @@
         </conditions>
         <cover>Playa</cover>
       </li>
+      <!-- Swampy ground (owner 2026-12-30): where groundwater stands at or near the surface and the rivers have laid little on
+           top, on any slope; what a river has built up (a visible deposit, 0.25 m) stays the soil it is made of. Until then only
+           nearly level ground counted (Stagnation), 1 to 4% of the land, so swamp maps had almost no swamp. The lines 0.88 and
+           0.6 are stand-ins on the 0..1 closeness of the groundwater (issue 314). -->
       <li>
         <label>marsh</label>
         <conditions>
-          <li><field>Stagnation</field><min>0.88</min></li>
+          <li><field>LL_Wetness</field><min>0.88</min></li>
           <li><field>Climate</field><min>0.5</min></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <cover>Marsh</cover>
       </li>
@@ -121,8 +126,9 @@
       <li>
         <label>marshy soil</label>
         <conditions>
-          <li><field>Stagnation</field><min>0.6</min></li>
+          <li><field>LL_Wetness</field><min>0.6</min></li>
           <li><field>Climate</field><min>0.5</min></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <cover>MarshySoil</cover>
       </li>
@@ -130,6 +136,7 @@
         <label>mud</label>
         <conditions>
           <li><field>Stagnation</field><min>0.8</min></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <cover>Mud</cover>
       </li>
@@ -138,11 +145,12 @@
         <conditions>
           <li><field>WaterDistance</field><max>1.5</max></li>
           <li><field>Stagnation</field><min>0.6</min></li>
+          <li><field>LL_Alluvium</field><max>0.25</max></li>
         </conditions>
         <cover>Mud</cover>
       </li>
       <!-- Alluvium (Docs/SEDIMENT-PLAN.md, Docs/GRAIN-MODEL.md): what the rivers laid down, by grain size. Gravel bars, sandy
-           banks and levees, fine fertile floodplain soil. Back swamps are caught by the marsh and mud rules above.
+           banks and levees, fine fertile floodplain soil. Swampy ground with little sediment is caught by the rules above.
            Thickness (layer 14, owner 2026-12-10): deposits are in real units, the same metres on every map (SedimentSettings,
            Principles.SedimentBudget.MetresPerBudgetUnit), so a map of small streams may show little or none. A deposit is drawn
            as its own ground from 0.25 m (SedimentSettings.visibleThickness): the plough layer (Ap horizon) is 20-30 cm deep

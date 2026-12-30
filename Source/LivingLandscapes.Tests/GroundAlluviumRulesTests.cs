@@ -60,6 +60,21 @@ public class GroundAlluviumRulesTests
         }
     }
 
+    /// <summary>
+    /// Swampy ground is where groundwater stands high and the rivers laid little (owner 2026-12-30): marsh and marshy soil read the
+    /// groundwater whatever the slope, and give way to a visible deposit at exactly the line the alluvium classes start.
+    /// </summary>
+    [Fact]
+    public void SwampyGround_FollowsGroundwater_AndGivesWayToADeposit()
+    {
+        float start = Bound(Rule("alluvial soil"), Alluvium, "min");
+        foreach (string label in new[] { "marsh", "marshy soil", "mud", "shore mud" })
+            Assert.Equal(start, Bound(Rule(label), Alluvium, "max"), 4);
+        foreach (string label in new[] { "marsh", "marshy soil" })
+            Assert.DoesNotContain(Rule(label).Element("conditions").Elements("li"), c => (string)c.Element("field") == "Stagnation");
+        Assert.True(Bound(Rule("marsh"), "LL_Wetness", "min") > Bound(Rule("marshy soil"), "LL_Wetness", "min"), "a marsh is wetter than marshy soil");
+    }
+
     /// <summary>The rich soil cap is the owner's 10% of the map (2026-12-10).</summary>
     [Fact]
     public void RichSoil_IsCappedAtATenthOfTheMap()
