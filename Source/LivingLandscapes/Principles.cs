@@ -1704,6 +1704,23 @@ internal static class SlopeStability
         AngleDegrees(grade) > reposeAngleDegrees;
 
     /// <summary>
+    /// Cohesion (kPa) of a soil bank by the plants whose roots hold it (issue 447, owner 2026-12-30): whole banks of gravel rivers in
+    /// Britain (Hey and Thorne 1986), back-calculated by Eaton 2006: 1.0 to 1.5 under grass, 1.5 to 2.3 with 1 to 5% trees, 2.5 to 3.8
+    /// with 5 to 50%, 3.0 to 4.5 with more. Here from the least at no trees to the most at full cover, through the middle of each class
+    /// between, evenly from one to the next (this mod's own step).
+    /// </summary>
+    /// <param name="treeCover">Share of the bank under tree crowns, 0..1.</param>
+    public static double CohesionUnderTrees(double treeCover)
+    {
+        double[] cover = { 0, 0.03, 0.275, 0.75, 1 }, cohesion = { 1.0, 1.9, 3.15, 3.75, 4.5 };
+        double t = PrincipleMath.Clamp01(treeCover);
+        int k = 1;
+        while (k < cover.Length - 1 && t > cover[k])
+            k++;
+        return cohesion[k - 1] + (cohesion[k] - cohesion[k - 1]) * (t - cover[k - 1]) / (cover[k] - cover[k - 1]);
+    }
+
+    /// <summary>
     /// How high (m) a river's vertical bank stands before it breaks off under its own weight: (2 c / gamma) tan(45 + phi / 2), the
     /// Culmann plane failure with tension cracks half the bank deep (Thorne 1982, as given by Lawler 1995, eq. 8).
     /// </summary>

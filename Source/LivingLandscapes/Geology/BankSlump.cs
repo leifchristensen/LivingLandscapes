@@ -8,12 +8,6 @@ public class BankSlumpSettings
 {
     public bool enabled = true;
 
-    /// <summary>
-    /// Cohesion (kPa) of soil and river sediment in a bank with plants on it. Whole banks of rivers under grass to woodland back-calculate
-    /// to 1.0 to 4.5 kPa (Eaton 2006, after Hey and Thorne 1986); clay banks hold more (12 kPa in Lawler 1995). Assumption: 5.
-    /// </summary>
-    public float soilCohesion = 5f;
-
     /// <summary>Cohesion (kPa) of loose beach sand: none.</summary>
     public float sandCohesion;
 
@@ -38,10 +32,11 @@ public static class BankSlump
     /// <param name="height">Ground (m); lowered.</param>
     /// <param name="loose">Thickness (m) of soil and sediment on the rock, per cell.</param>
     /// <param name="sand">Loose beach sand; null: none.</param>
+    /// <param name="soilCohesion">How well soil and river sediment hold together (kPa), by the plants on them (<see cref="Principles.SlopeStability.CohesionUnderTrees"/>).</param>
     /// <param name="held">Cells that are not a river's bank (the sea, lakes).</param>
     /// <param name="fallen">Metres of ground per channel cell, added to.</param>
     /// <returns>Cells lowered.</returns>
-    public static int Apply(int[] river, float[] level, float[] height, float[] loose, bool[] sand, Func<int, bool> held,
+    public static int Apply(int[] river, float[] level, float[] height, float[] loose, bool[] sand, float soilCohesion, Func<int, bool> held,
         int sizeX, int sizeZ, float cellSize, BankSlumpSettings p, float[] fallen)
     {
         int n = height.Length;
@@ -64,7 +59,7 @@ public static class BankSlump
                 if (river[nb] < 0 || held(nb))
                     return;
                 float foot = level[river[nb]], face = height[i] - Math.Max(foot, height[i] - loose[i]);
-                float cohesion = sand != null && sand[i] ? p.sandCohesion : p.soilCohesion;
+                float cohesion = sand != null && sand[i] ? p.sandCohesion : soilCohesion;
                 if (face > Principles.SlopeStability.StandingBankHeightFloat(cohesion, p.soilUnitWeight, (float)Principles.SlopeStability.ReposeAngleDegrees))
                     Reach(i, foot, step * cellSize, river[nb]);
             });
@@ -97,14 +92,14 @@ public static class BankSlump
     /// bank is not built up again to a face that would fall. Infinite where no river's water is within reach.
     /// </summary>
     /// <inheritdoc cref="Apply" path="/param"/>
-    public static float[] StandingSurface(int[] river, float[] level, float[] height, float[] loose, bool[] sand, Func<int, bool> held, int sizeX, int sizeZ,
+    public static float[] StandingSurface(int[] river, float[] level, float[] height, float[] loose, bool[] sand, float soilCohesion, Func<int, bool> held, int sizeX, int sizeZ,
         float cellSize, BankSlumpSettings p)
     {
         int n = height.Length;
         var surface = new float[n];
         var open = new PriorityQueue<(int cell, float top, float foot), float>();
         float Face(float cohesion) => Principles.SlopeStability.StandingBankHeightFloat(cohesion, p.soilUnitWeight, (float)Principles.SlopeStability.ReposeAngleDegrees);
-        float soilFace = Face(p.soilCohesion), sandFace = Face(p.sandCohesion);
+        float soilFace = Face(soilCohesion), sandFace = Face(p.sandCohesion);
         var slope = new float[n];
         void Reach(int i, float from, float run, float foot)
         {

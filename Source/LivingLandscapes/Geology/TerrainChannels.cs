@@ -134,6 +134,8 @@ public static partial class TerrainChannels
         float[] bankSoil = null;
         // Roots hold the banks: rivers under trees run narrower and deeper (the general width where the trees are not known).
         float widthUnderTrees = float.IsNaN(treeCover) ? 1f : (float)Principles.HydraulicGeometry.WidthUnderTrees(treeCover);
+        // The same roots decide how high a soil bank stands before it falls (half cover where the trees are not known).
+        float soilCohesion = (float)Principles.SlopeStability.CohesionUnderTrees(float.IsNaN(treeCover) ? 0.5 : treeCover);
         // The unevenness of the channels' width, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
         // The unevenness of the banks belongs to the place, not to the channel cell: read once per map cell, the same in every round and
@@ -382,7 +384,7 @@ public static partial class TerrainChannels
                 if (p.slump.enabled)
                 {
                     int[] river = Banks(out bool[] still, out float[] loose);
-                    standsTo = BankSlump.StandingSurface(river, filled, height, loose, sand, i => still[i], sizeX, sizeZ, cellMetres, p.slump);
+                    standsTo = BankSlump.StandingSurface(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump);
                 }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
                     moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo);
@@ -417,7 +419,7 @@ public static partial class TerrainChannels
             {
                 float before = gouged.Sum();
                 int[] river = Banks(out bool[] still, out float[] loose);
-                int fell = BankSlump.Apply(river, filled, height, loose, sand, i => still[i], sizeX, sizeZ, cellMetres, p.slump, gouged);
+                int fell = BankSlump.Apply(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump, gouged);
                 slumpedCells += fell;
                 slumpedVolume += gouged.Sum() - before;
                 reroute |= fell > 0;

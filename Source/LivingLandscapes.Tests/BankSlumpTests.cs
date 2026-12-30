@@ -17,7 +17,7 @@ public class BankSlumpTests
         float[] height = Enumerable.Range(0, n).Select(i => i % Size == Middle ? -2f : bank).ToArray(), fallen = new float[n];
         float before = height.Sum();
         int lowered = BankSlump.Apply(river, new float[n], height, Enumerable.Repeat(loose, n).ToArray(),
-            Enumerable.Repeat(beach, n).ToArray(), _ => false, Size, Size, 1f, new BankSlumpSettings(), fallen);
+            Enumerable.Repeat(beach, n).ToArray(), 5f, _ => false, Size, Size, 1f, new BankSlumpSettings(), fallen);
         Assert.Equal(before - height.Sum(), fallen.Sum(), 0.05f);
         Assert.All(Enumerable.Range(0, n).Where(i => river[i] < 0), i => Assert.Equal(0f, fallen[i]));
         return (height, fallen.Sum(), lowered);
@@ -56,7 +56,7 @@ public class BankSlumpTests
         int n = Size * Size;
         int[] river = Enumerable.Range(0, n).Select(i => i % Size == Middle ? i : -1).ToArray();
         float[] height = Enumerable.Range(0, n).Select(i => i % Size == Middle ? -2f : 6f).ToArray(), loose = Enumerable.Repeat(3f, n).ToArray(), fallen = new float[n];
-        int Once() => BankSlump.Apply(river, new float[n], height, loose, null, _ => false, Size, Size, 1f, new BankSlumpSettings(), fallen);
+        int Once() => BankSlump.Apply(river, new float[n], height, loose, null, 5f, _ => false, Size, Size, 1f, new BankSlumpSettings(), fallen);
         Assert.True(Once() > 0);
         Assert.Equal(0, Once());
     }
@@ -67,14 +67,14 @@ public class BankSlumpTests
         int n = Size * Size;
         int[] river = Enumerable.Range(0, n).Select(i => i % Size == Middle ? i : -1).ToArray();
         float[] height = Enumerable.Range(0, n).Select(i => i % Size == Middle ? -2f : 0f).ToArray(), loose = Enumerable.Repeat(1f, n).ToArray();
-        float[] top = BankSlump.StandingSurface(river, new float[n], height, loose, null, _ => false, Size, Size, 1f, new BankSlumpSettings());
+        float[] top = BankSlump.StandingSurface(river, new float[n], height, loose, null, 5f, _ => false, Size, Size, 1f, new BankSlumpSettings());
         float grade = (float)System.Math.Tan(33 * System.Math.PI / 180), face = Principles.SlopeStability.StandingBankHeightFloat(5f, 18f, 33f);
         for (int k = 1; k <= 12; k++)
             Assert.Equal(System.Math.Max(face, k * grade), top[20 * Size + Middle + k], 3);
         // Beach sand does not hold together: it stands only at the angle it rests at, as where it falls.
         var sand = new bool[n];
         System.Array.Fill(sand, true);
-        top = BankSlump.StandingSurface(river, new float[n], height, loose, sand, _ => false, Size, Size, 1f, new BankSlumpSettings());
+        top = BankSlump.StandingSurface(river, new float[n], height, loose, sand, 5f, _ => false, Size, Size, 1f, new BankSlumpSettings());
         for (int k = 1; k <= 12; k++)
             Assert.Equal(k * grade, top[20 * Size + Middle + k], 3);
         for (int i = 0; i < n; i++)
@@ -83,7 +83,7 @@ public class BankSlumpTests
             loose[i] += top[i] - height[i];
             height[i] = top[i];
         }
-        Assert.Equal(0, BankSlump.Apply(river, new float[n], height, loose, null, _ => false, Size, Size, 1f, new BankSlumpSettings(), new float[n]));
+        Assert.Equal(0, BankSlump.Apply(river, new float[n], height, loose, null, 5f, _ => false, Size, Size, 1f, new BankSlumpSettings(), new float[n]));
     }
 
     [Fact]
@@ -91,5 +91,18 @@ public class BankSlumpTests
     {
         // Lawler 1995, p. 179: c = 12 kPa, 16 kN/m3 and 16 degrees give 1.99 m.
         Assert.Equal(1.99, Principles.SlopeStability.StandingBankHeight(12, 16, 16), 2);
+    }
+
+    [Fact]
+    public void Roots_HoldABank_AsMeasured()
+    {
+        double Of(double cover) => Principles.SlopeStability.CohesionUnderTrees(cover);
+        Assert.Equal(1.0, Of(0), 6);
+        Assert.InRange(Of(0.03), 1.5, 2.3);
+        Assert.InRange(Of(0.275), 2.5, 3.8);
+        Assert.InRange(Of(0.75), 3.0, 4.5);
+        Assert.Equal(4.5, Of(1), 6);
+        for (double c = 0; c < 1; c += 0.05)
+            Assert.True(Of(c + 0.05) > Of(c));
     }
 }
