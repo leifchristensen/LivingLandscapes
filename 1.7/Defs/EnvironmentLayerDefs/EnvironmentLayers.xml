@@ -97,6 +97,18 @@
                  that reference without exceeding it (0.25 and 0.5 stayed further below). -->
             <floodShare>1</floodShare>
           </sediment>
+          <!-- The bed of every river at least leastCellsAcross cells wide is worked out from its moving water and sand (RiverBedFlow, issue 446).
+               sandRoughness: Manning's n of bare 0.5 mm sand. cellsAcross: grid cells across the river; the time grows with about its third power.
+               settledChange: the bed has settled when it changes by less than this share of its own relief while the river moves
+               enough sand to fill a stretch of itself one width long; longestTime: the longest it is worked on, in the same unit. -->
+          <movingBed>
+            <enabled>true</enabled>
+            <sandRoughness>0.022</sandRoughness>
+            <cellsAcross>8</cellsAcross>
+            <leastCellsAcross>6</leastCellsAcross>
+            <settledChange>0.1</settledChange>
+            <longestTime>12</longestTime>
+          </movingBed>
         </terrainChannels>
         <cellSize>1</cellSize>
         <!-- Landscape scale (issue 388, Principles.LandscapeScale): the one place its values are set. Real lengths up to

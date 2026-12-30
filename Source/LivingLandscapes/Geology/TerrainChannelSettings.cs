@@ -233,6 +233,9 @@ public class TerrainChannelSettings
     /// <summary>Impact of turned water on the ground ahead: deflect or erode (P6, <see cref="ImpactSettings"/>).</summary>
     public ImpactSettings impact = new ImpactSettings();
 
+    /// <summary>The bed of the wider rivers, made by their moving water and sand (<see cref="RiverBedFlow"/>, issue #446).</summary>
+    public RiverBedFlowSettings movingBed = new RiverBedFlowSettings();
+
     /// <summary>Undercut banks fall as their material cannot hold them up (<see cref="BankSlump"/>, issue #447).</summary>
     public BankSlumpSettings slump = new BankSlumpSettings();
 

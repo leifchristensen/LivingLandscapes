@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using LivingLandscapes.Geology;
+using LivingLandscapes.Principles;
+using Xunit;
+
+namespace LivingLandscapes.Tests;
+
+/// <summary>The river bed made by moving water and sand (issue #446): water first over a still bed, then what the sand does.</summary>
+public class RiverBedFlowTests
+{
+    private const float Slope = 0.00186f, RiverRoughness = 0.035f, Grain = 0.0005f;
+
+    /// <summary>A straight river along x, <paramref name="across"/> cells wide; the bed's roughness as the settings say.</summary>
+    private static RiverBedFlow Straight(int across, int along, float width, float depth, float discharge, RiverBedFlowSettings settings, out int columns, out bool[] river)
+    {
+        columns = along + 2 * RiverBedFlow.Margin;
+        int rows = across + 2 * RiverBedFlow.Margin;
+        river = new bool[columns * rows];
+        var grade = new float[columns * rows];
+        float cell = width / across;
+        for (int y = 0; y < across; y++)
+        {
+            for (int x = 0; x < along; x++)
+            {
+                int k = (y + RiverBedFlow.Margin) * columns + x + RiverBedFlow.Margin;
+                river[k] = true;
+                grade[k] = -Slope * x * cell;
+            }
+        }
+        var flow = new RiverBedFlow(river, columns, grade, cell, width, depth, discharge, Grain, settings);
+        int stride = columns;
+        int[] Row(int x) => Enumerable.Range(0, across).Select(y => (y + RiverBedFlow.Margin) * stride + x + RiverBedFlow.Margin).ToArray();
+        flow.SetEnds(Row(0).Concat(Row(1)).ToArray(), Row(along - 1).Concat(Row(along - 2)).ToArray(),
+            Row(Math.Min(along / 2, 5 * across)).Concat(Row(Math.Min(along / 2, 5 * across) + 1)).ToArray(),
+            Row(along - 3).Concat(Row(along - 3)).ToArray());
+        return flow;
+    }
+
+    private static float Discharge(float width, float depth, float roughness) =>
+        (float)FlowResistance.ManningSpeed(depth, Slope, roughness) * width * depth;
+
+    [Fact]
+    public void Water_over_a_flat_bed_takes_the_depth_of_Mannings_law()
+    {
+        var settings = new RiverBedFlowSettings();
+        RiverBedFlow flow = Straight(8, 80, 40f, 1.2f, Discharge(40f, 1.2f, settings.sandRoughness), settings, out int columns, out _);
+        flow.RunWater(3000);
+        // The water comes in standing still and piles up a little until it runs: judged from there on.
+        foreach (int k in flow.Cells.Where(k => k % columns > RiverBedFlow.Margin + 3))
+            Assert.InRange(flow.DepthAt(k), 1.2f * 0.98f, 1.2f * 1.02f);
+    }
+
+    [Fact]
+    public void Sandbars_grow_in_a_straight_river_and_the_river_keeps_its_width()
+    {
+        // The river of the earlier trial, which gathered into a third of its width: 87 m wide, 1.2 m deep.
+        var settings = new RiverBedFlowSettings { settledChange = 0f, longestTime = 15 };
+        RiverBedFlow flow = Straight(10, 140, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
+        flow.Roughen(1);
+        flow.Run();
+        float[] depth = flow.Cells.Select(flow.DepthAt).ToArray();
+        Assert.True(flow.History[flow.History.Count - 1].relief > 0.3f, $"relief {flow.History[flow.History.Count - 1].relief}");
+        Assert.True(depth.Count(d => d > 0.1f) > 0.8 * depth.Length, $"under water {depth.Count(d => d > 0.1f) / (double)depth.Length}");
+    }
+
+    [Fact]
+    public void A_river_too_weak_to_move_sand_keeps_its_bed()
+    {
+        RiverBedFlow flow = Straight(8, 40, 40f, 1.2f, 0f, new RiverBedFlowSettings(), out _, out _);
+        flow.Run();
+        Assert.True(flow.Settled);
+        Assert.All(flow.Cells, k => Assert.False(float.IsNaN(flow.DepthAt(k))));
+    }
+
+    [Fact]
+    public void The_same_start_gives_the_same_bed()
+    {
+        float[] Once()
+        {
+            var settings = new RiverBedFlowSettings { longestTime = 1 };
+            RiverBedFlow flow = Straight(8, 60, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
+            flow.Roughen(7);
+            flow.Run();
+            return flow.Cells.Select(flow.DepthAt).ToArray();
+        }
+        Assert.Equal(Once(), Once());
+    }
+
+    [Fact]
+    public void In_a_bend_the_outer_bank_is_deep_and_the_inner_shallow()
+    {
+        // A quarter circle with straight ends on the map, in cells of a metre: the river turns left round (60, 60).
+        const int size = 130;
+        const float radius = 45f, width = 16f;
+        var geometry = ChannelGeometry.TrueScale(0.04f);
+        var cells = new List<int>();
+        for (int x = 2; x < 60; x++)
+            cells.Add((int)(60 - radius) * size + x);
+        for (int a = 0; a <= 70; a++)
+        {
+            int x = 60 + (int)(radius * Math.Sin(a / 70.0 * Math.PI / 2)), z = 60 - (int)(radius * Math.Cos(a / 70.0 * Math.PI / 2));
+            if (!cells.Contains(z * size + x))
+                cells.Add(z * size + x);
+        }
+        for (int z = 61; z < 125; z++)
+            cells.Add(z * size + 60 + (int)radius);
+        int n = size * size;
+        int[] main = Enumerable.Repeat(-1, n).ToArray(), receiver = Enumerable.Repeat(-1, n).ToArray(), owner = Enumerable.Repeat(-1, n).ToArray();
+        float[] widths = new float[n], depths = new float[n];
+        for (int i = 0; i < cells.Count; i++)
+        {
+            if (i > 0)
+                main[cells[i]] = cells[i - 1];
+            if (i < cells.Count - 1)
+                receiver[cells[i]] = cells[i + 1];
+            widths[cells[i]] = width;
+            depths[cells[i]] = geometry.DepthOfMapWidth(width);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            int nearest = cells.OrderBy(c => Math.Pow(c % size - i % size, 2) + Math.Pow(c / size - i / size, 2)).First();
+            if (Math.Sqrt(Math.Pow(nearest % size - i % size, 2) + Math.Pow(nearest / size - i / size, 2)) < width / 2)
+                owner[i] = nearest;
+        }
+        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, size, size, geometry, RiverRoughness, Grain,
+            new RiverBedFlowSettings { longestTime = 4 }));
+        reach.Flow.Roughen(1);
+        reach.Flow.Run();
+        float Mean(double from, double to) => reach.MapCells.Where(i => i % size > 70 && i / size < 50)
+            .Where(i => { double r = Math.Sqrt(Math.Pow(i % size - 60, 2) + Math.Pow(i / size - 60, 2)); return r >= from && r < to; }).Average(i => reach.DepthAt(i));
+        float inner = Mean(radius - 7, radius - 3), outer = Mean(radius + 3, radius + 7);
+        Assert.True(outer > 1.3f * inner, $"outer {outer}, inner {inner}");
+        // A river too narrow for the grid is left to the drawn section.
+        foreach (int c in cells)
+            widths[c] = 4f;
+        Assert.Empty(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, size, size, geometry, RiverRoughness, Grain, new RiverBedFlowSettings()));
+    }
+
+    [Fact]
+    public void The_laws_taken_several_at_a_time_match_the_plain_ones()
+    {
+        var one = System.Numerics.Vector<float>.One;
+        float friction = MovingBed.Friction(1.2f, 0.022f);
+        Assert.Equal(friction, MovingBed.Friction(1.2f * one, 0.022f)[0], 5);
+        Assert.Equal(1f, MovingBed.SandCarried(1.5f * one, friction * one, Grain, 0.4f)[0] / MovingBed.SandCarried(1.5f, friction, Grain, 0.4f), 4);
+        // Shields stress of this flow, then the side slope law and the spiral flow of the drawn bed.
+        double theta = friction * 1.5 * 1.5 / (9.81 * 1.65 * Grain);
+        Assert.Equal(RiverBedShape.SideSlopeFactor(Grain, 1.2, theta), MovingBed.SideSlopeFactor(1.5f * one, 1.2f * one, friction * one, Grain)[0], 3);
+        Assert.Equal(RiverBedShape.SpiralFlowFactor(1.2, 0.022) * 1.2 / 500, MovingBed.SpiralTurn(1.2f * one, friction * one, one * (1f / 500f))[0], 5);
+        // Water going round a circle of radius 50 to the left at (50, 0): v = x / 50, u = -y / 50.
+        Assert.Equal(1f / 50f, MovingBed.PathCurvature(System.Numerics.Vector<float>.Zero, one, one, System.Numerics.Vector<float>.Zero, -one / 50f, one / 50f,
+            System.Numerics.Vector<float>.Zero)[0], 5);
+    }
+}

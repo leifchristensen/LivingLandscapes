@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 
 namespace LivingLandscapes.Principles;
 
@@ -1252,6 +1253,94 @@ internal static class RiverBedShape
     /// <summary>Float twin of <see cref="BankDepthRatio"/> for the terrain core (issue #262).</summary>
     public static float BankDepthRatioFloat(float fromBank, float depth, float friction) =>
         depth <= 0f || fromBank <= 0f ? 0f : MathF.Sin(Math.Min(MathF.PI / 2f, friction * fromBank / depth));
+}
+
+/// <summary>
+/// Flow over a bed of loose sand, and the sand it moves (issue #446): the laws a river bed is worked out from cell by cell
+/// (<c>Geology.RiverBedFlow</c>). Sandbars, deep outer banks and braided channels are what these laws leave, none is drawn. Written for several
+/// cells at a time (<see cref="System.Numerics.Vector{T}"/>, single precision), with plain twins for tests and single values.
+/// The laws and how far each source was checked: Engelund and Hansen 1967, Elder 1959 and Fischer 1979 from memory; Talmon et al. 1995 and the spiral flow as in
+/// <see cref="RiverBedShape"/>; the length over which the spiral flow builds up from memory, its source not found.
+/// </summary>
+internal static class MovingBed
+{
+    private const float Karman = 0.4f;
+    private const float Gravity = (float)PhysicalConstants.Gravity;
+    /// <summary>Weight of a grain under water over the weight of the water: R = rho_s / rho - 1.</summary>
+    private const float Submerged = (float)((PhysicalConstants.SedimentDensity - PhysicalConstants.WaterDensity) / PhysicalConstants.WaterDensity);
+
+    /// <summary>Drag of the bed: c_f = g n^2 / h^(1/3) (Manning's law as a friction factor: stress = rho c_f U^2).</summary>
+    /// <param name="depth">Water depth h (m), above 0.</param>
+    /// <param name="manningN">Manning's roughness n of the sand itself.</param>
+    public static Vector<float> Friction(Vector<float> depth, float manningN) =>
+        new Vector<float>(Gravity * manningN * manningN) * Vector.Exp(Vector.Log(depth) * new Vector<float>(-1f / 3f));
+
+    /// <summary>One value of <see cref="Friction(Vector{float}, float)"/>.</summary>
+    public static float Friction(float depth, float manningN) => Gravity * manningN * manningN / MathF.Cbrt(depth);
+
+    /// <summary>
+    /// Sand a flow carries per metre of width, with the gaps between the grains (m^2 / s): 0.05 U^5 c_f^1.5 / (g^2 R^2 D) / (1 - porosity)
+    /// (Engelund and Hansen 1967, bed and suspended sand together, for sand rivers).
+    /// </summary>
+    /// <param name="speed">Speed U (m / s).</param>
+    /// <param name="friction">c_f from <see cref="Friction(Vector{float}, float)"/>.</param>
+    /// <param name="grainDiameter">Grain size D (m).</param>
+    /// <param name="porosity">Share of the bed that is gaps.</param>
+    public static Vector<float> SandCarried(Vector<float> speed, Vector<float> friction, float grainDiameter, float porosity)
+    {
+        var square = speed * speed;
+        return new Vector<float>(SandCoefficient(grainDiameter, porosity)) * square * square * speed * friction * Vector.SquareRoot(friction);
+    }
+
+    /// <summary>One value of <see cref="SandCarried(Vector{float}, Vector{float}, float, float)"/>.</summary>
+    public static float SandCarried(float speed, float friction, float grainDiameter, float porosity) =>
+        SandCoefficient(grainDiameter, porosity) * speed * speed * speed * speed * speed * friction * MathF.Sqrt(friction);
+
+    private static float SandCoefficient(float grainDiameter, float porosity) =>
+        0.05f / (Gravity * Gravity * Submerged * Submerged * grainDiameter * (1f - porosity));
+
+    /// <summary>
+    /// How steep a sideways slope the moving bed holds: <see cref="RiverBedShape.SideSlopeFactor"/> with the Shields stress of this
+    /// flow, theta = c_f U^2 / (g R D). Sand moved q goes down a side slope at q x slope / f.
+    /// </summary>
+    public static Vector<float> SideSlopeFactor(Vector<float> speed, Vector<float> depth, Vector<float> friction, float grainDiameter) =>
+        new Vector<float>(9f * MathF.Pow(grainDiameter, 0.3f) / MathF.Sqrt(Gravity * Submerged * grainDiameter))
+            * Vector.Exp(Vector.Log(depth) * new Vector<float>(-0.3f)) * Vector.SquareRoot(friction) * speed;
+
+    /// <summary>
+    /// How far the sand's path turns inward from the water's under a settled spiral flow: A h k, A = (2 / kappa^2)(1 - sqrt(c_f) / kappa)
+    /// (<see cref="RiverBedShape.SpiralFlowFactor"/>), k the curvature of the water's own path, whatever turned it. Held to -1..1.
+    /// </summary>
+    /// <param name="curvature">k (1 / m), positive turning left, from <see cref="PathCurvature"/>.</param>
+    public static Vector<float> SpiralTurn(Vector<float> depth, Vector<float> friction, Vector<float> curvature)
+    {
+        var strength = Vector.Max(Vector<float>.Zero,
+            new Vector<float>(2f / (Karman * Karman)) * (Vector<float>.One - Vector.SquareRoot(friction) * new Vector<float>(1f / Karman)));
+        return Vector.Min(Vector<float>.One, Vector.Max(-Vector<float>.One, strength * depth * curvature));
+    }
+
+    /// <summary>
+    /// Curvature of the water's path from its speed (u, v) and how that changes in x and y: (u^2 v_x - v^2 u_y + u v (v_y - u_x)) / U^3.
+    /// </summary>
+    public static Vector<float> PathCurvature(Vector<float> u, Vector<float> v, Vector<float> speed, Vector<float> ux, Vector<float> uy, Vector<float> vx, Vector<float> vy) =>
+        (u * u * vx - v * v * uy + u * v * (vy - ux)) / (speed * speed * speed);
+
+    /// <summary>
+    /// How fast the spiral flow takes up its settled strength along the water's path (1 / m): 2 kappa^2 a / ((1 + 2 a) h), a = sqrt(c_f) / kappa.
+    /// From memory (river models use this form); its source was looked for and not found (issue #446).
+    /// </summary>
+    public static Vector<float> SpiralGrowth(Vector<float> depth, Vector<float> friction)
+    {
+        var a = Vector.SquareRoot(friction) * new Vector<float>(1f / Karman);
+        return new Vector<float>(2f * Karman * Karman) * a / ((Vector<float>.One + new Vector<float>(2f) * a) * depth);
+    }
+
+    /// <summary>
+    /// Sideways mixing of the flow by its own turbulence (m^2 / s): e h u*, u* = sqrt(c_f) U (Elder 1959; Fischer et al. 1979 give
+    /// about 0.15 for e across a straight channel).
+    /// </summary>
+    public static Vector<float> Mixing(Vector<float> depth, Vector<float> speed, Vector<float> friction, float coefficient) =>
+        new Vector<float>(coefficient) * depth * speed * Vector.SquareRoot(friction);
 }
 
 /// <summary>

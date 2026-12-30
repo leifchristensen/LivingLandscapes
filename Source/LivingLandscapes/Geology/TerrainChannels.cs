@@ -507,7 +507,7 @@ public static partial class TerrainChannels
             worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
         var natural = (float[])height.Clone();
         int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, BankNoiseAt, direction, planOf, sizeX, sizeZ, p, system,
-            worldCourse.Cells(n), stillBefore, main, bodies, branchFrom, leavesBy);
+            worldCourse.Cells(n), stillBefore, main, receiver, bodies, branchFrom, leavesBy);
         // How close each seep comes to running: its water as a share of what the seep can hold.
         foreach (int c in cells)
         {
@@ -543,6 +543,18 @@ public static partial class TerrainChannels
         // The alluvium and grain layers are the ledger's record of what the passes laid (one laying, one record). The walk above is
         // the finished network's, for the junction audit and the reports; it lays nothing.
         string sedimentSummary = Sediment.Layers(filled.Length, p.sediment, ledger, system, baseLevel);
+        // A dry bar is the river's own bed, at least as thick as the river is deep. It keeps the grain the river laid there (a gravel bar stays
+        // gravel); where the passes laid nothing it is the sand the bed was worked out with, not the ground from before the river.
+        GrainClass barSand = p.sediment.grains[p.sediment.grains.Count / 2];
+        foreach (RiverBedReach reach in system.MovingBeds)
+        {
+            foreach (int i in reach.DryBars)
+            {
+                if (system.Alluvium[i] <= 0f)
+                    system.GrainSize[i] = barSand.index;
+                system.Alluvium[i] = Mathf.Max(system.Alluvium[i], reach.MeanDepth);
+            }
+        }
         // The junction audit reads the deposit dropped in each junction's zone on running water only, exactly as before L16: a
         // seep lays none of its drop where it fell, and still water whose water does not run is left out of the audit as before
         // (Spread now lays such a still cell's own drop by the still-water laws instead of deleting it).
