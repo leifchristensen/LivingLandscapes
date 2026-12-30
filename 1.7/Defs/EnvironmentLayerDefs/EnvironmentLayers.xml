@@ -100,12 +100,24 @@
           <!-- The bed of every river at least leastCellsAcross cells wide is worked out from its moving water and sand (RiverBedFlow, issue 446).
                sandRoughness: Manning's n of bare 0.5 mm sand. cellsAcross: grid cells across the river; the time grows with about its third power.
                settledChange: the bed has settled when it changes by less than this share of its own relief while the river moves
-               enough sand to fill a stretch of itself one width long; longestTime: the longest it is worked on, in the same unit. -->
+               enough sand to fill a stretch of itself one width long; longestTime: the longest it is worked on, in the same unit.
+               leastLengthWidths: shorter stretches keep the drawn bed. porosity: gaps between the grains; mixing: sideways mixing of the flow (Fischer 1979).
+               bedAboveFromWidths, bedAboveWithinShare: the bed above the map copies the river this many widths down, at most this share of the way.
+               startUnevenness: of the first bed, over the mean depth. waterSteps, largestBedStep, filmShare: how the calculation steps (RiverBedFlowSettings). -->
           <movingBed>
             <enabled>true</enabled>
             <sandRoughness>0.022</sandRoughness>
             <cellsAcross>8</cellsAcross>
             <leastCellsAcross>6</leastCellsAcross>
+            <leastLengthWidths>2</leastLengthWidths>
+            <porosity>0.4</porosity>
+            <mixing>0.15</mixing>
+            <bedAboveFromWidths>5</bedAboveFromWidths>
+            <bedAboveWithinShare>0.6</bedAboveWithinShare>
+            <startUnevenness>0.2</startUnevenness>
+            <waterSteps>4</waterSteps>
+            <largestBedStep>0.03</largestBedStep>
+            <filmShare>0.01</filmShare>
             <settledChange>0.1</settledChange>
             <longestTime>12</longestTime>
           </movingBed>

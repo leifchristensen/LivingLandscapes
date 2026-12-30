@@ -26,7 +26,7 @@ public sealed class RiverBedReach
     public float MeanDepth { get; }
 
     /// <summary>
-    /// Every stretch of running river that is wide and long enough to work out, longest first by nothing but the map's own order.
+    /// Every stretch of running river that is wide and long enough to work out, in the order of the channel cells.
     /// </summary>
     /// <param name="cells">Channel cells, upstream before downstream; those left out by <paramref name="running"/> break a river in two.</param>
     /// <param name="owner">The channel cell whose water each map cell has (-1: no channel's).</param>
@@ -52,7 +52,7 @@ public sealed class RiverBedReach
             {
                 List<int> line = stretch.ToList();
                 float across = line.Average(c => width[c]), grid = Math.Max(1f, across / settings.cellsAcross);
-                if (across / grid < settings.leastCellsAcross || line.Count < settings.leastLengthWidths * across)
+                if (across / grid < settings.leastCellsAcross || Length(line, receiver, sizeX) < settings.leastLengthWidths * across)
                     continue;
                 var water = new bool[owner.Length];
                 for (int i = 0; i < water.Length; i++)
@@ -61,6 +61,22 @@ public sealed class RiverBedReach
             }
         }
         return reaches;
+    }
+
+    /// <summary>Length of a stretch along its middle (cells), corner to corner where it runs diagonally.</summary>
+    private static float Length(List<int> line, int[] receiver, int sizeX)
+    {
+        var inLine = new HashSet<int>(line);
+        float length = 1f;
+        foreach (int c in line)
+        {
+            int to = receiver[c];
+            if (to < 0 || !inLine.Contains(to))
+                continue;
+            float dx = to % sizeX - c % sizeX, dz = to / sizeX - c / sizeX;
+            length += Mathf.Sqrt(dx * dx + dz * dz);
+        }
+        return length;
     }
 
     private RiverBedReach(List<int> line, bool[] water, int[] receiver, float[] width, float[] depth, float across, float grid, int sizeX, int sizeZ,
@@ -120,7 +136,7 @@ public sealed class RiverBedReach
             if (c != last)
                 bottom.UnionWith(all.Where(k => Apart(k, at) < EndRows));
         }
-        float copied = first + Math.Min(0.6f * (final - first), settings.bedAboveFromWidths * across / grid);
+        float copied = first + Math.Min(settings.bedAboveWithinShare * (final - first), settings.bedAboveFromWidths * across / grid);
         int[] row = Row(down, all, first + 0.5f * EndRows, top), below = Row(down, all, copied, all.Where(k => Math.Abs(down[k] - copied) < 1f).ToArray());
         int[] low = bottom.ToArray(), inside = all.Where(k => !bottom.Contains(k)).ToArray();
         Flow.SetEnds(row, low, below.Length == 0 ? Array.Empty<int>()
@@ -166,6 +182,20 @@ public sealed class RiverBedReach
 
     /// <summary>Map cells where a bar stands as high as the water, with no water on it.</summary>
     public readonly List<int> DryBars = new List<int>();
+
+    /// <summary>
+    /// Records the dry bars as river deposit, at least as thick as the river is deep (tracked in issue 446). A bar keeps the grain the river laid there
+    /// (a gravel bar stays gravel); where the river laid nothing it is the sand the bed was worked out with, not the ground from before the river.
+    /// </summary>
+    public void RecordDryBars(float[] thickness, float[] grainSize, float sandIndex)
+    {
+        foreach (int i in DryBars)
+        {
+            if (thickness[i] <= 0f)
+                grainSize[i] = sandIndex;
+            thickness[i] = Mathf.Max(thickness[i], MeanDepth);
+        }
+    }
 
     /// <summary>What the run did, for the log.</summary>
     public string Describe()

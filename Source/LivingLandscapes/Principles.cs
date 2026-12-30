@@ -429,6 +429,13 @@ internal static class FlowResistance
     public static double Conveyance(double depth, double slope, double manningN) =>
         depth <= 0 ? 0 : Math.Pow(depth, 5.0 / 3.0) * Math.Sqrt(Math.Max(slope, 0)) / manningN;
 
+    /// <summary>Single-precision <see cref="Conveyance"/> for the terrain core (issue #262).</summary>
+    /// <param name="depth">Flow depth d (m).</param>
+    /// <param name="slope">Energy slope S (m / m) along the way.</param>
+    /// <param name="manningN">Roughness n (use 1 when only ratios between ways matter).</param>
+    public static float ConveyanceFloat(float depth, float slope, float manningN) =>
+        depth <= 0f ? 0f : depth * MathF.Cbrt(depth * depth) * MathF.Sqrt(Math.Max(slope, 0f)) / manningN;
+
     /// <summary>
     /// Share of a flow taken by way 1 when it splits in two, proportional to conveyance ^ exponent. An exponent above 1 sends
     /// more water down the better way (the channel wins); 1 shares in proportion to conveyance.
@@ -1269,21 +1276,18 @@ internal static class MovingBed
     /// <summary>Weight of a grain under water over the weight of the water: R = rho_s / rho - 1.</summary>
     private const float Submerged = (float)((PhysicalConstants.SedimentDensity - PhysicalConstants.WaterDensity) / PhysicalConstants.WaterDensity);
 
-    /// <summary>Drag of the bed: c_f = g n^2 / h^(1/3) (Manning's law as a friction factor: stress = rho c_f U^2).</summary>
+    /// <summary>Drag of the bed: <see cref="FlowResistance.DragCoefficient"/>, several depths at a time (stress = rho c_f U^2).</summary>
     /// <param name="depth">Water depth h (m), above 0.</param>
     /// <param name="manningN">Manning's roughness n of the sand itself.</param>
     public static Vector<float> Friction(Vector<float> depth, float manningN) =>
         new Vector<float>(Gravity * manningN * manningN) * Vector.Exp(Vector.Log(depth) * new Vector<float>(-1f / 3f));
-
-    /// <summary>One value of <see cref="Friction(Vector{float}, float)"/>.</summary>
-    public static float Friction(float depth, float manningN) => Gravity * manningN * manningN / MathF.Cbrt(depth);
 
     /// <summary>
     /// Sand a flow carries per metre of width, with the gaps between the grains (m^2 / s): 0.05 U^5 c_f^1.5 / (g^2 R^2 D) / (1 - porosity)
     /// (Engelund and Hansen 1967, bed and suspended sand together, for sand rivers).
     /// </summary>
     /// <param name="speed">Speed U (m / s).</param>
-    /// <param name="friction">c_f from <see cref="Friction(Vector{float}, float)"/>.</param>
+    /// <param name="friction">c_f from <see cref="Friction"/>.</param>
     /// <param name="grainDiameter">Grain size D (m).</param>
     /// <param name="porosity">Share of the bed that is gaps.</param>
     public static Vector<float> SandCarried(Vector<float> speed, Vector<float> friction, float grainDiameter, float porosity)
@@ -1309,14 +1313,15 @@ internal static class MovingBed
 
     /// <summary>
     /// How far the sand's path turns inward from the water's under a settled spiral flow: A h k, A = (2 / kappa^2)(1 - sqrt(c_f) / kappa)
-    /// (<see cref="RiverBedShape.SpiralFlowFactor"/>), k the curvature of the water's own path, whatever turned it. Held to -1..1.
+    /// (<see cref="RiverBedShape.SpiralFlowFactor"/>), k the curvature of the water's own path, whatever turned it. For gentle
+    /// curves: the caller holds it in bounds.
     /// </summary>
     /// <param name="curvature">k (1 / m), positive turning left, from <see cref="PathCurvature"/>.</param>
     public static Vector<float> SpiralTurn(Vector<float> depth, Vector<float> friction, Vector<float> curvature)
     {
         var strength = Vector.Max(Vector<float>.Zero,
             new Vector<float>(2f / (Karman * Karman)) * (Vector<float>.One - Vector.SquareRoot(friction) * new Vector<float>(1f / Karman)));
-        return Vector.Min(Vector<float>.One, Vector.Max(-Vector<float>.One, strength * depth * curvature));
+        return strength * depth * curvature;
     }
 
     /// <summary>

@@ -33,6 +33,8 @@ public class RiverBedFlowSettings
 
     /// <summary>The river above the map is taken to look like the river this many widths down: the bed at the top end copies that place.</summary>
     public float bedAboveFromWidths = 5f;
+    /// <summary>In a short stretch that place lies at most this share of the way down.</summary>
+    public float bedAboveWithinShare = 0.6f;
     /// <summary>Unevenness of the bed at the start, as a share of the mean depth: something for the first bars to grow from.</summary>
     public float startUnevenness = 0.2f;
 
@@ -142,7 +144,7 @@ public sealed class RiverBedFlow
         cells = Enumerable.Range(0, river.Length).Where(k => river[k]).ToArray();
         List<int> from = new List<int>(), to = new List<int>();
         float speed = discharge / (width * meanDepth);
-        float load = speed <= 0f ? 0f : Principles.MovingBed.SandCarried(speed, Principles.MovingBed.Friction(meanDepth, settings.sandRoughness), grain, settings.porosity) / (speed * meanDepth);
+        float load = speed <= 0f ? 0f : Principles.MovingBed.SandCarried(speed, (float)Principles.FlowResistance.DragCoefficient(meanDepth, settings.sandRoughness), grain, settings.porosity) / (speed * meanDepth);
         foreach (int k in cells)
         {
             openWest[k] = river[k - 1] ? 1f : 0f;
@@ -290,9 +292,9 @@ public sealed class RiverBedFlow
     {
         float room = 0f, perArea = dt / (cell * cell);
         foreach (int k in top)
-            room += Conveyance(depth[k]);
+            room += Principles.FlowResistance.ConveyanceFloat(depth[k], 1f, 1f);
         foreach (int k in top)
-            depth[k] += discharge * perArea * Conveyance(depth[k]) / Math.Max(room, 1e-12f);
+            depth[k] += discharge * perArea * Principles.FlowResistance.ConveyanceFloat(depth[k], 1f, 1f) / Math.Max(room, 1e-12f);
         foreach ((int k, float share) in sideWater)
             depth[k] += share * perArea;
     }
@@ -303,9 +305,6 @@ public sealed class RiverBedFlow
         foreach (int k in bottom)
             depth[k] = Math.Max(film, meanDepth - bed[k]);
     }
-
-    /// <summary>Share of a section's water a depth carries under Manning's law: h^(5/3).</summary>
-    private static float Conveyance(float h) => h * MathF.Cbrt(h * h);
 
     /// <summary>
     /// The speed across one set of cell sides after a step: pushed down the surface's slope, carried along by the water itself, mixed sideways and
@@ -515,7 +514,9 @@ public sealed class RiverBedFlow
                     perY * (Open(middleU, openSouth, k + columns, 0, x) - Open(middleU, openSouth, k, -columns, x)),
                     perX * (Open(middleV, openWest, k + 1, 0, y) - Open(middleV, openWest, k, -1, y)),
                     perY * (Open(middleV, openSouth, k + columns, 0, y) - Open(middleV, openSouth, k, -columns, y)));
-                Vector.ConditionalSelect(moves, Principles.MovingBed.SpiralTurn(h, drag, curvature), Vector<float>.Zero).CopyTo(settledTurn, k);
+                // The law holds for gentle curves: the sand's path is turned by at most 45 degrees.
+                var spiral = Vector.Min(Vector<float>.One, Vector.Max(-Vector<float>.One, Principles.MovingBed.SpiralTurn(h, drag, curvature)));
+                Vector.ConditionalSelect(moves, spiral, Vector<float>.Zero).CopyTo(settledTurn, k);
                 Vector.ConditionalSelect(moves, new Vector<float>(turn, k), Vector<float>.Zero).CopyTo(usedTurn, k);
             }
         }

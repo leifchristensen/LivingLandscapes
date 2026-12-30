@@ -75,6 +75,47 @@ public class RiverBedFlowTests
     }
 
     [Fact]
+    public void The_bed_is_left_when_it_changes_less_than_the_set_share_or_the_time_is_up()
+    {
+        RiverBedFlow Run(float settled, float longest)
+        {
+            var settings = new RiverBedFlowSettings { settledChange = settled, longestTime = longest };
+            RiverBedFlow flow = Straight(8, 60, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
+            flow.Roughen(1);
+            flow.Run();
+            return flow;
+        }
+        RiverBedFlow settledOne = Run(0.4f, 12f);
+        Assert.True(settledOne.Settled);
+        Assert.True(settledOne.History[settledOne.History.Count - 1].change < 0.4f);
+        Assert.All(settledOne.History.Take(settledOne.History.Count - 1), h => Assert.True(h.change >= 0.4f));
+        RiverBedFlow stopped = Run(0f, 2f);
+        Assert.False(stopped.Settled);
+        Assert.Equal(2, stopped.History.Count);
+        // The owner's numbers (2026-12-30).
+        Assert.Equal(0.1f, new RiverBedFlowSettings().settledChange);
+        Assert.Equal(12f, new RiverBedFlowSettings().longestTime);
+    }
+
+    [Fact]
+    public void Water_joining_from_the_side_fills_the_river_below()
+    {
+        var settings = new RiverBedFlowSettings();
+        float all = Discharge(40f, 1.2f, settings.sandRoughness);
+        float[] Below(bool joined)
+        {
+            RiverBedFlow flow = Straight(8, 100, 40f, 1.2f, 0.5f * all, settings, out int columns, out _);
+            int[] At(int from, int to) => flow.Cells.Where(k => k % columns - RiverBedFlow.Margin >= from && k % columns - RiverBedFlow.Margin < to).ToArray();
+            if (joined)
+                flow.AddSideWater(At(20, 24), 0.5f * all);
+            flow.RunWater(6000);
+            return At(35, 90).Select(flow.DepthAt).ToArray();
+        }
+        Assert.All(Below(true), d => Assert.InRange(d, 1.2f * 0.97f, 1.2f * 1.03f));
+        Assert.True(Below(false).Min() < 1.2f * 0.9f);
+    }
+
+    [Fact]
     public void The_same_start_gives_the_same_bed()
     {
         float[] Once()
@@ -132,6 +173,12 @@ public class RiverBedFlowTests
             .Where(i => { double r = Math.Sqrt(Math.Pow(i % size - 60, 2) + Math.Pow(i / size - 60, 2)); return r >= from && r < to; }).Average(i => reach.DepthAt(i));
         float inner = Mean(radius - 7, radius - 3), outer = Mean(radius + 3, radius + 7);
         Assert.True(outer > 1.3f * inner, $"outer {outer}, inner {inner}");
+        // A dry bar keeps the river's gravel, and is sand where the river laid nothing.
+        reach.DryBars.AddRange(new[] { 0, 1 });
+        float[] thickness = { 0.1f, 0f, 0f }, grains = { 0.8f, 0f, 0f };
+        reach.RecordDryBars(thickness, grains, 0.42f);
+        Assert.Equal(new[] { 0.8f, 0.42f, 0f }, grains);
+        Assert.Equal(new[] { reach.MeanDepth, reach.MeanDepth, 0f }, thickness);
         // A river too narrow for the grid is left to the drawn section.
         foreach (int c in cells)
             widths[c] = 4f;
@@ -142,7 +189,7 @@ public class RiverBedFlowTests
     public void The_laws_taken_several_at_a_time_match_the_plain_ones()
     {
         var one = System.Numerics.Vector<float>.One;
-        float friction = MovingBed.Friction(1.2f, 0.022f);
+        float friction = (float)FlowResistance.DragCoefficient(1.2, 0.022);
         Assert.Equal(friction, MovingBed.Friction(1.2f * one, 0.022f)[0], 5);
         Assert.Equal(1f, MovingBed.SandCarried(1.5f * one, friction * one, Grain, 0.4f)[0] / MovingBed.SandCarried(1.5f, friction, Grain, 0.4f), 4);
         // Shields stress of this flow, then the side slope law and the spiral flow of the drawn bed.
