@@ -1020,15 +1020,6 @@ internal static class ChannelPlanform
         width * wavelengthWidths;
 
     /// <summary>
-    /// Amplitude of a sine-generated meander of a given sinuosity: A = lambda / pi x sqrt(P - 1) (a close approximation to the
-    /// Langbein and Leopold curve for modest bends).
-    /// </summary>
-    /// <param name="wavelength">Meander wavelength lambda (m).</param>
-    /// <param name="sinuosity">Sinuosity P, at least 1.</param>
-    public static double MeanderAmplitude(double wavelength, double sinuosity) =>
-        wavelength / Math.PI * Math.Sqrt(Math.Max(0, sinuosity - 1));
-
-    /// <summary>
     /// How the excess speed along the outer bank, e = u'/U, changes along a river (1 / m), from the momentum balance of shallow water
     /// in a bend (Ikeda, Parker and Sawai 1981, linear bend theory):
     /// de/ds = -e / L + (w / 2) (-dk/ds + k (F^2 + A) / (2 L)).
@@ -2086,14 +2077,6 @@ internal static class SedimentTransport
     /// </summary>
     public static float CoarseFirstShareFloat(float shareSoFar, float laid, float due) =>
         due > 0f ? Math.Min(shareSoFar, Math.Max(laid, 0f) / due) : shareSoFar;
-
-    /// <summary>
-    /// How much farther (or less far) one grain is carried sideways over a floodplain than a reference grain. Mixing carries it
-    /// sideways while it falls (D c'' = w c / d), so the length is sqrt(D d / w) and the ratio of two grains is sqrt(w_ref / w).
-    /// Derived; not checked against a paper.
-    /// </summary>
-    public static double LateralLengthRatio(double referenceFallVelocity, double fallVelocity) =>
-        fallVelocity <= 0 ? double.PositiveInfinity : Math.Sqrt(referenceFallVelocity / fallVelocity);
 
     /// <summary>
     /// Mean grain index of the part that settles when the coarsest grains settle first: the kept part is enriched in coarse

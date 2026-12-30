@@ -6,7 +6,7 @@ namespace LivingLandscapes.Tests;
 
 /// <summary>
 /// The grain laws of the sediment model (#186): the fall velocity of a grain in still water (Ferguson and Church 2004), the
-/// half width of a plane mouth jet, and how the sideways length of a deposit scales with the fall velocity. Nothing in the game
+/// and half width of a plane mouth jet. Nothing in the game
 /// calls these yet; they are pinned here so later steps of the grain model start from checked equations.
 /// The reference values are calculated from Ferguson and Church's formula and from its two limits.
 /// </summary>
@@ -67,19 +67,5 @@ public class GrainLawsTests
     {
         Assert.Equal(4.2, SedimentTransport.JetHalfWidth(6, 0.12, 10), 9);
         Assert.Equal(3.0, SedimentTransport.JetHalfWidth(6, 0.12, 0), 9);
-    }
-
-    [Theory]
-    [InlineData(4, 1, 2.0)] // a grain falling four times slower than the reference is carried twice as far
-    [InlineData(1, 1, 1.0)]
-    public void LateralLengthRatio_IsTheSquareRootOfTheFallVelocityRatio(double reference, double fallVelocity, double expected)
-    {
-        Assert.Equal(expected, SedimentTransport.LateralLengthRatio(reference, fallVelocity), 9);
-    }
-
-    [Fact]
-    public void LateralLengthRatio_WashloadIsCarriedForEver()
-    {
-        Assert.Equal(double.PositiveInfinity, SedimentTransport.LateralLengthRatio(1, 0));
     }
 }

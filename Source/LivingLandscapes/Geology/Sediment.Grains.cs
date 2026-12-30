@@ -142,9 +142,6 @@ public sealed class GrainLoads
 
     public int Count => P.grains.Count;
 
-    /// <summary>Reference fall speed: the middle row of the table (sand), the grain the settling constants are calibrated on.</summary>
-    public float ReferenceFall => P.grains[SandClass].FallSpeed;
-
     /// <summary>The sand class: the middle row of the grain table (coarsest first, the reference grain, <see cref="SedimentSettings.grains"/>).</summary>
     public int SandClass => P.grains.Count / 2;
 
