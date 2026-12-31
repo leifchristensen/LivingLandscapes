@@ -236,6 +236,42 @@ public class RiverBedFlowTests
     }
 
     [Fact]
+    public void Still_water_beside_the_river_keeps_no_trace_of_the_random_start()
+    {
+        // A straight river 8 cells wide with a dead bay of 14 x 14 cells in its side (12 random river maps, 2026-12-31: such corners were speckled).
+        const int across = 8, along = 80, bay = 14, m = RiverBedFlow.Margin, columns = along + 2 * m;
+        const float width = 40f, depth = 1.2f, cell = width / across;
+        var river = new bool[columns * (across + bay + 2 * m)];
+        var grade = new float[river.Length];
+        for (int y = 0; y < across + bay; y++)
+        {
+            for (int x = 0; x < along; x++)
+            {
+                int k = (y + m) * columns + x + m;
+                river[k] = y < across || (x >= 30 && x < 30 + bay);
+                grade[k] = -Slope * x * cell;
+            }
+        }
+        var settings = new RiverBedFlowSettings { longestTime = 3 };
+        var flow = new RiverBedFlow(river, columns, grade, cell, width, depth, Discharge(width, depth, RiverRoughness), Grain, settings);
+        int[] Row(int x) => Enumerable.Range(0, across).Select(y => (y + m) * columns + x + m).ToArray();
+        flow.SetEnds(Row(0).Concat(Row(1)).ToArray(), Row(along - 1).Concat(Row(along - 2)).ToArray(), Row(25).Concat(Row(26)).ToArray(),
+            Row(along - 3).Concat(Row(along - 3)).ToArray());
+        int[] back = flow.Cells.Where(k => k / columns - m >= across + bay / 2).ToArray();
+        flow.Roughen(3);
+        float[] start = back.Select(flow.RiseAt).ToArray();
+        flow.Run();
+        // How far the bed there still looks like its random start: 1 the same, 0 nothing alike. The eddy at its mouth lays a smooth slope of sand.
+        double[] end = back.Select(k => (double)flow.RiseAt(k)).ToArray();
+        double meanStart = start.Average(), meanEnd = end.Average();
+        double alike = start.Zip(end, (a, b) => (a - meanStart) * (b - meanEnd)).Sum()
+            / Math.Sqrt(start.Sum(a => (a - meanStart) * (a - meanStart)) * end.Sum(b => (b - meanEnd) * (b - meanEnd)));
+        Assert.True(Math.Abs(alike) < 0.2, $"alike {alike}");
+        // The river itself still grows its bars.
+        Assert.True(flow.History.Last().relief > 0.1f, $"relief {flow.History.Last().relief}");
+    }
+
+    [Fact]
     public void A_still_pool_near_the_top_of_a_river_is_not_its_lower_end()
     {
         // Straight up the map; the fourth cell stands still, so the line has a gap there. The river is widest beside it.

@@ -86,7 +86,7 @@ public sealed class RiverBedFlow
     private static readonly int Lanes = Vector<float>.Count;
 
     private readonly int columns;
-    private readonly float cell, meanDepth, film, discharge, grain, fall, startsWithin, standsTo;
+    private readonly float cell, meanDepth, film, discharge, grain, fall, startsWithin, standsTo, evenCarried;
     // Sand that fills a stretch one width long to the mean depth, per metre of width (m^2): the measure of Time.
     private readonly float sectionFill;
     private readonly RiverBedFlowSettings settings;
@@ -156,6 +156,7 @@ public sealed class RiverBedFlow
         float speed = discharge / (width * meanDepth);
         startsWithin = speed <= 0f ? 0f : meanDepth / ((float)Principles.FlowResistance.DragCoefficient(meanDepth, settings.sandRoughness) * speed);
         float load = Principles.MovingBed.SandShareOfWater(speed, meanDepth, (float)Principles.FlowResistance.DragCoefficient(meanDepth, settings.sandRoughness), grain) / (1f - settings.porosity);
+        evenCarried = load * speed * meanDepth;
         foreach (int k in cells)
         {
             openWest[k] = river[k - 1] ? 1f : 0f;
@@ -221,6 +222,7 @@ public sealed class RiverBedFlow
             Water(dt);
             ran += dt;
         }
+        CalmStillWater();
         for (int unit = 1; unit <= settings.longestTime && !Settled; unit++)
         {
             while (Time < unit && !Settled && !Failed)
@@ -246,6 +248,25 @@ public sealed class RiverBedFlow
         {
             for (int i = 0; i < cells.Length; i++)
                 before[i] = bed[cells[i]];
+        }
+    }
+
+    /// <summary>
+    /// The uneven bed the river starts from stands for bumps its own sand has made, so each is as large as the water there moves sand, against the river's
+    /// even flow (at most the whole bump). Where the water stands still nothing would ever work a bump away, and the random start would show on the map.
+    /// </summary>
+    private void CalmStillWater()
+    {
+        if (evenCarried <= 0f)
+            return;
+        Middles();
+        WaterTime();
+        SandLaws();
+        foreach (int k in cells)
+        {
+            float calmed = bed[k] * (1f - Math.Min(1f, carried[k] / evenCarried));
+            bed[k] -= calmed;
+            depth[k] += calmed;
         }
     }
 

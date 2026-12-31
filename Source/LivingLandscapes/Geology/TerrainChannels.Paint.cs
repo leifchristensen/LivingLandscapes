@@ -313,7 +313,8 @@ public static partial class TerrainChannels
                     float d = reach.DepthAt(i);
                     if (float.IsNaN(d))
                         continue;
-                    dry[i] = d <= drawn && hole[i] <= 0f && owner[i] != i;
+                    // The line the river was planned along too: where a bar has grown over it the water runs beside it.
+                    dry[i] = d <= drawn && hole[i] <= 0f;
                     best[i] = Mathf.Max(p.minDepth, Mathf.Max(hole[i], d));
                     reach.Moved.Add((i, reach.MeanDepth - d));
                 }
