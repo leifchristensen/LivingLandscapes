@@ -11,10 +11,16 @@ namespace LivingLandscapes.Tests;
 /// </summary>
 public class DeltaRegionMathTests
 {
-    // Bagnold: solids = e Q S / R. A river of 3000 m^3/s falling 2 in 10,000 with e = 0.01 and R = 1.65.
+    // Engelund and Hansen: sand per metre of width = 0.05 U^5 cf^1.5 / (g^2 R^2 D). A river of 3000 m^3 / s, 400 m wide, falling 2 in 10,000.
     [Fact]
-    public void ARiversSolidsAreBagnoldsVolume() =>
-        Assert.Equal(0.01 * 3000.0 * 2e-4 / 1.65, DeltaRegionMath.SolidsPerSecond(3000.0, 2e-4, new SedimentSettings()), 6);
+    public void ARiversSolidsAreTheSandItsOwnFlowCarries()
+    {
+        var p = new SedimentSettings();
+        double n = Principles.FlowResistance.DefaultManningN, h = System.Math.Pow(7.5 * n / System.Math.Sqrt(2e-4), 0.6), u = 7.5 / h, g = 9.81;
+        double drag = g * n * n / System.Math.Pow(h, 1.0 / 3.0), grain = p.grains[p.grains.Count / 2].diameter / 1000.0;
+        double expected = 400.0 * 0.05 * System.Math.Pow(u, 5) * System.Math.Pow(drag, 1.5) / (g * g * 1.65 * 1.65 * grain);
+        Assert.InRange(DeltaRegionMath.SolidsPerSecond(3000.0, 400f, 2e-4f, p) / expected, 0.98, 1.02);
+    }
 
     private const int Size = 100;
     private static bool OnMap(Vector2 f) => Mathf.Abs(f.x) <= 0.5f && Mathf.Abs(f.y) <= 0.5f;

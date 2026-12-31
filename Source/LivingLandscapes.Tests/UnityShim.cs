@@ -27,7 +27,6 @@ public static class Mathf
     public static int CeilToInt(float v) => (int)Math.Ceiling(v);
     public static int FloorToInt(float v) => (int)System.Math.Floor(v);
     public static int RoundToInt(float v) => (int)Math.Round(v);
-    public static int FloorToInt(float v) => (int)Math.Floor(v);
     public static float Floor(float v) => (float)Math.Floor(v);
     public const float Deg2Rad = (float)(Math.PI / 180.0);
     public const float Rad2Deg = (float)(180.0 / Math.PI);

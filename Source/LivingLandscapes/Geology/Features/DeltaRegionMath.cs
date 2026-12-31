@@ -40,13 +40,16 @@ public static class DeltaRegionMath
     public static float BackwaterLengthMetres(float depth, float worldGradient) =>
         depth <= 0f || float.IsNaN(depth) ? 0f : (float)Principles.Backwater.Length(depth, worldGradient, SlopeGuard);
 
-    /// <summary>The sediment (m^3 of solids per second) a graded river carrying <paramref name="water"/> m^3 / s on <paramref name="slope"/> brings, by the map's own sediment budget.</summary>
-    public static double SolidsPerSecond(double water, double slope, SedimentSettings p)
+    /// <summary>
+    /// The sand (m^3 of grains per second) a river of real width <paramref name="width"/> (m) carrying <paramref name="water"/> m^3 / s brings on
+    /// <paramref name="slope"/>: by the one sand formula (issue 458), at the depth that water takes there.
+    /// </summary>
+    public static double SolidsPerSecond(double water, float width, float slope, SedimentSettings p)
     {
-        double units = Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, water * p.dischargePerCubicMetre, slope, p.entryGrade);
-        // One second of a budget unit, laid as solids without pores on one square metre.
-        return units * Principles.SedimentBudget.MetresPerBudgetUnit(p.transportEfficiency, 1.0, 1.0 / Principles.SedimentBudget.SecondsPerYear,
-            p.capacityPerPower, p.dischargePerCubicMetre, 0.0, 1.0);
+        const float n = (float)Principles.FlowResistance.DefaultManningN;
+        float perWidth = width <= 0f ? 0f : (float)water / width, depth = Principles.FlowResistance.DepthForFlowFloat(perWidth, slope, n);
+        return depth <= 0f ? 0.0 : water * Principles.MovingBed.SandShareOfWater(perWidth / depth, depth,
+            (float)Principles.FlowResistance.DragCoefficient(depth, n), p.grains[p.grains.Count / 2].diameter / 1000f);
     }
 
     /// <summary>

@@ -85,12 +85,12 @@ public class RiverMouthOdds
 
     /// <summary>
     /// The published chance for a river of real width <paramref name="realWidth"/> (m) on its graded <paramref name="slope"/>. Its
-    /// sediment is what the map's own budget gives a graded river, in m^3 of solids per second.
+    /// sediment is the sand such a river carries by the one sand formula, in m^3 of solids per second.
     /// </summary>
     public float Chance(float realWidth, float slope, float waveHeight, SedimentSettings p)
     {
         double water = Principles.HydraulicGeometry.RealDischargeForWidth(realWidth);
-        return (float)Principles.MouthAndShore.DeltaChance(water, DeltaRegionMath.SolidsPerSecond(water, slope, p), waveHeight, tidalRange);
+        return (float)Principles.MouthAndShore.DeltaChance(water, DeltaRegionMath.SolidsPerSecond(water, realWidth, slope, p), waveHeight, tidalRange);
     }
 
     /// <summary>One draw between 0 and 1 for this tile and type, always the same in the same world. Takes nothing from other draws.</summary>
