@@ -188,6 +188,36 @@ public class RiverBedFlowTests
     }
 
     [Fact]
+    public void A_still_pool_near_the_top_of_a_river_is_not_its_lower_end()
+    {
+        // Straight up the map; the fourth cell stands still, so the line has a gap there. The river is widest beside it.
+        const int size = 120, middle = 60;
+        const float width = 16f;
+        var geometry = ChannelGeometry.TrueScale(0.04f);
+        List<int> cells = Enumerable.Range(3, size - 6).Select(z => z * size + middle).ToList();
+        int n = size * size, pool = cells[3];
+        int[] main = Enumerable.Repeat(-1, n).ToArray(), receiver = Enumerable.Repeat(-1, n).ToArray(), owner = Enumerable.Repeat(-1, n).ToArray();
+        float[] widths = new float[n], depths = new float[n];
+        for (int i = 0; i < cells.Count; i++)
+        {
+            if (i > 0)
+                main[cells[i]] = cells[i - 1];
+            if (i < cells.Count - 1)
+                receiver[cells[i]] = cells[i + 1];
+            widths[cells[i]] = i < 3 ? width + 1f : width;
+            depths[cells[i]] = geometry.DepthOfMapWidth(width);
+            for (int x = middle - (int)width / 2; x < middle + (int)width / 2; x++)
+                owner[cells[i] - middle + x] = cells[i];
+        }
+        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, c => c != pool, owner, main, receiver, widths, depths, size, size, geometry,
+            RiverRoughness, Grain, new RiverBedFlowSettings()));
+        reach.Flow.Roughen(1);
+        reach.Flow.Run();
+        // Bars grow. With the pool as its lower end every cell was both end and start, and the bed stayed as it began.
+        Assert.True(reach.Flow.History.Last().relief > 0.2f, $"relief {reach.Flow.History.Last().relief}");
+    }
+
+    [Fact]
     public void The_laws_taken_several_at_a_time_match_the_plain_ones()
     {
         var one = System.Numerics.Vector<float>.One;

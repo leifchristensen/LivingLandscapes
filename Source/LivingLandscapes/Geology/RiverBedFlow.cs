@@ -147,7 +147,7 @@ public sealed class RiverBedFlow
         List<int> from = new List<int>(), to = new List<int>();
         float speed = discharge / (width * meanDepth);
         startsWithin = speed <= 0f ? 0f : meanDepth / ((float)Principles.FlowResistance.DragCoefficient(meanDepth, settings.sandRoughness) * speed);
-        float load = speed <= 0f ? 0f : Principles.MovingBed.SandCarried(speed, (float)Principles.FlowResistance.DragCoefficient(meanDepth, settings.sandRoughness), grain, settings.porosity) / (speed * meanDepth);
+        float load = Principles.MovingBed.SandShareOfWater(speed, meanDepth, (float)Principles.FlowResistance.DragCoefficient(meanDepth, settings.sandRoughness), grain) / (1f - settings.porosity);
         foreach (int k in cells)
         {
             openWest[k] = river[k - 1] ? 1f : 0f;

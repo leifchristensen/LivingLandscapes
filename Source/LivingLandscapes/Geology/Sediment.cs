@@ -6,18 +6,21 @@ namespace LivingLandscapes.Geology;
 /// <summary>Tuning of <see cref="Sediment"/>, set with the channel settings in XML. Units are relative; thickness comes out in metres.</summary>
 public class SedimentSettings
 {
-    /// <summary>A channel can carry this much sediment per unit of stream power (discharge times slope).</summary>
+    /// <summary>
+    /// k of the budget's unit (<see cref="Principles.SedimentTransport.SandCapacityFloat"/>). It sets the size of the unit, not how much a
+    /// river carries: that is the Engelund and Hansen formula's (issue 458).
+    /// </summary>
     public float capacityPerPower = 1f;
 
     /// <summary>
-    /// Sediment clear water erodes from a channel cell's bed and banks per unit of stream power, on the weakest rock (none on the
+    /// Sediment clear water erodes from a channel cell's bed and banks, as a share of what it can carry, on the weakest rock (none on the
     /// strongest). Water that arrives loaded takes less, none at its capacity (<see cref="Principles.SedimentTransport.SparePickupShareFloat"/>).
     /// </summary>
     public float erosionPerPower = 0.08f;
 
     /// <summary>
     /// Water entering the map arrives loaded from the land upstream (P7, a graded river): a river from far away neither builds
-    /// nor cuts its bed on average, so it carries its capacity on its own graded slope, capacityPerPower x q x S, with S from
+    /// nor cuts its bed on average, so it carries its capacity at the depth and speed it has on its own graded slope, from
     /// <see cref="ChannelGeometry.GradedSlope"/>. This multiplies that load: above 1 the river arrives
     /// overloaded (it aggrades), below 1 hungry.
     /// </summary>
@@ -62,12 +65,16 @@ public class SedimentSettings
     public float accumulationYears = 11700f;
 
     /// <summary>
-    /// Bagnold's transport efficiency e (immersed weight rate over stream power) for the load the budget carries: about 0.01 for
-    /// the suspended load of sand-bed rivers, e_s (1 - e_b) = 0.015 x 0.85 in Bagnold (1966, USGS Professional Paper 422-I).
+    /// e of the budget's unit, Bagnold's transport efficiency (immersed weight rate over stream power): one unit is the volume his law
+    /// gives. Like <see cref="capacityPerPower"/> it cancels in the metres laid (issue 458). About 0.01 for the suspended load of sand-bed rivers, e_s (1 - e_b) = 0.015 x 0.85 in Bagnold (1966, USGS Professional Paper 422-I).
     /// </summary>
     public float transportEfficiency = 0.01f;
 
     /// <summary>
+    /// Set to 4.4e-6 (about 19 days of sustained transport in the Holocene) with the Engelund and Hansen capacity, on 2026-12-31 (issue
+    /// 458): 90th percentile of covered ground on the flat maps with a large river FITRESULT. What follows is the history of the
+    /// value 1.377e-4 used with the stream-power capacity before it.
+    ///
     /// Calibration constant (the one tuning value of the real units). Plainly: an empirical scale factor for the model budget, not a
     /// measured intermittency. It stands for everything the conversion leaves out: the budget's capacity k q S is a stream-power
     /// index, not a flux, so Bagnold's suspended-load factor u / w_s (10 to 1000 for sand and fines) is dropped, and the model's
@@ -81,7 +88,14 @@ public class SedimentSettings
     /// 14 review (battery st14-exp3, kappa 15.85 m per budget unit): 90th percentile of covered ground d1 2.61 m, r1 1.58 m,
     /// f1 1.71 m, h1 1.03 m (median 1.65 m).
     /// </summary>
-    public float activeShare = 1.377e-4f;
+    public float activeShare = 4.4e-6f;
+
+    /// <summary>
+    /// Grains finer than this (mm) are silt and clay: wash load, whose amount is set by what the land supplies and not by what the flow can
+    /// carry. The part the flow holds up (<see cref="GrainLoads.Washed"/>) takes no room from the sand and settles only where the water slows
+    /// (issue 458, owner 2026-12-31). 0.0625 mm is the boundary between silt and sand; read in search summaries, not in a paper.
+    /// </summary>
+    public float washLoadFinerThan = 0.0625f;
 
     /// <summary>
     /// The model's discharge units per m^3/s (M). The model's water is tied to real flow by the width relation alone: a channel

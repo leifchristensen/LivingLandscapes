@@ -224,6 +224,9 @@ public class TerrainChannelSettings
     /// <summary>Sediment budget and floodplain deposits (<see cref="Sediment"/>).</summary>
     public SedimentSettings sediment = new SedimentSettings();
 
+    /// <summary>What the land upstream of a world river is like where the world map does not say (<see cref="RiverSupply"/>).</summary>
+    public RiverSupplySettings supply = new RiverSupplySettings();
+
     /// <summary>Junctions of moving water: slow zones, bars on the tributary's side and scour holes (<see cref="Confluences"/>, #20).</summary>
     public ConfluenceSettings confluences = new ConfluenceSettings();
 

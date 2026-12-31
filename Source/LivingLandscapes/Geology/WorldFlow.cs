@@ -21,6 +21,7 @@ public static class WorldFlow
     private static World cachedWorld;
     private static int cachedLayer = -1;
     private static float[] cachedFlow;
+    private static int[] cachedDownstream;
 
     /// <summary>Flow through this tile in vanilla's units (the river defs' thresholds); the tile's own rainfall if it cannot be worked out.</summary>
     public static float At(PlanetTile tile)
@@ -49,6 +50,28 @@ public static class WorldFlow
     // first computation of a world's flow must not run twice at once (#204).
     private static readonly object computeLock = new object();
 
+    /// <summary>
+    /// The land one tile of this layer stands for, and the tile <see cref="At"/>'s flow is counted in (mm a year over it), in km2: Realistic
+    /// Planets 2's own where it made the flow, else a hexagon whose neighbours' centres lie <paramref name="spacing"/> metres away.
+    /// </summary>
+    public static (float tile, float flowUnit) TileAreas(PlanetLayer layer, float spacing)
+    {
+        if (layer == Find.WorldGrid.Surface && RealisticPlanets2Rivers.Flow() != null && RealisticPlanets2Rivers.TileAreas(out float tile, out float flowUnit))
+            return (tile, flowUnit);
+        float own = 0.5f * Mathf.Sqrt(3f) * spacing * spacing / 1e6f;
+        return (own, own);
+    }
+
+    /// <summary>The tile each tile drains to by the same drainage as <see cref="At"/>'s flow (-1 for none); null if it cannot be worked out.</summary>
+    public static int[] Downstream(PlanetLayer layer)
+    {
+        lock (computeLock)
+        {
+            FlowFor(layer);
+            return cachedDownstream;
+        }
+    }
+
     private static float[] FlowFor(PlanetLayer layer)
     {
         lock (computeLock)
@@ -58,11 +81,20 @@ public static class WorldFlow
             cachedWorld = Find.World;
             cachedLayer = layer.LayerID;
             cachedFlow = null;
+            cachedDownstream = null;
             try
             {
                 // Under Realistic Planets 2 the world's rivers come from its own flow field: use that one, so a tile's channel
                 // is sized by the same discharge that drew the world river (#219).
-                cachedFlow = (layer == Find.WorldGrid.Surface ? RealisticPlanets2Rivers.Flow() : null) ?? Compute(layer, out _);
+                bool surface = layer == Find.WorldGrid.Surface;
+                cachedDownstream = surface ? RealisticPlanets2Rivers.DownstreamThroughLakes(layer) : null;
+                cachedFlow = surface ? RealisticPlanets2Rivers.Flow() : null;
+                if (cachedFlow == null || cachedDownstream == null)
+                {
+                    float[] own = Compute(layer, out int[] ownDownstream);
+                    cachedFlow ??= own;
+                    cachedDownstream = ownDownstream;
+                }
             }
             catch (Exception e)
             {

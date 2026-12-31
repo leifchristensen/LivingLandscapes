@@ -15,7 +15,10 @@ public sealed class LaidBooks
     /// <summary>What kind of water laid a source cell's deposit: running water, still water, or a seep (which lays nothing).</summary>
     public const byte None = 0, Running = 1, StillWater = 2, Seep = 3;
 
-    public float[][] Offered, Carried, Due, Laid, Out, OnBed;
+    public float[][] Offered, Carried, Due, OnBed;
+
+    /// <summary>In double: thousands of small amounts are added up here (one source can lay over a whole lake), and in float their rounding alone broke the check.</summary>
+    public double[][] Laid, Out;
 
     /// <summary>Per class, the units that ended off the bed: in the sea, held by a closed basin, off the map's edge, washed off as washload, or booked unplaced.</summary>
     public float[] Sea, Lake, Exit, Washload, Unplaced;
@@ -43,8 +46,8 @@ public sealed class LaidBooks
         Offered = Make();
         Carried = Make();
         Due = Make();
-        Laid = Make();
-        Out = Make();
+        Laid = System.Array.ConvertAll(Make(), a => new double[n]);
+        Out = System.Array.ConvertAll(Make(), a => new double[n]);
         OnBed = Make();
         Sea = new float[classes];
         Lake = new float[classes];
@@ -469,8 +472,8 @@ public static class SedimentChecks
             {
                 // What floods carry is laid by the overbank law whatever the cell's own water does, so it is allowed on both kinds.
                 float allowed = (kind == LaidBooks.Seep ? 0f : Math.Max(drop[i], g.Deposit[i][c])) + b.FloodLaid[i][c];
-                float over = b.Laid[i][c] - allowed;
-                if (over > RoundingGuard(kind == LaidBooks.Seep ? b.Laid[i][c] : load[i]))
+                float over = (float)b.Laid[i][c] - allowed;
+                if (over > RoundingGuard(kind == LaidBooks.Seep ? (float)b.Laid[i][c] : load[i]))
                 {
                     broke = true;
                     result.ByClass[i] += over;
@@ -496,7 +499,7 @@ public static class SedimentChecks
             if (b.Kind[c] != LaidBooks.Running)
                 continue;
             for (int i = 0; i < k; i++)
-                moved[i] += Math.Max(0f, b.Due[i][c] - b.Laid[i][c]);
+                moved[i] += Math.Max(0f, b.Due[i][c] - (float)b.Laid[i][c]);
         }
         var result = new float[k];
         for (int i = 0; i < k; i++)
@@ -536,7 +539,7 @@ public static class SedimentChecks
             for (int i = 0; i < k; i++)
             {
                 into[i] = (walked ? g.DropLoad[i][c] : b.Offered[i][c]) + (b != null ? b.Carried[i][c] : 0f);
-                on[i] = (walked ? g.Onward[i][c] + g.OnwardSecond[i][c] : 0f) + (b != null ? b.Out[i][c] : 0f);
+                on[i] = (walked ? g.Onward[i][c] + g.OnwardSecond[i][c] : 0f) + (b != null ? (float)b.Out[i][c] : 0f);
                 // What floods took left the channel with the water, by the overbank law: with the books of the laying step, the part
                 // the floodplain took (what it refused is in Out already); on the walk alone, all of it.
                 on[i] += b != null ? b.FloodLaid[i][c] : walked && g.Overbank != null ? g.Overbank[i][c] : 0f;

@@ -69,13 +69,14 @@ public static partial class TerrainChannels
         // The closed hollow each cell belongs to, so a hollow can be opened again when a river's course moves into it.
         var routingRelief = new float[n];
         var basin = new int[n];
+        var upstream = new RiverSupply[n]; // what the world tiles upstream pass on, at the cells their rivers enter by
         for (int i = 0; i < n; i++)
             basin[i] = -1;
         Drain(height, sizeX, sizeZ, courses, riverCentre, runoff, water, p, worldRiverWidth, out float[] filled, out int[] receiver,
             out float[] inflow, out bool[] worldSource, out float vanillaWidth, out float[] outletLevel, out float yield, out float[] lakeLoss, out WorldCourse worldCourse,
             worldInflows, sea, seaLevel, edgeOpen, lakeShare, system.Sink, upstreamEdge: upstreamEdge,
             yieldScale: (f, r, inf, ws) => OwnDischargeScale(f, r, inf, ws, runoff, threshold, mapSpread, sizeX, sizeZ, p, worldRiverWidth, worldFlow, loss, runoffAt, lakeShare, out _),
-            worldCourses: worldCourses, basin: basin, routingRelief: routingRelief);
+            worldCourses: worldCourses, basin: basin, routingRelief: routingRelief, upstream: upstream);
         system.BaseLevel = outletLevel;
         system.YieldScale = yield;
         System.Func<int, bool> isOutlet = i => Outlets.IsOutlet(outletLevel, i);
@@ -402,7 +403,7 @@ public static partial class TerrainChannels
                     standsTo = BankSlump.StandingSurface(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump, BankGroundwater());
                 }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
-                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo, riverFlow);
+                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo, riverFlow, upstream);
                 if (raised > 0)
                 {
                     reroute = true;
@@ -532,6 +533,7 @@ public static partial class TerrainChannels
         system.CountedStanding = baseLevel;
         // The finished network's sediment walk, for the junction check and the reports. It lays nothing.
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX, riverFlow);
+        grains.Upstream = upstream;
         grains.RealWidth = c => p.Geometry.RealWidth(discharge[c] * dischargeScale);
         grains.SectionWidth = c => p.Geometry.RealWidthOfMapWidth(width[c]);
         grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
@@ -570,7 +572,7 @@ public static partial class TerrainChannels
         }
         // Water-energy report lines (#275, TerrainChannels.Report.cs): read-only, for the export summary.
         system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
-            inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system, riverFlow);
+            inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system, riverFlow, grains);
         system.Junctions = Confluences.Audit(zones, cells, receiver, width, moving, laidAtCell, sizeX);
         // Report (TerrainChannels.Report.cs and the log lines below).
         var worldEnds = new List<string>();

@@ -210,7 +210,7 @@ public static partial class TerrainChannels
     /// </summary>
     private static List<string> WaterEnergyLines(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float dischargeScale, float[] filled,
         float[] depth, float[] width, bool[] moving, bool[] baseLevel, float[] inflow, bool[] worldSource, ImpactTally impact, int cutCells, float removed,
-        int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, RiverFlow riverFlow)
+        int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, RiverFlow riverFlow, GrainLoads grains)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         var lines = new List<string>();
@@ -259,12 +259,32 @@ public static partial class TerrainChannels
             // The same entry load the sediment budget adds (Sediment.Deposits / DepositsByClass): channel cells outside standing water
             // only, from the real river's water through the drawn width, as the walk works it out (issue 388).
             float load = inNetwork[c] && !still
-                ? (float)Principles.SedimentTransport.GradedEntryLoad(p.sediment.capacityPerPower, p.Geometry.RealWater(q),
-                    p.Geometry.GradedSlope(q), p.sediment.entryGrade)
+                ? p.sediment.entryGrade * grains.CapacityOnSlope(c, p.Geometry.RealWater(q), grains.EntrySlope(c, p.Geometry.GradedSlope(q)))
                 : 0f;
             string where = RiverEntryRules.IsEdgeCell(c, sizeX, sizeZ) ? "edge" : "inside";
-            entries.Add(string.Format(inv, "({0},{1}) {2} flow {3:0.0} load {4:0.00}", c % sizeX, c / sizeX, where, q, load));
+            string land = grains.Upstream?[c] is { } from
+                ? string.Format(inv, ", sand and gravel on the upstream tile's slope {0:0.00000} (own slope {1:0.00000}), mud {2:0.00} at {3:0} mg/l from {4:0} km2 rising {5:0.00} km at {6:0.0} C with {7:0.0} km3 of water a year",
+                    from.Slope, p.Geometry.GradedSlope(q), grains.EntryMud(c, p.Geometry.RealWater(q)), from.MudShare * Principles.PhysicalConstants.SedimentDensity * 1000.0,
+                    from.Area, from.Relief, from.Temperature, from.Water)
+                : "";
+            entries.Add(string.Format(inv, "({0},{1}) {2} flow {3:0.0} load {4:0.00}{5}", c % sizeX, c / sizeX, where, q, load, land));
         }
+        // How much sand the formula lets the rivers carry, as a share of their water (issue 458; owner 2026-12-31: no limit, reported on every map).
+        float most = 0f;
+        int mostAt = -1, river = 0, overFive = 0;
+        foreach (int c in cells)
+        {
+            if (!moving[c] || (baseLevel != null && baseLevel[c]))
+                continue;
+            float share = grains.SandShare(grains.Speed[c], grains.Depth[c]);
+            river++;
+            if (share > 0.05f)
+                overFive++;
+            if (share > most)
+                (most, mostAt) = (share, c);
+        }
+        lines.Add(string.Format(inv, "sand the rivers can carry, as a share of their water by volume: most {0:0.0}%{1}; over 5% at {2} of {3} river cells", 100f * most,
+            mostAt < 0 ? "" : string.Format(inv, " at ({0},{1}), {2:0.0} m/s and {3:0.00} m deep", mostAt % sizeX, mostAt / sizeX, grains.Speed[mostAt], grains.Depth[mostAt]), overFive, river));
         lines.Add("water energy entry load: " + (entries.Count == 0 ? "no world river enters" : $"{entries.Count} world-river entries: " + string.Join("; ", entries)));
         return lines;
     }

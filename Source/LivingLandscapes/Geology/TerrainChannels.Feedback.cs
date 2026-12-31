@@ -25,7 +25,7 @@ public static partial class TerrainChannels
         float[] height, float[] filled, float[] inflow, float[] rockStrength, bool[] moving, float[] width, float[] depth, bool[] sand, Standing standing,
         System.Func<int, bool> isOutlet, int sizeX, int sizeZ, TerrainChannelSettings p, DepositLedger ledger, AccommodationTally accom,
         out float raisedVolume, AggradationTrace trace = null, int[] channelOf = null, float[] gougedUnits = null, RiverBodies bodies = null, float[] standsTo = null,
-        RiverFlow riverFlow = null)
+        RiverFlow riverFlow = null, RiverSupply[] upstream = null)
     {
         int n = height.Length;
         bool[] handOver = bodies?.Bound;
@@ -46,6 +46,7 @@ public static partial class TerrainChannels
         ConfluenceZones zones = Confluences.Find(cells, receiver, main, discharge, width, stillNow, sizeX, p.confluences, push, p.Geometry, dischargeScale,
             secondary, secondaryShare);
         GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, riverFlow);
+        grains.Upstream = upstream;
         grains.RealWidth = c => p.Geometry.RealWidth(discharge[c] * dischargeScale);
         grains.SectionWidth = c => p.Geometry.RealWidthOfMapWidth(width[c]);
         grains.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)

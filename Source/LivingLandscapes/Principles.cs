@@ -1317,6 +1317,15 @@ internal static class MovingBed
     public static float SandCarried(float speed, float friction, float grainDiameter, float porosity) =>
         SandCoefficient(grainDiameter, porosity) * speed * speed * speed * speed * speed * friction * MathF.Sqrt(friction);
 
+    /// <summary>Sand as a share of the water that carries it, by volume: <see cref="SandCarried(float, float, float, float)"/> without gaps over the water per metre of width, U h.</summary>
+    /// <param name="speed">Speed U (m / s).</param>
+    /// <param name="depth">Water depth h (m).</param>
+    /// <param name="friction">c_f from <see cref="FlowResistance.DragCoefficient"/>.</param>
+    /// <param name="grainDiameter">Grain size D (m).</param>
+    /// <returns>m^3 of grains per m^3 of water; 0 in still water.</returns>
+    public static float SandShareOfWater(float speed, float depth, float friction, float grainDiameter) =>
+        speed <= 0f || depth <= 0f ? 0f : SandCarried(speed, friction, grainDiameter, 0f) / (speed * depth);
+
     private static float SandCoefficient(float grainDiameter, float porosity) =>
         0.05f / (Gravity * Gravity * Submerged * Submerged * grainDiameter * (1f - porosity));
 
@@ -1965,7 +1974,8 @@ internal static class SoilProduction
 internal static class SedimentTransport
 {
     /// <summary>
-    /// Transport capacity as unit stream power, C = k Q S (the code's stand-in, R23).
+    /// Transport capacity as unit stream power, C = k Q S (the code's stand-in, R23). The sediment budget has used
+    /// <see cref="SandCapacityFloat"/> in its place since 2026-12-31 (issue 458).
     /// </summary>
     /// <param name="capacityPerPower">k: sediment carried per unit of stream power (calibration).</param>
     /// <param name="discharge">Q: discharge.</param>
@@ -1981,6 +1991,50 @@ internal static class SedimentTransport
     /// <param name="speed">u: mean speed (m / s).</param>
     public static double ShearCapacity(double capacityCoefficient, double discharge, double speed) =>
         capacityCoefficient * discharge * speed * speed;
+
+    /// <summary>
+    /// What a river can carry in the sediment budget's units: its water times the share of it that can be sand
+    /// (<see cref="MovingBed.SandShareOfWater"/>), over the volume one unit stands for, e / (R k) per unit of discharge
+    /// (<see cref="SedimentBudget.MetresPerBudgetUnit"/>). e and k only define the unit: they cancel in the metres laid. Issue 458, owner
+    /// 2026-12-31: one sand formula in the river's bed and in the sediment budget, in place of <see cref="StreamPowerCapacity"/>.
+    /// </summary>
+    /// <param name="discharge">Q: discharge (model units).</param>
+    /// <param name="sandShare">Sand per volume of water.</param>
+    /// <param name="capacityPerPower">k of the unit.</param>
+    /// <param name="efficiency">e of the unit.</param>
+    public static float SandCapacityFloat(float discharge, float sandShare, float capacityPerPower, float efficiency) =>
+        discharge * sandShare * (float)(PhysicalConstants.SedimentDensity / PhysicalConstants.WaterDensity - 1) * capacityPerPower / efficiency;
+
+    /// <summary>
+    /// The suspended sediment a river carries out of its whole catchment, as a mean over many years: Qs = w B Q^0.31 A^0.5 R T, with w = 0.02
+    /// for kg / s (the BQART relation, Syvitski and Milliman 2007, Journal of Geology 115, 1-19, fitted to several hundred rivers). Below 2 C
+    /// the temperature counts as 2 C. UNCHECKED against the paper: the form, w and B were read on the CSDMS HydroTrend help page. That page
+    /// gives Q in m3 / s; Q in km3 a year is used here, because only that gives the Mississippi about 400 million tonnes a year (its
+    /// load before the dams, from memory; m3 / s gives about 1,200). Issue 458, owner 2026-12-31.
+    /// </summary>
+    /// <param name="water">Q: water leaving the catchment (km3 a year).</param>
+    /// <param name="area">A: the catchment's area (km2).</param>
+    /// <param name="relief">R: its highest ground above its outlet (km).</param>
+    /// <param name="temperature">T: its mean temperature (C).</param>
+    /// <param name="landFactor">B: rock, lakes and people (0.5 on granite to 3 on loess, before people).</param>
+    /// <returns>kg / s.</returns>
+    public static double CatchmentSedimentLoad(double water, double area, double relief, double temperature, double landFactor) =>
+        0.02 * landFactor * Math.Pow(Math.Max(water, 0), 0.31) * Math.Sqrt(Math.Max(area, 0)) * Math.Max(relief, 0) * Math.Max(temperature, 2);
+
+    /// <summary>The sediment in a river's water, by volume: its load over the density of the grains, over its water.</summary>
+    /// <param name="load">kg / s.</param>
+    /// <param name="water">km3 a year.</param>
+    public static double ShareOfWater(double load, double water) =>
+        water <= 0 ? 0 : load / PhysicalConstants.SedimentDensity / (water * 1e9 / (365.25 * 86400));
+
+    /// <summary>
+    /// What clear water picks up from its bed and banks: a share of what it can carry, less from harder rock, none from the hardest.
+    /// </summary>
+    /// <param name="shareOfCapacity">Calibration: the share picked up per cell on the weakest rock.</param>
+    /// <param name="rockStrength">Rock strength 0..1.</param>
+    /// <param name="capacity">C: transport capacity (model units).</param>
+    public static float PickupFloat(float shareOfCapacity, float rockStrength, float capacity) =>
+        shareOfCapacity * (1f - rockStrength) * capacity;
 
     /// <summary>
     /// Sediment picked up from the bed and banks: erosionPerPower x (1 - rockStrength) x Q S. Hard rock supplies less.

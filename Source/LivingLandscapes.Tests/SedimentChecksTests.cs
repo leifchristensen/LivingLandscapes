@@ -143,6 +143,8 @@ public class SedimentChecksTests
                     still[z * SizeX + SizeX - Pond + 1] = true;
                 }
             }
+            if (poolThenRiffle)
+                RiverSlopes.RunWithTheGround(Cells, Receiver, filled, speed, depth, SizeX);
             Filled = filled;
             Grains = new GrainLoads(P, speed, depth);
             Sediment.Deposits(Cells, Receiver, discharge, 1f, filled, inflow, null, still, SizeX, P, out float[] deposit, out float[] depositGrain,
@@ -223,7 +225,7 @@ public class SedimentChecksTests
         for (int i = 0; i < g.Count; i++)
         {
             carried += b.Carried[i][pond];
-            laidInPond += b.Laid[i][pond];
+            laidInPond += (float)b.Laid[i][pond];
             for (int x = SizeX - Pond; x < SizeX; x++)
                 taken += b.OnBed[i][river.Cell(x)];
         }
@@ -291,7 +293,7 @@ public class SedimentChecksTests
             {
                 if (b.Due[i][c] <= 1e-4f)
                     continue;
-                float share = b.Laid[i][c] / b.Due[i][c];
+                float share = (float)b.Laid[i][c] / b.Due[i][c];
                 Assert.True(share <= coarser + 1e-3f, $"cell {c}, class {i}: the ground took {share} of what was due, more than the {coarser} of a coarser size");
                 coarser = Math.Min(coarser, share);
             }
@@ -370,7 +372,7 @@ public class SedimentChecksTests
             if (b.Due[i][pond] <= 1e-4f)
                 continue;
             due++;
-            float share = b.Laid[i][pond] / b.Due[i][pond];
+            float share = (float)b.Laid[i][pond] / b.Due[i][pond];
             Assert.True(share <= coarser + 1e-3f, $"class {i}: the still water took {share} of what was due, more than the {coarser} of a coarser size");
             coarser = Math.Min(coarser, share);
         }

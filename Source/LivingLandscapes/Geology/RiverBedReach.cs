@@ -102,9 +102,9 @@ public sealed class RiverBedReach
                 river[y * columns + x] = mx < sizeX && mz < sizeZ && water[mz * sizeX + mx];
             }
         }
-        // The river's ends: its first cell, and every cell whose water goes where this stretch does not. The largest carries the grade.
+        // The river's ends: its first cell, and every cell whose water leaves this stretch for good. The largest carries the grade.
         var inLine = new HashSet<int>(line);
-        List<int> ends = line.Where(c => receiver[c] < 0 || !inLine.Contains(receiver[c])).ToList();
+        List<int> ends = line.Where(c => !Returns(c, receiver, inLine)).ToList();
         int last = ends.Count == 0 ? line[line.Count - 1] : ends.OrderByDescending(c => width[c]).First();
         KeepOnePiece(NearestTo(line[0]));
         // How far down the river each cell lies (grid cells): between its distances from the two ends, evened out over the river's width.
@@ -153,6 +153,22 @@ public sealed class RiverBedReach
             Flow.AddSideWater(all.Where(k => Apart(k, at) <= 0.5f * width[c] / grid).DefaultIfEmpty(at).ToArray(), here - carries);
             carries = here;
         }
+    }
+
+    /// <summary>
+    /// Whether the water of cell <paramref name="c"/> comes to another cell of this stretch, at once or by way of cells left out of it
+    /// (a still pool in the river's course is a gap in the line, not its end).
+    /// </summary>
+    private static bool Returns(int c, int[] receiver, HashSet<int> inLine)
+    {
+        int to = receiver[c];
+        for (int steps = 0; to >= 0 && steps < receiver.Length; steps++)
+        {
+            if (inLine.Contains(to))
+                return true;
+            to = receiver[to];
+        }
+        return false;
     }
 
     private const float EndRows = 2f;
