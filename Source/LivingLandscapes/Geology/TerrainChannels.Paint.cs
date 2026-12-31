@@ -306,8 +306,7 @@ public static partial class TerrainChannels
                         continue;
                     dry[i] = d <= film && hole[i] <= 0f && owner[i] != i;
                     best[i] = Mathf.Max(p.minDepth, Mathf.Max(hole[i], d));
-                    if (dry[i])
-                        reach.DryBars.Add(i);
+                    reach.Moved.Add((i, reach.MeanDepth - d));
                 }
                 system.MovingBeds.Add(reach);
                 Log.Message($"[LivingLandscapes] River bed from moving sand (issue 446) at ({reach.FirstCell % sizeX},{reach.FirstCell / sizeX}): {reach.Describe()}, {watch.ElapsedMilliseconds} ms so far.");

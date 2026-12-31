@@ -542,10 +542,10 @@ public static partial class TerrainChannels
             gougedInTransit += Mathf.Max(gouged[i] - gougedLaid[i], 0f);
         // The alluvium and grain layers are the ledger's record of what the passes laid (one laying, one record). The walk above is
         // the finished network's, for the junction audit and the reports; it lays nothing.
-        string sedimentSummary = Sediment.Layers(filled.Length, p.sediment, ledger, system, baseLevel);
-        GrainClass barSand = p.sediment.grains[p.sediment.grains.Count / 2];
+        // The sand the wider rivers moved about on their beds goes into the same record first (issue 446).
         foreach (RiverBedReach reach in system.MovingBeds)
-            reach.RecordDryBars(system.Alluvium, system.GrainSize, barSand.index);
+            ledger.Rework(reach.Moved, p.sediment.grains[p.sediment.grains.Count / 2].index);
+        string sedimentSummary = Sediment.Layers(filled.Length, p.sediment, ledger, system, baseLevel);
         // The junction audit reads the deposit dropped in each junction's zone on running water only, exactly as before L16: a
         // seep lays none of its drop where it fell, and still water whose water does not run is left out of the audit as before
         // (Spread now lays such a still cell's own drop by the still-water laws instead of deleting it).

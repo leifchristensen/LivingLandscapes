@@ -77,11 +77,13 @@ public sealed class RiverBedFlow
     // Cells shallower than this share of the mean depth do not set the bed's step: their exchange with the water is taken implicitly.
     private const float StepSettingDepth = 0.5f;
     private const float Still = 1e-5f;
+    // Times the water's own starting time it runs before the sand is let go: 5 leaves less than 1% to come (e^-5).
+    private const float Accelerates = 5f;
 
     private static readonly int Lanes = Vector<float>.Count;
 
     private readonly int columns;
-    private readonly float cell, meanDepth, film, discharge, grain, fall;
+    private readonly float cell, meanDepth, film, discharge, grain, fall, startsWithin;
     // Sand that fills a stretch one width long to the mean depth, per metre of width (m^2): the measure of Time.
     private readonly float sectionFill;
     private readonly RiverBedFlowSettings settings;
@@ -144,6 +146,7 @@ public sealed class RiverBedFlow
         cells = Enumerable.Range(0, river.Length).Where(k => river[k]).ToArray();
         List<int> from = new List<int>(), to = new List<int>();
         float speed = discharge / (width * meanDepth);
+        startsWithin = speed <= 0f ? 0f : meanDepth / ((float)Principles.FlowResistance.DragCoefficient(meanDepth, settings.sandRoughness) * speed);
         float load = speed <= 0f ? 0f : Principles.MovingBed.SandCarried(speed, (float)Principles.FlowResistance.DragCoefficient(meanDepth, settings.sandRoughness), grain, settings.porosity) / (speed * meanDepth);
         foreach (int k in cells)
         {
@@ -202,6 +205,14 @@ public sealed class RiverBedFlow
     {
         var before = new float[cells.Length];
         Keep();
+        // The water starts from standing still: first it takes up its speed, which the bed's drag sets over about h / (c_f U).
+        for (float ran = 0f; ran < Accelerates * startsWithin && discharge > 0f;)
+        {
+            Middles();
+            float dt = WaterTime();
+            Water(dt);
+            ran += dt;
+        }
         for (int unit = 1; unit <= settings.longestTime && !Settled; unit++)
         {
             while (Time < unit && !Settled)

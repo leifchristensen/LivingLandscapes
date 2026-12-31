@@ -180,22 +180,8 @@ public sealed class RiverBedReach
         return weight > 0f ? sum / weight : float.NaN;
     }
 
-    /// <summary>Map cells where a bar stands as high as the water, with no water on it.</summary>
-    public readonly List<int> DryBars = new List<int>();
-
-    /// <summary>
-    /// Records the dry bars as river deposit, at least as thick as the river is deep (tracked in issue 446). A bar keeps the grain the river laid there
-    /// (a gravel bar stays gravel); where the river laid nothing it is the sand the bed was worked out with, not the ground from before the river.
-    /// </summary>
-    public void RecordDryBars(float[] thickness, float[] grainSize, float sandIndex)
-    {
-        foreach (int i in DryBars)
-        {
-            if (thickness[i] <= 0f)
-                grainSize[i] = sandIndex;
-            thickness[i] = Mathf.Max(thickness[i], MeanDepth);
-        }
-    }
+    /// <summary>How far the moving sand raised the bed over the even bed it began from, per map cell of the river (m; below 0: dug).</summary>
+    public readonly List<(int cell, float rise)> Moved = new List<(int, float)>();
 
     /// <summary>What the run did, for the log.</summary>
     public string Describe()

@@ -56,13 +56,21 @@ public class RiverBedFlowTests
     public void Sandbars_grow_in_a_straight_river_and_the_river_keeps_its_width()
     {
         // The river of the earlier trial, which gathered into a third of its width: 87 m wide, 1.2 m deep.
-        var settings = new RiverBedFlowSettings { settledChange = 0f, longestTime = 15 };
-        RiverBedFlow flow = Straight(10, 140, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
-        flow.Roughen(1);
-        flow.Run();
-        float[] depth = flow.Cells.Select(flow.DepthAt).ToArray();
-        Assert.True(flow.History[flow.History.Count - 1].relief > 0.3f, $"relief {flow.History[flow.History.Count - 1].relief}");
-        Assert.True(depth.Count(d => d > 0.1f) > 0.8 * depth.Length, $"under water {depth.Count(d => d > 0.1f) / (double)depth.Length}");
+        // Judged over eight random starts (owner 2026-12-31): one start alone lies anywhere from 0.79 to 0.97 under water.
+        const int starts = 8;
+        var under = new double[starts];
+        var relief = new float[starts];
+        System.Threading.Tasks.Parallel.For(0, starts, i =>
+        {
+            var settings = new RiverBedFlowSettings { settledChange = 0f, longestTime = 15 };
+            RiverBedFlow flow = Straight(10, 140, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
+            flow.Roughen(i + 1);
+            flow.Run();
+            under[i] = flow.Cells.Count(k => flow.DepthAt(k) > 0.1f) / (double)flow.Cells.Count;
+            relief[i] = flow.History[flow.History.Count - 1].relief;
+        });
+        Assert.All(relief, r => Assert.True(r > 0.3f, $"relief {r}"));
+        Assert.True(under.Average() > 0.8, $"under water {string.Join(" ", under)}");
     }
 
     [Fact]
@@ -173,12 +181,6 @@ public class RiverBedFlowTests
             .Where(i => { double r = Math.Sqrt(Math.Pow(i % size - 60, 2) + Math.Pow(i / size - 60, 2)); return r >= from && r < to; }).Average(i => reach.DepthAt(i));
         float inner = Mean(radius - 7, radius - 3), outer = Mean(radius + 3, radius + 7);
         Assert.True(outer > 1.3f * inner, $"outer {outer}, inner {inner}");
-        // A dry bar keeps the river's gravel, and is sand where the river laid nothing.
-        reach.DryBars.AddRange(new[] { 0, 1 });
-        float[] thickness = { 0.1f, 0f, 0f }, grains = { 0.8f, 0f, 0f };
-        reach.RecordDryBars(thickness, grains, 0.42f);
-        Assert.Equal(new[] { 0.8f, 0.42f, 0f }, grains);
-        Assert.Equal(new[] { reach.MeanDepth, reach.MeanDepth, 0f }, thickness);
         // A river too narrow for the grid is left to the drawn section.
         foreach (int c in cells)
             widths[c] = 4f;

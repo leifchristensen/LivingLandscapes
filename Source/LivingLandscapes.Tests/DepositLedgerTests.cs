@@ -938,6 +938,31 @@ public class DepositLedgerTests
         Assert.Equal(0f, grain[2]);
     }
 
+    [Theory]
+    [InlineData(6f)]   // more piled up than dug: the rest came in as sand
+    [InlineData(4f)]   // less: the rest left with the water
+    public void WhatARiverMovesOnItsBedComesOffWhereItDugAndGoesOnTheBarInTheDugUpMix(float bar)
+    {
+        var p = new SedimentSettings();
+        var ledger = new DepositLedger(p);
+        // 2 m of gravel, 1 m of fines, nothing, and a cell the river leaves alone.
+        var laid = new ChannelDeposit { Raw = new[] { 2f, 1f, 0f, 1f }, GrainSum = new[] { 1.6f, 0.15f, 0f, 0.8f } };
+        ledger.Keep(new[] { 2f, 1f, 0f, 1f }, laid, ledger, default);
+        const float sand = 0.42f;
+        // 1 m off the gravel; 4 m off the fines, 3 of them from the ground below; a bar on the bare cell.
+        ledger.Rework(new[] { (0, -1f), (1, -4f), (2, bar) }, sand);
+        Assert.Equal(new[] { 1f, 0f, bar, 1f }, ledger.Aggraded);
+        Assert.Equal(2f, ledger.BedDugDeposit, 4);
+        Assert.Equal(3f, ledger.BedDugGround, 4);
+        Assert.Equal(bar - 5f, ledger.BedThroughEnds, 4);
+        Assert.Equal(ledger.BedPiled, ledger.BedDugDeposit + ledger.BedDugGround + ledger.BedThroughEnds, 4);
+        Assert.Equal(Sum(ledger.Aggraded), ledger.AggradedVolume, 4);
+        float dug = 0.8f + 0.15f + 3f * sand, mix = bar > 5f ? (dug + (bar - 5f) * sand) / bar : dug / 5f;
+        Assert.Equal(0.8f, ledger.GrainSum[0] / ledger.Aggraded[0], 4);
+        Assert.Equal(mix, ledger.GrainSum[2] / ledger.Aggraded[2], 4);
+        Assert.Equal(0.8f, ledger.GrainSum[3], 4);
+    }
+
     [Fact]
     public void TheAlluviumLayerLeavesOutTracesButTheRecordKeepsThem()
     {
