@@ -72,6 +72,24 @@ public static class WorldFlow
         }
     }
 
+    /// <summary>The remembered flow of the current world as it is, null when not worked out yet (test runs store it: <see cref="DevTools.SavedTestWorld"/>).</summary>
+    internal static (int Layer, float[] Flow, int[] Downstream) Remembered
+    {
+        get
+        {
+            lock (computeLock)
+                return cachedWorld == Find.World ? (cachedLayer, cachedFlow, cachedDownstream) : (-1, null, null);
+        }
+        set
+        {
+            lock (computeLock)
+            {
+                cachedWorld = Find.World;
+                (cachedLayer, cachedFlow, cachedDownstream) = value;
+            }
+        }
+    }
+
     private static float[] FlowFor(PlanetLayer layer)
     {
         lock (computeLock)

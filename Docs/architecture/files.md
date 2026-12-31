@@ -39,6 +39,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/ClimateFieldTests.cs` | 4-plants-and-colony | `C17` | Unit tests for climate plane fitted across neighbouring tiles |
 | `Source/LivingLandscapes.Tests/CoarseningUnderWeakerWaterTests.cs` | 2-model-and-rivers | `S10` | Unit tests for grain coarsening where water weakens |
 | `Source/LivingLandscapes.Tests/CoastMathTests.cs` | 2-model-and-rivers | `H9` | Unit tests for coast and sea-floor arithmetic |
+| `Source/LivingLandscapes.Tests/CodeFingerprintTests.cs` | 5-shared | `X6` | Unit tests for the hash of reachable code that guards stored test worlds |
 | `Source/LivingLandscapes.Tests/ConfluencesTests.cs` | 2-model-and-rivers | `R10` | Unit tests for river junctions |
 | `Source/LivingLandscapes.Tests/CoverReferenceTests.cs` | 4-plants-and-colony | `P21` | Unit tests for plant refill-rate arithmetic |
 | `Source/LivingLandscapes.Tests/DeltaMathTests.cs` | 2-model-and-rivers | `R10` | Unit tests for delta arithmetic |
@@ -133,6 +134,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/DevTools/AggradationDiagnosis.cs` | 2-model-and-rivers | `S10` | Measures what the river bed-raising passes did to a patch |
 | `Source/LivingLandscapes/DevTools/BuildStamp.cs` | 5-shared | `X5` | Logs which folder, branch, commit and DLL is running |
 | `Source/LivingLandscapes/DevTools/CliffReport.cs` | 3-layers-ground-terrain | `K15` | Test summary lines counting cliffs and their bands |
+| `Source/LivingLandscapes/DevTools/CodeFingerprint.cs` | 5-shared | `X5` | Hashes the code some methods can run, to tell whether a stored test world is still valid |
 | `Source/LivingLandscapes/DevTools/DryHollowBalance.cs` | 3-layers-ground-terrain | `L12` | Checks whether a dry closed hollow should hold a lake |
 | `Source/LivingLandscapes/DevTools/EnvironmentDebugActions.cs` | 5-shared | `X4` | Dev menu actions for layers, overlays and recomputing |
 | `Source/LivingLandscapes/DevTools/ErosionGridExport.cs` | 2-model-and-rivers | `H7` | Exports the erosion model's own grids for measuring |
@@ -148,6 +150,8 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/DevTools/NaturalTileRequest.cs` | 5-shared | `X5` | Decides whether a world tile has the rivers and features a test asks for |
 | `Source/LivingLandscapes/DevTools/PlantBenchmark.cs` | 4-plants-and-colony | `P21` | Times the plant spawner and habitat operations |
 | `Source/LivingLandscapes/DevTools/RiverMetrics.cs` | 2-model-and-rivers | `RW10` | Writes numbers describing rivers and valleys for comparing builds |
+| `Source/LivingLandscapes/DevTools/SavedTestWorld.cs` | 5-shared | `X5` | Test runs: stores a generated world with its exact values and loads it again |
+| `Source/LivingLandscapes/DevTools/SavedTestWorldKey.cs` | 5-shared | `X5` | Lists everything a stored test world depends on; any change makes the world again |
 | `Source/LivingLandscapes/DevTools/SpawnerTrace.cs` | 4-plants-and-colony | `P21` | Traces each wild-plant spawn attempt in a watched area |
 | `Source/LivingLandscapes/DevTools/TerrainInvariants.cs` | 3-layers-ground-terrain | `L12` | Terrain measurements reported in the export summary |
 | `Source/LivingLandscapes/DevTools/TestRun.cs` | 5-shared | `X5` | Runs automated exports, benchmarks and quit from launch arguments |
@@ -380,6 +384,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Patches/Patch_WorldGenStep_Mutators_AddMutatorsFromTile.cs` | 1-world-and-plan | `RW2` | Gives river mouths the delta feature from their tributaries |
 | `Source/LivingLandscapes/Patches/Patch_WorldGenStep_Rivers_GenerateRivers.cs` | 1-world-and-plan | `RW2` | Runs the world watershed rule adding rivers after world river generation |
 | `Source/LivingLandscapes/Patches/Patch_WorldGenerator_GenerateWorld.cs` | 5-shared | `X5` | Test runs: replaces quicktest's world settings from launch arguments |
+| `Source/LivingLandscapes/Patches/Patch_WorldGenerator_SavedTestWorld.cs` | 5-shared | `X5` | Test runs: takes a stored world instead of making it, or stores the new one |
 | `Source/LivingLandscapes/Principles.cs` | 5-shared | `X2` | The single home of every natural-law equation |
 | `Source/LivingLandscapes/Settings/GenStepFilterDef.cs` | 3-layers-ground-terrain | `Z12` | Data class listing vanilla generation parts the mod leaves out |
 | `Source/LivingLandscapes/Settings/LivingLandscapesSettings.cs` | 5-shared | `X1` | The player's saved mod options |
