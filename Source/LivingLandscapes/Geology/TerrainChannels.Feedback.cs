@@ -25,7 +25,7 @@ public static partial class TerrainChannels
         float[] height, float[] filled, float[] inflow, float[] rockStrength, bool[] moving, float[] width, float[] depth, bool[] sand, Standing standing,
         System.Func<int, bool> isOutlet, int sizeX, int sizeZ, TerrainChannelSettings p, DepositLedger ledger, AccommodationTally accom,
         out float raisedVolume, AggradationTrace trace = null, int[] channelOf = null, float[] gougedUnits = null, RiverBodies bodies = null, float[] standsTo = null,
-        RiverFlow riverFlow = null, RiverSupply[] upstream = null)
+        RiverFlow riverFlow = null, RiverSupply[] upstream = null, IReadOnlyDictionary<int, float> entersAt = null)
     {
         int n = height.Length;
         bool[] handOver = bodies?.Bound;
@@ -70,6 +70,9 @@ public static partial class TerrainChannels
         // Beside a river a deposit stands no higher than loose ground can (BankSlump, issue #447): the rest stays in the water too.
         for (int i = 0; standsTo != null && i < n; i++)
             roomCap[i] = Mathf.Min(roomCap[i], Mathf.Max(0f, standsTo[i] - height[i]));
+        // No bed above the bed upstream, also where that bed lies beyond the map's edge.
+        if (entersAt != null)
+            Hydraulics.RoomAtEntries(entersAt, filled, roomCap);
         // Measurement only (issue 379): this pass's books per grain class, kept with its walk for the sediment checks (the last pass's are read).
         var books = new LaidBooks();
         LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,

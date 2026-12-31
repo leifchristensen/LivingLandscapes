@@ -78,6 +78,13 @@ public static partial class TerrainChannels
             yieldScale: (f, r, inf, ws) => OwnDischargeScale(f, r, inf, ws, runoff, threshold, mapSpread, sizeX, sizeZ, p, worldRiverWidth, worldFlow, loss, runoffAt, lakeShare, out _),
             worldCourses: worldCourses, basin: basin, routingRelief: routingRelief, upstream: upstream);
         system.BaseLevel = outletLevel;
+        // The level each world river comes onto the map at, before it has laid anything here.
+        var entersAt = new Dictionary<int, float>();
+        for (int i = 0; i < n; i++)
+        {
+            if (worldSource[i] && inflow[i] > 0f && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ))
+                entersAt[i] = filled[i];
+        }
         system.YieldScale = yield;
         System.Func<int, bool> isOutlet = i => Outlets.IsOutlet(outletLevel, i);
         // The one test for standing water (Standing.cs, #156): the filled surface is the level here (the spill estimate).
@@ -405,7 +412,7 @@ public static partial class TerrainChannels
                     standsTo = BankSlump.StandingSurface(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump, BankGroundwater());
                 }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
-                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo, riverFlow, upstream);
+                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo, riverFlow, upstream, entersAt);
                 if (raised > 0)
                 {
                     reroute = true;
