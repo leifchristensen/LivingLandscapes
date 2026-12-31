@@ -1985,16 +1985,6 @@ internal static class SoilProduction
 internal static class SedimentTransport
 {
     /// <summary>
-    /// Transport capacity as unit stream power, C = k Q S (the code's stand-in, R23). The sediment budget has used
-    /// <see cref="SandCapacityFloat"/> in its place since 2026-12-31 (issue 458).
-    /// </summary>
-    /// <param name="capacityPerPower">k: sediment carried per unit of stream power (calibration).</param>
-    /// <param name="discharge">Q: discharge.</param>
-    /// <param name="slope">S: reach slope (m / m).</param>
-    public static double StreamPowerCapacity(double capacityPerPower, double discharge, double slope) =>
-        capacityPerPower * discharge * Math.Max(slope, 0);
-
-    /// <summary>
     /// Transport capacity from shear, C = k q u^2 (Engelund and Hansen like), the form the catalogue (P7) asks for.
     /// </summary>
     /// <param name="capacityCoefficient">k: calibration.</param>
@@ -2007,7 +1997,7 @@ internal static class SedimentTransport
     /// What a river can carry in the sediment budget's units: its water times the share of it that can be sand
     /// (<see cref="MovingBed.SandShareOfWater"/>), over the volume one unit stands for, e / (R k) per unit of discharge
     /// (<see cref="SedimentBudget.MetresPerBudgetUnit"/>). e and k only define the unit: they cancel in the metres laid. Issue 458, owner
-    /// 2026-12-31: one sand formula in the river's bed and in the sediment budget, in place of <see cref="StreamPowerCapacity"/>.
+    /// 2026-12-31: one sand formula in the river's bed and in the sediment budget, in place of unit stream power, C = k Q S.
     /// </summary>
     /// <param name="discharge">Q: discharge (model units).</param>
     /// <param name="sandShare">Sand per volume of water.</param>
@@ -2048,29 +2038,6 @@ internal static class SedimentTransport
         shareOfCapacity * (1f - rockStrength) * capacity;
 
     /// <summary>
-    /// Sediment picked up from the bed and banks: erosionPerPower x (1 - rockStrength) x Q S. Hard rock supplies less.
-    /// The sediment budget has used <see cref="PickupFloat"/> in its place since 2026-12-31 (issue 458).
-    /// </summary>
-    /// <param name="erosionPerPower">Calibration: sediment supplied per unit of stream power.</param>
-    /// <param name="rockStrength">Rock strength 0..1.</param>
-    /// <param name="discharge">Q.</param>
-    /// <param name="slope">S.</param>
-    public static double Supply(double erosionPerPower, double rockStrength, double discharge, double slope) =>
-        erosionPerPower * (1 - rockStrength) * discharge * Math.Max(slope, 0);
-
-    /// <summary>
-    /// Float twin of <see cref="Supply"/> for the terrain core: the product taken left to right in float, each step rounded as the
-    /// sediment budget always did. The double law rounds once at the end and differs in the last digit for about a third of
-    /// inputs, which would change the load every river carries (#262).
-    /// </summary>
-    /// <param name="erosionPerPower">Calibration: sediment supplied per unit of stream power (0.08 in the shipped settings).</param>
-    /// <param name="rockStrength">Rock strength 0..1.</param>
-    /// <param name="discharge">Q.</param>
-    /// <param name="slope">S (the game's reach slope is never negative, so the floor at 0 never applies there).</param>
-    public static float SupplyFloat(float erosionPerPower, float rockStrength, float discharge, float slope) =>
-        erosionPerPower * (1f - rockStrength) * discharge * Math.Max(slope, 0f);
-
-    /// <summary>
     /// Share of the clear-water pickup a flow that already carries sediment still takes from its bed: 1 - L / C (Foster and Meyer
     /// 1972: pickup / pickup capacity + load / transport capacity = 1). Clear water picks up all it can, a flow loaded to its
     /// capacity nothing more. Single precision for the terrain core (issue #262). Owner 2026-12-28, issue 422. Cited from memory:
@@ -2101,20 +2068,6 @@ internal static class SedimentTransport
     /// <returns>Lifted of this size (model units).</returns>
     public static float BedExchangeFloat(float wanted, float wantedAll, float settling) =>
         wantedAll <= 0f || settling <= 0f ? 0f : wanted * Math.Min(1f, settling / wantedAll);
-
-    /// <summary>
-    /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: its capacity on its own graded
-    /// slope (a Lane and Mackin graded river: the slope is adjusted to carry just the load supplied from upstream). The slope is
-    /// the river's own (<see cref="FlowResistance.GradedSlopeForWidth(double, double, double, double)"/>), not that of the map it
-    /// enters: the land upstream loaded the water before it met this ground (owner 2026-12-28, issue 422).
-    /// Since 2026-12-31 (issue 458) the load is worked out with <see cref="SandCapacityFloat"/> on that slope instead.
-    /// </summary>
-    /// <param name="capacityPerPower">k.</param>
-    /// <param name="discharge">Q at the entry.</param>
-    /// <param name="gradedSlope">The river's own graded slope (m / m).</param>
-    /// <param name="entryGrade">Share of the graded load supplied (1 for fully graded).</param>
-    public static double GradedEntryLoad(double capacityPerPower, double discharge, double gradedSlope, double entryGrade) =>
-        entryGrade * capacityPerPower * discharge * Math.Max(gradedSlope, 0);
 
     /// <summary>
     /// Fall velocity of a grain in still water (Ferguson and Church 2004, doi 10.1306/051204740933):

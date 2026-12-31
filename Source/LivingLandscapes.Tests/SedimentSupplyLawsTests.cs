@@ -6,7 +6,7 @@ using Xunit;
 namespace LivingLandscapes.Tests;
 
 /// <summary>
-/// Sediment supply, carrying capacity and grain size laws the sediment budget calls from Principles.cs (issue 262, work order 16).
+/// Sediment grain size and motion laws the sediment budget calls from Principles.cs (issue 262, work order 16).
 /// The new optional parameters keep today's results at their defaults, and the float twins give exactly what the sediment code
 /// computed in float before it called the shared file, so maps do not change.
 /// </summary>
@@ -79,61 +79,6 @@ public class SedimentSupplyLawsTests
             float old = Mathf.Clamp01(Mathf.Lerp(0.2f, 1f, slope / Mathf.Max(coarse, 1e-4f)) * Mathf.Lerp(0.7f, 1f, rock));
             Assert.Equal(old, SedimentTransport.SupplyGrainFloat(slope, coarse, rock, 1e-4f));
             Assert.Equal(old, Geology.Sediment.SupplyGrain(slope, rock, coarse));
-        }
-    }
-
-    [Fact]
-    public void StreamPowerCapacity_AtTheShippedCoefficientMatchesTheOldFloatLine()
-    {
-        // capacityPerPower is 1 in the shipped settings: 1 x q is exact, and q x S is exact in double, so the double law rounded
-        // to float is the old float product exactly.
-        var r = new System.Random(2);
-        float k = new Geology.SedimentSettings().capacityPerPower;
-        Assert.Equal(1f, k);
-        for (int i = 0; i < 200_000; i++)
-        {
-            float q = LogUniform(r, 1e-4f, 1e5f);
-            float slope = i % 20 == 0 ? 0f : LogUniform(r, 1e-6f, 3f);
-            Assert.Equal(k * q * slope, (float)SedimentTransport.StreamPowerCapacity(k, q, slope));
-        }
-    }
-
-    [Fact]
-    public void SupplyFloat_MatchesTheOldFloatLineBitForBit()
-    {
-        var r = new System.Random(3);
-        foreach (float e in new[] { new Geology.SedimentSettings().erosionPerPower, 0.03f, 0.5f })
-            for (int i = 0; i < 100_000; i++)
-            {
-                float q = LogUniform(r, 1e-4f, 1e5f);
-                float slope = i % 20 == 0 ? 0f : LogUniform(r, 1e-6f, 3f);
-                float rock = i % 17 == 0 ? 0.5f : (float)r.NextDouble();
-                Assert.Equal(e * (1f - rock) * q * slope, SedimentTransport.SupplyFloat(e, rock, q, slope));
-            }
-    }
-
-    [Fact]
-    public void SupplyFloat_AgreesWithTheDoubleLaw()
-    {
-        Assert.Equal(SedimentTransport.Supply(0.08, 0.3, 12.5, 0.02), SedimentTransport.SupplyFloat(0.08f, 0.3f, 12.5f, 0.02f), 6);
-        Assert.Equal(0f, SedimentTransport.SupplyFloat(0.08f, 0.3f, 12.5f, -0.02f));
-    }
-
-    [Fact]
-    public void GradedEntryLoad_AtTheShippedSettingsMatchesTheOldFloatLine()
-    {
-        // entryGrade and capacityPerPower are 1 in the shipped settings: the old line rounded inflow x scale, then x S; the call
-        // rounds inflow x scale in float and the double law rounds the exact product with S once.
-        var settings = new Geology.SedimentSettings();
-        float eg = settings.entryGrade, k = settings.capacityPerPower;
-        Assert.Equal(1f, eg);
-        Assert.Equal(1f, k);
-        var r = new System.Random(4);
-        for (int i = 0; i < 200_000; i++)
-        {
-            float inflow = LogUniform(r, 1e-3f, 1e4f), scale = LogUniform(r, 1e-3f, 10f);
-            float slope = i % 20 == 0 ? 0f : LogUniform(r, 1e-6f, 3f);
-            Assert.Equal(eg * k * inflow * scale * slope, (float)SedimentTransport.GradedEntryLoad(k, inflow * scale, slope, eg));
         }
     }
 

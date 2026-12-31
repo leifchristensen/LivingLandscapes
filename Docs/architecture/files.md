@@ -97,7 +97,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/RiverWidthTreesTests.cs` | 2-model-and-rivers | `R10` | Unit tests for river width by trees and hard rock |
 | `Source/LivingLandscapes.Tests/SeaRoomLawsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for room for sediment in the sea |
 | `Source/LivingLandscapes.Tests/SedimentChecksTests.cs` | 2-model-and-rivers | `S10` | Unit tests for sediment self-checks |
-| `Source/LivingLandscapes.Tests/SedimentSupplyLawsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for sediment supply laws |
+| `Source/LivingLandscapes.Tests/SedimentSupplyLawsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for sediment grain size and motion laws |
 | `Source/LivingLandscapes.Tests/SeepTableTests.cs` | 3-layers-ground-terrain | `W12` | Unit tests for the seepage lookup table |
 | `Source/LivingLandscapes.Tests/ShadeRadiusTests.cs` | 4-plants-and-colony | `C18` | Unit tests for plant shade radius rules |
 | `Source/LivingLandscapes.Tests/SharedEquationsPhysicalTests.cs` | 5-shared | `X6` | Unit tests for physical sanity of shared equations |
