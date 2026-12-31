@@ -29,7 +29,8 @@ public class TerrainChannelSettings
     /// Channel heads (Montgomery and Dietrich 1988; Dietrich and Dunne 1993): above them water moves through saturated
     /// ground without banks (seeps, valley-head marsh); a channel begins where the water exceeds what that ground can
     /// carry. The seep's capacity, as the width of channel its discharge would fill, at the map's median channel slope.
-    /// Moving water carries only the excess, so it starts one cell wide below a seep and widens as water gathers.
+    /// From there on the stream keeps all its water (<see cref="RiverFlow.TakenByGround"/>, owner 2026-12-31). The capacity is a stand-in, kept to
+    /// place where streams begin (issue 391).
     /// </summary>
     public float seepCapacityWidth = 2f;
 
@@ -129,10 +130,6 @@ public class TerrainChannelSettings
     public float widthVariation = 0.16f;
     public float widthNoiseWavelength = 40f;
 
-    /// <summary>Noise, as vanilla's river: the bank line varies cell by cell. The amplitude is a share; the wavelength in cells.</summary>
-    public float bankNoise = 0.2f;
-    public float bankNoiseWavelength = 6f;
-
     /// <summary>Steps up and down a channel over which its flow direction is averaged (D8 steps are 45 degrees apart).</summary>
     public int flowSmoothingSteps = 3;
 
@@ -178,7 +175,6 @@ public class TerrainChannelSettings
     /// </summary>
     public bool tolerantRouting = true;
 
-
     public float backwaterDepths = 1f;
 
     /// <summary>
@@ -190,7 +186,6 @@ public class TerrainChannelSettings
     public float depthTolerance = 1f;
     public float bendRadiusWidths = 2.5f;
     public float momentumCells = 4f;
-
 
     /// <summary>
     /// Confinement field for the channel regimes: the valley floor is ground no higher than this (metres) above the

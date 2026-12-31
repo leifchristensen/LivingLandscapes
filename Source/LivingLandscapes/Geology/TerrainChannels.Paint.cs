@@ -15,17 +15,16 @@ namespace LivingLandscapes.Geology;
 public static partial class TerrainChannels
 {
     /// <summary>
-    /// How far a channel reaches to either side of its centre line at its most (cells): half its width with its bank's
-    /// unevenness at full swing. The drawing step digs within this reach, and the routing surface across every river's width
+    /// How far a channel reaches to either side of its centre line at its most (cells): half its width. The drawing step digs within this reach, and the routing surface across every river's width
     /// is brought to the river's level within it (issue #403): one figure for both.
     /// </summary>
-    internal static float DrawnReach(float width, float bankAmplitude) => width * 0.5f * (1f + bankAmplitude);
+    internal static float DrawnReach(float width) => width * 0.5f;
 
     /// <summary>
-    /// How far a channel's water reaches from its centre line (cells) at a place with this bank unevenness (-1 to 1): one figure for the
+    /// How far a channel's water reaches from its centre line (cells): one figure for the
     /// drawing step and for the banks that may fall (<see cref="BankSlump"/>).
     /// </summary>
-    private static float DrawnEdge(float width, float bankAmplitude, float noise) => width * 0.5f * (1f + bankAmplitude * noise) + ChannelReach.HalfCell;
+    private static float DrawnEdge(float width) => DrawnReach(width) + ChannelReach.HalfCell;
 
     /// <summary>
     /// A river rising on the map (headwater) rises from springs; where they rise in a hollow, their water pools to the
@@ -103,7 +102,7 @@ public static partial class TerrainChannels
     /// #180); a hollow too shallow for one keeps the channel painted through it, so the water does not stop at its rim.
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
-    private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, System.Func<int, float> bankNoise, Vector2[] direction,
+    private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, Vector2[] direction,
         int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, int[] receiver, RiverFlow riverFlow, RiverBodies bodies = null, int[] branchFrom = null, float[] branchShare = null, int[] leavesBy = null)
     {
         int n = height.Length;
@@ -172,7 +171,7 @@ public static partial class TerrainChannels
         // for the channel's own cell, which only the river's cell it is handed over to takes.
         void Lay(int c, int cx, int cz, bool yields)
         {
-            int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell);
+            int reach = Mathf.CeilToInt(DrawnReach(width[c]) + ChannelReach.HalfCell);
             for (int dz = -reach; dz <= reach; dz++)
             {
                 for (int dx = -reach; dx <= reach; dx++)
@@ -181,7 +180,7 @@ public static partial class TerrainChannels
                     if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
                         continue;
                     int i = z * sizeX + x;
-                    float edge = DrawnEdge(width[c], bankAmplitude[c], bankNoise(i));
+                    float edge = DrawnEdge(width[c]);
                     float r = Mathf.Sqrt(dx * dx + dz * dz);
                     if (r >= edge || TooHigh(c, i, r))
                         continue;
@@ -220,7 +219,7 @@ public static partial class TerrainChannels
                 }
             }
         }
-        // A single cell of water touching no other water is not a channel: bank noise and the bank-height test leave such specks
+        // A single cell of water touching no other water is not a channel: the bank-height test leaves such specks
         // along the edge. The channel's own centre line keeps its cells.
         var speck = new bool[n];
         for (int i = 0; i < n; i++)
@@ -258,7 +257,7 @@ public static partial class TerrainChannels
             {
                 if (!moving[c] || system.HandedToLake[c])
                     continue;
-                int cx = c % sizeX, cz = c / sizeX, reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell);
+                int cx = c % sizeX, cz = c / sizeX, reach = Mathf.CeilToInt(DrawnReach(width[c]) + ChannelReach.HalfCell);
                 for (int z = Mathf.Max(0, cz - reach); z <= Mathf.Min(sizeZ - 1, cz + reach); z++)
                 {
                     for (int x = Mathf.Max(0, cx - reach); x <= Mathf.Min(sizeX - 1, cx + reach); x++)
@@ -266,7 +265,7 @@ public static partial class TerrainChannels
                         int i = z * sizeX + x, dx = x - cx, dz = z - cz;
                         if (owner[i] < 0 || river[owner[i]] != river[c])
                             continue;
-                        float edge = DrawnEdge(width[c], bankAmplitude[c], bankNoise(i));
+                        float edge = DrawnEdge(width[c]);
                         float r = Mathf.Sqrt(dx * dx + dz * dz);
                         if (r >= edge || TooHigh(c, i, r))
                             continue;

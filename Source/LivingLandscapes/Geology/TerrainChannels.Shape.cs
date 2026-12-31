@@ -16,12 +16,12 @@ public static partial class TerrainChannels
 {
     /// <summary>
     /// Width and depth of each channel cell from its discharge; the width follows the trees on the banks and varies along
-    /// the course; the channel regimes its data matches set how ragged the banks are and how readily water divides. Fields: Discharge (log10), Slope (water drop per cell over a few
-    /// cells), BankStrength (rock strength 0..1), Confinement (valley floor width over channel width). Returns the bank
-    /// noise amplitude per cell and counts the dominant regime per cell for the log. The noise is the map's own, the same in every
+    /// the course; the channel regimes its data matches set how readily water divides. Fields: Discharge (log10), Slope (water drop per cell over a few
+    /// cells), BankStrength (rock strength 0..1), Confinement (valley floor width over channel width). Counts
+    /// the dominant regime per cell for the log. The width's noise is the map's own, the same in every
     /// round: a river's width changes only with its water and its ground, so the widths the water was routed on hold (issue #403).
     /// </summary>
-    private static float[] Shape(List<int> cells, float[] natural, float[] filled, float[] rockStrength, int[] receiver, float[] discharge,
+    private static void Shape(List<int> cells, float[] natural, float[] filled, float[] rockStrength, int[] receiver, float[] discharge,
         float dischargeScale,
         Vector2[] direction, int sizeX, int sizeZ, WaterRegimeDef water, TerrainChannelSettings p, float[] width, float[] depth,
         float[] spread, bool[] moving, float[] power, Dictionary<string, int> regimes,
@@ -38,18 +38,19 @@ public static partial class TerrainChannels
         // Discharge a seep carries at the median slope: what would fill a channel seepCapacityWidth cells wide.
         float seepAtReference = Principles.HydraulicGeometry.DischargeForWidthFloat(p.seepCapacityWidth, p.widthPerSqrtDischarge);
 
-        var bankAmplitude = new float[natural.Length];
         var fields = new Dictionary<string, float>();
         for (int k = 0; k < cells.Count; k++)
         {
             int c = cells[k], x = c % sizeX, z = c / sizeX;
             float q = discharge[c] * dischargeScale;
-            // The seep carries what the saturated ground can; the channel carries the rest, so it begins narrow.
+            // Above a stream's start the saturated ground carries all the water there is; once the water runs, the stream keeps it (cells are
+            // ordered highest first, so what runs above is known here).
             float seep = seepAtReference * p.seepSlopeFactor.ClampToRange(Mathf.Pow(reference / Mathf.Max(slope[k], 1e-6f), p.seepSlopeExponent));
-            seepCapacity[c] = seep;
+            float taken = RiverFlow.TakenByGround(q, seep, moving[c]);
+            seepCapacity[c] = taken;
             // P3 width. The seep is taken off and the coefficient applied here in float, as before: the double law with them
             // inside rounds differently in the last digit (#262) and would move cells.
-            float baseWidth = Mathf.Max(p.minWidth, p.Geometry.MapWidth(q - seep));
+            float baseWidth = Mathf.Max(p.minWidth, p.Geometry.MapWidth(q - taken));
             fields["Discharge"] = Mathf.Log10(p.Geometry.DrawnSizeWater(q));
             fields["Slope"] = slope[k];
             fields["BankStrength"] = rockStrength != null ? rockStrength[c] : 0.5f;
@@ -61,11 +62,13 @@ public static partial class TerrainChannels
 
             // Moving where the water exceeds the seep decided without noise so a channel near
             // its head does not flicker between running and seeping.
-            moving[c] = q > seep;
+            moving[c] |= q > seep;
+            if (moving[c] && receiver[c] >= 0)
+                moving[receiver[c]] = true;
             // With the shared hydraulics, water that has just outrun the seep emerges as a stream as wide as the seep it came from
             // (continuity at the spring), so a headwater begins 2-3 cells wide instead of 1-2.
             float floorWidth = moving[c] ? Mathf.Max(p.minWidth, p.seepCapacityWidth) : p.minWidth;
-            float carried = Mathf.Max(0f, q - seep);
+            float carried = Mathf.Max(0f, q - taken);
             float rockBanks = Banks(natural, filled[c], p.Geometry.Depth(carried), c, direction[c], baseWidth, hardRock, looseGround, laid, laidGrain,
                 p, sizeX, sizeZ, out float strength);
             // Banks of loose ground hold the river by what they are made of (issue 390); the width so far is the one between banks of soil.
@@ -77,16 +80,14 @@ public static partial class TerrainChannels
             width[c] = Mathf.Max(floorWidth, p.Geometry.MapWidthOfRealWidth(p.Geometry.RealWidthOfMapWidth(baseWidth) * held)
                                              * Mathf.Max(0f, 1f + p.widthVariation / WidthNoiseDeviation * (float)widthNoise.GetValue(x, 0.0, z)));
             // P3 depth: the real mean depth of the real river this channel is drawn from (issue #388, owner 2026-12-24), from the water
-            // the channel carries (what the seep takes runs through the ground), spread over the width drawn above: narrower than that
+            // the channel carries (a seep's runs through the ground), spread over the width drawn above: narrower than that
             // water asks for is deeper, wider is shallower, in the real river's widths (issue #447, owner 2026-12-29).
             depth[c] = Mathf.Max(p.minDepth, Principles.HydraulicGeometry.DepthAtWidthFloat(p.Geometry.Depth(carried),
                 p.Geometry.RealWidth(carried), p.Geometry.RealWidthOfMapWidth(width[c])));
-            bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
             spread[c] = nudge.spread;
             // Stream power per unit width: the flow's capacity to carry sediment.
             power[c] = p.Geometry.DrawnSizeWater(q) * Mathf.Max(slope[k], 0f) / Mathf.Max(width[c], 1f);
         }
-        return bankAmplitude;
     }
 
     /// <summary>

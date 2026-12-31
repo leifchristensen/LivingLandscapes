@@ -64,6 +64,17 @@ public sealed class RiverFlow
         return flow;
     }
 
+    /// <summary>
+    /// The water the ground takes of what a channel cell collects. Above a stream's start all of it moves through the saturated ground (a
+    /// seep). Once the water has come up as a stream the ground takes no more (issue 391, owner 2026-12-31): what still moves under a valley
+    /// floor, its section x how easily the ground lets water through x its fall (Darcy's law; Ward and others 2019, Hydrology and Earth System
+    /// Sciences 23, 5199, equation 2, read as far as section 4.1), is some litres a second, and none of it was found to leave the valley.
+    /// </summary>
+    /// <param name="water">Water collected at the cell.</param>
+    /// <param name="seepCapacity">Water that must be exceeded for a stream to begin there.</param>
+    /// <param name="runsAbove">Whether a stream already runs into the cell.</param>
+    public static float TakenByGround(float water, float seepCapacity, bool runsAbove) => runsAbove || water > seepCapacity ? 0f : seepCapacity;
+
     /// <summary>The depth (m) the water of river cell <paramref name="c"/> takes where its surface falls <paramref name="slope"/>.</summary>
     public float DepthOn(int c, float slope) => Mathf.Max(minDepth, OwnDepthOn(c, slope));
 

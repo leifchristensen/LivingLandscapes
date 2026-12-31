@@ -10,7 +10,7 @@
       Slope         water drop per cell over the next few cells (metres per cell)
       BankStrength  rock strength under the channel, 0..1
       Confinement   valley floor width over channel width
-    Nudges (factors, keep within about 0.5..3): bankNoise, spread (water
+    Nudges (factors, keep within about 0.5..3): spread (water
     divides more readily where ground falls away two ways: splits).
   -->
 
@@ -24,12 +24,11 @@
       <li><field>BankStrength</field><min>0.45</min><soft>0.1</soft></li>
     </conditions>
     <nudges>
-      <bankNoise>0.6</bankNoise>
       <spread>0.5</spread>
     </nudges>
   </LivingLandscapes.Geology.ChannelRegimeDef>
 
-  <!-- Steep, shallow, broken water: patchy depth (rapids), ragged banks. -->
+  <!-- Steep, shallow, broken water: patchy depth (rapids). -->
   <LivingLandscapes.Geology.ChannelRegimeDef>
     <defName>LL_Torrent</defName>
     <label>torrent</label>
@@ -38,7 +37,6 @@
       <li><field>Slope</field><min>0.2</min><soft>0.1</soft></li>
     </conditions>
     <nudges>
-      <bankNoise>1.5</bankNoise>
       <spread>0.8</spread>
     </nudges>
   </LivingLandscapes.Geology.ChannelRegimeDef>
@@ -54,7 +52,6 @@
       <li><field>Discharge</field><min>3.3</min><soft>0.3</soft></li>
     </conditions>
     <nudges>
-      <bankNoise>1.4</bankNoise>
       <spread>2</spread>
     </nudges>
   </LivingLandscapes.Geology.ChannelRegimeDef>
@@ -73,7 +70,7 @@
     </nudges>
   </LivingLandscapes.Geology.ChannelRegimeDef>
 
-  <!-- Marsh threads: narrow, shallow, ragged water on flat, wet ground. Only where a water regime lists it. -->
+  <!-- Marsh threads: narrow, shallow water on flat, wet ground. Only where a water regime lists it. -->
   <LivingLandscapes.Geology.ChannelRegimeDef>
     <defName>LL_MarshThread</defName>
     <label>marsh thread</label>
@@ -83,7 +80,6 @@
       <li><field>Slope</field><max>0.02</max><soft>0.01</soft></li>
     </conditions>
     <nudges>
-      <bankNoise>2</bankNoise>
       <spread>2.5</spread>
     </nudges>
   </LivingLandscapes.Geology.ChannelRegimeDef>

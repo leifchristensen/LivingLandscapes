@@ -121,4 +121,13 @@ public class RiverFlowTests
         Straight(water, Geometry.MapWidth(water), 0.004f, out float[] depth, out _, out _, out _, out _);
         Assert.Equal(depth[10], RiverFlow.DepthOnSlope(water, 0.004f, Geometry, N), 3);
     }
+
+    /// <summary>Issue 391, owner 2026-12-31: once a stream has surfaced the ground takes no more of it, so its water adds up where streams join and divide.</summary>
+    [Theory]
+    [InlineData(500f, 625f, false, 625f)]   // a seep: all of it in the ground
+    [InlineData(700f, 625f, false, 0f)]     // the water comes up: the stream has all of it
+    [InlineData(10000f, 625f, true, 0f)]    // a stream along its way
+    [InlineData(500f, 10000f, true, 0f)]    // and on a flat valley floor, where no new stream would begin
+    public void Ground_takes_water_only_above_the_start_of_a_stream(float water, float seepCapacity, bool runsAbove, float taken) =>
+        Assert.Equal(taken, RiverFlow.TakenByGround(water, seepCapacity, runsAbove));
 }

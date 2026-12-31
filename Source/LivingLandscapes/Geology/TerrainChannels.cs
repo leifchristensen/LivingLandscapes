@@ -87,7 +87,7 @@ public static partial class TerrainChannels
         // nudges and carves meanders; the passes after it let water divide where the
         // nudges spread it, strike the ground it turns against (Impact) and raise the ground with its deposits (Feedback);
         // the last routes and shapes the final network.
-        float[] spread = null, discharge = null, width = null, depth = null, bankAmplitude = null;
+        float[] spread = null, discharge = null, width = null, depth = null;
         int[] secondary = null, main = null, branchFrom = null;
         float[] secondaryShare = null;
         bool[] world = null;
@@ -139,13 +139,6 @@ public static partial class TerrainChannels
         float soilCohesion = Principles.SlopeStability.CohesionUnderTreesFloat(float.IsNaN(treeCover) ? 0.5f : treeCover);
         // The unevenness of the channels' width, one field for the map: every round reads the same.
         var widthNoise = new Perlin(1.0 / p.widthNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        // The unevenness of the banks belongs to the place, not to the channel cell: read once per map cell, the same in every round and
-        // for the drawn water.
-        var bankNoise = new Perlin(1.0 / p.bankNoiseWavelength, 2.0, 0.5, 2, Rand.Int, QualityMode.Medium);
-        var bankNoiseRead = new float[n];
-        for (int i = 0; i < n; i++)
-            bankNoiseRead[i] = float.NaN;
-        float BankNoiseAt(int i) => float.IsNaN(bankNoiseRead[i]) ? bankNoiseRead[i] = (float)bankNoise.GetValue(i % sizeX, 0.0, i / sizeX) : bankNoiseRead[i];
         // Where the round's routing has its rivers divide, while its hand-overs are completed; null while the water is routed afresh.
         int[] chosenSecond = null;
         float[] chosenShare = null;
@@ -202,15 +195,9 @@ public static partial class TerrainChannels
             power = new float[n];
             regimes = new Dictionary<string, int>();
             // Width and depth from the water the channel still carries after losses into its bed.
-            bankAmplitude = Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
+            Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
                 width, depth, spread, moving = new bool[n], power, regimes, seepCapacity = new float[n], widthNoise, widthUnderTrees,
                 hardRock, bankSoil ??= LooseGround(), ledger.Aggraded, ledger.GrainSum);
-            // Once water runs as a channel it keeps running downstream (cells are ordered highest first).
-            foreach (int c in cells)
-            {
-                if (moving[c] && receiver[c] >= 0)
-                    moving[receiver[c]] = true;
-            }
             // Below a junction the channel carries both arms' water: noise and regimes do not thin it there (#220).
             var channelWater = new float[n];
             var ownWidth = new float[n];
@@ -226,7 +213,7 @@ public static partial class TerrainChannels
             if (GenCommandLine.CommandLineArgPassed("ll-export"))
             {
                 int widest = cells.OrderByDescending(c => width[c]).First();
-                Log.Message($"[LivingLandscapes] Widest channel of this routing: ({widest % sizeX},{widest / sizeX}) {width[widest]:F1} cells, {byWater[widest]:F1} by its own water ({carried[widest] * dischargeScale / p.Geometry.ModelDischargePerCubicMetre:F1} m3/s), reach {DrawnReach(width[widest], bankAmplitude[widest]):F1}.");
+                Log.Message($"[LivingLandscapes] Widest channel of this routing: ({widest % sizeX},{widest / sizeX}) {width[widest]:F1} cells, {byWater[widest]:F1} by its own water ({carried[widest] * dischargeScale / p.Geometry.ModelDischargePerCubicMetre:F1} m3/s), reach {DrawnReach(width[widest]):F1}.");
             }
             // Now that the widths are final: each river cell's depth and speed from its own water (issue 275).
             riverFlow = RiverFlow.Solve(cells, receiver, filled, carried, dischargeScale, seepCapacity, width, depth, sizeX, p.Geometry, p.impact.manningN, p.minDepth);
@@ -239,7 +226,7 @@ public static partial class TerrainChannels
         int[] Hosts(out int[] stream, bool[] handedOver, float[] surface = null, bool all = false)
         {
             stream = ChannelReach.Streams(cells, routed, main);
-            return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
+            return ChannelReach.Hosts(cells, stream, width, c => moving[c] && !(handedOver != null && handedOver[c]) ? DrawnReach(width[c]) : 0f,
                 all ? null : worldCourse.SeaWater, sizeX, sizeZ, i => !all && (isOutlet(i) || (worldSource[i] && RiverEntryRules.IsEdgeCell(i, sizeX, sizeZ))), surface);
         }
         // The surface the water is routed over, made afresh with the rivers' bodies in it. Inside a filled hollow the surface falls
@@ -310,13 +297,13 @@ public static partial class TerrainChannels
             {
                 if (!moving[c] || still[c])
                     continue;
-                int reach = Mathf.CeilToInt(DrawnReach(width[c], bankAmplitude[c]) + ChannelReach.HalfCell), cx = c % sizeX, cz = c / sizeX;
+                int reach = Mathf.CeilToInt(DrawnReach(width[c]) + ChannelReach.HalfCell), cx = c % sizeX, cz = c / sizeX;
                 for (int z = Mathf.Max(0, cz - reach); z <= Mathf.Min(sizeZ - 1, cz + reach); z++)
                 {
                     for (int x = Mathf.Max(0, cx - reach); x <= Mathf.Min(sizeX - 1, cx + reach); x++)
                     {
                         int i = z * sizeX + x;
-                        float t = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)) / DrawnEdge(width[c], bankAmplitude[c], BankNoiseAt(i));
+                        float t = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)) / DrawnEdge(width[c]);
                         // Ground the drawing step leaves dry in the channel's way (Paint's bank height test) is bank here too.
                         if (t >= 1f || t >= nearest[i] || (i != c && !onCourse[c] && height[i] > filled[c] + depth[c]))
                             continue;
@@ -370,7 +357,7 @@ public static partial class TerrainChannels
                     // The same question asked by the water carried instead of the width drawn: a stream drawn too wide for its water shows here.
                     // How many of them are a world river's planned line is counted too.
                     bool[] course = worldCourse.Cells(n);
-                    int[] byWater = ChannelReach.Hosts(cells, streamOf, carried, c => moving[c] && !bodies.Bound[c] ? DrawnReach(width[c], bankAmplitude[c]) : 0f,
+                    int[] byWater = ChannelReach.Hosts(cells, streamOf, carried, c => moving[c] && !bodies.Bound[c] ? DrawnReach(width[c]) : 0f,
                         worldCourse.SeaWater, sizeX, sizeZ);
                     List<int> inWater = cells.Where(c => moving[c] && !bodies.Bound[c] && byWater[c] >= 0).ToList();
                     Log.Message($"[LivingLandscapes] Hand-overs (report, issue 403) round {pass}: cells handed over after the routing: {string.Join(" ", handed)}; channel cells {cells.Count}, of them within a wider river's width but lower than its water: {cells.Count(c => within[c] >= 0 && !bodies.Bound[c])}. "
@@ -526,7 +513,7 @@ public static partial class TerrainChannels
         List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, p.Geometry, out int[] planOf,
             worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
         var natural = (float[])height.Clone();
-        int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, BankNoiseAt, direction, planOf, sizeX, sizeZ, p, system,
+        int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, direction, planOf, sizeX, sizeZ, p, system,
             worldCourse.Cells(n), stillBefore, main, receiver, riverFlow, bodies, branchFrom, secondaryShare, leavesBy);
         // How close each seep comes to running: its water as a share of what the seep can hold.
         foreach (int c in cells)
