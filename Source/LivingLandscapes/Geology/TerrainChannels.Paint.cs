@@ -294,11 +294,16 @@ public static partial class TerrainChannels
             float grain = p.sediment.grains[p.sediment.grains.Count / 2].diameter / 1000f;
             var watch = System.Diagnostics.Stopwatch.StartNew();
             RiverBedForm.SideArms(cells, receiver, on, branchFrom, branchShare, out int[] side, out float[] sideShare);
-            foreach (RiverBedReach reach in RiverBedReach.Find(cells, c => moving[c] && !system.HandedToLake[c] && !still[c], owner, stem, on, width,
-                depthBeforeScour, riverFlow.Water, sizeX, sizeZ, p.Geometry, grain, p.movingBed, side, sideShare))
+            List<RiverBedReach> reaches = RiverBedReach.Find(cells, c => moving[c] && !system.HandedToLake[c] && !still[c], owner, stem, on, width,
+                depthBeforeScour, riverFlow.Water, sizeX, sizeZ, p.Geometry, grain, p.movingBed, side, sideShare);
+            // Each river works on a grid of its own and touches nothing of the others or of the game: side by side they come out the same as in turn.
+            System.Threading.Tasks.Parallel.ForEach(reaches, reach =>
             {
                 reach.Flow.Roughen(reach.FirstCell);
                 reach.Flow.Run();
+            });
+            foreach (RiverBedReach reach in reaches)
+            {
                 if (reach.Flow.Failed)
                 {
                     // Not a bed to draw: these cells keep the section drawn across the river. Said in the log, never passed over.
@@ -319,7 +324,7 @@ public static partial class TerrainChannels
                     reach.Moved.Add((i, reach.MeanDepth - d));
                 }
                 system.MovingBeds.Add(reach);
-                Log.Message($"[LivingLandscapes] River bed from moving sand (issue 446) at ({reach.FirstCell % sizeX},{reach.FirstCell / sizeX}): {reach.Describe()}, {watch.ElapsedMilliseconds} ms so far.");
+                Log.Message($"[LivingLandscapes] River bed from moving sand (issue 446) at ({reach.FirstCell % sizeX},{reach.FirstCell / sizeX}): {reach.Describe()}, {watch.ElapsedMilliseconds} ms for all rivers so far.");
             }
             return dry;
         }
