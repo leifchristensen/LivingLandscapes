@@ -299,7 +299,7 @@ public sealed class RiverBedFlow
 
     private RowTeam Together()
     {
-        int threads = Math.Min(Math.Min(settings.threads, Environment.ProcessorCount), 1 + cells.Length / Math.Max(1, settings.cellsPerThread));
+        int threads = Math.Min(Math.Min(settings.threads, System.Environment.ProcessorCount), 1 + cells.Length / Math.Max(1, settings.cellsPerThread));
         return team = new RowTeam(threads, rowFrom.Length, r => rowTo[r] - rowFrom[r] + Lanes);
     }
 
