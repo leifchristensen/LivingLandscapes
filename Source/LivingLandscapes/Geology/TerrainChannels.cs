@@ -211,7 +211,7 @@ public static partial class TerrainChannels
             foreach (int c in cells)
             {
                 channelWater[c] = Mathf.Max(0f, carried[c] * dischargeScale - seepCapacity[c]);
-                ownWidth[c] = p.Geometry.RealWidth(channelWater[c]);
+                ownWidth[c] = Confluences.OwnWidth(channelWater[c], p.LeastWidth(moving[c]), p.Geometry);
             }
             var byWater = (float[])width.Clone();
             Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax, channelWater, ownWidth,

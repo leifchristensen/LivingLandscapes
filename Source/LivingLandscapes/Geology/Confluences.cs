@@ -196,6 +196,15 @@ public static class Confluences
     }
 
     /// <summary>
+    /// The real width (m) a channel is drawn from by its own water: that of a river of this water, or of the narrowest channel drawn where that is wider.
+    /// The least width is the drawing's, not the stream's. Left out, two all but dry arms counted as thousands of times wider than their water makes
+    /// them, and the stream they met in was laid 50,000 cells wide.
+    /// </summary>
+    /// <param name="leastDrawn">The narrowest a channel is drawn (cells; <see cref="TerrainChannelSettings.LeastWidth"/>).</param>
+    internal static float OwnWidth(float water, float leastDrawn, ChannelGeometry geometry) =>
+        Mathf.Max(geometry.RealWidth(water), geometry.RealWidthOfMapWidth(leastDrawn));
+
+    /// <summary>
     /// Width continuity through a junction (S5, #220). Hydraulic geometry gives a channel width that grows with its discharge
     /// (P3), and a joined channel carries both arms' water (issue 391); where per-cell regimes,
     /// slope or noise would have thinned it (a thread right below two wide rivers), it is held at the width of a river of its own water,
@@ -203,7 +212,7 @@ public static class Confluences
     /// water widens, and it runs shallower for it: the same water over more width (issue #447). Returns the number of cells widened.
     /// </summary>
     /// <param name="water">The water each channel cell carries.</param>
-    /// <param name="ownWidth">The real width (m) of a river of that water, by <see cref="ChannelGeometry.RealWidth"/>.</param>
+    /// <param name="ownWidth">The real width (m) that water is drawn from (<see cref="OwnWidth"/>).</param>
     /// <param name="realWidth">The real width (m) a drawn width (cells) stands for.</param>
     /// <param name="mapWidth">The width (cells) a real width is drawn: the inverse of <paramref name="realWidth"/>.</param>
     /// <param name="depthAtWidth">The depth of a river of a depth and real width at another width (<see cref="ChannelGeometry.DepthAtWidth"/>); null: by one roughness.</param>

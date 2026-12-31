@@ -256,6 +256,26 @@ public class ConfluencesTests
         Assert.InRange(width[JoinCell], 1.5f * Mathf.Sqrt(20f), 1.51f * Mathf.Sqrt(20f));
     }
 
+    /// <summary>Two arms that are all but dry, drawn as narrow as any channel is, meet where a little water runs: a stream, not a sea (issue 391).</summary>
+    [Fact]
+    public void WidthContinuity_TheLeastDrawnWidthIsNotCarriedThroughAJunction()
+    {
+        var (cells, receiver, _, _, _, width) = Tee(6f);
+        const float least = 2f;
+        var geometry = ChannelGeometry.TrueScale(0.04f);
+        var moving = new bool[width.Length];
+        float[] water = new float[width.Length], own = new float[width.Length];
+        foreach (int c in cells)
+        {
+            moving[c] = true;
+            width[c] = least;
+            water[c] = c / SizeX == 5 && c % SizeX >= 10 ? 3000f : 1e-6f;
+            own[c] = Confluences.OwnWidth(water[c], least, geometry);
+        }
+        Confluences.WidthContinuity(cells, receiver, width, moving, 0.04f, water, own, geometry.RealWidthOfMapWidth, geometry.MapWidthOfRealWidth);
+        Assert.InRange(width[JoinCell], least, Mathf.Max(least, geometry.MapWidth(3000f)) + 0.01f);
+    }
+
     [Fact]
     public void WidthContinuity_HoldsTheJoinedWidthBelowAJoin_AndEasesBack_WithoutWideningElsewhere()
     {

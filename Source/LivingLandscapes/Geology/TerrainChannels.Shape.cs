@@ -67,7 +67,7 @@ public static partial class TerrainChannels
                 moving[receiver[c]] = true;
             // With the shared hydraulics, water that has just outrun the seep emerges as a stream as wide as the seep it came from
             // (continuity at the spring), so a headwater begins 2-3 cells wide instead of 1-2.
-            float floorWidth = moving[c] ? Mathf.Max(p.minWidth, p.seepCapacityWidth) : p.minWidth;
+            float floorWidth = p.LeastWidth(moving[c]);
             float carried = Mathf.Max(0f, q - taken);
             float rockBanks = Banks(natural, filled[c], p.Geometry.Depth(carried), c, direction[c], baseWidth, hardRock, looseGround, laid, laidGrain,
                 p, sizeX, sizeZ, out float strength);

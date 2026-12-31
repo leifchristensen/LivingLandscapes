@@ -78,6 +78,8 @@ public class TerrainChannelSettings
     /// </summary>
     public float widthPerSqrtDischarge = 0.04f;
     public float minWidth = 1f;
+    /// <summary>The narrowest a channel is drawn (cells): running water emerges as wide as the seep it came from (<see cref="seepCapacityWidth"/>).</summary>
+    public float LeastWidth(bool moving) => moving ? Mathf.Max(minWidth, seepCapacityWidth) : minWidth;
 
     /// <summary>
     /// On a tile without a world river the map's own channels carry the tile's world flow (<see cref="WorldFlow"/>): the
