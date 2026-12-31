@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using LivingLandscapes.Geology;
 using UnityEngine;
 using Xunit;
@@ -115,6 +116,26 @@ public class FloodPlainsTests
                 below += settles[2][i];
         }
         Assert.True(below > 0f);
+    }
+
+    [Fact]
+    public void WhereARiverBeginsItsFloodsTakeOnlyWhatTheGroundAheadCanGet()
+    {
+        // Map rxu3nes, 2026-12-31: the first cell of a spring took sand for the ground behind it and could lay none of it there; what was left to
+        // divide by was 5e-29, and the big river's banks went without their sand.
+        var river = new River();
+        river.Cells.RemoveRange(0, 15);
+        FloodPlains plains = river.Plains();
+        int first = river.Cells[0], later = river.Cells[10];
+        Assert.Contains(plains.Beside(first), b => plains.Behind(b.cell, first));
+        Assert.DoesNotContain(plains.Beside(later), b => plains.Behind(b.cell, later));
+        foreach (int c in new[] { first, later })
+        {
+            // Every cell of this ground lies below the flood, so what the floods take is counted over just the ground they lay it on.
+            float laidOn = plains.Beside(c).Where(b => !plains.Behind(b.cell, c)).Sum(b => plains.Thins(c, 2, b.fromBank));
+            float taken = plains.FloodedArea(c, 2, 10f, river.Ground, new bool[SizeX * SizeZ], null);
+            Assert.InRange(taken, laidOn * 0.9999f, laidOn * 1.0001f);
+        }
     }
 
     [Fact]

@@ -313,13 +313,12 @@ public static partial class Sediment
     private static float LayBed(int c, float amount, FloodPlains plains, int[] receiver, Vector2[] flow, float[] filled, int sizeX, SpreadBed bed,
         float classGrain, float level, System.Func<int, bool> stillWater)
     {
-        Vector2 downstream = Downstream(c, flow, receiver, sizeX);
         bool OfBed(int i) =>
             i == c
             // Ground that still stands above the water inside the river's width is no bed yet: the river has to cut it first.
             || filled[i] <= filled[c]
             // Where the river begins, ground behind the cell gets nothing (sediment moves with the water, L18).
-            && !(plains.Begins(c) && downstream.x * (i % sizeX - c % sizeX) + downstream.y * (i / sizeX - c / sizeX) < 0f)
+            && !plains.Behind(i, c)
             // Still water is no part of the river's bed: the share that falls on it goes on to still water's own law (the jet, P27 and P29).
             && (stillWater == null || !stillWater(i));
         int wide = 0;
@@ -345,7 +344,7 @@ public static partial class Sediment
     private static float FloodLean(int i, int c, FloodPlains plains, Vector2[] flow, int[] receiver, ConfluenceZones zones, int sizeX, SedimentSettings p)
     {
         var way = new Vector2(i % sizeX - c % sizeX, i / sizeX - c / sizeX);
-        if (plains.Begins(c) && Vector2.Dot(Downstream(c, flow, receiver, sizeX), way) < 0f)
+        if (plains.Behind(i, c))
             return 0f;
         return Mathf.Max(0.1f, 1f + p.bendBias * Vector2.Dot(InnerSide(c, flow, receiver, zones), way) / way.magnitude);
     }
