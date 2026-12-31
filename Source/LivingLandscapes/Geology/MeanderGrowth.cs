@@ -431,6 +431,24 @@ public static class MeanderGrowth
     }
 
     /// <summary>
+    /// The line with every neck cut off (<see cref="Settings.CutoffWidths"/>), for a line moved after its bends were grown; both ends
+    /// stay. Null where the river nowhere comes back to itself.
+    /// </summary>
+    public static List<Node> WithoutNecks(IList<Node> line, Settings p)
+    {
+        List<Node> now = Resample(line);
+        var cutoffs = new List<List<Node>>();
+        int cuts;
+        do
+        {
+            cuts = cutoffs.Count;
+            now = CutOff(now, p, cutoffs);
+        }
+        while (cutoffs.Count > cuts);
+        return cuts > 0 ? now : null;
+    }
+
+    /// <summary>
     /// Neck cutoffs: where two reaches of the channel, a good way apart along it, have come within <see cref="Settings.CutoffWidths"/>
     /// channel widths, the river takes the short way and the loop between is left behind.
     /// </summary>

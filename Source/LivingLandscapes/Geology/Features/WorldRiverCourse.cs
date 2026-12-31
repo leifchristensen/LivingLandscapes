@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace LivingLandscapes.Geology;
@@ -161,7 +162,48 @@ public static class WorldRiverCourse
             Lay(grown, 0, grown.Count - 1, line[0], line[n - 1]);
         if (sizeX > 0f)
             KeepOnMap(grown, kept, split, growth, sizeX, sizeZ);
+        CutNecks(grown, kept, ref split, growth, sizeX, sizeZ);
         return grown;
+    }
+
+    /// <summary>
+    /// Laying the grown line through the world's points moves reaches towards each other. Where they then lie in one another's
+    /// water the river has a neck, and it takes the short way as it does while its bends grow (<see cref="MeanderGrowth.WithoutNecks"/>):
+    /// the two would otherwise share one bed and each lose half its width. The ends and the held point stay.
+    /// </summary>
+    private static void CutNecks(List<Vector2> grown, List<MeanderGrowth.Node> nodes, ref int split, MeanderGrowth.Settings growth, float sizeX, float sizeZ)
+    {
+        List<Vector2> Cut(int a, int b)
+        {
+            var part = new List<MeanderGrowth.Node>(b - a + 1);
+            for (int i = a; i <= b; i++)
+            {
+                MeanderGrowth.Node node = nodes[i];
+                node.X = grown[i].x;
+                node.Z = grown[i].y;
+                part.Add(node);
+            }
+            List<MeanderGrowth.Node> cut = MeanderGrowth.WithoutNecks(part, growth);
+            if (cut == null)
+                return grown.GetRange(a, b - a + 1);
+            List<Vector2> points = cut.ConvertAll(node => new Vector2(node.X, node.Z));
+            points[0] = grown[a];
+            points[points.Count - 1] = grown[b];
+            // An end may lie a model cell beyond the map; the points now spaced evenly between it and the map are not needed.
+            if (sizeX > 0f)
+                points = points.Where((q, i) => i == 0 || i == points.Count - 1 || q.x >= 0f && q.y >= 0f && q.x <= sizeX && q.y <= sizeZ).ToList();
+            return points;
+        }
+        List<Vector2> line = Cut(0, split >= 0 ? split : grown.Count - 1);
+        if (split >= 0)
+        {
+            List<Vector2> below = Cut(split, grown.Count - 1);
+            split = line.Count - 1;
+            below.RemoveAt(0);
+            line.AddRange(below);
+        }
+        grown.Clear();
+        grown.AddRange(line);
     }
 
     private static int Nearest(List<MeanderGrowth.Node> line, int index)

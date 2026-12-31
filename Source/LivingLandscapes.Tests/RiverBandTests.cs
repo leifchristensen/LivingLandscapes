@@ -234,6 +234,46 @@ public class RiverBandTests
         Assert.True((left.x * leaving.x + left.y * leaving.y) / left.magnitude > 0.9f, $"leaves along " + string.Join(" ", grown.Skip(split - 6).Take(16).Select(q => $"({q.x:F1},{q.y:F1})")));
     }
 
+    /// <summary>
+    /// The grown line is moved to pass through the world's points, which pushed reaches of it into each other's water: the river ran
+    /// beside itself in one bed, half as wide as its water makes it (issue 391). Each side of the meeting is free of that.
+    /// </summary>
+    [Fact]
+    public void ValleyLine_LaidThroughTheWorldsPoints_NowhereRunsBesideItself()
+    {
+        const float width = 10f;
+        foreach (int k in new[] { 0, 7, 9, 11 })
+        {
+            var random = new System.Random(k);
+            float Next(float from, float range) => from + range * (float)random.NextDouble();
+            Vector2 start = new Vector2(250f, Next(20f, 210f)), hub = new Vector2(Next(90f, 70f), Next(90f, 70f)), end = new Vector2(0f, Next(20f, 210f));
+            List<Vector2> line = WorldRiverCourse.Straight(start, hub);
+            int held = line.Count - 1;
+            line.AddRange(WorldRiverCourse.Straight(hub, end).Skip(1));
+            float[] phases = Enumerable.Range(0, 12).Select(_ => Next(0f, 6.28f)).ToArray();
+            WorldRiverCourse.Conditions conditions = Soft(_ => 1f, age: 104f);
+            conditions.SeedWidths = 0.2f;
+            conditions.Seed = x => phases.Select((phase, i) => MathF.Sin(x * 0.12f * (i + 1) + phase) / 5f).Sum();
+            List<Vector2> grown = WorldRiverCourse.Grow(line, Enumerable.Repeat(width, line.Count).ToList(), held, (end - hub).normalized, conditions, out int split, out _);
+            Assert.Equal(line[0], grown[0]);
+            Assert.Equal(hub, grown[split]);
+            Assert.Equal(line[line.Count - 1], grown[grown.Count - 1]);
+            foreach (List<Vector2> side in new[] { grown.Take(split + 1).ToList(), grown.Skip(split).ToList() })
+            {
+                for (int i = 0; i < side.Count; i++)
+                {
+                    float along = 0f;
+                    for (int j = i + 1; j < side.Count; j++)
+                    {
+                        along += (side[j] - side[j - 1]).magnitude;
+                        // A cell and a half of slack: the nodes lie a cell apart.
+                        Assert.True(along < 4f * width + 1.5f || (side[j] - side[i]).magnitude > width - 1.5f, $"river {k}: {side[i]} and {side[j]}, {along:F0} cells apart along it");
+                    }
+                }
+            }
+        }
+    }
+
     // Uniform land of uplift 1 and erodibility 1 on a 40 x 40 model grid, all land unless told otherwise.
     private static LandMeans Uniform(float uplift = 1f, float erodibility = 1f, Func<int, bool> land = null) =>
         new LandMeans(Enumerable.Repeat(uplift, 1600).ToArray(), Enumerable.Repeat(erodibility, 1600).ToArray(), land ?? (i => true), 40, 40);
