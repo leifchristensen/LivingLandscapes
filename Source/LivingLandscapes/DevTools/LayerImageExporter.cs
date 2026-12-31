@@ -88,6 +88,8 @@ public static class LayerImageExporter
         TerrainReport(map, summary);
         CliffReport.Append(map, summary);
         FeatureRegionReport.Append(map, summary);
+        if (rivers?.RiverTable != null)
+            File.WriteAllText(Path.Combine(Folder, "rivers.csv"), rivers.RiverTable);
         RiverMetrics.Write(map, environment, Path.Combine(Folder, "metrics.txt"));
         File.WriteAllText(Path.Combine(Folder, "summary.txt"), summary.ToString());
         WriteLog();

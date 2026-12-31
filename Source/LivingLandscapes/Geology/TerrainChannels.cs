@@ -573,6 +573,10 @@ public static partial class TerrainChannels
         // Water-energy report lines (#275, TerrainChannels.Report.cs): read-only, for the export summary.
         system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
             inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system, riverFlow, grains);
+        // Only a test run (-ll-export) writes this table; it changes nothing.
+        if (GenCommandLine.CommandLineArgPassed("ll-export"))
+            system.RiverTable = RiverTable(cells, receiver, secondary, secondaryShare, discharge, carried, dischargeScale, seepCapacity, inflow, filled, width, depthBeforeScour,
+                moving, stillBefore, world, sizeX, p, bodies, riverFlow);
         system.Junctions = Confluences.Audit(zones, cells, receiver, width, moving, laidAtCell, sizeX);
         // Report (TerrainChannels.Report.cs and the log lines below).
         var worldEnds = new List<string>();

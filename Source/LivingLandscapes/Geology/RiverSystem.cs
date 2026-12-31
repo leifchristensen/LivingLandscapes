@@ -140,6 +140,12 @@ public class RiverSystem
     /// </summary>
     public List<string> WaterEnergyReport = new List<string>();
 
+    /// <summary>
+    /// One line per channel cell of the finished network: its water, real flow, width, depth, speed and slope (issue 391). Written to
+    /// <c>rivers.csv</c> by a test run (-ll-export), null otherwise; nothing reads it back into the map.
+    /// </summary>
+    public string RiverTable;
+
     /// <summary>Stretches of river whose bed was made by their moving water and sand (<see cref="RiverBedFlow"/>, issue #446). For checks and reports.</summary>
     public readonly List<RiverBedReach> MovingBeds = new List<RiverBedReach>();
 
