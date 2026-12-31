@@ -7,6 +7,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using HarmonyLib;
+using LivingLandscapes.Geology;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -15,7 +16,7 @@ namespace LivingLandscapes.DevTools;
 
 /// <summary>
 /// Reuses the world map of a test run: "-ll-world-store=&lt;folder&gt;" saves each world quicktest makes and loads it the next
-/// time the same world is asked for. Making the world takes about 40% of a test run, and most runs ask for a world that was
+/// time the same world is asked for. Making the world takes about a third of a test run, and most runs ask for a world that was
 /// made before. Inactive without the switch and outside quicktest.
 ///
 /// The map made on a loaded world must equal the map made on a fresh one, bit for bit. The game's own save rounds the tiles
@@ -82,6 +83,15 @@ public static class SavedTestWorld
             Log.Message($"[LivingLandscapes] Test world loaded from {file} in {watch.ElapsedMilliseconds} ms.");
             return world;
         }
+        catch (Exception e)
+        {
+            // This run fails; without the files the next one makes the world again.
+            Scribe.ForceStop();
+            foreach (string extension in new[] { ".bin", ".xml", ".txt" })
+                File.Delete(file + extension);
+            Log.Error($"[LivingLandscapes] Test world {file} could not be loaded and is deleted; run the test again: {e}");
+            throw;
+        }
         finally
         {
             Rand.PopState();
@@ -102,7 +112,8 @@ public static class SavedTestWorld
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file));
-            File.WriteAllText(file + ".txt", storeKey);
+            File.WriteAllText(file + ".txt", storeKey + "\nNot copied by this mod (the world has them only if the game or their own mod saves them): "
+                                             + string.Join(", ", world.components.SelectMany(OtherFields)) + "\n");
             using (var writer = new BinaryWriter(new BufferedStream(new ZLibStream(File.Create(part + ".bin"), CompressionLevel.Fastest), BufferSize)))
             {
                 writer.Write((ulong)random);
@@ -112,6 +123,13 @@ public static class SavedTestWorld
                 WriteTiles(writer, world);
                 WriteComponents(writer, world);
                 WriteSiteKinds(writer);
+                // What this mod works out once per world and remembers. It can be older than the finished world, and loading
+                // can ask for it while the tiles are half read.
+                WriteArray(writer, WorldAltitude.Remembered);
+                (int layer, float[] flow, int[] downstream) = WorldFlow.Remembered;
+                writer.Write(layer);
+                WriteArray(writer, flow);
+                WriteArray(writer, downstream);
             }
             Scribe.saver.InitSaving(part + ".xml", "testworld");
             Scribe_Deep.Look(ref Current.Game.uniqueIDsManager, "uniqueIDsManager");
@@ -163,6 +181,8 @@ public static class SavedTestWorld
         ReadTiles(reader, world);
         ReadComponents(reader, world);
         ReadSiteKinds(reader);
+        WorldAltitude.Remembered = ReadArray<float>(reader);
+        WorldFlow.Remembered = (reader.ReadInt32(), ReadArray<float>(reader), ReadArray<int>(reader));
         RandomState.SetValue(null, random);
         return world;
     }
@@ -317,11 +337,35 @@ public static class SavedTestWorld
         }
     }
 
+    /// <summary>The changeable fields of a world component that <see cref="NumberFields"/> leaves out, for a reader who looks for a difference.</summary>
+    private static IEnumerable<string> OtherFields(WorldComponent component)
+    {
+        var copied = new HashSet<FieldInfo>(NumberFields(component.GetType()));
+        for (Type type = component.GetType(); type != null && type != typeof(WorldComponent); type = type.BaseType)
+        {
+            foreach (FieldInfo field in type.GetFields(InstanceFields).Where(f => !copied.Contains(f)))
+                yield return $"{type.Name}.{field.Name}";
+        }
+    }
+
     /// <summary>A number, a truth value, an enum, or a structure of these (a vector).</summary>
     private static bool IsNumber(Type type) =>
         type.IsEnum || (type.IsPrimitive && type != typeof(IntPtr) && type != typeof(UIntPtr))
         || (type.IsValueType && !type.IsPrimitive && !type.IsGenericType && type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is { Length: > 0 } fields
             && fields.All(f => f.FieldType != type && IsNumber(f.FieldType)));
+
+    private static void WriteArray<T>(BinaryWriter writer, T[] values) where T : unmanaged
+    {
+        writer.Write(values?.Length ?? -1);
+        if (values != null)
+            WriteNumbers(writer, values);
+    }
+
+    private static T[] ReadArray<T>(BinaryReader reader) where T : unmanaged
+    {
+        int length = reader.ReadInt32();
+        return length < 0 ? null : ReadNumbers<T>(reader, length);
+    }
 
     private static void WriteNumbers<T>(BinaryWriter writer, T[] values) where T : unmanaged => writer.Write(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(values)));
 

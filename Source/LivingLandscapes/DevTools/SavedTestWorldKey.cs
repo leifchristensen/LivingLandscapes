@@ -31,7 +31,13 @@ internal static class SavedTestWorldKey
         // The numbers the tiles are stored with (short hashes) must mean the same definitions.
         key.AppendLine($"definitions {Names<BiomeDef>()} {Names<TileMutatorDef>()} {Names<RiverDef>()} {Names<RoadDef>()}");
 
-        var code = new CodeFingerprint(typeof(SavedTestWorldKey).Assembly, WorldCode(), typeof(Mod).IsAssignableFrom);
+        List<(MethodBase Patched, string Kind, Patch Patch)> patches = WorldPatches().ToList();
+        // Where and in which order a patch runs decides as much as its code (rivers: before or after Realistic Planets 2's own patch).
+        foreach (string line in patches.Select(p => $"patch {p.Patched.DeclaringType}::{p.Patched} {p.Kind} {p.Patch.PatchMethod.DeclaringType}::{p.Patch.PatchMethod} " +
+                     $"priority {p.Patch.priority} before [{string.Join(",", p.Patch.before)}] after [{string.Join(",", p.Patch.after)}]").OrderBy(l => l, StringComparer.Ordinal))
+            key.AppendLine(line);
+        var code = new CodeFingerprint(typeof(SavedTestWorldKey).Assembly,
+            AccessTools.GetDeclaredMethods(typeof(SavedTestWorld)).Concat(patches.Select(p => (MethodBase)p.Patch.PatchMethod)), typeof(Mod).IsAssignableFrom);
         key.AppendLine($"code {code.Hash} ({code.Methods.Count} methods, {code.Types.Count} types)");
         key.AppendLine("code types " + string.Join(" ", code.Types.Where(t => !t.Name.StartsWith("<")).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal)));
         foreach (string name in code.Strings.Where(s => s.StartsWith("ll-") && s != SavedTestWorld.Argument).OrderBy(s => s, StringComparer.Ordinal))
@@ -71,21 +77,21 @@ internal static class SavedTestWorldKey
     }
 
     /// <summary>
-    /// This mod's code that can run while a world is made: storing and loading it, and every patch except those that need a map
-    /// or belong to the steps before and after. A new patch counts unless it is excluded here: at worst worlds are made again
-    /// too often.
+    /// This mod's patches that can run while a world is made: every patch except those that need a map or belong to the steps
+    /// before and after. A new patch counts unless it is excluded here: at worst worlds are made again too often. One gap: a
+    /// patch on a thing or pawn is taken to need a map, but the game also makes pawns (faction leaders) for a new world. No
+    /// patch of this mod touches that today; one that does must be named here.
     /// </summary>
-    private static IEnumerable<MethodBase> WorldCode()
+    private static IEnumerable<(MethodBase Patched, string Kind, Patch Patch)> WorldPatches()
     {
-        foreach (MethodBase method in AccessTools.GetDeclaredMethods(typeof(SavedTestWorld)))
-            yield return method;
         foreach (MethodBase patched in Harmony.GetAllPatchedMethods().Where(m => !NeedsMap(m) && !OutsideWorldGeneration.Contains(m.DeclaringType)))
         {
             HarmonyLib.Patches patches = Harmony.GetPatchInfo(patched);
-            foreach (Patch patch in patches.Prefixes.Concat(patches.Postfixes).Concat(patches.Transpilers).Concat(patches.Finalizers))
+            foreach ((string kind, IEnumerable<Patch> list) in new (string, IEnumerable<Patch>)[]
+                         { ("prefix", patches.Prefixes), ("postfix", patches.Postfixes), ("transpiler", patches.Transpilers), ("finalizer", patches.Finalizers) })
             {
-                if (patch.PatchMethod.Module.Assembly == typeof(SavedTestWorldKey).Assembly)
-                    yield return patch.PatchMethod;
+                foreach (Patch patch in list.Where(p => p.PatchMethod.Module.Assembly == typeof(SavedTestWorldKey).Assembly))
+                    yield return (patched, kind, patch);
             }
         }
     }
