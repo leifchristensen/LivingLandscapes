@@ -86,10 +86,19 @@ public static class SavedTestWorld
         catch (Exception e)
         {
             // This run fails; without the files the next one makes the world again.
+            Log.Error($"[LivingLandscapes] Test world {file} could not be loaded and will be deleted; run the test again: {e}");
             Scribe.ForceStop();
             foreach (string extension in new[] { ".bin", ".xml", ".txt" })
-                File.Delete(file + extension);
-            Log.Error($"[LivingLandscapes] Test world {file} could not be loaded and is deleted; run the test again: {e}");
+            {
+                try
+                {
+                    File.Delete(file + extension);
+                }
+                catch (Exception kept) when (kept is IOException or UnauthorizedAccessException)
+                {
+                    Log.Warning($"[LivingLandscapes] {file}{extension} could not be deleted: {kept.Message}");
+                }
+            }
             throw;
         }
         finally

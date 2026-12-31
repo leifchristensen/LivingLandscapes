@@ -41,7 +41,7 @@ Kept with the master architecture document. Boxes are named by grid reference: r
 - Whether the fixed numbers on this page (half share and 90% agreement in the watershed rule, delta reach of two tiles, least river fall 0.0005, meeting point within 0.2, valley limits 5% and 20%) are all listed in the rules register with an issue or an owner authorization; the register was not opened.
 - The inside of the Realistic Planets 2 mod (what its flow field and river density mean) is taken from comments in Compatibility/RealisticPlanets2Rivers.cs, not from that mod's code.
 - The bodies of WatershedMath, WorldAltitudeMath, FeatureShapeMath, ConditionCombine, WorldRiverCourse and WaterBalanceMath were read by signature and summary comment only; the version-1 texts they rest on were taken over.
-- The count of 50 source files carrying a patch, and the claims about the options window and the three start-up classes in Z1, are taken over from version 1 and were not recounted.
+- The claims about the options window and the three start-up classes in Z1 are taken over from version 1 and were not recounted.
 - Which settings file holds the share of a neighbour's fall kept between like tiles (listed under H4 as EnvironmentLayers.xml) was judged from the settings class the builder receives, not opened.
 - Nothing was built or run; no map export was opened.
 

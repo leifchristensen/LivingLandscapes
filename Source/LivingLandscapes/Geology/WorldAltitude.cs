@@ -64,11 +64,18 @@ public static class WorldAltitude
     /// <summary>The remembered field of the current world as it is, null when not worked out yet (test runs store it: <see cref="DevTools.SavedTestWorld"/>).</summary>
     internal static float[] Remembered
     {
-        get => cachedWorld == Find.World ? cached : null;
+        get
+        {
+            lock (computeLock)
+                return cachedWorld == Find.World ? cached : null;
+        }
         set
         {
-            cachedWorld = Find.World;
-            cached = value;
+            lock (computeLock)
+            {
+                cachedWorld = Find.World;
+                cached = value;
+            }
         }
     }
 
