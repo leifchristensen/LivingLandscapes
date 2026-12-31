@@ -617,8 +617,12 @@ public sealed class RiverBedFlow
                     perY * (Open(middleU, openSouth, k + columns, 0, x) - Open(middleU, openSouth, k, -columns, x)),
                     perX * (Open(middleV, openWest, k + 1, 0, y) - Open(middleV, openWest, k, -1, y)),
                     perY * (Open(middleV, openSouth, k + columns, 0, y) - Open(middleV, openSouth, k, -columns, y)));
-                // The law holds for gentle curves: the sand's path is turned by at most 45 degrees.
-                var spiral = Vector.Min(Vector<float>.One, Vector.Max(-Vector<float>.One, Principles.MovingBed.SpiralTurn(h, drag, curvature)));
+                // Water turning about itself: its bend, and the change of its speed across it (the bend parameter takes both).
+                var turning = perX * (Open(middleV, openWest, k + 1, 0, y) - Open(middleV, openWest, k, -1, y))
+                    - perY * (Open(middleU, openSouth, k + columns, 0, x) - Open(middleU, openSouth, k, -columns, x));
+                // Where the speed drops fast enough across the bend the sharp-bend law leaves the gentle-curve one whole: the path is turned by at most 45 degrees.
+                var spiral = Vector.Min(Vector<float>.One, Vector.Max(-Vector<float>.One, Principles.MovingBed.SpiralTurn(h, drag, curvature)
+                    * Principles.MovingBed.SharpBendShare(h, drag, curvature, turning / speed)));
                 Vector.ConditionalSelect(moves, spiral, Vector<float>.Zero).CopyTo(settledTurn, k);
                 Vector.ConditionalSelect(moves, new Vector<float>(turn, k), Vector<float>.Zero).CopyTo(usedTurn, k);
             }

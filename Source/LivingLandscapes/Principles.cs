@@ -1351,7 +1351,7 @@ internal static class MovingBed
     /// <summary>
     /// How far the sand's path turns inward from the water's under a settled spiral flow: A h k, A = (2 / kappa^2)(1 - sqrt(c_f) / kappa)
     /// (<see cref="RiverBedShape.SpiralFlowFactor"/>), k the curvature of the water's own path, whatever turned it. For gentle
-    /// curves: the caller holds it in bounds.
+    /// curves; <see cref="SharpBendShare"/> gives the share of it left in sharp ones.
     /// </summary>
     /// <param name="curvature">k (1 / m), positive turning left, from <see cref="PathCurvature"/>.</param>
     public static Vector<float> SpiralTurn(Vector<float> depth, Vector<float> friction, Vector<float> curvature)
@@ -1359,6 +1359,21 @@ internal static class MovingBed
         var strength = Vector.Max(Vector<float>.Zero,
             new Vector<float>(2f / (Karman * Karman)) * (Vector<float>.One - Vector.SquareRoot(friction) * new Vector<float>(1f / Karman)));
         return strength * depth * curvature;
+    }
+
+    /// <summary>
+    /// Share of the gentle-curve turn (<see cref="SpiralTurn"/>) that is left in a sharp bend, where the spiral flow flattens the speed profile
+    /// that drives it: f(B), B = c_f^-0.275 (h k)^0.5 (a_s + 1)^0.25 (Blanckaert and de Vriend 2010, eq. 16 and 18; read), a_s the change of
+    /// speed across the bend over U k, so that k (a_s + 1) is the water's turning about itself over its speed, w / U. The paper gives f as a drawn
+    /// curve (figure 2b, curve 2, B 0 to 2.5); f = (1 + 2.27 B^4)^-0.54 is fitted to 23 points read from it, within 0.003. Where w turns against
+    /// the bend the paper gives nothing: f = 1 there.
+    /// </summary>
+    /// <param name="curvature">k (1 / m), positive turning left.</param>
+    /// <param name="turning">w / U (1 / m), positive turning left.</param>
+    public static Vector<float> SharpBendShare(Vector<float> depth, Vector<float> friction, Vector<float> curvature, Vector<float> turning)
+    {
+        var bend = Vector.Exp(Vector.Log(friction) * new Vector<float>(-1.1f)) * depth * depth * Vector.Max(Vector<float>.Zero, curvature * turning);
+        return Vector.Exp(Vector.Log(Vector<float>.One + new Vector<float>(2.27f) * bend) * new Vector<float>(-0.54f));
     }
 
     /// <summary>

@@ -332,6 +332,27 @@ public class RiverBedFlowTests
         Assert.True(below > 1000, $"{below} map cells below the neck");
     }
 
+    [Theory]
+    // Blanckaert and de Vriend 2010, figure 2b, curve 2: read from the drawing.
+    [InlineData(0.3f, 0.988f)]
+    [InlineData(0.5f, 0.930f)]
+    [InlineData(0.8f, 0.703f)]
+    [InlineData(1f, 0.530f)]
+    [InlineData(1.5f, 0.256f)]
+    [InlineData(2f, 0.142f)]
+    [InlineData(2.5f, 0.087f)]
+    public void The_spiral_flow_of_a_sharp_bend_is_weakened_as_measured(float bend, float share)
+    {
+        var one = System.Numerics.Vector<float>.One;
+        const float Depth = 3f, Friction = 0.006f;
+        // Speed growing outward as in a wheel (a_s = 1): the water turns about itself twice as fast as it goes round the bend.
+        float curvature = MathF.Sqrt(MathF.Pow(bend, 4f) * MathF.Pow(Friction, 1.1f) / 2f) / Depth;
+        foreach (float side in new[] { 1f, -1f })
+            Assert.InRange(MovingBed.SharpBendShare(Depth * one, Friction * one, side * curvature * one, side * 2f * curvature * one)[0], share - 0.004f, share + 0.004f);
+        // Speed dropping outward faster than 1 / r: outside what was measured, so the gentle-curve law stands.
+        Assert.Equal(1f, MovingBed.SharpBendShare(Depth * one, Friction * one, curvature * one, -curvature * one)[0], 5);
+    }
+
     [Fact]
     public void The_laws_taken_several_at_a_time_match_the_plain_ones()
     {
