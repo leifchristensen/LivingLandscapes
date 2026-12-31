@@ -341,7 +341,7 @@ public class RiverBedFlowTests
     [InlineData(1.5f, 0.256f)]
     [InlineData(2f, 0.142f)]
     [InlineData(2.5f, 0.087f)]
-    public void The_spiral_flow_of_a_sharp_bend_is_weakened_as_measured(float bend, float share)
+    public void The_spiral_flow_of_a_sharp_bend_is_weakened_as_published(float bend, float share)
     {
         var one = System.Numerics.Vector<float>.One;
         const float Depth = 3f, Friction = 0.006f;
