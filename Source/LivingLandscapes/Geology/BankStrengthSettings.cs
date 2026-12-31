@@ -21,7 +21,10 @@ public class BankStrengthSettings
     /// </summary>
     public float sandAndMud = 8f;
 
-    /// <summary>Critical stress (Pa) of a river's own deposits by their mean grain index, from sand and mud (<paramref name="sandIndex"/> and below) to gravel, which withstands <paramref name="gravel"/> (Pa).</summary>
+    /// <summary>
+    /// Critical stress (Pa) of a river's own deposits by their mean grain index, from sand and mud (<paramref name="sandIndex"/> and below) to gravel,
+    /// which withstands <paramref name="gravel"/> (Pa).
+    /// </summary>
     public float OfDeposit(float grain, float sandIndex, float gravelIndex, float gravel)
     {
         return Principles.PrincipleMath.LerpClampedFloat(sandAndMud, gravel, gravelIndex <= sandIndex ? 0f : (grain - sandIndex) / (gravelIndex - sandIndex));

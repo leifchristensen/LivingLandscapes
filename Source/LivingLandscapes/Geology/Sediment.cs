@@ -272,7 +272,7 @@ public static partial class Sediment
 {
     /// <summary>
     /// The grain of the sediment a cell's erosion supplies (0 mud .. 1 gravel): steep ground cuts coarser material than gentle
-    /// (fully coarse at <paramref name="coarseSlope"/>, a fifth of that at none), and softer rock yields coarser than hard at
+    /// (fully coarse at <paramref name="coarseSlope"/>, a fifth of that at none), and hard rock yields coarser than soft at
     /// the same slope. Extracted verbatim from <see cref="Deposits"/> (issue #186, G1/G2: the erosion model must remember the
     /// grain of what it moves, so the same number is reused for the deposited grain and the supply delivered to the sea).
     /// </summary>

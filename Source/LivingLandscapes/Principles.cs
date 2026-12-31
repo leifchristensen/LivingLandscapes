@@ -1315,8 +1315,7 @@ internal static class RiverBedShape
 
     /// <summary>
     /// How steep a sideways slope the moving bed can hold against gravity: f = 9 (D / d)^0.3 sqrt(theta) (Talmon et al. 1995, the
-    /// form for natural rivers). The map's rivers all fall at one grade (issue #399), which puts the Shields stress of a large sand
-    /// river near 3 and of a huge one near 7, beyond the measurements the law was fitted to: there it is an extrapolation.
+    /// form for natural rivers). With 0.5 mm sand the Shields stress of the map's large rivers is near 3 and of its huge ones near 5, beyond the measurements the law was fitted to: there it is an extrapolation.
     /// </summary>
     /// <param name="grainDiameter">Grain size D (m).</param>
     /// <param name="depth">Water depth d (m).</param>
