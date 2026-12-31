@@ -27,12 +27,12 @@ public static partial class TerrainChannels
         List<WorldContext.RiverInflow> worldInflows = null, bool[] sea = null, float seaLevel = float.NaN,
         bool[] edgeOpen = null, float lakeShare = float.PositiveInfinity, bool[] sink = null,
         System.Func<float[], int[], float[], bool[], float> yieldScale = null, List<List<Vector2>> worldCourses = null, bool[] upstreamEdge = null, int[] basin = null,
-        float[] routingRelief = null)
+        float[] routingRelief = null, RiverSupply[] upstream = null)
     {
         int n = sizeX * sizeZ;
         float sourceRadius = (water?.centreRadiusShare ?? 0f) * Mathf.Max(sizeX, sizeZ) * p.sourceRadiusShare;
         inflow = Inflow(courses, sizeX, sizeZ, riverCentre, sourceRadius, runoff, water?.riverInflow ?? true, p, worldRiverWidth,
-            out worldSource, out vanillaWidth, worldInflows, sea);
+            out worldSource, out vanillaWidth, worldInflows, sea, upstream);
         // The world rivers' channels actually laid as rivers (trenched): without the model's course, these are the world course.
         var trenched = new List<ChannelCourse>();
         // Flats keep a little micro-relief, so water wanders across them instead of running straight or at 45 degrees;
@@ -429,7 +429,7 @@ public static partial class TerrainChannels
     /// </summary>
     private static float[] Inflow(List<ChannelCourse> courses, int sizeX, int sizeZ, Vector2 riverCentre, float sourceRadius, float runoff,
         bool riverEnters, TerrainChannelSettings p, SimpleCurve worldRiverWidth, out bool[] worldSource, out float vanillaWidth,
-        List<WorldContext.RiverInflow> worldInflows = null, bool[] sea = null)
+        List<WorldContext.RiverInflow> worldInflows = null, bool[] sea = null, RiverSupply[] upstream = null)
     {
         int n = sizeX * sizeZ;
         var inflow = new float[n];
@@ -458,6 +458,7 @@ public static partial class TerrainChannels
             Vector2 entryPoint = EntryPoint(course.Points, first, sizeX, sizeZ);
             int cell = RiverGrid.Index(entryPoint, sizeX, sizeZ);
             bool world = course.VanillaWidth > 0f;
+            RiverSupply supply = null;
             if (world)
             {
                 // At a headwater the world river does not come from beyond the map: it rises here.
@@ -478,7 +479,9 @@ public static partial class TerrainChannels
                 if (entered.Length > 0)
                 {
                     Vector2 side = (entryPoint - riverCentre).normalized;
-                    world = RiverEntryRules.ClaimInflow(worldInflows.Select(f => Vector2.Dot(side, f.From)).ToArray(), entered, p.entryAgreement) >= 0;
+                    int claimed = RiverEntryRules.ClaimInflow(worldInflows.Select(f => Vector2.Dot(side, f.From)).ToArray(), entered, p.entryAgreement);
+                    world = claimed >= 0;
+                    supply = world ? worldInflows[claimed].Supply : null;
                 }
             }
             if (world)
@@ -490,6 +493,8 @@ public static partial class TerrainChannels
                 else
                 {
                     inflow[cell] += DischargeFor(course.VanillaWidth);
+                    if (upstream != null)
+                        upstream[cell] ??= supply;
                     worldSource[cell] = worldEnters = true;
                 }
             }
@@ -514,6 +519,8 @@ public static partial class TerrainChannels
                     continue;
                 }
                 inflow[cell] += DischargeFor(from.Width);
+                if (upstream != null)
+                    upstream[cell] ??= from.Supply;
                 worldSource[cell] = worldEnters = true;
             }
         }

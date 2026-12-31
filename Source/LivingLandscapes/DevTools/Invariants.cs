@@ -380,10 +380,10 @@ public static class Invariants
                     added += g.Added[i][c];
                     load += g.DropLoad[i][c];
                 }
-                refused += Mathf.Max(0f, b.Due[i][c] - b.Laid[i][c]);
+                refused += Mathf.Max(0f, b.Due[i][c] - (float)b.Laid[i][c]);
                 carried += b.Carried[i][c];
                 due[i] += b.Due[i][c];
-                took[i] += b.Laid[i][c];
+                took[i] += (float)b.Laid[i][c];
             }
             bool wantsRoom = refused > SedimentChecks.RoundingGuard(load), gotCarried = carried > SedimentChecks.RoundingGuard(load);
             if (added > SedimentChecks.RoundingGuard(load))

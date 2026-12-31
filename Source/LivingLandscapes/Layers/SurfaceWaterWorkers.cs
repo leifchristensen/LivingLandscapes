@@ -142,9 +142,9 @@ public static class SurfaceWaterModel
             if (!p.HoldsLake(landform[hollow[0]], level))
                 continue;
             lakes++;
-            // The lake rule again for each body a flowing river leaves of the hollow's water.
+            // The lake rule again for each body a flowing river leaves of the hollow's water; bodies join through water the map draws (a stand-in, issue 366).
             foreach (int c in WaterBalanceMath.StillWaterBodies(hollow, landform, level, i => inRiver(i) && result.Flow[i] > 0f,
-                         floor => p.HoldsLake(floor, level), sizeX))
+                         floor => p.HoldsLake(floor, level), sizeX, Geology.WaterDefinition.MinDepth))
             {
                 // Pools in a river's bed are part of the river.
                 if (inRiver(c))

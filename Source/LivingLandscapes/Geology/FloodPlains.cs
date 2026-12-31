@@ -35,7 +35,8 @@ public sealed class FloodPlains
     private readonly List<(int cell, float fromBank)>[] beside;
     private readonly float[] stageRise, depth, speed, water;
     private readonly bool[] head;
-    private readonly int[] owner, bedOf;
+    private readonly int[] owner, bedOf, receiver;
+    private readonly int sizeX;
     private readonly float[] distance;
     private readonly SedimentSettings p;
     private readonly float[][] shares, lengths, suspended;
@@ -53,8 +54,17 @@ public sealed class FloodPlains
     private static readonly List<int> NoBed = new List<int>();
     private static readonly List<(int cell, float fromBank)> NoGround = new List<(int cell, float fromBank)>();
 
-    /// <summary>True where the river begins: no water comes in from upstream, so ground behind the cell is not its plain.</summary>
-    public bool Begins(int c) => head[c];
+    /// <summary>
+    /// True for ground behind the cell where a river begins: no water comes in from upstream, so its floods lay nothing there. What the floods take
+    /// (<see cref="FloodedArea"/>) and where it comes down (<see cref="Sheet"/>) both leave this ground out: a spring whose sand was taken for
+    /// the ground behind it had next to no ground to lay it on, and that quotient outweighed the load of every other river of the sheet.
+    /// </summary>
+    public bool Behind(int i, int c)
+    {
+        int to = receiver[c];
+        return head[c] && to >= 0
+            && (to % sizeX - c % sizeX) * (i % sizeX - c % sizeX) + (to / sizeX - c / sizeX) * (i / sizeX - c / sizeX) < 0;
+    }
 
     /// <summary>The water of the full river that runs through its drawn width (m^3 / s).</summary>
     public float Water(int c) => water[c];
@@ -72,6 +82,8 @@ public sealed class FloodPlains
     {
         int n = ground.Length;
         this.p = p;
+        this.receiver = receiver;
+        this.sizeX = sizeX;
         this.channelManning = channelManning;
         this.depth = depth;
         speed = new float[n];
@@ -407,7 +419,7 @@ public sealed class FloodPlains
         float area = 0f;
         foreach ((int i, float fromBank) in Beside(c))
         {
-            if (!network[i] && (still == null || !still[i]) && ground[i] < level + BuiltHeight(c, fromBank))
+            if (!Behind(i, c) && !network[i] && (still == null || !still[i]) && ground[i] < level + BuiltHeight(c, fromBank))
                 area += Thins(c, k, fromBank);
         }
         return area;

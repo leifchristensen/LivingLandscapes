@@ -9,7 +9,7 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// Stage 6, carving: channels are cut into the ground at their water level (never rising downstream), and springs pool where a
-/// headwater rises in a hollow. No bars are drawn. The sediment the
+/// headwater rises in a hollow. No bars are drawn: they form in the moving sand of the wider rivers. The sediment the
 /// passes laid has already raised the bed and the water routed over it; ground stays dry where the water runs round it (issue #297).
 /// </summary>
 public static partial class TerrainChannels
@@ -97,16 +97,17 @@ public static partial class TerrainChannels
     /// <summary>
     /// Lays the water around each channel's centre line: a disc of the channel's width, its edge roughened by bank
     /// noise, each cell taking the channel cell it lies nearest to. The bed's shape across the river is
-    /// <see cref="RiverBedForm"/>'s: flat, leaning in bends; the bed is lowered to the water surface less that depth (ground is only ever lowered). Where the filled
+    /// <see cref="RiverBedForm"/>'s: flat, leaning in bends, and in every river wide enough what its moving water and sand leave (<see cref="RiverBedFlow"/>); the bed is lowered to the water surface less that depth (ground is only ever lowered). Where the filled
     /// surface lies deeper above the ground than the channel's own depth the channel crosses a hollow: the lake model
     /// fills it where the hollow can hold a lake (<see cref="Layers.SurfaceWaterExtension.HoldsLake"/> at its spill level,
     /// #180); a hollow too shallow for one keeps the channel painted through it, so the water does not stop at its rim.
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, System.Func<int, float> bankNoise, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, RiverBodies bodies = null, int[] branchFrom = null, int[] leavesBy = null)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, int[] receiver, RiverFlow riverFlow, RiverBodies bodies = null, int[] branchFrom = null, float[] branchShare = null, int[] leavesBy = null)
     {
         int n = height.Length;
+        RiverBedForm.FollowTheWater(cells, main, receiver, branchFrom, branchShare, riverFlow.Water, out int[] stem, out int[] on);
         var best = new float[n];
         var owner = new int[n];
         var ownerT = new float[n];
@@ -128,7 +129,7 @@ public static partial class TerrainChannels
         // Each hollow's floor (the lowest ground in its connected filled area), to ask whether it can hold a lake.
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
         LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
-        var bed = new RiverBedForm(cells, main, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps,
+        var bed = new RiverBedForm(cells, stem, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps,
             p.sediment.grains[p.sediment.grains.Count / 2].diameter);
         foreach (int c in cells)
         {
@@ -243,14 +244,16 @@ public static partial class TerrainChannels
             }
             speck[i] = !joined;
         }
+        var hole = new float[n];
         BlendSections();
+        bool[] bar = MovingSand();
         // The bed between two sections of one river runs smoothly from the one to the other: every section whose disc reaches a cell
         // counts there, less the farther off it lies and not at all at its own edge. A section alone would end in a step in the bed
         // where the next one's cells begin. Each river keeps to its own sections; a junction's scour holes stay the deepest there.
         void BlendSections()
         {
-            int[] river = RiverBedForm.RiverOf(cells, main, n);
-            float[] sum = new float[n], weight = new float[n], hole = new float[n];
+            int[] river = RiverBedForm.RiverOf(cells, stem, n);
+            float[] sum = new float[n], weight = new float[n];
             foreach (int c in cells)
             {
                 if (!moving[c] || system.HandedToLake[c])
@@ -281,14 +284,59 @@ public static partial class TerrainChannels
                     best[i] = Mathf.Max(p.minDepth, Mathf.Max(hole[i], sum[i] / weight[i]));
             }
         }
+        // A river wide enough to work it out in gets the bed its own water and sand leave (issue #446) instead of a section drawn across it.
+        // Returns the bars that stand dry.
+        bool[] MovingSand()
+        {
+            var dry = new bool[n];
+            system.MovingBeds.Clear();
+            if (!p.movingBed.enabled)
+                return dry;
+            float grain = p.sediment.grains[p.sediment.grains.Count / 2].diameter / 1000f;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            foreach (RiverBedReach reach in RiverBedReach.Find(cells, c => moving[c] && !system.HandedToLake[c] && !still[c], owner, stem, on, width,
+                depthBeforeScour, riverFlow.Water, sizeX, sizeZ, p.Geometry, p.impact.manningN, grain, p.movingBed))
+            {
+                reach.Flow.Roughen(reach.FirstCell);
+                reach.Flow.Run();
+                if (reach.Flow.Failed)
+                {
+                    // Not a bed to draw: these cells keep the section drawn across the river. Said in the log, never passed over.
+                    Log.Warning($"[LivingLandscapes] River bed from moving sand (issue 446) at ({reach.FirstCell % sizeX},{reach.FirstCell / sizeX}) FAILED, its drawn section stands: {reach.Describe()}");
+                    continue;
+                }
+                // The map draws no water shallower than minDepth: what is shallower is drawn at that depth or dry, whichever is nearer (a stand-in for
+                // drawing any depth, tracked in issue 446).
+                float drawn = Mathf.Max(p.movingBed.filmShare * reach.MeanDepth, 0.5f * p.minDepth);
+                foreach (int i in reach.MapCells)
+                {
+                    float d = reach.DepthAt(i);
+                    if (float.IsNaN(d))
+                        continue;
+                    // The line the river was planned along too: where a bar has grown over it the water runs beside it.
+                    dry[i] = d <= drawn && hole[i] <= 0f;
+                    best[i] = Mathf.Max(p.minDepth, Mathf.Max(hole[i], d));
+                    reach.Moved.Add((i, reach.MeanDepth - d));
+                }
+                system.MovingBeds.Add(reach);
+                Log.Message($"[LivingLandscapes] River bed from moving sand (issue 446) at ({reach.FirstCell % sizeX},{reach.FirstCell / sizeX}): {reach.Describe()}, {watch.ElapsedMilliseconds} ms so far.");
+            }
+            return dry;
+        }
         for (int i = 0; i < n; i++)
         {
             int c = owner[i];
             if (c < 0 || speck[i])
                 continue;
+            if (bar[i])
+            {
+                // A bar as high as the river: sand level with the water, and no water on it.
+                height[i] = Mathf.Min(height[i], Mathf.Min(filled[c], filled[i]));
+                continue;
+            }
             // Water never stands above the surface a cell drains at: below a fall, a cell the upper channel cell's disc reaches
             // (a hollow centre cell left to the lake model, say) keeps its own lower level rather than the water above the fall.
-            float level = Mathf.Min(filled[c], filled[i]);
+            float level = Mathf.Min(filled[RiverBedForm.LowestAsNear(c, i, Mathf.Min(height[i], filled[c] - best[i]), receiver, moving, planOf, filled, depth, sizeX)], filled[i]);
             if (handedPlan[i] == planOf[c])
                 level = handedLevel[i];
             system.WaterLevel[i] = level;

@@ -20,10 +20,10 @@ public class ConfluenceZones
     /// <summary>Multiplier on channel depth (1 away from junctions).</summary>
     public float[] Scour;
 
-    /// <summary>Capacity in the slow water as a share of the reach's: (v / v_mean)^2.</summary>
+    /// <summary>The slow water's speed as a share of the reach's, squared: (v / v_mean)^2, as the stress on its bed goes. The sand it carries is worked out from it (<see cref="Principles.MovingBed.SandAtSpeedRatio"/>).</summary>
     public float SlowCapacity;
 
-    /// <summary>Per cell, the slow water's capacity share (u_slow / u_reach)^2 from the junction's lost cross momentum (S5); null where <see cref="SlowCapacity"/> applies everywhere.</summary>
+    /// <summary>Per cell, the slow water's squared speed share (u_slow / u_reach)^2 from the junction's lost cross momentum (S5); null where <see cref="SlowCapacity"/> applies everywhere.</summary>
     public float[] SlowCapacityAt;
 
     public int Junctions;

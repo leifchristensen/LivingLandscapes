@@ -25,7 +25,7 @@ public sealed class GrainLoads
 
     /// <summary>
     /// Measurement only (L14 review): the supply split by where it came from, in the budget's units, after the threshold of motion:
-    /// the bed and banks (stream-power erosion), loose sand taken up, ground the impact gouged, and rivers entering the map loaded.
+    /// the bed and banks (erosion), loose sand taken up, ground the impact gouged, and rivers entering the map loaded.
     /// </summary>
     public float SuppliedByBed, SuppliedByLooseSand, SuppliedByGouging, SuppliedByEntry;
 
@@ -158,12 +158,25 @@ public sealed class GrainLoads
 
     /// <summary>The grain loads of a network walk; never null for a valid grain table (at least one class).</summary>
     public static GrainLoads Create(SedimentSettings p, float manningN, List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge,
-        float[] filled, float[] depth, int sizeX)
+        float[] filled, float[] depth, int sizeX, RiverFlow flow = null)
     {
         if (p.grains == null || p.grains.Count == 0)
             throw new System.ArgumentException("the grain table needs at least one class", nameof(p));
-        float[] speed = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, manningN);
-        var grains = new GrainLoads(p, speed, depth) { ManningN = manningN };
+        float[] speed = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, manningN, flow);
+        if (flow != null)
+        {
+            // Sand is carried by the water as it runs, not as it is drawn: a trickle is thinner and quicker than the least depth of the map.
+            depth = (float[])depth.Clone();
+            foreach (int c in cells)
+            {
+                float own = flow.CarryingDepth(c, depth[c]);
+                if (own >= depth[c])
+                    continue;
+                depth[c] = own;
+                speed[c] = flow.SpeedAt(c, own);
+            }
+        }
+        var grains = new GrainLoads(p, speed, depth) { ManningN = manningN, flow = flow };
         return grains;
     }
 
@@ -306,7 +319,90 @@ public sealed class GrainLoads
     /// <inheritdoc cref="WalkSecondary"/>
     public float[] WalkSecondaryShare;
 
-    private float[] dropMotion, dropSlow, dropFast, dropExcessSlow, dropExcess, dropMotionSlow, dropMotionFast;
+    /// <summary>The water of each river cell (<see cref="Create"/>); null for loads built without one (tests).</summary>
+    private RiverFlow flow;
+
+    /// <summary>
+    /// Sand the river of cell <paramref name="c"/> can hold as a share of its water, by volume (Engelund and Hansen, issue 458): the
+    /// formula the river's bed moves by (<see cref="RiverBedFlow"/>), for the sand size, at this speed and depth.
+    /// </summary>
+    internal float SandShare(float speed, float depth) => depth <= 0f ? 0f
+        : Principles.MovingBed.SandShareOfWater(speed, depth, (float)Principles.FlowResistance.DragCoefficient(depth, ManningN), P.grains[SandClass].diameter / 1000f);
+
+    /// <summary>What <paramref name="water"/> (model units) can carry through cell <paramref name="c"/> as the river runs there, in the budget's units.</summary>
+    public float Capacity(int c, float water) => InUnits(water, SandShare(Speed[c], Depth[c]));
+
+    /// <summary>
+    /// What <paramref name="water"/> entering the map at cell <paramref name="c"/> could carry on the slope it comes from, not on the map's
+    /// ground (issue 422): the same water per metre of width, at the depth and speed it has there (<see cref="DepthUpstream"/>).
+    /// </summary>
+    public float CapacityOnSlope(int c, float water, float slope)
+    {
+        float depth = DepthUpstream(c, slope);
+        return depth <= 0f ? 0f : InUnits(water, SandShare(PerWidth(c) / depth, depth));
+    }
+
+    /// <summary>
+    /// The depth (m) the water entering at cell <paramref name="c"/> has on the slope it comes from; 0 without a slope. By the rule every river of
+    /// the map runs by (<see cref="RiverFlow.OwnDepthOn"/>): the tile upstream passes on what the same river would carry there.
+    /// </summary>
+    internal float DepthUpstream(int c, float slope) => slope <= 0f ? 0f
+        : flow != null && flow.PerWidth[c] > 0f ? flow.OwnDepthOn(c, slope) : Principles.FlowResistance.DepthForFlowFloat(PerWidth(c), slope, ManningN);
+
+    private float PerWidth(int c) => flow != null && flow.PerWidth[c] > 0f ? flow.PerWidth[c] : Speed[c] * Depth[c];
+
+    /// <summary>What the world tiles upstream pass on with the rivers that enter at each cell (null, or null at a cell: not known).</summary>
+    internal RiverSupply[] Upstream;
+
+    /// <summary>
+    /// The slope the river entering at cell <paramref name="c"/> was loaded on: its fall through the upstream tile, or its own graded
+    /// slope where the world map gives none (owner 2026-12-31).
+    /// </summary>
+    internal float EntrySlope(int c, float graded) => Upstream?[c] is { Slope: > 0f } from ? from.Slope : graded;
+
+    /// <summary>The mud entering with <paramref name="water"/> at cell <paramref name="c"/> (budget units), or -1 where the land upstream is not known.</summary>
+    internal float EntryMud(int c, float water) => Upstream?[c] is { } from ? InUnits(water, from.MudShare) : -1f;
+
+    private float InUnits(float water, float share) =>
+        Principles.SedimentTransport.SandCapacityFloat(water, share, P.capacityPerPower, P.transportEfficiency);
+
+    /// <summary>
+    /// The share of class <paramref name="i"/> the water holds up as wash load at this speed and depth: silt and clay
+    /// (<see cref="SedimentSettings.washLoadFinerThan"/>) by the suspension law; 0 for sand and gravel, whose suspended part is in the
+    /// capacity formula. Wash load takes none of the capacity and does not settle here.
+    /// </summary>
+    internal float Washed(int i, float speed, float depth)
+    {
+        if (!IsMud(i) || speed <= 0f || depth <= 0f)
+            return 0f;
+        double shear = Principles.FlowEnergy.ShearSpeed(speed, Principles.FlowResistance.DragCoefficient(depth, ManningN));
+        return shear <= 0 ? 0f : (float)Principles.SedimentTransport.SuspendedShare(Principles.SedimentTransport.RouseNumber(P.grains[i].FallSpeed, shear));
+    }
+
+    /// <summary>Whether class <paramref name="i"/> is silt or clay (<see cref="SedimentSettings.washLoadFinerThan"/>).</summary>
+    private bool IsMud(int i) => P.grains[i].diameter < P.washLoadFinerThan;
+
+    /// <summary>
+    /// What a river brings onto the map, by class: all the sand and gravel it could carry upstream, <paramref name="carries"/>, in the
+    /// proportions of <paramref name="mix"/> (sand where the mix has neither), and on top of it <paramref name="mud"/>, or as much as the
+    /// land's mix gives where that is not known (below 0: the small streams of this tile's own country).
+    /// Mud takes no room from the sand (issue 458), so a river loaded with mud alone would arrive hungry and take its sand from the bed it
+    /// should leave alone (issue 422). The settings hold one mud size; with more, the mud would be split evenly between them.
+    /// </summary>
+    internal void EntryLoad(float carries, float mud, float[] mix, float[] load)
+    {
+        float coarse = 0f;
+        int muds = 0;
+        for (int i = 0; i < load.Length; i++)
+        {
+            coarse += IsMud(i) ? 0f : mix[i];
+            muds += IsMud(i) ? 1 : 0;
+        }
+        for (int i = 0; i < load.Length; i++)
+            load[i] = IsMud(i) ? (mud >= 0f ? mud / muds : carries * mix[i]) : coarse > 0f ? carries * mix[i] / coarse : i == SandClass ? carries : 0f;
+    }
+
+    private float[] dropSettles, dropMotion, dropSlow, dropFast, dropExcessSlow, dropExcess, dropMotionSlow, dropMotionFast;
 
     /// <summary>
     /// The walk's drop rule at cell <paramref name="c"/> (P27 with the threshold of motion): of the load <paramref name="avail"/>,
@@ -336,19 +432,17 @@ public sealed class GrainLoads
         float u = Speed[c], d = Depth[c];
         if (a > 0f)
         {
-            // Below a junction the flow splits across the channel: the slow side (share a) gets (u_slow / u)^2 of the
-            // capacity and the fast side gets the capacity times 1 / (1 - a); each side is shared among the classes it can
-            // move, at its own speed. The fast side's capacity factor matched the old square-root speed; it was left as it
-            // is (and without a floor) when the speed below became the full 1 / (1 - a) - an open question for the owner.
-            // The fast side's speed follows conservation of water (owner, 2026-12-04): the same discharge through the
-            // narrowed width (1 - a) runs 1 / (1 - a) faster in full (shared law, channel width 1, the fast side kept at
-            // least 5% of it; a is at most 1 - 1/w3 here, so the floor is a safety guard only).
-            float uSlow = u * Mathf.Sqrt(Mathf.Max(slowCap, 0f));
-            float uFast = u * (float)Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05);
+            // Below a junction the flow splits across the channel: a slow side (share a of the width) and a fast one, which by conservation of
+            // water runs 1 / (1 - a) faster (owner, 2026-12-04; shared law, channel width 1, the fast side kept at least 5% of it; a is at most
+            // 1 - 1/w3 here, so the floor is a safety guard only). What each side carries per metre of its width follows its own speed by the
+            // one sand formula (issue 458: the fifth power; before, the slow side's square and the fast side's first power of the old law), and
+            // is shared among the classes that side can move.
+            float slower = Mathf.Sqrt(Mathf.Max(slowCap, 0f)), faster = (float)Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05);
+            float uSlow = u * slower, uFast = u * faster;
             for (int i = 0; i < k; i++)
             {
-                dropSlow[i] = a * avail[i];
-                dropFast[i] = (1f - a) * avail[i];
+                dropSlow[i] = a * avail[i] * (1f - Washed(i, uSlow, d));
+                dropFast[i] = (1f - a) * avail[i] * (1f - Washed(i, uFast, d));
             }
             if (threshold)
             {
@@ -359,8 +453,8 @@ public sealed class GrainLoads
                 MotionFactors((float)Principles.SedimentTransport.StressAtSpeedRatio(tau,
                     Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05)), dropMotionFast);
             }
-            Excess(dropSlow, a * capacity * slowCap, uSlow, threshold ? dropMotionSlow : null, dropExcessSlow);
-            Excess(dropFast, capacity / (1f - a), uFast, threshold ? dropMotionFast : null, dropExcess);
+            Excess(dropSlow, a * capacity * Principles.MovingBed.SandAtSpeedRatio(slower), uSlow, threshold ? dropMotionSlow : null, dropExcessSlow);
+            Excess(dropFast, (1f - a) * capacity * Principles.MovingBed.SandAtSpeedRatio(faster), uFast, threshold ? dropMotionFast : null, dropExcess);
             for (int i = 0; i < k; i++)
                 drop[i] = dropExcessSlow[i] * Settled(i, uSlow, d, dx) + dropExcess[i] * Settled(i, uFast, d, dx);
         }
@@ -368,7 +462,10 @@ public sealed class GrainLoads
         {
             if (threshold)
                 MotionFactors(BedStress(d, slope), dropMotion);
-            Excess(avail, capacity, u, threshold ? dropMotion : null, dropExcess);
+            dropSettles ??= new float[k];
+            for (int i = 0; i < k; i++)
+                dropSettles[i] = avail[i] * (1f - Washed(i, u, d));
+            Excess(dropSettles, capacity, u, threshold ? dropMotion : null, dropExcess);
             for (int i = 0; i < k; i++)
                 drop[i] = dropExcess[i] * Settled(i, u, d, dx);
         }
@@ -679,6 +776,7 @@ public static partial class Sediment
         var excessSlow = new float[k];
         var mix = new float[k];
         var entryMix = new float[k];
+        var entryLoad = new float[k];
         // L19: loose beach sand keeps its grain when the flow takes it up (all sand class, not the bedrock's mix).
         var beachMix = new float[k];
         grains.BeachMix(beachMix);
@@ -708,48 +806,73 @@ public static partial class Sediment
         {
             walked[c] = true;
             float q = discharge[c] * dischargeScale;
-            // The water the real river carries through the channel's drawn width (issue 388): the stream power that carries and
+            // The water the real river carries through the channel's drawn width (issue 388): the flow that carries and
             // supplies sediment is the real river's, per cell of width, at every landscape scale.
             float water = realWater != null ? realWater(q) : q;
             float slope = Hydraulics.ReachSlope(c, receiver, filled, sizeX);
             bool still = baseLevel != null && baseLevel[c];
-            float capacity = still ? 0f : (float)Principles.SedimentTransport.StreamPowerCapacity(p.capacityPerPower, water, slope);
+            float capacity = still ? 0f : grains.Capacity(c, water);
             float rock = rockStrength != null ? rockStrength[c] : 0.5f;
             float loadHere = 0f;
+            // What it carries that takes up its capacity: all but the mud the water holds up.
+            float heldAgainst = 0f;
             for (int i = 0; i < k; i++)
+            {
                 loadHere += load[i][c];
-            float entry = 0f, entrySlope = 0f;
+                heldAgainst += load[i][c] * (1f - grains.Washed(i, grains.Speed[c], grains.Depth[c]));
+            }
+            float entry = 0f, entrySlope = 0f, entryMud = -1f;
             if (inflow[c] > 0f && !still)
             {
                 // The land upstream loaded the river on its own slope: how this map's ground falls says nothing about how much it brings
-                // (issue 422). The grain sizes it brings still follow the ground's slope here (grainSupply below).
+                // (issue 422). For a world river that land is the tile it comes from (owner 2026-12-31).
                 if (gradedSlope == null)
                     throw new System.ArgumentNullException(nameof(gradedSlope), "water enters the map: its load needs the river's graded slope");
                 float entering = inflow[c] * dischargeScale;
-                entrySlope = gradedSlope(entering);
-                entry = (float)Principles.SedimentTransport.GradedEntryLoad(p.capacityPerPower, realWater != null ? realWater(entering) : entering, entrySlope, p.entryGrade);
+                entrySlope = grains.EntrySlope(c, gradedSlope(entering));
+                float brings = realWater != null ? realWater(entering) : entering;
+                entry = p.entryGrade * grains.CapacityOnSlope(c, brings, entrySlope);
+                entryMud = grains.EntryMud(c, brings);
+            }
+            float grainSupply = Principles.SedimentTransport.SupplyGrainFloat(slope, p.coarseSlope, rock, 1e-4f);
+            grains.Mix(grainSupply, mix);
+            // S3c: without the threshold of motion a river entering the map brings the classes its speed can carry.
+            bool threshold = p.motionThreshold && !still;
+            float mudHeld = 0f, entryCounts = 0f;
+            for (int i = 0; i < k; i++)
+                mudHeld += mix[i] * grains.Washed(i, grains.Speed[c], grains.Depth[c]);
+            if (entry > 0f)
+            {
+                // The sizes of the land upstream; of the ground here for the small streams of this tile's own country.
+                float entryGrain = grains.Upstream?[c] is { } from
+                    ? Principles.SedimentTransport.SupplyGrainFloat(from.LandSlope, p.coarseSlope, from.Rock, 1e-4f) : grainSupply;
+                if (threshold)
+                    grains.Mix(entryGrain, entryMix);
+                else
+                    grains.EntryMix(entryGrain, grains.Speed[c], entryMix);
+                grains.EntryLoad(entry, entryMud, entryMix, entryLoad);
+                entry = 0f;
+                for (int i = 0; i < k; i++)
+                {
+                    entry += entryLoad[i];
+                    entryCounts += entryLoad[i] * (1f - grains.Washed(i, grains.Speed[c], grains.Depth[c]));
+                }
             }
             float gougedHere = gouged != null ? gouged[c] : 0f;
             // The bed gives up sediment only to water with room for more: none where what it already carries here (the load that
             // arrived, what the river brought in, ground the impact cut loose) fills its capacity (P7, issue 422).
-            float clearWaterPickup = Principles.SedimentTransport.SupplyFloat(p.erosionPerPower, rock, water, slope);
+            float clearWaterPickup = Principles.SedimentTransport.PickupFloat(p.erosionPerPower, rock, capacity);
             float erosion = clearWaterPickup
-                * Principles.SedimentTransport.SparePickupShareFloat(loadHere + entry + gougedHere, capacity);
+                * Principles.SedimentTransport.SparePickupShareFloat(heldAgainst + entryCounts + gougedHere * (1f - mudHeld), capacity);
             float supply = erosion + entry + gougedHere;
             // Loose sand is limited only by transport: the flow takes up as much as it can carry (the same rule, on the total). The
             // top-up is kept apart so the threshold of motion can act on it (it is loose, but Shields is the criterion for loose grains).
             float sandTopUp = 0f;
             if (sand != null && sand[c] && !still)
             {
-                sandTopUp = Mathf.Max(0f, capacity - loadHere - supply);
+                sandTopUp = Mathf.Max(0f, capacity - heldAgainst - entryCounts - (erosion + gougedHere) * (1f - mudHeld));
                 supply += sandTopUp;
             }
-            float grainSupply = Principles.SedimentTransport.SupplyGrainFloat(slope, p.coarseSlope, rock, 1e-4f);
-            grains.Mix(grainSupply, mix);
-            // S3c: a river entering the map brings the classes its speed can carry; everything else arrives with the supply's mix.
-            bool entryByCompetence = entry > 0f;
-            if (entryByCompetence)
-                grains.EntryMix(grainSupply, grains.Speed[c], entryMix);
             // Threshold of motion: the bed, the banks and loose sand give up only the classes the bed stress here can move (excess
             // shear, 1 - tau_c / tau; Shields is the criterion for loose, non-cohesive grains, so loose sand is no exception), and a
             // graded river entering the map carries only what its stress on its own graded slope can move (its plain mix times the factor:
@@ -758,22 +881,21 @@ public static partial class Sediment
             // keeps its size when it is picked up). With the threshold off the supply is split as before, except that a beach top-up
             // is booked as sand there too. Each part is added on its own (no subtraction), so a cell with nothing gouged adds exactly
             // nothing.
-            bool threshold = p.motionThreshold && !still;
             if (threshold)
             {
                 grains.MotionFactors(GrainLoads.BedStress(grains.Depth[c], slope), motion);
                 if (entry > 0f)
-                    grains.MotionFactors(GrainLoads.BedStress(grains.Depth[c], entrySlope), entryMotion);
+                    grains.MotionFactors(GrainLoads.BedStress(grains.DepthUpstream(c, entrySlope), entrySlope), entryMotion);
                 float sum = 0f;
                 for (int i = 0; i < k; i++)
                 {
                     addedByClass[i] = gougedHere * mix[i] + erosion * mix[i] * motion[i] + sandTopUp * beachMix[i] * motion[i]
-                                      + (entry > 0f ? entry * mix[i] * entryMotion[i] : 0f);
+                                      + (entry > 0f ? entryLoad[i] * entryMotion[i] : 0f);
                     sum += addedByClass[i];
                     // Measurement only: the supply by source.
                     grains.SuppliedByBed += erosion * mix[i] * motion[i];
                     grains.SuppliedByLooseSand += sandTopUp * beachMix[i] * motion[i];
-                    grains.SuppliedByEntry += entry > 0f ? entry * mix[i] * entryMotion[i] : 0f;
+                    grains.SuppliedByEntry += entry > 0f ? entryLoad[i] * entryMotion[i] : 0f;
                 }
                 grains.SuppliedByGouging += gougedHere;
                 supply = sum;
@@ -793,8 +915,7 @@ public static partial class Sediment
                 // ground with the supply's mix, each part on its own (no subtraction, so no rounding below zero); off a beach exactly
                 // the old split.
                 float added = threshold ? addedByClass[i]
-                    : sandTopUp > 0f ? (erosion + gougedHere) * mix[i] + sandTopUp * beachMix[i] + (entryByCompetence ? entry * entryMix[i] : 0f)
-                    : entryByCompetence ? (supply - entry) * mix[i] + entry * entryMix[i] : supply * mix[i];
+                    : (erosion + gougedHere) * mix[i] + sandTopUp * beachMix[i] + (entry > 0f ? entryLoad[i] : 0f);
                 avail[i] = load[i][c] + added;
                 grains.Supplied[i] += added;
                 grains.Added[i][c] = added;

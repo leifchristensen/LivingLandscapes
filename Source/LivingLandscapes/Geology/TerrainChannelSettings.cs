@@ -224,6 +224,9 @@ public class TerrainChannelSettings
     /// <summary>Sediment budget and floodplain deposits (<see cref="Sediment"/>).</summary>
     public SedimentSettings sediment = new SedimentSettings();
 
+    /// <summary>What the land upstream of a world river is like where the world map does not say (<see cref="RiverSupply"/>).</summary>
+    public RiverSupplySettings supply = new RiverSupplySettings();
+
     /// <summary>Junctions of moving water: slow zones, bars on the tributary's side and scour holes (<see cref="Confluences"/>, #20).</summary>
     public ConfluenceSettings confluences = new ConfluenceSettings();
 
@@ -232,6 +235,9 @@ public class TerrainChannelSettings
 
     /// <summary>Impact of turned water on the ground ahead: deflect or erode (P6, <see cref="ImpactSettings"/>).</summary>
     public ImpactSettings impact = new ImpactSettings();
+
+    /// <summary>The bed of the wider rivers, made by their moving water and sand (<see cref="RiverBedFlow"/>, issue #446).</summary>
+    public RiverBedFlowSettings movingBed = new RiverBedFlowSettings();
 
     /// <summary>Undercut banks fall as their material cannot hold them up (<see cref="BankSlump"/>, issue #447).</summary>
     public BankSlumpSettings slump = new BankSlumpSettings();

@@ -6,19 +6,23 @@ namespace LivingLandscapes.Geology;
 /// <summary>Tuning of <see cref="Sediment"/>, set with the channel settings in XML. Units are relative; thickness comes out in metres.</summary>
 public class SedimentSettings
 {
-    /// <summary>A channel can carry this much sediment per unit of stream power (discharge times slope).</summary>
+    /// <summary>
+    /// k of the budget's unit (<see cref="Principles.SedimentTransport.SandCapacityFloat"/>). It sets the size of the unit, not how much a
+    /// river carries: that is the Engelund and Hansen formula's (issue 458).
+    /// </summary>
     public float capacityPerPower = 1f;
 
     /// <summary>
-    /// Sediment clear water erodes from a channel cell's bed and banks per unit of stream power, on the weakest rock (none on the
+    /// Sediment clear water erodes from a channel cell's bed and banks, as a share of what it can carry, on the weakest rock (none on the
     /// strongest). Water that arrives loaded takes less, none at its capacity (<see cref="Principles.SedimentTransport.SparePickupShareFloat"/>).
     /// </summary>
     public float erosionPerPower = 0.08f;
 
     /// <summary>
     /// Water entering the map arrives loaded from the land upstream (P7, a graded river): a river from far away neither builds
-    /// nor cuts its bed on average, so it carries its capacity on its own graded slope, capacityPerPower x q x S, with S from
-    /// <see cref="ChannelGeometry.GradedSlope"/>. This multiplies that load: above 1 the river arrives
+    /// nor cuts its bed on average, so it carries its capacity at the depth and speed it has on the slope it comes down: a world river's fall
+    /// through the upstream tile (<see cref="RiverSupply.Slope"/>, owner 2026-12-31), or its own graded slope
+    /// (<see cref="ChannelGeometry.GradedSlope"/>) where the world map gives none. This multiplies that load: above 1 the river arrives
     /// overloaded (it aggrades), below 1 hungry.
     /// </summary>
     public float entryGrade = 1f;
@@ -62,12 +66,17 @@ public class SedimentSettings
     public float accumulationYears = 11700f;
 
     /// <summary>
-    /// Bagnold's transport efficiency e (immersed weight rate over stream power) for the load the budget carries: about 0.01 for
-    /// the suspended load of sand-bed rivers, e_s (1 - e_b) = 0.015 x 0.85 in Bagnold (1966, USGS Professional Paper 422-I).
+    /// e of the budget's unit, Bagnold's transport efficiency (immersed weight rate over stream power): one unit is the volume his law
+    /// gives. Like <see cref="capacityPerPower"/> it cancels in the metres laid (issue 458). About 0.01 for the suspended load of sand-bed rivers, e_s (1 - e_b) = 0.015 x 0.85 in Bagnold (1966, USGS Professional Paper 422-I).
     /// </summary>
     public float transportEfficiency = 0.01f;
 
     /// <summary>
+    /// Set to 4.4e-6 (about 19 days of sustained transport in the Holocene) with the Engelund and Hansen capacity, on 2026-12-31 (issue
+    /// 458): 90th percentile of covered ground on the two flat maps with a large river 0.92 m (nt07) and 1.36 m (nt11), run ci1. 6.2e-6 was
+    /// tried: 0.94 and 1.48 m, since the room under the flood level limits the thickness there, not this number. What follows is the history of the
+    /// value 1.377e-4 used with the stream-power capacity before it.
+    ///
     /// Calibration constant (the one tuning value of the real units). Plainly: an empirical scale factor for the model budget, not a
     /// measured intermittency. It stands for everything the conversion leaves out: the budget's capacity k q S is a stream-power
     /// index, not a flux, so Bagnold's suspended-load factor u / w_s (10 to 1000 for sand and fines) is dropped, and the model's
@@ -81,7 +90,14 @@ public class SedimentSettings
     /// 14 review (battery st14-exp3, kappa 15.85 m per budget unit): 90th percentile of covered ground d1 2.61 m, r1 1.58 m,
     /// f1 1.71 m, h1 1.03 m (median 1.65 m).
     /// </summary>
-    public float activeShare = 1.377e-4f;
+    public float activeShare = 4.4e-6f;
+
+    /// <summary>
+    /// Grains finer than this (mm) are silt and clay: wash load, whose amount is set by what the land supplies and not by what the flow can
+    /// carry. The part the flow holds up (<see cref="GrainLoads.Washed"/>) takes no room from the sand and settles only where the water slows
+    /// (issue 458, owner 2026-12-31). 0.0625 mm is the boundary between silt and sand; read in search summaries, not in a paper.
+    /// </summary>
+    public float washLoadFinerThan = 0.0625f;
 
     /// <summary>
     /// The model's discharge units per m^3/s (M). The model's water is tied to real flow by the width relation alone: a channel
@@ -245,7 +261,7 @@ public class GrainClass
 
 /// <summary>
 /// The sediment budget of the channel network (Docs/SEDIMENT-PLAN.md, issues #16 and #36). Every channel cell carries a load
-/// downstream and has a capacity, its stream power (discharge x slope); where the load exceeds the capacity the excess
+/// downstream and has a capacity, the sand its water can carry at its own depth and speed (Engelund and Hansen, issue 458); where the load exceeds the capacity the excess
 /// settles, coarsest first. Capacity is zero at base level (sea, lakes), so a river drops everything there (a delta); it falls
 /// where the slope eases (fans, bars) and rises on steep reaches (erosion, coarse supply). Each deposit spreads over the ground
 /// near its water (floodplain), coarse by the channel, fine farther out. The result is two fields: alluvium thickness and its
@@ -274,8 +290,8 @@ public static partial class Sediment
     /// width (<see cref="ChannelGeometry.RealWater"/>, issue 388): capacity, supply and the load a river brings in are worked out
     /// from that, so a river drawn narrower than it is carries a real river's sediment through each cell of its width. Without
     /// one every channel is taken at its real size. <paramref name="gradedSlope"/> gives the slope the river of a relative discharge
-    /// runs at in balance (<see cref="ChannelGeometry.GradedSlope"/>): the load water enters the map with is worked out on it, so it is
-    /// required where <paramref name="inflow"/> brings any in over land.
+    /// runs at in balance (<see cref="ChannelGeometry.GradedSlope"/>): the load water enters the map with is worked out on it where the
+    /// upstream tile gives no fall (<see cref="GrainLoads.EntrySlope"/>), so it is required where <paramref name="inflow"/> brings any in over land.
     /// </summary>
     public static void Deposits(List<int> cells, int[] receiver, float[] discharge, float dischargeScale, float[] filled,
         float[] inflow, float[] rockStrength, bool[] baseLevel, int sizeX, SedimentSettings p,
@@ -297,13 +313,12 @@ public static partial class Sediment
     private static float LayBed(int c, float amount, FloodPlains plains, int[] receiver, Vector2[] flow, float[] filled, int sizeX, SpreadBed bed,
         float classGrain, float level, System.Func<int, bool> stillWater)
     {
-        Vector2 downstream = Downstream(c, flow, receiver, sizeX);
         bool OfBed(int i) =>
             i == c
             // Ground that still stands above the water inside the river's width is no bed yet: the river has to cut it first.
             || filled[i] <= filled[c]
             // Where the river begins, ground behind the cell gets nothing (sediment moves with the water, L18).
-            && !(plains.Begins(c) && downstream.x * (i % sizeX - c % sizeX) + downstream.y * (i / sizeX - c / sizeX) < 0f)
+            && !plains.Behind(i, c)
             // Still water is no part of the river's bed: the share that falls on it goes on to still water's own law (the jet, P27 and P29).
             && (stillWater == null || !stillWater(i));
         int wide = 0;
@@ -329,7 +344,7 @@ public static partial class Sediment
     private static float FloodLean(int i, int c, FloodPlains plains, Vector2[] flow, int[] receiver, ConfluenceZones zones, int sizeX, SedimentSettings p)
     {
         var way = new Vector2(i % sizeX - c % sizeX, i / sizeX - c / sizeX);
-        if (plains.Begins(c) && Vector2.Dot(Downstream(c, flow, receiver, sizeX), way) < 0f)
+        if (plains.Behind(i, c))
             return 0f;
         return Mathf.Max(0.1f, 1f + p.bendBias * Vector2.Dot(InnerSide(c, flow, receiver, zones), way) / way.magnitude);
     }

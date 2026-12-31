@@ -8,7 +8,8 @@ namespace LivingLandscapes.Geology;
 /// The bed of every running channel (issue #447): flat at the river's mean depth, rising to the bank as loose grains stand, leaning
 /// deep to the outside of bends (<see cref="Principles.RiverBedShape.BendDepthRatio"/>) as far as the bend is long enough for its
 /// width. The lean moves depth about inside the section; it adds and takes none. Laws in the real river's metres, laid over the
-/// drawn width. Sandbars are not drawn: they are to come from the flow scouring and settling the sand, not from a pattern.
+/// drawn width. No sandbars are drawn. A river
+/// wide enough gets the bed its moving water and sand leave instead (<see cref="RiverBedFlow"/>, issue #446); this section stays under narrower ones.
 /// </summary>
 public class RiverBedForm
 {
@@ -94,6 +95,63 @@ public class RiverBedForm
 
     /// <summary>Half the river's width over the radius of the bend its bed has taken up at a cell; positive turns left. For checks.</summary>
     public float BendAt(int c) => bend[c];
+
+    /// <summary>
+    /// A river is followed by its water: where it divides and the arm that leaves it takes most of the water, that arm is the river, and what goes on
+    /// along the old line is the side arm. (Where two rivers join, <paramref name="main"/> follows the most water already.)
+    /// </summary>
+    /// <param name="branchFrom">For the first cell of an arm: the cell it leaves (-1: no such cell).</param>
+    /// <param name="branchShare">Share of a cell's water that leaves by the arm.</param>
+    /// <param name="flow">Water in each cell (m^3 / s).</param>
+    /// <param name="stem">The cell the river comes from, per cell; <paramref name="on"/>: the cell it goes on to.</param>
+    internal static void FollowTheWater(List<int> cells, int[] main, int[] receiver, int[] branchFrom, float[] branchShare, float[] flow, out int[] stem, out int[] on)
+    {
+        stem = (int[])main.Clone();
+        on = (int[])receiver.Clone();
+        if (branchFrom == null || branchShare == null)
+            return;
+        foreach (int c in cells)
+        {
+            int from = branchFrom[c];
+            if (from < 0 || branchShare[from] <= 0.5f || (main[c] >= 0 && flow[main[c]] >= branchShare[from] * flow[from]))
+                continue;
+            int old = receiver[from];
+            if (old >= 0 && stem[old] == from)
+                stem[old] = -1;
+            stem[c] = from;
+            on[from] = c;
+        }
+    }
+
+    /// <summary>
+    /// The last cell down the channel that lies as near to cell <paramref name="i"/> as its own channel cell <paramref name="c"/> does: beside a fall
+    /// the water has run down already. The owner is chosen by distance over the channel's width, so a wider section above a fall would else hold
+    /// its water up beside the lower. A channel's own cells keep their own level, also where they carry too little water to run (a branch's
+    /// last cell, handed over to the river just above a fall). Not past a cell whose water leaves the cut bed clear of it: that is
+    /// the fall itself.
+    /// </summary>
+    /// <param name="cut">The bed of cell <paramref name="i"/> as the water of <paramref name="c"/> cuts it.</param>
+    internal static int LowestAsNear(int c, int i, float cut, int[] receiver, bool[] moving, int[] planOf, float[] filled, float[] depth, int sizeX)
+    {
+        if (planOf[i] >= 0)
+            return c;
+        int near = Apart(c, i, sizeX);
+        for (int next = receiver[c]; next >= 0 && moving[next] && planOf[next] == planOf[c] && Apart(next, i, sizeX) <= near; next = receiver[c])
+        {
+            if (cut > filled[next] + depth[next])
+                break;
+            c = next;
+            near = Apart(c, i, sizeX);
+        }
+        return c;
+    }
+
+    /// <summary>The distance between two cells, squared (cells).</summary>
+    internal static int Apart(int a, int b, int sizeX)
+    {
+        int dx = a % sizeX - b % sizeX, dz = a / sizeX - b / sizeX;
+        return dx * dx + dz * dz;
+    }
 
     /// <summary>The river each channel cell belongs to, named by its first cell: a cell carries on the river of the main cell flowing into it, so
     /// a side stream ends where it joins and both arms of a divided river stay one river.</summary>

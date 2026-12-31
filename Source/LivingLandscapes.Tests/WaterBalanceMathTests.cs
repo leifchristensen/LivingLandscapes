@@ -252,4 +252,14 @@ public class WaterBalanceMathTests
         wet.Sort();
         Assert.Equal(new[] { 0, 1, 3 }, wet);
     }
+
+    /// <summary>A film of 4 cm that reaches the deep part only through 2 mm of water, which the map does not draw, is no lake; joined by 2 cm it is.</summary>
+    [Theory]
+    [InlineData(0.998f, 1)]
+    [InlineData(0.98f, 5)]
+    public void FilmJoinedByWaterTooThinToDrawIsNotALake(float between, int cells)
+    {
+        float[] ground = { 0.5f, between, 0.96f, 0.96f, 0.96f };
+        Assert.Equal(cells, WaterBalanceMath.StillWaterBodies(new[] { 0, 1, 2, 3, 4 }, ground, 1f, _ => false, floor => 1f - floor >= 0.25f, 5, WaterDefinition.MinDepth).Count);
+    }
 }

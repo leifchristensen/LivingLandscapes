@@ -45,6 +45,9 @@ public class WorldContext
 
         /// <summary>Vanilla's world flow through the tile the river comes from (<see cref="WorldFlow"/>): the water it brings.</summary>
         public float Flow;
+
+        /// <summary>What that tile passes on with the water; null where only the river's course was asked for.</summary>
+        public RiverSupply Supply;
     }
 
     /// <summary>World rivers entering the map, the main one first. Empty at a headwater, where the river rises on the map.</summary>
@@ -192,6 +195,7 @@ public class WorldContext
                     From = Heading(Find.WorldGrid.GetHeadingFromTo(here, link.neighbor)),
                     Width = link.river.widthOnMap,
                     Flow = WorldFlow.At(link.neighbor),
+                    Supply = p == null ? null : SupplyFrom(here, link.neighbor, p),
                 });
             }
             context.RiverFlow = context.RiverInflows.Count > 0
@@ -228,6 +232,53 @@ public class WorldContext
             Rand.PopState();
         }
         return context;
+    }
+
+    /// <summary>What the tile <paramref name="from"/> passes on to <paramref name="here"/> with its river (owner 2026-12-31), read from the world map.</summary>
+    private static RiverSupply SupplyFrom(PlanetTile here, PlanetTile from, GeologyGenerationExtension p)
+    {
+        // The river's fall through the tile: from the tile its largest branch comes from, or from the tile itself where it rises there.
+        PlanetTile above = from;
+        int steps = 1;
+        float largest = 0f;
+        if (Find.WorldGrid[from] is SurfaceTile tile && !tile.Rivers.NullOrEmpty())
+        {
+            foreach (SurfaceTile.RiverLink link in tile.Rivers)
+            {
+                if (link.neighbor == here || Find.WorldGrid[link.neighbor].WaterCovered || ((SurfaceTile)Find.WorldGrid[link.neighbor]).riverDist <= tile.riverDist)
+                    continue;
+                float flow = WorldFlow.At(link.neighbor);
+                if (flow <= largest)
+                    continue;
+                (above, steps, largest) = (link.neighbor, 2, flow);
+            }
+        }
+        float leastFall = WorldAltitude.Active ? WorldAltitudeDef.Current.riverFall * steps : 0f;
+        Hilliness hills = HillinessFor(Find.WorldGrid[from]);
+        var supply = new RiverSupply
+        {
+            Slope = RiverSupply.SlopeOf(WorldAltitude.At(above) - Mathf.Max(WorldAltitude.At(here), 0f), leastFall, steps * p.tileSpacingMetres),
+            LandSlope = (float)ValleyWidth.Gradient(p.ReliefFor(hills), p.LandformWavelengthFor(hills)),
+            Rock = Find.World.NaturalRockTypesIn(from).Average(r => RockProperties.Of(r).strength),
+        };
+        // The land that drains to it.
+        int[] downstream = WorldFlow.Downstream(from.Layer);
+        List<int> catchment = downstream == null ? new List<int> { from.tileId } : RiverSupply.Catchment(downstream, from.tileId, here.tileId);
+        (float tileArea, float flowUnit) = WorldFlow.TileAreas(from.Layer, p.tileSpacingMetres);
+        float highest = 0f, warmth = 0f;
+        foreach (int i in catchment)
+        {
+            var land = new PlanetTile(i, from.Layer);
+            // A tile's height is its mean: its hills stand half their relief above that and its valleys as far below.
+            highest = Mathf.Max(highest, WorldAltitude.At(land) + 0.5f * p.ReliefFor(HillinessFor(Find.WorldGrid[land])));
+            warmth += WorldAltitude.TemperatureAt(land, Find.WorldGrid[land]);
+        }
+        supply.Area = catchment.Count * tileArea;
+        supply.Relief = Mathf.Max(0f, highest - Mathf.Max(WorldAltitude.At(from), 0f) + 0.5f * p.ReliefFor(hills)) / 1000f;
+        supply.Temperature = warmth / catchment.Count;
+        supply.Water = WorldFlow.At(from) * flowUnit * 1e-6f; // millimetres a year over square kilometres
+        supply.SetMud(p.terrainChannels.supply);
+        return supply;
     }
 
     /// <summary>

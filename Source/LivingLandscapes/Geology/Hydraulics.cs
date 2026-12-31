@@ -200,10 +200,11 @@ public static class Hydraulics
     /// speeds up gradually where it gets steeper, so wide deep rivers keep their speed further. A cell no water arrives at starts
     /// at its uniform speed. Every donor counts: a cell hands its water (<paramref name="discharge"/>) and speed on to its
     /// receiver and, at a split, the <paramref name="secondaryShare"/> of it to its <paramref name="secondary"/> way. Cells are
-    /// ordered highest first.
+    /// ordered highest first. Where <paramref name="flow"/> knows a cell's own water (rivers), its speed is that water over its depth
+    /// (<see cref="RiverFlow.SpeedAt"/>, issue 275); the balance above is for cells without one (seeps) and for callers that give none.
     /// </summary>
     public static float[] Speeds(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float[] filled,
-        float[] depth, int sizeX, float manningN)
+        float[] depth, int sizeX, float manningN, RiverFlow flow = null)
     {
         var speeds = new float[filled.Length];
         var sumQ = new float[filled.Length];
@@ -227,6 +228,8 @@ public static class Hydraulics
                 float d = Mathf.Max(depth[c], 0.01f);
                 speed = (float)Principles.FlowMomentum.SpeedAfterStep(incoming, uniform, d, Principles.FlowResistance.DragCoefficient(d, manningN), step);
             }
+            if (flow != null && flow.PerWidth[c] > 0f)
+                speed = flow.SpeedAt(c, depth[c]);
             speeds[c] = speed;
             float share = secondary != null && secondaryShare != null && secondary[c] >= 0 ? secondaryShare[c] : 0f;
             if (receiver[c] >= 0)

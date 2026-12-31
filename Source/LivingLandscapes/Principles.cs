@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 
 namespace LivingLandscapes.Principles;
 
@@ -311,6 +312,23 @@ internal static class FlowResistance
         return Math.Pow(depth, 2.0 / 3.0) * Math.Sqrt(Math.Max(slope, minSlope)) / manningN;
     }
 
+    /// <summary>
+    /// The depth (m) at which a wide channel carries its flow down this slope: Manning's equation read from flow to depth,
+    /// d = (n q / sqrt(S))^(3/5), and no shallower than the critical depth (q^2 / g)^(1/3), where the water runs at
+    /// <see cref="CriticalSpeed"/>. Its speed is then q / d, so width x depth x speed is the flow.
+    /// </summary>
+    /// <param name="unitFlow">q: the flow per metre of width (m^2 / s).</param>
+    /// <param name="slope">S: the fall of the water's surface (m / m).</param>
+    /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
+    /// <returns>Depth in m; 0 without flow; infinite where the surface does not fall (what holds the water there sets its depth).</returns>
+    public static float DepthForFlowFloat(float unitFlow, float slope, float manningN)
+    {
+        if (unitFlow <= 0f) return 0f;
+        if (slope <= 0f) return float.PositiveInfinity;
+        double normal = Math.Pow(manningN * unitFlow / Math.Sqrt(slope), 0.6);
+        return (float)Math.Max(normal, Math.Pow(unitFlow * unitFlow / PhysicalConstants.Gravity, 1.0 / 3.0));
+    }
+
     /// <summary>Bed drag coefficient that matches Manning's equation: Cf = g n^2 / d^(1/3).</summary>
     public static double DragCoefficient(double depth, double manningN) =>
         PhysicalConstants.Gravity * manningN * manningN / Math.Pow(depth, 1.0 / 3.0);
@@ -427,6 +445,13 @@ internal static class FlowResistance
     /// <param name="manningN">Roughness n (use 1 when only ratios between ways matter).</param>
     public static double Conveyance(double depth, double slope, double manningN) =>
         depth <= 0 ? 0 : Math.Pow(depth, 5.0 / 3.0) * Math.Sqrt(Math.Max(slope, 0)) / manningN;
+
+    /// <summary>Single-precision <see cref="Conveyance"/> for the terrain core (issue #262).</summary>
+    /// <param name="depth">Flow depth d (m).</param>
+    /// <param name="slope">Energy slope S (m / m) along the way.</param>
+    /// <param name="manningN">Roughness n (use 1 when only ratios between ways matter).</param>
+    public static float ConveyanceFloat(float depth, float slope, float manningN) =>
+        depth <= 0f ? 0f : depth * MathF.Cbrt(depth * depth) * MathF.Sqrt(Math.Max(slope, 0f)) / manningN;
 
     /// <summary>
     /// Share of a flow taken by way 1 when it splits in two, proportional to conveyance ^ exponent. An exponent above 1 sends
@@ -982,8 +1007,8 @@ internal static class ConfluenceHydraulics
     }
 
     /// <summary>
-    /// Reduced transport capacity in the slow separation zone: the capacity follows the speed squared, so a zone at a fraction
-    /// of the mean speed has a fraction-squared capacity and drops its load.
+    /// Bed stress in the slow separation zone as a share of the reach's: stress follows the speed squared. The sand each side of a
+    /// junction can carry follows a higher power of the speed (<see cref="MovingBed.SandAtSpeedRatio"/>, issue 458).
     /// </summary>
     /// <param name="speedFraction">Speed in the zone as a share of the mean reach speed (about 0.2).</param>
     public static double SlowZoneCapacity(double speedFraction) => speedFraction * speedFraction;
@@ -1252,6 +1277,127 @@ internal static class RiverBedShape
     /// <summary>Float twin of <see cref="BankDepthRatio"/> for the terrain core (issue #262).</summary>
     public static float BankDepthRatioFloat(float fromBank, float depth, float friction) =>
         depth <= 0f || fromBank <= 0f ? 0f : MathF.Sin(Math.Min(MathF.PI / 2f, friction * fromBank / depth));
+}
+
+/// <summary>
+/// Flow over a bed of loose sand, and the sand it moves (issue #446): the laws a river bed is worked out from cell by cell
+/// (<c>Geology.RiverBedFlow</c>). Sandbars, deep outer banks and braided channels are what these laws leave, none is drawn. Written for several
+/// cells at a time (<see cref="System.Numerics.Vector{T}"/>, single precision), with plain twins for tests and single values.
+/// The laws and how far each source was checked: Engelund and Hansen 1967, Elder 1959 and Fischer 1979 from memory; Talmon et al. 1995 and the spiral flow as in
+/// <see cref="RiverBedShape"/>; the length over which the spiral flow builds up from memory, its source not found.
+/// </summary>
+internal static class MovingBed
+{
+    private const float Karman = 0.4f;
+    private const float Gravity = (float)PhysicalConstants.Gravity;
+    /// <summary>Weight of a grain under water over the weight of the water: R = rho_s / rho - 1.</summary>
+    private const float Submerged = (float)((PhysicalConstants.SedimentDensity - PhysicalConstants.WaterDensity) / PhysicalConstants.WaterDensity);
+
+    /// <summary>Drag of the bed: <see cref="FlowResistance.DragCoefficient"/>, several depths at a time (stress = rho c_f U^2).</summary>
+    /// <param name="depth">Water depth h (m), above 0.</param>
+    /// <param name="manningN">Manning's roughness n of the sand itself.</param>
+    public static Vector<float> Friction(Vector<float> depth, float manningN) =>
+        new Vector<float>(Gravity * manningN * manningN) * Vector.Exp(Vector.Log(depth) * new Vector<float>(-1f / 3f));
+
+    /// <summary>
+    /// Sand a flow carries per metre of width, with the gaps between the grains (m^2 / s): 0.05 U^5 c_f^1.5 / (g^2 R^2 D) / (1 - porosity)
+    /// (Engelund and Hansen 1967, bed and suspended sand together, for sand rivers).
+    /// </summary>
+    /// <param name="speed">Speed U (m / s).</param>
+    /// <param name="friction">c_f from <see cref="Friction"/>.</param>
+    /// <param name="grainDiameter">Grain size D (m).</param>
+    /// <param name="porosity">Share of the bed that is gaps.</param>
+    public static Vector<float> SandCarried(Vector<float> speed, Vector<float> friction, float grainDiameter, float porosity)
+    {
+        var square = speed * speed;
+        return new Vector<float>(SandCoefficient(grainDiameter, porosity)) * square * square * speed * friction * Vector.SquareRoot(friction);
+    }
+
+    /// <summary>One value of <see cref="SandCarried(Vector{float}, Vector{float}, float, float)"/>.</summary>
+    public static float SandCarried(float speed, float friction, float grainDiameter, float porosity) =>
+        SandCoefficient(grainDiameter, porosity) * speed * speed * speed * speed * speed * friction * MathF.Sqrt(friction);
+
+    /// <summary>Sand as a share of the water that carries it, by volume: <see cref="SandCarried(float, float, float, float)"/> without gaps over the water per metre of width, U h.</summary>
+    /// <param name="speed">Speed U (m / s).</param>
+    /// <param name="depth">Water depth h (m).</param>
+    /// <param name="friction">c_f from <see cref="FlowResistance.DragCoefficient"/>.</param>
+    /// <param name="grainDiameter">Grain size D (m).</param>
+    /// <returns>m^3 of grains per m^3 of water; 0 in still water.</returns>
+    public static float SandShareOfWater(float speed, float depth, float friction, float grainDiameter) =>
+        speed <= 0f || depth <= 0f ? 0f : SandCarried(speed, friction, grainDiameter, 0f) / (speed * depth);
+
+    /// <summary>
+    /// Sand carried per metre of width by water at another speed and the same depth, as a share of what it carries now: the speed ratio to the
+    /// fifth power (<see cref="SandCarried(float, float, float, float)"/>, whose drag depends on the depth alone).
+    /// </summary>
+    /// <param name="speedRatio">The other speed over this one.</param>
+    public static float SandAtSpeedRatio(float speedRatio)
+    {
+        float r = Math.Max(0f, speedRatio), square = r * r;
+        return square * square * r;
+    }
+
+    private static float SandCoefficient(float grainDiameter, float porosity) =>
+        0.05f / (Gravity * Gravity * Submerged * Submerged * grainDiameter * (1f - porosity));
+
+    /// <summary>
+    /// How steep a sideways slope the moving bed holds: <see cref="RiverBedShape.SideSlopeFactor"/> with the Shields stress of this
+    /// flow, theta = c_f U^2 / (g R D). Sand moved q goes down a side slope at q x slope / f.
+    /// </summary>
+    public static Vector<float> SideSlopeFactor(Vector<float> speed, Vector<float> depth, Vector<float> friction, float grainDiameter) =>
+        new Vector<float>(9f * MathF.Pow(grainDiameter, 0.3f) / MathF.Sqrt(Gravity * Submerged * grainDiameter))
+            * Vector.Exp(Vector.Log(depth) * new Vector<float>(-0.3f)) * Vector.SquareRoot(friction) * speed;
+
+    /// <summary>
+    /// How far the sand's path turns inward from the water's under a settled spiral flow: A h k, A = (2 / kappa^2)(1 - sqrt(c_f) / kappa)
+    /// (<see cref="RiverBedShape.SpiralFlowFactor"/>), k the curvature of the water's own path, whatever turned it. For gentle
+    /// curves; <see cref="SharpBendShare"/> gives the share of it left in sharp ones.
+    /// </summary>
+    /// <param name="curvature">k (1 / m), positive turning left, from <see cref="PathCurvature"/>.</param>
+    public static Vector<float> SpiralTurn(Vector<float> depth, Vector<float> friction, Vector<float> curvature)
+    {
+        var strength = Vector.Max(Vector<float>.Zero,
+            new Vector<float>(2f / (Karman * Karman)) * (Vector<float>.One - Vector.SquareRoot(friction) * new Vector<float>(1f / Karman)));
+        return strength * depth * curvature;
+    }
+
+    /// <summary>
+    /// Share of the gentle-curve turn (<see cref="SpiralTurn"/>) that is left in a sharp bend, where the spiral flow flattens the speed profile
+    /// that drives it: f(B), B = c_f^-0.275 (h k)^0.5 (a_s + 1)^0.25 (Blanckaert and de Vriend 2010, eq. 16 and 18; read), a_s the change of
+    /// speed across the bend over U k, so that k (a_s + 1) is the water's turning about itself over its speed, w / U. The paper gives f as a drawn
+    /// curve (figure 2b, curve 2, B 0 to 2.5); f = (1 + 2.27 B^4)^-0.54 is fitted to 23 points read from it, within 0.003. Where w turns against
+    /// the bend the paper gives nothing: f = 1 there.
+    /// </summary>
+    /// <param name="curvature">k (1 / m), positive turning left.</param>
+    /// <param name="turning">w / U (1 / m), positive turning left.</param>
+    public static Vector<float> SharpBendShare(Vector<float> depth, Vector<float> friction, Vector<float> curvature, Vector<float> turning)
+    {
+        var bend = Vector.Exp(Vector.Log(friction) * new Vector<float>(-1.1f)) * depth * depth * Vector.Max(Vector<float>.Zero, curvature * turning);
+        return Vector.Exp(Vector.Log(Vector<float>.One + new Vector<float>(2.27f) * bend) * new Vector<float>(-0.54f));
+    }
+
+    /// <summary>
+    /// Curvature of the water's path from its speed (u, v) and how that changes in x and y: (u^2 v_x - v^2 u_y + u v (v_y - u_x)) / U^3.
+    /// </summary>
+    public static Vector<float> PathCurvature(Vector<float> u, Vector<float> v, Vector<float> speed, Vector<float> ux, Vector<float> uy, Vector<float> vx, Vector<float> vy) =>
+        (u * u * vx - v * v * uy + u * v * (vy - ux)) / (speed * speed * speed);
+
+    /// <summary>
+    /// How fast the spiral flow takes up its settled strength along the water's path (1 / m): 2 kappa^2 a / ((1 + 2 a) h), a = sqrt(c_f) / kappa.
+    /// From memory (river models use this form); its source was looked for and not found (issue #446).
+    /// </summary>
+    public static Vector<float> SpiralGrowth(Vector<float> depth, Vector<float> friction)
+    {
+        var a = Vector.SquareRoot(friction) * new Vector<float>(1f / Karman);
+        return new Vector<float>(2f * Karman * Karman) * a / ((Vector<float>.One + new Vector<float>(2f) * a) * depth);
+    }
+
+    /// <summary>
+    /// Sideways mixing of the flow by its own turbulence (m^2 / s): e h u*, u* = sqrt(c_f) U (Elder 1959; Fischer et al. 1979 give
+    /// about 0.15 for e across a straight channel).
+    /// </summary>
+    public static Vector<float> Mixing(Vector<float> depth, Vector<float> speed, Vector<float> friction, float coefficient) =>
+        new Vector<float>(coefficient) * depth * speed * Vector.SquareRoot(friction);
 }
 
 /// <summary>
@@ -1854,15 +2000,6 @@ internal static class SoilProduction
 internal static class SedimentTransport
 {
     /// <summary>
-    /// Transport capacity as unit stream power, C = k Q S (the code's stand-in, R23).
-    /// </summary>
-    /// <param name="capacityPerPower">k: sediment carried per unit of stream power (calibration).</param>
-    /// <param name="discharge">Q: discharge.</param>
-    /// <param name="slope">S: reach slope (m / m).</param>
-    public static double StreamPowerCapacity(double capacityPerPower, double discharge, double slope) =>
-        capacityPerPower * discharge * Math.Max(slope, 0);
-
-    /// <summary>
     /// Transport capacity from shear, C = k q u^2 (Engelund and Hansen like), the form the catalogue (P7) asks for.
     /// </summary>
     /// <param name="capacityCoefficient">k: calibration.</param>
@@ -1872,26 +2009,48 @@ internal static class SedimentTransport
         capacityCoefficient * discharge * speed * speed;
 
     /// <summary>
-    /// Sediment picked up from the bed and banks: erosionPerPower x (1 - rockStrength) x Q S. Hard rock supplies less.
+    /// What a river can carry in the sediment budget's units: its water times the share of it that can be sand
+    /// (<see cref="MovingBed.SandShareOfWater"/>), over the volume one unit stands for, e / (R k) per unit of discharge
+    /// (<see cref="SedimentBudget.MetresPerBudgetUnit"/>). e and k only define the unit: they cancel in the metres laid. Issue 458, owner
+    /// 2026-12-31: one sand formula in the river's bed and in the sediment budget, in place of unit stream power, C = k Q S.
     /// </summary>
-    /// <param name="erosionPerPower">Calibration: sediment supplied per unit of stream power.</param>
-    /// <param name="rockStrength">Rock strength 0..1.</param>
-    /// <param name="discharge">Q.</param>
-    /// <param name="slope">S.</param>
-    public static double Supply(double erosionPerPower, double rockStrength, double discharge, double slope) =>
-        erosionPerPower * (1 - rockStrength) * discharge * Math.Max(slope, 0);
+    /// <param name="discharge">Q: discharge (model units).</param>
+    /// <param name="sandShare">Sand per volume of water.</param>
+    /// <param name="capacityPerPower">k of the unit.</param>
+    /// <param name="efficiency">e of the unit.</param>
+    public static float SandCapacityFloat(float discharge, float sandShare, float capacityPerPower, float efficiency) =>
+        discharge * sandShare * (float)(PhysicalConstants.SedimentDensity / PhysicalConstants.WaterDensity - 1) * capacityPerPower / efficiency;
 
     /// <summary>
-    /// Float twin of <see cref="Supply"/> for the terrain core: the product taken left to right in float, each step rounded as the
-    /// sediment budget always did. The double law rounds once at the end and differs in the last digit for about a third of
-    /// inputs, which would change the load every river carries (#262).
+    /// The suspended sediment a river carries out of its whole catchment, as a mean over many years: Qs = w B Q^0.31 A^0.5 R T, with w = 0.02
+    /// for kg / s (the BQART relation, Syvitski and Milliman 2007, Journal of Geology 115, 1-19, fitted to several hundred rivers). Below 2 C
+    /// the temperature counts as 2 C. UNCHECKED against the paper: the form, w and B were read on the CSDMS HydroTrend help page. That page
+    /// gives Q in m3 / s; Q in km3 a year is used here, because only that gives the Mississippi about 400 million tonnes a year (its
+    /// load before the dams, from memory; m3 / s gives about 1,200). Issue 458, owner 2026-12-31.
     /// </summary>
-    /// <param name="erosionPerPower">Calibration: sediment supplied per unit of stream power (0.08 in the shipped settings).</param>
+    /// <param name="water">Q: water leaving the catchment (km3 a year).</param>
+    /// <param name="area">A: the catchment's area (km2).</param>
+    /// <param name="relief">R: its highest ground above its outlet (km).</param>
+    /// <param name="temperature">T: its mean temperature (C).</param>
+    /// <param name="landFactor">B: rock, lakes and people (0.5 on granite to 3 on loess, before people).</param>
+    /// <returns>kg / s.</returns>
+    public static double CatchmentSedimentLoad(double water, double area, double relief, double temperature, double landFactor) =>
+        0.02 * landFactor * Math.Pow(Math.Max(water, 0), 0.31) * Math.Sqrt(Math.Max(area, 0)) * Math.Max(relief, 0) * Math.Max(temperature, 2);
+
+    /// <summary>The sediment in a river's water, by volume: its load over the density of the grains, over its water.</summary>
+    /// <param name="load">kg / s.</param>
+    /// <param name="water">km3 a year.</param>
+    public static double ShareOfWater(double load, double water) =>
+        water <= 0 ? 0 : load / PhysicalConstants.SedimentDensity / (water * 1e9 / (365.25 * 86400));
+
+    /// <summary>
+    /// What clear water picks up from its bed and banks: a share of what it can carry, less from harder rock, none from the hardest.
+    /// </summary>
+    /// <param name="shareOfCapacity">Calibration: the share picked up per cell on the weakest rock.</param>
     /// <param name="rockStrength">Rock strength 0..1.</param>
-    /// <param name="discharge">Q.</param>
-    /// <param name="slope">S (the game's reach slope is never negative, so the floor at 0 never applies there).</param>
-    public static float SupplyFloat(float erosionPerPower, float rockStrength, float discharge, float slope) =>
-        erosionPerPower * (1f - rockStrength) * discharge * Math.Max(slope, 0f);
+    /// <param name="capacity">C: transport capacity (model units).</param>
+    public static float PickupFloat(float shareOfCapacity, float rockStrength, float capacity) =>
+        shareOfCapacity * (1f - rockStrength) * capacity;
 
     /// <summary>
     /// Share of the clear-water pickup a flow that already carries sediment still takes from its bed: 1 - L / C (Foster and Meyer
@@ -1924,19 +2083,6 @@ internal static class SedimentTransport
     /// <returns>Lifted of this size (model units).</returns>
     public static float BedExchangeFloat(float wanted, float wantedAll, float settling) =>
         wantedAll <= 0f || settling <= 0f ? 0f : wanted * Math.Min(1f, settling / wantedAll);
-
-    /// <summary>
-    /// Load a graded river carries into a reach when entering, so it neither aggrades nor incises: its capacity on its own graded
-    /// slope (a Lane and Mackin graded river: the slope is adjusted to carry just the load supplied from upstream). The slope is
-    /// the river's own (<see cref="FlowResistance.GradedSlopeForWidth(double, double, double, double)"/>), not that of the map it
-    /// enters: the land upstream loaded the water before it met this ground (owner 2026-12-28, issue 422).
-    /// </summary>
-    /// <param name="capacityPerPower">k.</param>
-    /// <param name="discharge">Q at the entry.</param>
-    /// <param name="gradedSlope">The river's own graded slope (m / m).</param>
-    /// <param name="entryGrade">Share of the graded load supplied (1 for fully graded).</param>
-    public static double GradedEntryLoad(double capacityPerPower, double discharge, double gradedSlope, double entryGrade) =>
-        entryGrade * capacityPerPower * discharge * Math.Max(gradedSlope, 0);
 
     /// <summary>
     /// Fall velocity of a grain in still water (Ferguson and Church 2004, doi 10.1306/051204740933):
