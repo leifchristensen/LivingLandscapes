@@ -173,9 +173,10 @@ public sealed class WorldRiverBand
     /// <param name="landHeight">Height (m) the land is expected to stand at a model position, regions included.</param>
     /// <param name="depth">Water depth (m) of a channel of a width (map cells).</param>
     /// <param name="ageInWidths">The age of a river of a width (map cells), in the times it could have moved by its own width.</param>
+    /// <param name="flow">The flow of the real river drawn at a width (map cells).</param>
     public void Grow(ModelGrid grid, bool holdMeeting, MeanderSettings meander, System.Func<Vector2, float> rockWear,
         System.Func<Vector2, float> landHeight, System.Func<float, float> depth,
-        System.Func<float, float> ageInWidths)
+        System.Func<float, float> ageInWidths, System.Func<float, float> flow)
     {
         if (BentExitLeg == null)
             return;
@@ -216,7 +217,7 @@ public sealed class WorldRiverBand
                     -1, Vector2.zero, entryInflows[k], out _).Select(grid.ToModel).ToList();
             // Momentum flux: discharge times speed, at one speed for all.
             Vector2 d = (hub - grid.ToMap(BentEntryLegs[k][0])).normalized;
-            flux.Add(Principles.HydraulicGeometry.DischargeForWidth(Channel[k], 1.0));
+            flux.Add(flow(Channel[k]));
             dx.Add(d.x);
             dz.Add(d.y);
         }

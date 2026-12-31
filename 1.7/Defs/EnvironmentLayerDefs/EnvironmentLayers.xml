@@ -210,16 +210,17 @@
         <network>
           <sourceShare>0.02</sourceShare>
           <minLengthInside>20</minLengthInside>
-          <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to the river's real width in metres; the
-               landscape scale turns it into cells. A rule, authorized 2026-12-24, tracked in issue 391. -->
-          <worldRiverMetres>
+          <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to the river's real flow in m3/s; its width,
+               depth and speed follow from it, and the landscape scale turns the width into cells. A rule, authorized
+               2026-12-31, tracked in issue 391. -->
+          <worldRiverFlow>
             <points>
-              <li>(4, 4)</li>
-              <li>(6, 15)</li>
-              <li>(14, 80)</li>
-              <li>(30, 400)</li>
+              <li>(4, 0.3)</li>
+              <li>(6, 4)</li>
+              <li>(14, 120)</li>
+              <li>(30, 3000)</li>
             </points>
-          </worldRiverMetres>
+          </worldRiverFlow>
         </network>
         <microRelief>0.3</microRelief>
         <microWavelength>6</microWavelength>

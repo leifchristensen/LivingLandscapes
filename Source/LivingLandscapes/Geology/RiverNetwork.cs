@@ -18,26 +18,27 @@ public class RiverNetworkSettings
     public float minLengthInside = 20f;
 
     /// <summary>
-    /// The real width (metres) of a world river by the width vanilla gives its class (creek 4, river 6, large river 14, huge
-    /// river 30). Vanilla's order of classes is kept. A rule, authorized by the owner 2026-12-24 and tracked in issue 391: the world map gives a river a class, not a
-    /// flow in real units, so the real width of each class is set here until the world's own flow gives it.
+    /// The real flow (m^3 / s) of a world river by the width vanilla gives its class (creek 4, river 6, large river 14, huge
+    /// river 30); its width, depth and speed follow from it. Vanilla's order of classes is kept. A rule, tracked in issue 391: the world map gives a
+    /// river a class, not a flow in real units, so each class's flow is set here (owner 2026-12-31; until then each class had a real width,
+    /// 4, 15, 80 and 400 m, which these flows give within 4%).
     /// </summary>
-    public SimpleCurve worldRiverMetres = new SimpleCurve
+    public SimpleCurve worldRiverFlow = new SimpleCurve
     {
-        new CurvePoint(4f, 4f), new CurvePoint(6f, 15f), new CurvePoint(14f, 80f), new CurvePoint(30f, 400f),
+        new CurvePoint(4f, 0.3f), new CurvePoint(6f, 4f), new CurvePoint(14f, 120f), new CurvePoint(30f, 3000f),
     };
 
     /// <summary>
-    /// Width of a world river on the map (cells) by the width vanilla gives its class: each class's real width
-    /// (<see cref="worldRiverMetres"/>) drawn at the landscape scale. Between two classes the width on the map runs evenly
+    /// Width of a world river on the map (cells) by the width vanilla gives its class: the real width of a river
+    /// with that class's flow (<see cref="worldRiverFlow"/>) drawn at the landscape scale. Between two classes the width on the map runs evenly
     /// from one class's to the next.
     /// </summary>
     /// <param name="mapCells">Cells on the map of a real length in metres (<see cref="GeologyGenerationExtension.MapCells"/>).</param>
     public SimpleCurve WorldRiverWidth(System.Func<float, float> mapCells)
     {
         var curve = new SimpleCurve();
-        foreach (CurvePoint point in worldRiverMetres.Points)
-            curve.Add(new CurvePoint(point.x, mapCells(point.y)));
+        foreach (CurvePoint point in worldRiverFlow.Points)
+            curve.Add(new CurvePoint(point.x, mapCells((float)Principles.HydraulicGeometry.Width(point.y, 0.0, Principles.HydraulicGeometry.RealWidthCoefficient))));
         return curve;
     }
 

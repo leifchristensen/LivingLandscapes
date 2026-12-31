@@ -423,7 +423,7 @@ public static class LandscapeGenerator
                 p.terrainChannels.sediment.accumulationYears, geometry.RealWidthOfMapWidth(channel));
             band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => bends.RockWear(StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK,
                 m => Mathf.Max(0f, withRiver[CellAt(m)]) / highestWithRiver * relief,
-                geometry.DepthOfMapWidth, AgeOf);
+                geometry.DepthOfMapWidth, AgeOf, geometry.DischargeOfMapWidth);
             Log.Message($"[LivingLandscapes] World river band: {band.ModelPieces.Count} courses, {widths}; {band.Growth}; headings at the meeting {band.MeetingHeadings}).");
         }
         // Where each region lies, kept for the dev overlay and the test exports; the generator does not read it.
