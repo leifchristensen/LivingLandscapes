@@ -58,6 +58,8 @@ public static partial class TerrainChannels
             int c = order[k];
             baseLevel[c] = receiver[c] < 0 ? filled[c] : baseLevel[receiver[c]];
         }
+        // The river's depth where it may divide: from its flow and the fall of its surface, as its channel is shaped (issue 275).
+        float FlowDepth(int c) => RiverFlow.DepthOnSlope(discharge[c] * scale, Hydraulics.ReachSlope(c, receiver, filled, sizeX), p.Geometry, p.impact.manningN);
         foreach (int c in order)
         {
             int r = receiver[c];
@@ -93,9 +95,9 @@ public static partial class TerrainChannels
                 share = chosenShare[c];
             }
             if (choosing && bodies != null && discharge[c] * 0.5f >= threshold)
-                second = OverTheBank(filled, c, r, discharge[c] * scale, sizeX, p, out share, bodies);
+                second = OverTheBank(filled, c, r, FlowDepth(c), sizeX, p, out share, bodies);
             if (choosing && second < 0 && p.tolerantRouting && discharge[c] * 0.5f >= threshold)
-                second = TolerantWay(filled, c, r, momentum[c], discharge[c] * scale, filled[c] - baseLevel[c], sizeX, sizeZ, p, out share, bodies);
+                second = TolerantWay(filled, c, r, momentum[c], discharge[c] * scale, FlowDepth(c), filled[c] - baseLevel[c], sizeX, sizeZ, p, out share, bodies);
             // A rejected split gives its share back to the main way, so no water is lost. Both ways must stay channels: a
             // remainder below the threshold would leave the main way's channel ending on land.
             if (second >= 0 && !BothChannels(discharge[c], share, threshold))
@@ -152,13 +154,13 @@ public static partial class TerrainChannels
     /// anywhere along its course. The two ways share the water by how well each carries it (Manning conveyance): the river its own
     /// depth on its own fall, the way out the depth that stands over the ground outside on the fall to it. -1 if it keeps its bed.
     /// </summary>
-    private static int OverTheBank(float[] h, int c, int primary, float q, int sizeX, TerrainChannelSettings p, out float share, RiverBodies bodies)
+    private static int OverTheBank(float[] h, int c, int primary, float depth, int sizeX, TerrainChannelSettings p, out float share, RiverBodies bodies)
     {
         share = 0f;
         int lowest = bodies.LowestOutside(c, h);
         if (lowest < 0)
             return -1;
-        share = RiverBodies.ShareOverBank(h[c], p.Geometry.Depth(q), h[primary], Hydraulics.StepLength(c, primary, sizeX),
+        share = RiverBodies.ShareOverBank(h[c], depth, h[primary], Hydraulics.StepLength(c, primary, sizeX),
             bodies.Outside[lowest], Hydraulics.StepLength(c, lowest, sizeX), p.avulsionSuperelevation);
         return share > 0f ? lowest : -1;
     }
@@ -169,12 +171,10 @@ public static partial class TerrainChannels
     /// neighbour whose ground lies within the river's depth of the steepest way's and within the cone its momentum allows, with
     /// the share of the water it takes by Manning conveyance against the steepest way; -1 if none.
     /// </summary>
-    private static int TolerantWay(float[] h, int c, int primary, Vector2 momentum, float q, float aboveBase, int sizeX, int sizeZ,
+    private static int TolerantWay(float[] h, int c, int primary, Vector2 momentum, float q, float depth, float aboveBase, int sizeX, int sizeZ,
         TerrainChannelSettings p, out float share, RiverBodies bodies = null)
     {
         share = 0f;
-        // P3 depth: the real depth of the real river this channel is drawn from (issue 388).
-        float depth = p.Geometry.Depth(Mathf.Max(q, 0f));
         // Upstream of the backwater the river runs in its channel.
         if (aboveBase > p.backwaterDepths * depth)
             return -1;

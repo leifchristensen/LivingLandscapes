@@ -210,7 +210,7 @@ public static partial class TerrainChannels
     /// </summary>
     private static List<string> WaterEnergyLines(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float dischargeScale, float[] filled,
         float[] depth, float[] width, bool[] moving, bool[] baseLevel, float[] inflow, bool[] worldSource, ImpactTally impact, int cutCells, float removed,
-        int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system)
+        int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, RiverFlow riverFlow)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         var lines = new List<string>();
@@ -219,7 +219,7 @@ public static partial class TerrainChannels
             "{4} cut through ({5} of those removed no ground), {6} deflected (removed nothing)",
             impact.Turned, p.impact.minTurn, impact.Passes, impact.Over, impact.Cuts, impact.CutsRemovingNothing, impact.Deflected));
 
-        float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, p.impact.manningN);
+        float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, p.impact.manningN, riverFlow);
         var ratios = new List<float>();
         int above = 0;
         foreach (int c in cells)

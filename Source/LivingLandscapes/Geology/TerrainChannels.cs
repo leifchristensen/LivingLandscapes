@@ -152,6 +152,8 @@ public static partial class TerrainChannels
         int[] leavesBy = null;
         // The receivers the listed channel cells were found on: they and the cells' widths belong together.
         int[] routed = null;
+        // The water of each river cell of the last routing, per metre of its width.
+        RiverFlow riverFlow = null;
         // Stages 2 and 3 once: the water routed over the surface as it stands, its channels, their widths and depths.
         // False when no water gathers into a channel.
         bool Network()
@@ -210,6 +212,8 @@ public static partial class TerrainChannels
             }
             // Below a junction the channel carries both arms' water: it is not narrower than its widest arm (#220).
             Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax, depth, p.minDepth, p.Geometry.RealWidthOfMapWidth);
+            // Now that the widths are final: each river cell's depth and speed from its own water (issue 275).
+            riverFlow = RiverFlow.Solve(cells, receiver, filled, carried, dischargeScale, seepCapacity, width, depth, sizeX, p.Geometry, p.impact.manningN, p.minDepth);
             return true;
         }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose
@@ -398,7 +402,7 @@ public static partial class TerrainChannels
                     standsTo = BankSlump.StandingSurface(river, filled, height, loose, sand, soilCohesion, i => still[i], sizeX, sizeZ, cellMetres, p.slump, BankGroundwater());
                 }
                 int raised = Aggrade(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, threshold, height, filled, inflow, rockStrength,
-                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo);
+                    moving, width, depth, sand, standing, isOutlet, sizeX, sizeZ, p, ledger, accomTally, out float volume, system.Aggradation, channelNow, gougedUnits, bodies, standsTo, riverFlow);
                 if (raised > 0)
                 {
                     reroute = true;
@@ -416,7 +420,7 @@ public static partial class TerrainChannels
             {
                 int cuts = 0, cutCells = 0;
                 Carve(() => cuts = Impact(cells, height, filled, receiver, main, secondary, secondaryShare, discharge, width, depth, moving, rockStrength, sand,
-                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out cutCells, impactTally, bodies?.Bound));
+                    isOutlet, sizeX, sizeZ, p.impact, p.bendRadiusWidths, p.momentumCells, gouged, out cutCells, impactTally, bodies?.Bound, riverFlow));
                 if (cuts > 0)
                 {
                     reroute = true;
@@ -527,7 +531,7 @@ public static partial class TerrainChannels
             baseLevel[i] = system.Still[i] || stillBefore[i];
         system.CountedStanding = baseLevel;
         // The finished network's sediment walk, for the junction check and the reports. It lays nothing.
-        GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX);
+        GrainLoads grains = GrainLoads.Create(p.sediment, p.impact.manningN, cells, receiver, secondary, secondaryShare, discharge, filled, depthBeforeScour, sizeX, riverFlow);
         grains.RealWidth = c => p.Geometry.RealWidth(discharge[c] * dischargeScale);
         grains.SectionWidth = c => p.Geometry.RealWidthOfMapWidth(width[c]);
         grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
@@ -566,7 +570,7 @@ public static partial class TerrainChannels
         }
         // Water-energy report lines (#275, TerrainChannels.Report.cs): read-only, for the export summary.
         system.WaterEnergyReport = WaterEnergyLines(cells, receiver, secondary, secondaryShare, discharge, dischargeScale, filled, depthBeforeScour, width, moving, baseLevel,
-            inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system);
+            inflow, worldSource, impactTally, impactCells, gougedTotal, sizeX, sizeZ, p, system, riverFlow);
         system.Junctions = Confluences.Audit(zones, cells, receiver, width, moving, laidAtCell, sizeX);
         // Report (TerrainChannels.Report.cs and the log lines below).
         var worldEnds = new List<string>();

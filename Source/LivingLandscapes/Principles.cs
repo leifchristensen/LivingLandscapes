@@ -312,6 +312,23 @@ internal static class FlowResistance
         return Math.Pow(depth, 2.0 / 3.0) * Math.Sqrt(Math.Max(slope, minSlope)) / manningN;
     }
 
+    /// <summary>
+    /// The depth (m) at which a wide channel carries its flow down this slope: Manning's equation read from flow to depth,
+    /// d = (n q / sqrt(S))^(3/5), and no shallower than the critical depth (q^2 / g)^(1/3), where the water runs at
+    /// <see cref="CriticalSpeed"/>. Its speed is then q / d, so width x depth x speed is the flow.
+    /// </summary>
+    /// <param name="unitFlow">q: the flow per metre of width (m^2 / s).</param>
+    /// <param name="slope">S: the fall of the water's surface (m / m).</param>
+    /// <param name="manningN">Roughness n (s / m^(1/3)).</param>
+    /// <returns>Depth in m; 0 without flow; infinite where the surface does not fall (what holds the water there sets its depth).</returns>
+    public static float DepthForFlowFloat(float unitFlow, float slope, float manningN)
+    {
+        if (unitFlow <= 0f) return 0f;
+        if (slope <= 0f) return float.PositiveInfinity;
+        double normal = Math.Pow(manningN * unitFlow / Math.Sqrt(slope), 0.6);
+        return (float)Math.Max(normal, Math.Pow(unitFlow * unitFlow / PhysicalConstants.Gravity, 1.0 / 3.0));
+    }
+
     /// <summary>Bed drag coefficient that matches Manning's equation: Cf = g n^2 / d^(1/3).</summary>
     public static double DragCoefficient(double depth, double manningN) =>
         PhysicalConstants.Gravity * manningN * manningN / Math.Pow(depth, 1.0 / 3.0);

@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Compile Include="..\LivingLandscapes\Principles.cs" Link="Linked\Principles.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\RiverFlow.cs" Link="Linked\RiverFlow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBedForm.cs" Link="Linked\RiverBedForm.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBedFlow.cs" Link="Linked\RiverBedFlow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBedReach.cs" Link="Linked\RiverBedReach.cs" />

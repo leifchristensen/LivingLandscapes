@@ -158,11 +158,11 @@ public sealed class GrainLoads
 
     /// <summary>The grain loads of a network walk; never null for a valid grain table (at least one class).</summary>
     public static GrainLoads Create(SedimentSettings p, float manningN, List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge,
-        float[] filled, float[] depth, int sizeX)
+        float[] filled, float[] depth, int sizeX, RiverFlow flow = null)
     {
         if (p.grains == null || p.grains.Count == 0)
             throw new System.ArgumentException("the grain table needs at least one class", nameof(p));
-        float[] speed = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, manningN);
+        float[] speed = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, manningN, flow);
         var grains = new GrainLoads(p, speed, depth) { ManningN = manningN };
         return grains;
     }
