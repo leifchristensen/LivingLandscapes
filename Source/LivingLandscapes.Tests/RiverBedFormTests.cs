@@ -144,4 +144,24 @@ public class RiverBedFormTests
         // The cell above x = 2 was laid by the wider section at x = 1, though the lower water is nearer.
         Assert.Equal(4 + expected, RiverBedForm.LowestAsNear(5, 2, cut, receiver, moving, plan, filled, depth, sizeX));
     }
+
+    [Fact]
+    public void BesideAFall_AChannelsOwnCellKeepsTheUpperWater_ThoughTooLittleToRun()
+    {
+        // As above, but x = 2 is a branch's last cell, handed over to the river just above the fall (test map rwxyuxs): the water runs on from it over
+        // the river's cell at 5 m, so it may not stand at the 2 m below the fall.
+        const int sizeX = 4;
+        var receiver = new int[12];
+        Array.Fill(receiver, -1);
+        receiver[2] = 5; receiver[4] = 5; receiver[5] = 6; receiver[6] = 7;
+        var moving = new bool[12];
+        var plan = new int[12];
+        Array.Fill(plan, -1);
+        for (int c = 4; c < 8; c++) { moving[c] = true; plan[c] = 0; }
+        plan[2] = 0;
+        var filled = new float[] { 0, 0, 5, 0, 5, 5, 2, 2, 0, 0, 0, 0 };
+        var depth = new float[12];
+        Array.Fill(depth, 1f);
+        Assert.Equal(5, RiverBedForm.LowestAsNear(5, 2, 0f, receiver, moving, plan, filled, depth, sizeX));
+    }
 }

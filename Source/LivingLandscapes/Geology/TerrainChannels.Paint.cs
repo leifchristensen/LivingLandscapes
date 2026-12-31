@@ -336,7 +336,7 @@ public static partial class TerrainChannels
             }
             // Water never stands above the surface a cell drains at: below a fall, a cell the upper channel cell's disc reaches
             // (a hollow centre cell left to the lake model, say) keeps its own lower level rather than the water above the fall.
-            float level = Mathf.Min(filled[planOf[i] >= 0 && moving[i] ? c : RiverBedForm.LowestAsNear(c, i, Mathf.Min(height[i], filled[c] - best[i]), receiver, moving, planOf, filled, depth, sizeX)], filled[i]);
+            float level = Mathf.Min(filled[RiverBedForm.LowestAsNear(c, i, Mathf.Min(height[i], filled[c] - best[i]), receiver, moving, planOf, filled, depth, sizeX)], filled[i]);
             if (handedPlan[i] == planOf[c])
                 level = handedLevel[i];
             system.WaterLevel[i] = level;
