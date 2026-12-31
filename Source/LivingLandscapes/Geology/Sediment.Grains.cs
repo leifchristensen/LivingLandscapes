@@ -387,7 +387,7 @@ public sealed class GrainLoads
     /// proportions of <paramref name="mix"/> (sand where the mix has neither), and on top of it <paramref name="mud"/>, or as much as the
     /// land's mix gives where that is not known (below 0: the small streams of this tile's own country).
     /// Mud takes no room from the sand (issue 458), so a river loaded with mud alone would arrive hungry and take its sand from the bed it
-    /// should leave alone (issue 422).
+    /// should leave alone (issue 422). The settings hold one mud size; with more, the mud would be split evenly between them.
     /// </summary>
     internal void EntryLoad(float carries, float mud, float[] mix, float[] load)
     {

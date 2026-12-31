@@ -89,7 +89,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/RiverBedFlowTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the river bed made by moving water and sand |
 | `Source/LivingLandscapes.Tests/RiverBedShapeTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the laws of a river bed's shape and of depth at another width |
 | `Source/LivingLandscapes.Tests/RiverBedTests.cs` | 2-model-and-rivers | `RW7` | Unit tests for a world river's forced course and the rivers' bodies of water |
-| `Source/LivingLandscapes.Tests/RiverFlowTests.cs` | 2-model-and-rivers | `S10` | Unit tests for the depth and speed of a river from its flow |
+| `Source/LivingLandscapes.Tests/RiverFlowTests.cs` | 2-model-and-rivers | `R10` | Unit tests for the depth and speed of a river from its flow |
 | `Source/LivingLandscapes.Tests/RiverEntryLoadTests.cs` | 2-model-and-rivers | `S10` | Unit tests for the sediment a river brings onto the map and takes from its bed |
 | `Source/LivingLandscapes.Tests/RiverEntryRulesTests.cs` | 2-model-and-rivers | `RW10` | Unit tests for where world rivers enter the map |
 | `Source/LivingLandscapes.Tests/RiverHandOverTests.cs` | 2-model-and-rivers | `R10` | Unit tests for the hand-over of channels at a wider river's bank |
@@ -127,7 +127,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Climate/LocalClimateDef.cs` | 4-plants-and-colony | `C21` | Data class holding local climate tuning from XML |
 | `Source/LivingLandscapes/Climate/MapComponent_LocalClimate.cs` | 4-plants-and-colony | `C21` | Per-cell temperature offset from height, sun-facing slope and cold-air pooling |
 | `Source/LivingLandscapes/Compatibility/MapPreviewCompat.cs` | 1-world-and-plan | `Z1` | Lets the Map Preview mod build the environment component for previews |
-| `Source/LivingLandscapes/Compatibility/RealisticPlanets2Rivers.cs` | 1-world-and-plan | `R3` | Reads Realistic Planets 2's river flow and drainage by reflection |
+| `Source/LivingLandscapes/Compatibility/RealisticPlanets2Rivers.cs` | 1-world-and-plan | `R3` | Reads Realistic Planets 2's river flow and drainage by reflection, lakes joined to where they spill, and tile areas |
 | `Source/LivingLandscapes/Compatibility/RealisticPlanets2Terrain.cs` | 1-world-and-plan | `H4` | Reads Realistic Planets 2's divide and roughness of a tile by reflection; report only |
 | `Source/LivingLandscapes/Compatibility/TerrainGenerationMods.cs` | 1-world-and-plan | `Z1` | Detects other mods patching terrain generation and reports unsupported ones |
 | `Source/LivingLandscapes/DevTools/AggradationDiagnosis.cs` | 2-model-and-rivers | `S10` | Measures what the river bed-raising passes did to a patch |
@@ -249,9 +249,9 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/RiverCourse.cs` | 1-world-and-plan | `RW4` | World river's painted width and polyline reduction to segments |
 | `Source/LivingLandscapes/Geology/RiverEntryRules.cs` | 2-model-and-rivers | `RW10` | Where rivers enter the map and whether tributaries join the exit river |
 | `Source/LivingLandscapes/Geology/RiverExitRule.cs` | 2-model-and-rivers | `RW10` | Independent yardstick for where the world river should leave, for checks |
-| `Source/LivingLandscapes/Geology/RiverFlow.cs` | 2-model-and-rivers | `S10` | Depth and speed of every river from its flow, width and fall |
+| `Source/LivingLandscapes/Geology/RiverFlow.cs` | 2-model-and-rivers | `R10` | Depth and speed of every river from its flow, width and fall |
 | `Source/LivingLandscapes/Geology/RiverNetwork.cs` | 2-model-and-rivers | `R7` | Landscape model's channel network settings and channel courses |
-| `Source/LivingLandscapes/Geology/RiverSupply.cs` | 2-model-and-rivers | `S10` | Slope, land and mud of the world tile a river comes from |
+| `Source/LivingLandscapes/Geology/RiverSupply.cs` | 1-world-and-plan | `RW4` | Slope, land and mud of the world tile a river comes from |
 | `Source/LivingLandscapes/Geology/RiverSystem.cs` | 2-model-and-rivers | `R11` | River step's result: channels, water level, flow, deposits, handed on |
 | `Source/LivingLandscapes/Geology/RockProperties.cs` | 1-world-and-plan | `K6` | XML properties of each rock type used by the geology |
 | `Source/LivingLandscapes/Geology/RockStrata.cs` | 1-world-and-plan | `K6` | Rock beds: how layers lie and which rock is at a point |
@@ -293,7 +293,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/WorldAltitudeMath.cs` | 1-world-and-plan | `H3` | Game-free smooth world altitude from hilliness and the sea |
 | `Source/LivingLandscapes/Geology/WorldContext.cs` | 1-world-and-plan | `H4` | Tile facts for a map: elevation, ruggedness, slope, river entries and exit |
 | `Source/LivingLandscapes/Geology/WorldDischarge.cs` | 2-model-and-rivers | `RW10` | Where each world river's water ends after the final routing |
-| `Source/LivingLandscapes/Geology/WorldFlow.cs` | 1-world-and-plan | `R3` | World river flow per tile, recomputed with vanilla's methods |
+| `Source/LivingLandscapes/Geology/WorldFlow.cs` | 1-world-and-plan | `R3` | World river flow per tile, recomputed with vanilla's methods, and which tile each tile drains to |
 | `Source/LivingLandscapes/Geology/WorldWatershed.cs` | 1-world-and-plan | `RW2` | Adds tributary rivers to the world after its river step |
 | `Source/LivingLandscapes/Geology/WorldWidthMath.cs` | 3-layers-ground-terrain | `RW16` | Measures a world river's actual width on the map, for checks |
 | `Source/LivingLandscapes/Layers/AspectWorker.cs` | 3-layers-ground-terrain | `H12` | Layer: the direction each cell slopes down |

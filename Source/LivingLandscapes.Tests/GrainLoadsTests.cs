@@ -950,7 +950,8 @@ public class GrainLoadsTests
         // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
         // Coarse first applies in still water too, but only a bed with no room lowers the share: this mouth has room (sea 0), so
         // what stays in suspension past the jet's reach is washload as before and nothing is held back. (2026-12-29: the gravel that
-        // now reaches the mouth fills it to its 1.6 m, so part of the load is held back to the sea.)
+        // now reaches the mouth fills it to its 1.6 m, so part of the load is held back to the sea.
+        // 2026-12-31: the refitted unit no longer fills the mouth, so nothing is held back; LandInTheJetsPathDoesNotHoldTheFinerSizesBack covers that way.)
         PinFixture(baseLevel: true, total: 59.5530f, atBase: 1.9392f, eroded: 59.5530f, exits: 0.0000f, kappa: 0.5065f,
             dep: new[] { 1.2712f, 0.1308f, 0.0395f, 1.9392f }, grn: new[] { 0.8000f, 0.7947f, 0.7988f, 0.6310f },
             all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2604f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7800f },
@@ -963,8 +964,8 @@ public class GrainLoadsTests
     public void Spread_WithLittleLoad_ThinsDownstream_AndClosesItsLedger()
     {
         var channel = new Channel(false);
-        // Three times the shipped share since 2026-12-31 (issue 458): with the refitted unit the bed would lie too thin downstream to show anything.
-        var p = new SedimentSettings { activeShare = 1.3e-5f };
+        // Since 2026-12-31 (issue 458) thin layers count too: with the refitted unit the lower half lies under the least thickness the layer shows.
+        var p = new SedimentSettings { minThickness = 0f, activeShare = 1.3e-5f };
         GrainLoads grains = channel.Grains(p);
         Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
             SizeX, p, out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(channel.Receiver, channel.Filled, channel.Inflow, channel.BaseLevel, SizeX),
@@ -973,9 +974,9 @@ public class GrainLoadsTests
             SizeX, SizeZ, p, new DepositLedger(p, 0.3f), out float[] alluvium, out _, channel.Discharge, channel.BaseLevel, grains: grains);
         float At(int x, int dz = 0) => alluvium[(Row + dz) * SizeX + x];
         // Pinned 2026-12-31 (before issue 458: 0.7797, 0.6363, 0.4035, 0.2298, 0.1250, 0.0603); the bed lies under its fill limit (1 m) everywhere, so a change in how the load is shared out shows.
-        float[] want = { 0.9726f, 0.23051f, 0.0599f, 0f, 0f, 0f };
+        float[] want = { 0.97258f, 0.23051f, 0.05993f, 0.02117f, 0.00885f, 0.00413f };
         for (int k = 0; k < want.Length; k++)
-            Assert.Equal(want[k], At(6 + 3 * k), 3);
+            Assert.Equal(want[k], At(6 + 3 * k), 4);
         Assert.Equal(At(6), At(6, 1), 4);   // even across the bed
         Assert.Equal(0f, At(6, 4));         // too little for the floods to show on the plain
         Assert.Equal(t.Offered, t.Laid + t.Sea + t.Lake + t.Exit + t.Unplaced + t.Washload, 2);

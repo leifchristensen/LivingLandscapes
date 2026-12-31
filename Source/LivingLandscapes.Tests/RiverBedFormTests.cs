@@ -123,4 +123,25 @@ public class RiverBedFormTests
             for (int n = -17; n <= 17; n++)
                 Assert.Equal(h, bed.DepthAt(c, n, Math.Abs(n), 20), 4);
     }
+
+    [Theory]
+    [InlineData(0.0f, 2)] // the bed beside the fall lies under the lower water: it takes that water's level
+    [InlineData(3.5f, 1)] // the bed stands clear of the lower water: the fall itself, the upper water keeps it
+    public void BesideAFall_ACellTakesTheLowerWaterThatLiesAsNear(float cut, int expected)
+    {
+        // A channel along x, row 1 of a map 4 wide; the water drops from 5 m to 2 m between x = 1 and x = 2.
+        const int sizeX = 4;
+        var receiver = new int[12];
+        Array.Fill(receiver, -1);
+        receiver[4] = 5; receiver[5] = 6; receiver[6] = 7;
+        var moving = new bool[12];
+        var plan = new int[12];
+        Array.Fill(plan, -1);
+        for (int c = 4; c < 8; c++) { moving[c] = true; plan[c] = 0; }
+        var filled = new float[] { 0, 0, 0, 0, 5, 5, 2, 2, 0, 0, 0, 0 };
+        var depth = new float[12];
+        Array.Fill(depth, 1f);
+        // The cell above x = 2 was laid by the wider section at x = 1, though the lower water is nearer.
+        Assert.Equal(4 + expected, RiverBedForm.LowestAsNear(5, 2, cut, receiver, moving, plan, filled, depth, sizeX));
+    }
 }

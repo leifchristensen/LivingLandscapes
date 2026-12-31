@@ -64,7 +64,7 @@ public class RiverBedFlowTests
         System.Threading.Tasks.Parallel.For(0, starts, i =>
         {
             var settings = new RiverBedFlowSettings { settledChange = 0f, longestTime = 15 };
-            RiverBedFlow flow = Straight(10, 140, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
+            RiverBedFlow flow = Straight((int)settings.cellsAcross, 14 * (int)settings.cellsAcross, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
             flow.Roughen(i + 1);
             flow.Run();
             under[i] = flow.Cells.Count(k => flow.DepthAt(k) > 0.1f) / (double)flow.Cells.Count;

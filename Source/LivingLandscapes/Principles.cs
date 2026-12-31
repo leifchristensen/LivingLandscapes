@@ -2049,6 +2049,7 @@ internal static class SedimentTransport
 
     /// <summary>
     /// Sediment picked up from the bed and banks: erosionPerPower x (1 - rockStrength) x Q S. Hard rock supplies less.
+    /// The sediment budget has used <see cref="PickupFloat"/> in its place since 2026-12-31 (issue 458).
     /// </summary>
     /// <param name="erosionPerPower">Calibration: sediment supplied per unit of stream power.</param>
     /// <param name="rockStrength">Rock strength 0..1.</param>
@@ -2106,6 +2107,7 @@ internal static class SedimentTransport
     /// slope (a Lane and Mackin graded river: the slope is adjusted to carry just the load supplied from upstream). The slope is
     /// the river's own (<see cref="FlowResistance.GradedSlopeForWidth(double, double, double, double)"/>), not that of the map it
     /// enters: the land upstream loaded the water before it met this ground (owner 2026-12-28, issue 422).
+    /// Since 2026-12-31 (issue 458) the load is worked out with <see cref="SandCapacityFloat"/> on that slope instead.
     /// </summary>
     /// <param name="capacityPerPower">k.</param>
     /// <param name="discharge">Q at the entry.</param>

@@ -123,6 +123,32 @@ public class RiverBedForm
         }
     }
 
+    /// <summary>
+    /// The last cell down the channel that lies as near to cell <paramref name="i"/> as its own channel cell <paramref name="c"/> does: beside a fall
+    /// the water has run down already. The owner is chosen by distance over the channel's width, so a wider section above a fall would else hold
+    /// its water up beside the lower. A channel's own cells keep their own level. Not past a cell whose water leaves the cut bed clear of it: that is
+    /// the fall itself.
+    /// </summary>
+    /// <param name="cut">The bed of cell <paramref name="i"/> as the water of <paramref name="c"/> cuts it.</param>
+    internal static int LowestAsNear(int c, int i, float cut, int[] receiver, bool[] moving, int[] planOf, float[] filled, float[] depth, int sizeX)
+    {
+        int near = Apart(c, i, sizeX);
+        for (int next = receiver[c]; next >= 0 && moving[next] && planOf[next] == planOf[c] && Apart(next, i, sizeX) <= near; next = receiver[c])
+        {
+            if (cut > filled[next] + depth[next])
+                break;
+            c = next;
+            near = Apart(c, i, sizeX);
+        }
+        return c;
+    }
+
+    private static int Apart(int a, int b, int sizeX)
+    {
+        int dx = a % sizeX - b % sizeX, dz = a / sizeX - b / sizeX;
+        return dx * dx + dz * dz;
+    }
+
     /// <summary>The river each channel cell belongs to, named by its first cell: a cell carries on the river of the main cell flowing into it, so
     /// a side stream ends where it joins and both arms of a divided river stay one river.</summary>
     /// <param name="cells">Channel cells, upstream before downstream.</param>

@@ -220,25 +220,6 @@ public static partial class TerrainChannels
                 }
             }
         }
-        // The last cell down the channel that lies as near to a cell as its own channel cell does: beside a fall the water has run down already.
-        // The owner is chosen by distance over the channel's width, so a wider section above a fall would else hold its water up beside the lower.
-        // A channel's own cells keep their own level. Not where the bed cut by the water above stands clear of the water below: that is the fall itself.
-        int LowestAsNear(int c, int i)
-        {
-            float cut = Mathf.Min(height[i], filled[c] - best[i]);
-            for (int next = receiver[c]; next >= 0 && moving[next] && planOf[next] == planOf[c] && Apart(next, i) <= Apart(c, i); next = receiver[c])
-            {
-                if (cut > filled[next] + depth[next])
-                    break;
-                c = next;
-            }
-            return c;
-        }
-        int Apart(int a, int b)
-        {
-            int dx = a % sizeX - b % sizeX, dz = a / sizeX - b / sizeX;
-            return dx * dx + dz * dz;
-        }
         // A single cell of water touching no other water is not a channel: bank noise and the bank-height test leave such specks
         // along the edge. The channel's own centre line keeps its cells.
         var speck = new bool[n];
@@ -324,7 +305,8 @@ public static partial class TerrainChannels
                     Log.Warning($"[LivingLandscapes] River bed from moving sand (issue 446) at ({reach.FirstCell % sizeX},{reach.FirstCell / sizeX}) FAILED, its drawn section stands: {reach.Describe()}");
                     continue;
                 }
-                // The map draws no water shallower than minDepth: what is shallower is drawn at that depth or dry, whichever is nearer.
+                // The map draws no water shallower than minDepth: what is shallower is drawn at that depth or dry, whichever is nearer (a stand-in for
+                // drawing any depth, tracked in issue 446).
                 float drawn = Mathf.Max(p.movingBed.filmShare * reach.MeanDepth, 0.5f * p.minDepth);
                 foreach (int i in reach.MapCells)
                 {
@@ -353,7 +335,7 @@ public static partial class TerrainChannels
             }
             // Water never stands above the surface a cell drains at: below a fall, a cell the upper channel cell's disc reaches
             // (a hollow centre cell left to the lake model, say) keeps its own lower level rather than the water above the fall.
-            float level = Mathf.Min(filled[planOf[i] >= 0 && moving[i] ? c : LowestAsNear(c, i)], filled[i]);
+            float level = Mathf.Min(filled[planOf[i] >= 0 && moving[i] ? c : RiverBedForm.LowestAsNear(c, i, Mathf.Min(height[i], filled[c] - best[i]), receiver, moving, planOf, filled, depth, sizeX)], filled[i]);
             if (handedPlan[i] == planOf[c])
                 level = handedLevel[i];
             system.WaterLevel[i] = level;

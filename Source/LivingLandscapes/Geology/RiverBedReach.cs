@@ -121,7 +121,7 @@ public sealed class RiverBedReach
             if (river[k])
                 down[k] = 0.5f * (fromTop[k] + length - fromEnd[k]);
         }
-        Even(down, Mathf.RoundToInt(4f * across / grid));
+        Even(down, Mathf.RoundToInt(EvenPerCellAcross * across / grid));
         int[] all = Enumerable.Range(0, n).Where(k => river[k]).ToArray();
         float first = all.Min(k => down[k]), final = all.Max(k => down[k]);
         var grade = new float[n];
@@ -177,6 +177,8 @@ public sealed class RiverBedReach
     }
 
     private const float EndRows = 2f;
+    // Passes that even out how far down the river a cell lies, per cell of width: they only take the grid's steps out of the slope the bed starts on.
+    private const float EvenPerCellAcross = 4f;
     // Smaller changes than this wait until they add up: each is a list of cells to visit every step.
     private const float SideWaterNoise = 0.01f;
 
