@@ -53,6 +53,24 @@ public class WorldRiverCheckTests
     [Fact]
     public void ASingleLinkInlandIsTheExit() => Assert.Equal((true, false, 10f), Exit(false, false, Land(10f, 5)));
 
+    // The check's own answer for a link into the sea stays that link's side (AWaterLinkIsTheMouth); whether the sea lies there is asked apart.
+    [Fact]
+    public void AnUnmarkedRiverReachesTheSeaByItsLinkIntoTheSea()
+    {
+        var sea = new RiverExitRule.Link { Heading = 90f, Water = true, Sea = true };
+        Assert.True(RiverExitRule.ReachesSea(new[] { Land(10f, 1), sea }, false, true));
+        Assert.True(RiverExitRule.ReachesSea(new[] { Land(10f, 1) }, false, true));
+        Assert.True(RiverExitRule.ReachesSea(new[] { Land(10f, 5), Land(100f, 3) }, true, true));
+    }
+
+    [Fact]
+    public void ARiverIntoALakeOrOnToAnotherTileDoesNotReachTheSea()
+    {
+        Assert.False(RiverExitRule.ReachesSea(new[] { Land(10f, 1), Water(90f) }, false, true));
+        Assert.False(RiverExitRule.ReachesSea(new[] { Land(10f, 5), Land(100f, 3) }, false, true));
+        Assert.False(RiverExitRule.ReachesSea(new RiverExitRule.Link[0], true, true));
+    }
+
     // A river of 6 cells in a line from the west edge (cell 0) to the east end (cell 5), and 4 more cells: 6..9.
     private static int[] Line()
     {

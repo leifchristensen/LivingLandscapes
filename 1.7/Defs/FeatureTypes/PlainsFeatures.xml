@@ -13,6 +13,9 @@
   <!-- Buttes and mesas: the last pieces of a hard sedimentary caprock, standing above the plain with cliffs round their rims. -->
   <LivingLandscapes.Geology.FeatureTypeDef>
     <defName>LL_Buttes</defName>
+    <!-- A higher stage than a delta (stage 1), so a delta does not take over its uplift and it stands in one (owner
+         2026-12-25, option chosen: "Isolated hills only": "the scattered, separate kinds (isolated rock hills, buttes)"). -->
+    <stage>2</stage>
     <label>buttes</label>
     <debugColor>(0.55, 0.2, 0.7)</debugColor>
     <anchor><kind>PlainsChoice</kind><weight>1</weight></anchor>
@@ -41,6 +44,9 @@
   <!-- Inselbergs: domes of massive rock (granite, marble) rising alone from the plain, rounded rather than rimmed. -->
   <LivingLandscapes.Geology.FeatureTypeDef>
     <defName>LL_Inselbergs</defName>
+    <!-- A higher stage than a delta (stage 1), so a delta does not take over its uplift and it stands in one (owner
+         2026-12-25, option chosen: "Isolated hills only": "the scattered, separate kinds (isolated rock hills, buttes)"). -->
+    <stage>2</stage>
     <label>inselbergs</label>
     <debugColor>(0.95, 0.1, 0.75)</debugColor>
     <anchor><kind>PlainsChoice</kind><weight>1</weight></anchor>

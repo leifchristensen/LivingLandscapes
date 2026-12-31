@@ -2566,6 +2566,34 @@ internal static class MouthAndShore
         waveCapacity <= 0 ? double.PositiveInfinity : riverLoad / waveCapacity;
 
     /// <summary>
+    /// Significant height (m) of the waves a steady wind raises over open, deep water: H = 0.283 tanh(0.0125 (g F / u^2)^0.42) u^2 / g
+    /// (Bretschneider's relation; it grows with the open water and levels off at what the wind can hold up). Constants as in
+    /// the code published with Nienhuis et al. 2020 (get_Qwave.m, github.com/jhnienhuis/GlobalDeltaChange), read; Bretschneider himself not read.
+    /// </summary>
+    /// <param name="windSpeed">u: wind speed (m / s).</param>
+    /// <param name="openWater">F: length of open water the wind blows over (m).</param>
+    public static double WindWaveHeight(double windSpeed, double openWater)
+    {
+        if (windSpeed <= 0 || openWater <= 0) return 0;
+        double u2g = windSpeed * windSpeed / PhysicalConstants.Gravity;
+        return 0.283 * Math.Tanh(0.0125 * Math.Pow(openWater / u2g, 0.42)) * u2g;
+    }
+
+    /// <summary>
+    /// The chance that a river mouth has a delta: ln(p / (1 - p)) = 1.45 + 0.000589 Q_w + 2.56 Q_s - 0.974 H_w - 0.187 H_t. More water and
+    /// sediment favour a delta, higher waves and tides work against it. A statistic, not a mechanism: Caldwell et al. 2019, Earth
+    /// Surf. Dynam. 7, 773-787, equation 1 (read), fitted on 477 rivers wider than 50 m, right for 74% of those held back. Its use is a
+    /// tracked rule (issue 455, owner 2026-12-29).
+    /// </summary>
+    /// <param name="water">Q_w: mean water discharge (m^3 / s).</param>
+    /// <param name="sediment">Q_s: mean sediment discharge (m^3 / s of solids).</param>
+    /// <param name="waveHeight">H_w: mean significant wave height (m).</param>
+    /// <param name="tidalRange">H_t: tidal range (m).</param>
+    /// <returns>p, 0 to 1.</returns>
+    public static double DeltaChance(double water, double sediment, double waveHeight, double tidalRange) =>
+        1.0 / (1.0 + Math.Exp(-(1.45 + 0.000589 * water + 2.56 * sediment - 0.974 * waveHeight - 0.187 * tidalRange)));
+
+    /// <summary>
     /// Whether a mouth bar forms: the jet slows over a few widths and drops its load where the basin is shallower than a multiple
     /// of the channel depth.
     /// </summary>

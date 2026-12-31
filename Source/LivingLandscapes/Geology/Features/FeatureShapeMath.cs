@@ -59,6 +59,20 @@ public class RegionShape
     public float warp;
     public float radius;
 
+    /// <summary>
+    /// For a region bounded by what lies round it (a delta: its fan, land, inside the map), the share of its weight kept at a
+    /// map fraction and its warp, 0..1. Null for every other region.
+    /// </summary>
+    public System.Func<Vector2, Vector2, float> mask;
+
+    /// <summary>
+    /// For a region another one takes over from somewhere (every region that changes uplift, inside a delta), the share
+    /// of the region still present at a map fraction and its warp, 0..1: its weight and its whole uplift contribution fade with it;
+    /// its rock does not.
+    /// Null where the region is everywhere itself.
+    /// </summary>
+    public System.Func<Vector2, Vector2, float> reach;
+
     /// <summary>A scatter's points, or a polyline's vertices, relative to the origin; null for other kinds.</summary>
     public List<Vector2> points;
 
@@ -93,8 +107,33 @@ public static class FeatureShapeMath
     /// A region's weight at the map fraction <paramref name="p"/>, with the domain warp there passed in: each region moves
     /// the position by its own share of that warp before it reads its shape.
     /// </summary>
-    public static float WarpedWeight(RegionShape region, Vector2 p, Vector2 warp) =>
-        region.WeightAt(p + warp * region.warp - region.origin);
+    public static float WarpedWeight(RegionShape region, Vector2 p, Vector2 warp, bool withReach = true)
+    {
+        float w = region.WeightAt(p + warp * region.warp - region.origin);
+        if (region.mask != null && w > 0f)
+            w *= Mathf.Clamp01(region.mask(p, warp));
+        if (withReach && w > 0f)
+            w *= Reach(region, p, warp);
+        return w;
+    }
+
+    /// <summary>
+    /// Whether a region that takes over where it lies (stage <paramref name="taker"/>) takes over from a region of stage
+    /// <paramref name="other"/>: only from its own or a lower stage; a higher one keeps its uplift inside it.
+    /// </summary>
+    public static bool TakesOverFrom(int taker, int other) => other <= taker;
+
+    /// <summary>
+    /// A region's uplift contribution at a point: its inside rate where it lies and its outside rate where it does not, by its
+    /// own weight there (<paramref name="weight"/>, without the reach), all of it faded by the share of the region still
+    /// present (<paramref name="reach"/>: 0 where another region has taken over).
+    /// </summary>
+    public static float UpliftShare(float inside, float outside, float weight, float reach) =>
+        reach * (inside * weight + outside * (1f - weight));
+
+    /// <summary>The share of a region present at a map fraction (<see cref="RegionShape.reach"/>): 1 where nothing takes over from it.</summary>
+    public static float Reach(RegionShape region, Vector2 p, Vector2 warp) =>
+        region.reach != null ? Mathf.Clamp01(region.reach(p, warp)) : 1f;
 
     /// <summary>
     /// The most weight a shape can reach anywhere. A shape with a falloff on both sides of its core peaks at the falloff's
