@@ -101,16 +101,16 @@ public class GradedPlainTests
     }
 
     [Fact]
-    public void CourseRise_BelowAMeetingTheJoinedRiverIsWiderAndItsSlopeGentler()
+    public void CourseRise_BelowAMeetingTheWaterAddsUpAndTheSlopeIsGentler()
     {
-        // Two rivers of width 3 and 4 share the points (1,0) and (0,0); slope = 1 / width.
+        // Two rivers bringing 3 and 4 share the points (1,0) and (0,0); slope = 1 / flow.
         var a = Line((2, 1), (1, 0), (0, 0));
         var b = Line((2, -1), (1, 0), (0, 0));
-        List<float[]> rise = GradedPlain.CourseRise(new[] { a, b }, new[] { 3f, 4f }, w => 1f / w, (x, z) => false);
+        List<float[]> rise = GradedPlain.CourseRise(new[] { a, b }, new[] { 3f, 4f }, q => 1f / q, (x, z) => false);
         Assert.Equal(0f, rise[0][2]);
-        Assert.Equal(0.2f, rise[0][1], 5);                          // joined width 5 over one cell
-        Assert.Equal(0.2f + 1.41421f / 3f, rise[0][0], 4);          // its own width above the meeting
-        Assert.Equal(0.2f + 1.41421f / 4f, rise[1][0], 4);
+        Assert.Equal(1f / 7f, rise[0][1], 5);                       // the joined river, 7, over one cell
+        Assert.Equal(1f / 7f + 1.41421f / 3f, rise[0][0], 4);       // its own water above the meeting
+        Assert.Equal(1f / 7f + 1.41421f / 4f, rise[1][0], 4);
         Assert.Equal(rise[0][1], rise[1][1]);
     }
 

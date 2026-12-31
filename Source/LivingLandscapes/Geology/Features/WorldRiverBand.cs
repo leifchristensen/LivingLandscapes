@@ -81,7 +81,7 @@ public sealed class WorldRiverBand
     /// them. Each bent leg has its own random state, so drawing the band moves no other random number.
     /// </summary>
     public static WorldRiverBand Draw(Map map, WorldContext world, List<(int cell, float width)> entries, List<int> entryInflows,
-        Vector2 meeting, int exitOnWindow, int riverExit, float[] seaDepth, ModelGrid grid, SimpleCurve worldRiverWidth)
+        Vector2 meeting, int exitOnWindow, int riverExit, float[] seaDepth, ModelGrid grid, SimpleCurve worldRiverWidth, ChannelGeometry geometry)
     {
         var band = new WorldRiverBand();
         if (riverExit < 0 || exitOnWindow < 0)
@@ -110,7 +110,7 @@ public sealed class WorldRiverBand
             return pos;
         }
 
-        var channels = new List<double>();
+        var channels = new List<float>();
         for (int k = 0; k < entries.Count; k++)
         {
             float widthOnMap = entries[k].width;
@@ -123,9 +123,9 @@ public sealed class WorldRiverBand
             band.BentEntryLegs.Add(WorldRiverCourse.Straight(grid.ToMap(entry), grid.ToMap(meeting)).Select(grid.ToModel).ToList());
             band.Channel.Add(channel);
         }
-        // Below the meeting the channel carries the joined discharge: its width grows as the square root of the summed squares.
+        // Below the meeting the channel carries the joined discharge: it is as wide as a river of that flow.
         float exitChannel = worldRiverWidth.Evaluate(world.RiverExitWidth);
-        float trunk = channels.Count > 0 ? Mathf.Max(exitChannel, (float)Principles.HydraulicGeometry.JoinedWidth(channels.ToArray())) : exitChannel;
+        float trunk = channels.Count > 0 ? Mathf.Max(exitChannel, geometry.JoinedMapWidth(channels)) : exitChannel;
         band.BentExitLeg = WorldRiverCourse.Straight(grid.ToMap(meeting), grid.ToMap(grid.At(exitOnWindow))).Select(grid.ToModel).ToList();
         if (riverExit != exitOnWindow)
             band.afterExit.Add(grid.At(riverExit));

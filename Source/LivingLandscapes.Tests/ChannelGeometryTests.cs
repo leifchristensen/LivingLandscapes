@@ -336,4 +336,16 @@ public class ChannelGeometryTests
         Assert.Equal(1, HydraulicGeometry.DepthAtWidth(BankLimitedRiver.Depth(s, 10), 1, ratio) / BankLimitedRiver.Depth(s, bank), 9);
         Assert.Equal(1, BankLimitedRiver.WidthRatio(10, 10), 12);
     }
+
+    /// <summary>Two rivers of 60 m^3 / s join into one of 120, whichever law gives the width (issue 391).</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void JoinedMapWidth_IsTheWidthOfTheSummedFlow(double bank)
+    {
+        var g = new ChannelGeometry(K, 1f, Tile, 120, TrueScale, bankStress: bank, bedGrain: 0.03);
+        float arm = g.MapWidthOfFlow(60);
+        Assert.InRange(g.JoinedMapWidth(new[] { arm, arm }) / g.MapWidthOfFlow(120), 0.999f, 1.001f);
+        Assert.Equal(arm, g.JoinedMapWidth(new[] { arm }));
+    }
 }

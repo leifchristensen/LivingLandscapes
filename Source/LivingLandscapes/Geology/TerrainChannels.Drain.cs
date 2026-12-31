@@ -61,11 +61,17 @@ public static partial class TerrainChannels
         // A world river's course falls at the slope its own flow needs (#352): Manning's flow law read from flow to slope, for the
         // real river (its real width, whatever width the landscape scale draws it: issue 388). The landform already climbs along the course at the slope of each reach
         // (LandscapeGenerator, the river's grade), so this cut only keeps the course from stepping uphill over the ground's small
-        // roughness; it uses one slope, that of the tile's largest world river: with the depth relation's shipped exponent (0.30) every reach has that same slope, and above it this is the gentlest any reach has. A world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
-        if (vanillaWidth > 0f)
-            worldCourse.Fall = p.Geometry.GradedSlopeOfMapWidth(worldRiverWidth.Evaluate(vanillaWidth), Principles.FlowResistance.DefaultManningN);
-        else
-            worldCourse.Fall = p.fillGradient;
+        // roughness. Each reach falls at the slope of the water it carries, the rivers that have joined above it added up (issue 399): a small river keeps
+        // its own steeper slope down to the river it joins. A river that rises on the map, off its course, is taken at the exit river's flow; a
+        // world river that brings no water has no flow to take a slope from and keeps the routing's own fall.
+        float exitRiver = vanillaWidth > 0f ? DischargeFor(vanillaWidth, worldRiverWidth, p) : 0f;
+        for (int i = 0; exitRiver > 0f && i < n; i++)
+        {
+            if (worldSource[i])
+                worldCourse.Entering.Add((i, inflow[i]));
+        }
+        worldCourse.SlopeOf = flow => exitRiver > 0f ? p.Geometry.GradedSlope(flow > 0f ? flow : exitRiver) : p.fillGradient;
+        worldCourse.SetFall();
         worldCourse.SeaLevel = seaLevel;
         for (int i = 0; i < n; i++)
             worldCourse.SeaWater[i] = IsSeaWater(i, height, sea, seaLevel);
@@ -135,8 +141,21 @@ public static partial class TerrainChannels
         /// <summary>The course cells in flow order, one list per course, the world river first.</summary>
         public readonly List<IReadOnlyList<int>> Legs;
 
-        /// <summary>Height each course cell lies above the cell it drains to, at least (m per cell): the river's own slope.</summary>
-        public float Fall;
+        /// <summary>Height each course cell lies above the cell it drains to, at least (m per cell): the slope of the river as it is there.</summary>
+        public float[] Fall { get; private set; }
+
+        /// <summary>Where the world's rivers enter, and the water (model units) each brings.</summary>
+        public readonly List<(int cell, float flow)> Entering = new List<(int cell, float flow)>();
+
+        /// <summary>The slope of a river by its flow (model units; 0: no river enters above here).</summary>
+        public System.Func<float, float> SlopeOf;
+
+        /// <summary>Works out <see cref="Fall"/> from the water that passes each course cell; again whenever the courses move.</summary>
+        public void SetFall()
+        {
+            float[] flow = PrescribedCourse.CourseFlow(Receivers, Entering.ConvertAll(e => e.cell), Entering.ConvertAll(e => e.flow));
+            Fall = System.Array.ConvertAll(flow, q => SlopeOf(q));
+        }
 
         /// <summary>Height of the sea's surface, which the river's water never lies below; NaN on a map without a sea.</summary>
         public float SeaLevel = float.NaN;
@@ -209,7 +228,10 @@ public static partial class TerrainChannels
                 }
             }
             if (changed > 0)
+            {
                 Receivers = PrescribedCourse.PrescribedReceivers(cellCount, Legs);
+                SetFall();
+            }
             return changed;
         }
     }

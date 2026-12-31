@@ -110,6 +110,17 @@ public sealed class ChannelGeometry
     public float DischargeOfMapWidth(float mapWidth) =>
         DischargeOfOwnCells(mapWidth * cellSize <= trueScaleMetres ? mapWidth : RealWidthOfMapWidth(mapWidth) / cellSize);
 
+    /// <summary>The width (cells) a river is drawn where rivers drawn these widths have joined: their water adds up (issue 391).</summary>
+    public float JoinedMapWidth(System.Collections.Generic.IReadOnlyList<float> mapWidths)
+    {
+        if (mapWidths.Count == 1)
+            return mapWidths[0];
+        float flow = 0f;
+        foreach (float width in mapWidths)
+            flow += DischargeOfMapWidth(width);
+        return MapWidth(flow);
+    }
+
     /// <summary>
     /// The water (model units) of a river whose real width is the width <paramref name="discharge"/> is drawn: for relations set on the
     /// size a river has on the map (the channel regimes, how far a river wets its banks), which are not laws of the real river's flow.

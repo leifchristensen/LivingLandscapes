@@ -322,7 +322,7 @@ public static class LandscapeGenerator
             SeaOnModel();
             Ends();
             band = WorldRiverBand.Draw(map, world, entries, entryInflows, riverCentre, exitOnWindow, riverExit, seaDepth, modelGrid,
-                p.WorldRiverWidth());
+                p.WorldRiverWidth(), p.terrainChannels.Geometry);
         }
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
@@ -668,8 +668,8 @@ public static class LandscapeGenerator
                 int cx = Mathf.RoundToInt(px), cz = Mathf.RoundToInt(pz);
                 return seaWater != null && cx >= 0 && cz >= 0 && cx < sizeX && cz < sizeZ && seaWater[cz * sizeX + cx];
             }
-            List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths,
-                w => p.terrainChannels.Geometry.GradedSlopeOfMapWidth(w, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
+            List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths.ConvertAll(p.terrainChannels.Geometry.DischargeOfMapWidth),
+                q => p.terrainChannels.Geometry.GradedSlope(q) * p.cellSize, Sea);
             var landPoints = new List<IReadOnlyList<(float x, float z)>>(coursePoints);
             var landRises = new List<float[]>(rises);
             // No river enters, and none came in from the sea's side: the river rises here, and the land above its spring keeps the world's fall.

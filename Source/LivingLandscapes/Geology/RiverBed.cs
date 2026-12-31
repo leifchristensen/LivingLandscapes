@@ -94,7 +94,11 @@ public static class PrescribedCourse
     /// <param name="seaLevel">Height of the sea's surface; NaN on a map without a sea.</param>
     /// <param name="fall">The river's own slope: fall of its surface per cell of length.</param>
     /// <param name="sizeX">Cells per row, for the length of a step (a diagonal one is longer).</param>
-    public static int RaiseToSea(float[] surface, int[] receivers, bool[] seaWater, float seaLevel, float fall, int sizeX)
+    public static int RaiseToSea(float[] surface, int[] receivers, bool[] seaWater, float seaLevel, float fall, int sizeX) =>
+        RaiseToSea(surface, receivers, seaWater, seaLevel, Everywhere(fall, receivers.Length), sizeX);
+
+    /// <summary>The same with each cell's own fall: a river's slope goes with the water it carries there, so it changes where rivers join (issue 399).</summary>
+    public static int RaiseToSea(float[] surface, int[] receivers, bool[] seaWater, float seaLevel, float[] fall, int sizeX)
     {
         if (float.IsNaN(seaLevel))
             return 0;
@@ -115,14 +119,14 @@ public static class PrescribedCourse
             if (seaWater[c])
                 least[c] = seaLevel;
             else if (r >= 0)
-                least[c] = Principles.FlowResistance.GradedPlainHeightFloat(least[r], fall, Hydraulics.StepLength(c, r, sizeX));
+                least[c] = Principles.FlowResistance.GradedPlainHeightFloat(least[r], fall[c], Hydraulics.StepLength(c, r, sizeX));
             else
             {
                 // At the map's edge the water is out; without any sea water on the map there is no way to it to measure.
                 bool leaves = Outlets.IsEdge(c, sizeX, sizeZ) || System.Array.IndexOf(seaWater, true) < 0;
                 if (!leaves)
                     cellsToSea ??= GridMath.DistanceTo(i => seaWater[i], sizeX, sizeZ);
-                least[c] = leaves ? seaLevel : Principles.FlowResistance.GradedPlainHeightFloat(seaLevel, fall, cellsToSea[c]);
+                least[c] = leaves ? seaLevel : Principles.FlowResistance.GradedPlainHeightFloat(seaLevel, fall[c], cellsToSea[c]);
             }
             if (!seaWater[c] && surface[c] < least[c])
             {
@@ -142,7 +146,18 @@ public static class PrescribedCourse
     /// sea's water (<paramref name="seaWater"/>), so the sea's bed cuts nothing further on: land the course reaches beyond the water
     /// keeps its own height. Returns how many cells were lowered.
     /// </summary>
-    public static int CutDownhill(float[] ground, int[] receivers, float fall = 0f, bool[] seaWater = null)
+    public static int CutDownhill(float[] ground, int[] receivers, float fall = 0f, bool[] seaWater = null) =>
+        CutDownhill(ground, receivers, Everywhere(fall, receivers.Length), seaWater);
+
+    private static float[] Everywhere(float fall, int cells)
+    {
+        var all = new float[cells];
+        System.Array.Fill(all, fall);
+        return all;
+    }
+
+    /// <summary>The same with each cell's own fall to the cell it drains to (issue 399).</summary>
+    public static int CutDownhill(float[] ground, int[] receivers, float[] fall, bool[] seaWater = null)
     {
         var target = new bool[receivers.Length];
         for (int c = 0; c < receivers.Length; c++)
@@ -154,9 +169,9 @@ public static class PrescribedCourse
         foreach (int c in RiverEntryRules.DonorsFirst(receivers, i => receivers[i] >= 0 || target[i]))
         {
             int r = receivers[c];
-            if (r >= 0 && !(seaWater != null && seaWater[c]) && ground[r] > ground[c] - fall)
+            if (r >= 0 && !(seaWater != null && seaWater[c]) && ground[r] > ground[c] - fall[c])
             {
-                ground[r] = ground[c] - fall;
+                ground[r] = ground[c] - fall[c];
                 lowered++;
             }
         }

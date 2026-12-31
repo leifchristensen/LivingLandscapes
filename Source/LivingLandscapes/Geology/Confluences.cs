@@ -197,13 +197,17 @@ public static class Confluences
 
     /// <summary>
     /// Width continuity through a junction (S5, #220). Hydraulic geometry gives a channel width that grows with its discharge
-    /// (P3), and a joined channel carries both arms' water, so it is not narrower than its widest arm; where per-cell regimes,
-    /// slope or noise would have thinned it (a thread right below two wide rivers), the width is held at the widest arm and
-    /// relaxes back to the local width over 1 / <paramref name="relax"/> cells (stand-in R-number until calibrated). Only moving
+    /// (P3), and a joined channel carries both arms' water (issue 391); where per-cell regimes,
+    /// slope or noise would have thinned it (a thread right below two wide rivers), it is held at the width of a river of its own water,
+    /// as much wider or narrower than that as its arms are, each arm counting by its water, and relaxes back to the local width over 1 / <paramref name="relax"/> cells (stand-in R-number until calibrated). Only moving
     /// water widens, and it runs shallower for it: the same water over more width (issue #447). Returns the number of cells widened.
     /// </summary>
-    public static int WidthContinuity(List<int> cells, int[] receiver, float[] width, bool[] moving, float relax, float[] depth = null, float minDepth = 0f,
-        System.Func<float, float> realWidth = null)
+    /// <param name="water">The water each channel cell carries.</param>
+    /// <param name="ownWidth">The real width (m) of a river of that water, by <see cref="ChannelGeometry.RealWidth"/>.</param>
+    /// <param name="realWidth">The real width (m) a drawn width (cells) stands for.</param>
+    /// <param name="mapWidth">The width (cells) a real width is drawn: the inverse of <paramref name="realWidth"/>.</param>
+    public static int WidthContinuity(List<int> cells, int[] receiver, float[] width, bool[] moving, float relax, float[] water, float[] ownWidth,
+        System.Func<float, float> realWidth, System.Func<float, float> mapWidth, float[] depth = null, float minDepth = 0f)
     {
         int n = receiver.Length;
         var donors = new int[n];
@@ -213,16 +217,15 @@ public static class Confluences
                 donors[receiver[c]]++;
         }
         // Highest first: every donor of a cell has its final width (hold applied) before the cell is looked at.
-        var widest = new float[n];
-        var sumSquares = new float[n];
+        var arms = new float[n];    // the water the arms bring, and the same times how much wider each is than its own water makes it
+        var armWidth = new float[n];
         var hold = new float[n];
         var drop = new float[n];
         int widened = 0;
         foreach (int c in cells)
         {
-            // Hydraulic geometry: width grows as the square root of the discharge, and the joined discharge is the arms' sum,
-            // so the joined width is the root of the sum of the arms' squares.
-            float joined = Mathf.Sqrt(sumSquares[c]);
+            // The water adds up, not the drawn widths: summed as widths, a river that many arms reach grew to three times its size.
+            float joined = arms[c] > 0f ? mapWidth(ownWidth[c] * armWidth[c] / arms[c]) : 0f;
             if (donors[c] >= 2 && moving[c] && joined > hold[c])
             {
                 hold[c] = joined;
@@ -231,15 +234,18 @@ public static class Confluences
             if (hold[c] > width[c] && moving[c])
             {
                 if (depth != null)
-                    depth[c] = Mathf.Max(minDepth, Principles.HydraulicGeometry.DepthAtWidthFloat(depth[c], realWidth?.Invoke(width[c]) ?? width[c], realWidth?.Invoke(hold[c]) ?? hold[c]));
+                    depth[c] = Mathf.Max(minDepth, Principles.HydraulicGeometry.DepthAtWidthFloat(depth[c], realWidth(width[c]), realWidth(hold[c])));
                 width[c] = hold[c];
                 widened++;
             }
             int r = receiver[c];
             if (r < 0)
                 continue;
-            widest[r] = Mathf.Max(widest[r], width[c]);
-            sumSquares[r] += width[c] * width[c];
+            if (ownWidth[c] > 0f)
+            {
+                arms[r] += water[c];
+                armWidth[r] += water[c] * realWidth(width[c]) / ownWidth[c];
+            }
             if (hold[c] - drop[c] > hold[r])
             {
                 hold[r] = hold[c] - drop[c];

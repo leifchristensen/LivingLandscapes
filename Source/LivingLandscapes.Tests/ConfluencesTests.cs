@@ -228,6 +228,34 @@ public class ConfluencesTests
         Assert.Equal(1, Confluences.Audit(zones, cells, receiver, width, moving, new float[width.Length], SizeX).NoDeposit);
     }
 
+    /// <summary>The water of the tee's cells where a width is the root of the water: 16 and the tributary's 4 make 20 below the join.</summary>
+    private static float[] TeeWater(List<int> cells)
+    {
+        var water = new float[SizeX * SizeZ];
+        foreach (int c in cells)
+            water[c] = c / SizeX != 5 ? 4f : c % SizeX < 10 ? 16f : 20f;
+        return water;
+    }
+
+    /// <summary>However many arms reach a river inside its width, it stays as wide as its water makes it (issue 391).</summary>
+    [Fact]
+    public void WidthContinuity_ManyArmsDoNotAddUpToAWiderRiver()
+    {
+        var (cells, receiver, _, _, _, width) = Tee(6f);
+        var moving = new bool[width.Length];
+        float[] water = TeeWater(cells), own = System.Array.ConvertAll(water, Mathf.Sqrt);
+        foreach (int c in cells)
+        {
+            moving[c] = true;
+            // Every arm is drawn half as wide again as its water makes it, a small one ten times: banks, or a least width.
+            width[c] = own[c] * (c / SizeX == 5 ? 1.5f : 10f);
+            water[c] = c / SizeX == 5 ? water[c] : 0.01f;
+        }
+        width[JoinCell] = 1f;
+        Confluences.WidthContinuity(cells, receiver, width, moving, 0.04f, water, own, w => w, w => w);
+        Assert.InRange(width[JoinCell], 1.5f * Mathf.Sqrt(20f), 1.51f * Mathf.Sqrt(20f));
+    }
+
     [Fact]
     public void WidthContinuity_HoldsTheJoinedWidthBelowAJoin_AndEasesBack_WithoutWideningElsewhere()
     {
@@ -238,7 +266,7 @@ public class ConfluencesTests
         for (int x = 0; x < SizeX; x++)
             width[At(x, 5)] = x < 10 ? 4f : 1f;
         float[] before = (float[])width.Clone();
-        Confluences.WidthContinuity(cells, receiver, width, moving, 0.04f);
+        Confluences.WidthContinuity(cells, receiver, width, moving, 0.04f, TeeWater(cells), System.Array.ConvertAll(TeeWater(cells), Mathf.Sqrt), w => w, w => w);
         // The joined width is the root of the arms' squares (4 and the tributary's 2).
         Assert.Equal(Mathf.Sqrt(4f * 4f + 2f * 2f), width[JoinCell], 3);
         for (int x = 11; x < SizeX; x++)
@@ -265,7 +293,7 @@ public class ConfluencesTests
         float[] before = (float[])width.Clone();
         // A landscape scale under which real width grows faster than the drawn one.
         float Real(float w) => 10f * w * w;
-        Confluences.WidthContinuity(cells, receiver, width, moving, 0.04f, depth, 0f, Real);
+        Confluences.WidthContinuity(cells, receiver, width, moving, 0.04f, TeeWater(cells), System.Array.ConvertAll(TeeWater(cells), q => Real(Mathf.Sqrt(q))), Real, w => Mathf.Sqrt(w / 10f), depth, 0f);
         Assert.True(width[JoinCell] > before[JoinCell]);
         foreach (int c in cells)
             Assert.Equal(Real(before[c]), Real(width[c]) * Mathf.Pow(depth[c], 5f / 3f), 2);

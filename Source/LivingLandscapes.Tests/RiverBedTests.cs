@@ -63,6 +63,22 @@ public class PrescribedCourseTests
         Assert.Equal(new[] { 5f, 4.5f, 4f, 1f }, g);
     }
 
+    /// <summary>A small river (cells 0, 1) keeps its own steep slope down to the large one (3, 4) it joins at 4, which falls gently (issue 399).</summary>
+    [Fact]
+    public void EachRiverFallsAtItsOwnSlopeUpToWhereTheyJoin()
+    {
+        int[] r = Receivers(6, new[] { 3, 4, 5 }, new[] { 0, 1, 4 });
+        float[] flow = PrescribedCourse.CourseFlow(r, new[] { 3, 0 }, new[] { 9f, 1f }), fall = System.Array.ConvertAll(flow, q => q > 5f ? 0.125f : 0.5f);
+        float[] g = { 5f, 5f, 0f, 4f, 5f, 5f };
+        PrescribedCourse.CutDownhill(g, r, fall);
+        Assert.Equal(new[] { 5f, 4.5f, 0f, 4f, 3.875f, 3.75f }, g);
+        float[] low = new float[6];
+        PrescribedCourse.RaiseToSea(low, r, new[] { false, false, false, false, false, true }, 1f, fall, 6);
+        Assert.Equal(1.125f, low[4], 5);
+        Assert.Equal(1.25f, low[3], 5);
+        Assert.True(low[0] - low[1] >= 0.5f && low[1] - low[4] >= 0.5f);
+    }
+
     [Fact]
     public void ACourseNeverLiesBelowTheSeaAndClimbsInlandAtItsOwnSlope()
     {

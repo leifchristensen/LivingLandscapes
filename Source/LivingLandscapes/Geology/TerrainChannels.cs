@@ -211,8 +211,23 @@ public static partial class TerrainChannels
                 if (moving[c] && receiver[c] >= 0)
                     moving[receiver[c]] = true;
             }
-            // Below a junction the channel carries both arms' water: it is not narrower than its widest arm (#220).
-            Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax, depth, p.minDepth, p.Geometry.RealWidthOfMapWidth);
+            // Below a junction the channel carries both arms' water: noise and regimes do not thin it there (#220).
+            var channelWater = new float[n];
+            var ownWidth = new float[n];
+            foreach (int c in cells)
+            {
+                channelWater[c] = Mathf.Max(0f, carried[c] * dischargeScale - seepCapacity[c]);
+                ownWidth[c] = p.Geometry.RealWidth(channelWater[c]);
+            }
+            var byWater = (float[])width.Clone();
+            Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax, channelWater, ownWidth,
+                p.Geometry.RealWidthOfMapWidth, p.Geometry.MapWidthOfRealWidth, depth, p.minDepth);
+            // Only a test run (-ll-export) writes this report: the widest channel of each routing, and how much of it the junctions above it give.
+            if (GenCommandLine.CommandLineArgPassed("ll-export"))
+            {
+                int widest = cells.OrderByDescending(c => width[c]).First();
+                Log.Message($"[LivingLandscapes] Widest channel of this routing: ({widest % sizeX},{widest / sizeX}) {width[widest]:F1} cells, {byWater[widest]:F1} by its own water ({carried[widest] * dischargeScale / p.Geometry.ModelDischargePerCubicMetre:F1} m3/s), reach {DrawnReach(width[widest], bankAmplitude[widest]):F1}.");
+            }
             // Now that the widths are final: each river cell's depth and speed from its own water (issue 275).
             riverFlow = RiverFlow.Solve(cells, receiver, filled, carried, dischargeScale, seepCapacity, width, depth, sizeX, p.Geometry, p.impact.manningN, p.minDepth);
             return true;
