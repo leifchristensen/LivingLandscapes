@@ -98,6 +98,14 @@ public sealed class ChannelGeometry
         return (float)(Principles.LandscapeScale.RealLength(river, tileMetres, ratio, trueScaleMetres) * (metres / river));
     }
 
+    /// <summary>The width (cells) a river <paramref name="realWidth"/> metres wide is drawn: the inverse of <see cref="RealWidthOfMapWidth"/>.</summary>
+    public float MapWidthOfRealWidth(float realWidth)
+    {
+        double river = Math.Max(trueScaleMetres, (double)largestRiverCells * cellSize), real = river <= 0 ? 0 : Principles.LandscapeScale.RealLength(river, tileMetres, ratio, trueScaleMetres);
+        double metres = river <= 0 || realWidth <= real ? Principles.LandscapeScale.MapLength(realWidth, tileMetres, ratio, trueScaleMetres) : river * (realWidth / real);
+        return (float)(metres / cellSize);
+    }
+
     /// <summary>The real width (m) of the river a channel carrying <paramref name="discharge"/> stands for.</summary>
     public float RealWidth(float discharge) => RealWidthOfMapWidth(MapWidth(discharge));
 
