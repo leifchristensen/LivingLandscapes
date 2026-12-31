@@ -83,6 +83,14 @@ public class RiverEntryRulesTests
         Assert.Equal(-1, RiverEntryRules.ClaimInflow(new[] { 0.2f }, new bool[1], 0.5f));
     }
 
+    // A large river (14) whose course runs on to a huge river's exit (30) enters with its own water, not the exit's (issue 391).
+    [Fact]
+    public void ACourseEntersWithItsOwnRiversWater_NotTheExits()
+    {
+        Assert.Equal(14f, RiverEntryRules.EntryWidth(1, new[] { 30f, 14f, 6f }, 30f));
+        Assert.Equal(30f, RiverEntryRules.EntryWidth(-1, new float[0], 30f));
+    }
+
     [Fact]
     public void ParentLoopDoesNotJoinOrHang() =>
         Assert.False(RiverEntryRules.Joins(0, new[] { 1, 0 }, new[] { false, false }, new[] { true, true }));

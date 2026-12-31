@@ -91,6 +91,16 @@ public static class RiverEntryRules
     }
 
     /// <summary>
+    /// The class width (vanilla's) of the water a course brings onto the map: that of the world river it brings in. The course that reaches the
+    /// river's exit also carries the exit's class, which counts the rivers that join on the map; that is not the water it enters with.
+    /// </summary>
+    /// <param name="claimed">The world inflow the course brings in (<see cref="ClaimInflow"/>); below 0: the world lists none.</param>
+    /// <param name="inflowWidths">The world inflows' class widths.</param>
+    /// <param name="courseWidth">The widest class anywhere on the course.</param>
+    public static float EntryWidth(int claimed, float[] inflowWidths, float courseWidth) =>
+        claimed >= 0 ? inflowWidths[claimed] : courseWidth;
+
+    /// <summary>
     /// Where water from beyond the map comes in: the point where a course crosses the map's edge, on the segment from its last
     /// point outside (<paramref name="outsideX"/>, <paramref name="outsideZ"/>) to its first point inside. The erosion model's
     /// cells are coarser than the map's, so its first point inside can lie a cell or two in from the edge; the boundary

@@ -459,6 +459,7 @@ public static partial class TerrainChannels
             int cell = RiverGrid.Index(entryPoint, sizeX, sizeZ);
             bool world = course.VanillaWidth > 0f;
             RiverSupply supply = null;
+            float entryWidth = course.VanillaWidth;
             if (world)
             {
                 // At a headwater the world river does not come from beyond the map: it rises here.
@@ -482,6 +483,7 @@ public static partial class TerrainChannels
                     int claimed = RiverEntryRules.ClaimInflow(worldInflows.Select(f => Vector2.Dot(side, f.From)).ToArray(), entered, p.entryAgreement);
                     world = claimed >= 0;
                     supply = world ? worldInflows[claimed].Supply : null;
+                    entryWidth = RiverEntryRules.EntryWidth(claimed, worldInflows.Select(f => f.Width).ToArray(), course.VanillaWidth);
                 }
             }
             if (world)
@@ -492,7 +494,7 @@ public static partial class TerrainChannels
                     LandscapeGenerator.InflowsAtSea++;
                 else
                 {
-                    inflow[cell] += DischargeFor(course.VanillaWidth);
+                    inflow[cell] += DischargeFor(entryWidth);
                     if (upstream != null)
                         upstream[cell] ??= supply;
                     worldSource[cell] = worldEnters = true;
