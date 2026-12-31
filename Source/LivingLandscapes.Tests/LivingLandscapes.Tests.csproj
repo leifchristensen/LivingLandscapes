@@ -20,6 +20,7 @@
     <Compile Include="..\LivingLandscapes\Geology\RiverSupply.cs" Link="Linked\RiverSupply.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBedForm.cs" Link="Linked\RiverBedForm.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBedFlow.cs" Link="Linked\RiverBedFlow.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\RowTeam.cs" Link="Linked\RowTeam.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBedReach.cs" Link="Linked\RiverBedReach.cs" />
     <Compile Include="..\LivingLandscapes\Geology\BankSlump.cs" Link="Linked\BankSlump.cs" />
     <Compile Include="..\LivingLandscapes\Geology\FloodPlains.cs" Link="Linked\FloodPlains.cs" />

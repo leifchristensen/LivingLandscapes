@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace LivingLandscapes.Geology;
 
@@ -54,6 +55,10 @@ public class RiverBedFlowSettings
     public int waterSteps = 4;
     /// <summary>Largest change of the bed in one step, as a share of the mean depth.</summary>
     public float largestBedStep = 0.03f;
+    /// <summary>Processor cores that work on one river together, at most. The result is the same to the last digit with any number of them.</summary>
+    public int threads = 6;
+    /// <summary>A core is added for every so many grid cells: a small river is done sooner by fewer.</summary>
+    public int cellsPerThread = 120;
     /// <summary>Water shallower than this share of the mean depth neither flows nor carries sand.</summary>
     public float filmShare = 0.01f;
 }
@@ -212,6 +217,13 @@ public sealed class RiverBedFlow
     /// <summary>Lets the river work on its bed until the bed has settled, or for <see cref="RiverBedFlowSettings.longestTime"/>.</summary>
     public void Run()
     {
+        using RowTeam own = Together();
+        Settle();
+        team = null;
+    }
+
+    private void Settle()
+    {
         var before = new float[cells.Length];
         Keep();
         // The water starts from standing still: first it takes up its speed, which the bed's drag sets over about h / (c_f U).
@@ -273,11 +285,30 @@ public sealed class RiverBedFlow
     /// <summary>Lets only the water run, over the bed as it is.</summary>
     public void RunWater(int steps)
     {
+        using RowTeam own = Together();
         for (int i = 0; i < steps; i++)
         {
             Middles();
             Water(WaterTime());
         }
+        team = null;
+    }
+
+    // The threads that share the rows while the river runs; without it the caller does them all.
+    private RowTeam team;
+
+    private RowTeam Together()
+    {
+        int threads = Math.Min(Math.Min(settings.threads, Environment.ProcessorCount), 1 + cells.Length / Math.Max(1, settings.cellsPerThread));
+        return team = new RowTeam(threads, rowFrom.Length, r => rowTo[r] - rowFrom[r] + Lanes);
+    }
+
+    private void Rows(Action<int, int> work)
+    {
+        if (team == null)
+            work(0, rowFrom.Length);
+        else
+            team.Run(work);
     }
 
     /// <summary>A few steps of the water, then one of the bed.</summary>
@@ -294,31 +325,40 @@ public sealed class RiverBedFlow
     {
         var thinnest = new Vector<float>(film);
         var gravity = new Vector<float>((float)Principles.PhysicalConstants.Gravity);
-        var fastest = Vector<float>.Zero;
-        for (int r = 0; r < rowFrom.Length; r++)
-        {
-            for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
-            {
-                var h = Vector.Max(new Vector<float>(depth, k), thinnest);
-                Principles.MovingBed.Friction(h, settings.sandRoughness).CopyTo(friction, k);
-                fastest = Vector.Max(fastest, new Vector<float>(2f) * Vector.SquareRoot(gravity * h)
-                    + Vector.Abs(new Vector<float>(middleU, k)) + Vector.Abs(new Vector<float>(middleV, k)));
-            }
-        }
         float top = 0f;
-        for (int i = 0; i < Lanes; i++)
-            top = Math.Max(top, fastest[i]);
+        Rows((from, to) =>
+        {
+            var fastest = Vector<float>.Zero;
+            for (int r = from; r < to; r++)
+            {
+                for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+                {
+                    var h = Vector.Max(new Vector<float>(depth, k), thinnest);
+                    Principles.MovingBed.Friction(h, settings.sandRoughness).CopyTo(friction, k);
+                    fastest = Vector.Max(fastest, new Vector<float>(2f) * Vector.SquareRoot(gravity * h)
+                        + Vector.Abs(new Vector<float>(middleU, k)) + Vector.Abs(new Vector<float>(middleV, k)));
+                }
+            }
+            lock (cells)
+            {
+                for (int i = 0; i < Lanes; i++)
+                    top = Math.Max(top, fastest[i]);
+            }
+        });
         return WaterStep * cell / top;
     }
 
     private void Water(float dt)
     {
         LetIn(dt);
-        for (int r = 0; r < rowFrom.Length; r++)
+        Rows((from, to) =>
         {
-            for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
-                (new Vector<float>(depth, k) + new Vector<float>(bed, k) + new Vector<float>(grade, k)).CopyTo(surface, k);
-        }
+            for (int r = from; r < to; r++)
+            {
+                for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+                    (new Vector<float>(depth, k) + new Vector<float>(bed, k) + new Vector<float>(grade, k)).CopyTo(surface, k);
+            }
+        });
         Momentum(u, v, openWest, 1, columns, nextU, dt);
         Momentum(v, u, openSouth, columns, 1, nextV, dt);
         (u, nextU) = (nextU, u);
@@ -364,31 +404,34 @@ public sealed class RiverBedFlow
         var half = new Vector<float>(0.5f);
         var quarter = new Vector<float>(0.25f);
         var four = new Vector<float>(4f);
-        for (int r = 0; r < rowFrom.Length; r++)
+        Rows((from, to) =>
         {
-            for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+            for (int r = from; r < to; r++)
             {
-                Vector<float> here = new Vector<float>(own, k), level = new Vector<float>(surface, k), levelBack = new Vector<float>(surface, k - along);
-                // Depth over the side: the higher water over the higher bed.
-                var h = Vector.Max(level, levelBack) - Vector.Max(level - new Vector<float>(depth, k), levelBack - new Vector<float>(depth, k - along));
-                var flows = Vector.GreaterThan(h * new Vector<float>(open, k), thinnest);
-                h = Vector.Max(h, thinnest);
-                var across = quarter * (new Vector<float>(other, k) + new Vector<float>(other, k - along)
-                    + new Vector<float>(other, k + beside) + new Vector<float>(other, k + beside - along));
-                Vector<float> back = Open(own, open, k - along, here), ahead = Open(own, open, k + along, here);
-                Vector<float> right = Open(own, open, k - beside, here), left = Open(own, open, k + beside, here);
-                var carriedAlong = Vector.Max(here, Vector<float>.Zero) * Rise(Open(own, open, k - 2 * along, back), back, here, ahead)
-                    - Vector.Min(here, Vector<float>.Zero) * Rise(Open(own, open, k + 2 * along, ahead), ahead, here, back);
-                var carriedAcross = Vector.Max(across, Vector<float>.Zero) * Rise(Open(own, open, k - 2 * beside, right), right, here, left)
-                    - Vector.Min(across, Vector<float>.Zero) * Rise(Open(own, open, k + 2 * beside, left), left, here, right);
-                var drag = half * (new Vector<float>(friction, k) + new Vector<float>(friction, k - along));
-                var speed = Vector.SquareRoot(here * here + across * across);
-                var mixed = Principles.MovingBed.Mixing(h, speed, drag, settings.mixing) * perCellSquare * (back + ahead + right + left - four * here);
-                var after = (here + step * (mixed - perCell * (carriedAlong + carriedAcross) - push * (level - levelBack)))
-                    / (Vector<float>.One + step * drag * speed / h);
-                Vector.ConditionalSelect(flows, after, Vector<float>.Zero).CopyTo(next, k);
+                for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+                {
+                    Vector<float> here = new Vector<float>(own, k), level = new Vector<float>(surface, k), levelBack = new Vector<float>(surface, k - along);
+                    // Depth over the side: the higher water over the higher bed.
+                    var h = Vector.Max(level, levelBack) - Vector.Max(level - new Vector<float>(depth, k), levelBack - new Vector<float>(depth, k - along));
+                    var flows = Vector.GreaterThan(h * new Vector<float>(open, k), thinnest);
+                    h = Vector.Max(h, thinnest);
+                    var across = quarter * (new Vector<float>(other, k) + new Vector<float>(other, k - along)
+                        + new Vector<float>(other, k + beside) + new Vector<float>(other, k + beside - along));
+                    Vector<float> back = Open(own, open, k - along, here), ahead = Open(own, open, k + along, here);
+                    Vector<float> right = Open(own, open, k - beside, here), left = Open(own, open, k + beside, here);
+                    var carriedAlong = Vector.Max(here, Vector<float>.Zero) * Rise(Open(own, open, k - 2 * along, back), back, here, ahead)
+                        - Vector.Min(here, Vector<float>.Zero) * Rise(Open(own, open, k + 2 * along, ahead), ahead, here, back);
+                    var carriedAcross = Vector.Max(across, Vector<float>.Zero) * Rise(Open(own, open, k - 2 * beside, right), right, here, left)
+                        - Vector.Min(across, Vector<float>.Zero) * Rise(Open(own, open, k + 2 * beside, left), left, here, right);
+                    var drag = half * (new Vector<float>(friction, k) + new Vector<float>(friction, k - along));
+                    var speed = Vector.SquareRoot(here * here + across * across);
+                    var mixed = Principles.MovingBed.Mixing(h, speed, drag, settings.mixing) * perCellSquare * (back + ahead + right + left - four * here);
+                    var after = (here + step * (mixed - perCell * (carriedAlong + carriedAcross) - push * (level - levelBack)))
+                        / (Vector<float>.One + step * drag * speed / h);
+                    Vector.ConditionalSelect(flows, after, Vector<float>.Zero).CopyTo(next, k);
+                }
             }
-        }
+        });
     }
 
     /// <summary>The value at k where that side is open, else <paramref name="otherwise"/>.</summary>
@@ -419,41 +462,44 @@ public sealed class RiverBedFlow
         var step = new Vector<float>(dt);
         var falling = new Vector<float>(dt * fall);
         var thinnest = new Vector<float>(film);
-        for (int r = 0; r < rowFrom.Length; r++)
+        Rows((from, to) =>
         {
-            for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+            for (int r = from; r < to; r++)
             {
-                Vector<float> h = new Vector<float>(depth, k), west = new Vector<float>(u, k), east = new Vector<float>(u, k + 1),
-                    south = new Vector<float>(v, k), north = new Vector<float>(v, k + columns);
-                // Water in through each side; negative: out.
-                var fromWest = Upwind(west, Over(k - 1, k), Over(k, k - 1));
-                var fromEast = -Upwind(east, Over(k, k + 1), Over(k + 1, k));
-                var fromSouth = Upwind(south, Over(k - columns, k), Over(k, k - columns));
-                var fromNorth = -Upwind(north, Over(k, k + columns), Over(k + columns, k));
-                var after = Vector.Max(Vector<float>.Zero, h + perCell * (fromWest + fromEast + fromSouth + fromNorth));
-                after.CopyTo(nextDepth, k);
-
-                var deep = Vector.Max(h, thinnest);
-                // What came in, as a share of the water that is there after: the sand is mixed through that water and none is lost. Where more ran
-                // through than stays, the cell holds what came in.
-                var came = perCell * (Vector.Max(fromWest, Vector<float>.Zero) + Vector.Max(fromEast, Vector<float>.Zero)
-                    + Vector.Max(fromSouth, Vector<float>.Zero) + Vector.Max(fromNorth, Vector<float>.Zero));
-                var share = perCell / Vector.Max(Vector.Max(after, came), thinnest);
-                var settling = falling / deep;
-                ((Mixed(sand) + settling * new Vector<float>(settledSand, k)) / (Vector<float>.One + settling)).CopyTo(nextSand, k);
-                var taking = step * Principles.MovingBed.SpiralGrowth(deep, new Vector<float>(friction, k)) * Vector.SquareRoot(west * west + south * south);
-                ((Mixed(turn) + taking * new Vector<float>(settledTurn, k)) / (Vector<float>.One + taking)).CopyTo(nextTurn, k);
-
-                Vector<float> Mixed(float[] value)
+                for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
                 {
-                    var own = new Vector<float>(value, k);
-                    return own + share * (Vector.Max(fromWest, Vector<float>.Zero) * (new Vector<float>(value, k - 1) - own)
-                        + Vector.Max(fromEast, Vector<float>.Zero) * (new Vector<float>(value, k + 1) - own)
-                        + Vector.Max(fromSouth, Vector<float>.Zero) * (new Vector<float>(value, k - columns) - own)
-                        + Vector.Max(fromNorth, Vector<float>.Zero) * (new Vector<float>(value, k + columns) - own));
+                    Vector<float> h = new Vector<float>(depth, k), west = new Vector<float>(u, k), east = new Vector<float>(u, k + 1),
+                        south = new Vector<float>(v, k), north = new Vector<float>(v, k + columns);
+                    // Water in through each side; negative: out.
+                    var fromWest = Upwind(west, Over(k - 1, k), Over(k, k - 1));
+                    var fromEast = -Upwind(east, Over(k, k + 1), Over(k + 1, k));
+                    var fromSouth = Upwind(south, Over(k - columns, k), Over(k, k - columns));
+                    var fromNorth = -Upwind(north, Over(k, k + columns), Over(k + columns, k));
+                    var after = Vector.Max(Vector<float>.Zero, h + perCell * (fromWest + fromEast + fromSouth + fromNorth));
+                    after.CopyTo(nextDepth, k);
+
+                    var deep = Vector.Max(h, thinnest);
+                    // What came in, as a share of the water that is there after: the sand is mixed through that water and none is lost. Where more ran
+                    // through than stays, the cell holds what came in.
+                    var came = perCell * (Vector.Max(fromWest, Vector<float>.Zero) + Vector.Max(fromEast, Vector<float>.Zero)
+                        + Vector.Max(fromSouth, Vector<float>.Zero) + Vector.Max(fromNorth, Vector<float>.Zero));
+                    var share = perCell / Vector.Max(Vector.Max(after, came), thinnest);
+                    var settling = falling / deep;
+                    ((Mixed(sand) + settling * new Vector<float>(settledSand, k)) / (Vector<float>.One + settling)).CopyTo(nextSand, k);
+                    var taking = step * Principles.MovingBed.SpiralGrowth(deep, new Vector<float>(friction, k)) * Vector.SquareRoot(west * west + south * south);
+                    ((Mixed(turn) + taking * new Vector<float>(settledTurn, k)) / (Vector<float>.One + taking)).CopyTo(nextTurn, k);
+
+                    Vector<float> Mixed(float[] value)
+                    {
+                        var own = new Vector<float>(value, k);
+                        return own + share * (Vector.Max(fromWest, Vector<float>.Zero) * (new Vector<float>(value, k - 1) - own)
+                            + Vector.Max(fromEast, Vector<float>.Zero) * (new Vector<float>(value, k + 1) - own)
+                            + Vector.Max(fromSouth, Vector<float>.Zero) * (new Vector<float>(value, k - columns) - own)
+                            + Vector.Max(fromNorth, Vector<float>.Zero) * (new Vector<float>(value, k + columns) - own));
+                    }
                 }
             }
-        }
+        });
         // The river above the map is in balance with its bed.
         foreach (int k in top)
         {
@@ -462,8 +508,11 @@ public sealed class RiverBedFlow
         }
         (sand, nextSand) = (nextSand, sand);
         (turn, nextTurn) = (nextTurn, turn);
-        foreach (int k in cells)
-            depth[k] = nextDepth[k];
+        Rows((from, to) =>
+        {
+            for (int r = from; r < to; r++)
+                Array.Copy(nextDepth, rowFrom[r], depth, rowFrom[r], rowTo[r] - rowFrom[r]);
+        });
         HoldLevel();
     }
 
@@ -486,14 +535,17 @@ public sealed class RiverBedFlow
     private void Middles()
     {
         var half = new Vector<float>(0.5f);
-        for (int r = 0; r < rowFrom.Length; r++)
+        Rows((from, to) =>
         {
-            for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+            for (int r = from; r < to; r++)
             {
-                (half * (new Vector<float>(u, k) + new Vector<float>(u, k + 1))).CopyTo(middleU, k);
-                (half * (new Vector<float>(v, k) + new Vector<float>(v, k + columns))).CopyTo(middleV, k);
+                for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+                {
+                    (half * (new Vector<float>(u, k) + new Vector<float>(u, k + 1))).CopyTo(middleU, k);
+                    (half * (new Vector<float>(v, k) + new Vector<float>(v, k + columns))).CopyTo(middleV, k);
+                }
             }
-        }
+        });
     }
 
     /// <summary>One step of the bed: sand settles from the water or is lifted, is swept to the inside of curves and slides down side slopes (Exner's balance).</summary>
@@ -506,17 +558,20 @@ public sealed class RiverBedFlow
         var thinnest = new Vector<float>(film);
         var falling = new Vector<float>(fall);
         var perCell = new Vector<float>(1f / cell);
-        for (int r = 0; r < rowFrom.Length; r++)
+        Rows((from, to) =>
         {
-            for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+            for (int r = from; r < to; r++)
             {
-                var wet = Vector.GreaterThan(new Vector<float>(depth, k), thinnest);
-                var settles = falling * (new Vector<float>(sand, k) - new Vector<float>(settledSand, k));
-                var arrives = perCell * (new Vector<float>(sandWest, k) - new Vector<float>(sandWest, k + 1)
-                    + new Vector<float>(sandSouth, k) - new Vector<float>(sandSouth, k + columns));
-                (arrives + Vector.ConditionalSelect(wet, settles, Vector<float>.Zero)).CopyTo(change, k);
+                for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+                {
+                    var wet = Vector.GreaterThan(new Vector<float>(depth, k), thinnest);
+                    var settles = falling * (new Vector<float>(sand, k) - new Vector<float>(settledSand, k));
+                    var arrives = perCell * (new Vector<float>(sandWest, k) - new Vector<float>(sandWest, k + 1)
+                        + new Vector<float>(sandSouth, k) - new Vector<float>(sandSouth, k + columns));
+                    (arrives + Vector.ConditionalSelect(wet, settles, Vector<float>.Zero)).CopyTo(change, k);
+                }
             }
-        }
+        });
         foreach (int k in top)
             change[k] = 0f;
         foreach (int k in bottom)
@@ -537,15 +592,21 @@ public sealed class RiverBedFlow
             Settled = true;
             return;
         }
-        foreach (int k in cells)
+        Rows((from, to) =>
         {
-            // The bed answers its own change within the step: what thin water lifts or drops falls off as it deepens or shoals.
-            float answer = depth[k] > film ? BedWaveSpeed * fall * settledSand[k] / depth[k] : 0f;
-            float d = Math.Max(-largest, Math.Min(largest, change[k] * bedTime / (1f + answer * bedTime)));
-            bed[k] += d;
-            if (depth[k] > film)
-                depth[k] = Math.Max(0.5f * film, depth[k] - d);
-        }
+            for (int r = from; r < to; r++)
+            {
+                for (int k = rowFrom[r]; k < rowTo[r]; k++)
+                {
+                    // The bed answers its own change within the step: what thin water lifts or drops falls off as it deepens or shoals.
+                    float answer = depth[k] > film ? BedWaveSpeed * fall * settledSand[k] / depth[k] : 0f;
+                    float d = Math.Max(-largest, Math.Min(largest, change[k] * bedTime / (1f + answer * bedTime)));
+                    bed[k] += d;
+                    if (depth[k] > film)
+                        depth[k] = Math.Max(0.5f * film, depth[k] - d);
+                }
+            }
+        });
         Slide();
         Time += bedTime * meanCarried / sectionFill;
         for (int i = 0; i < bottom.Length; i++)
@@ -560,7 +621,23 @@ public sealed class RiverBedFlow
     /// </summary>
     public void Slide()
     {
-        bool slid = false;
+        bool slid = false, steep = false;
+        Rows((from, to) =>
+        {
+            for (int r = from; r < to; r++)
+            {
+                for (int k = rowFrom[r]; k < rowTo[r]; k++)
+                {
+                    if ((openWest[k] > 0f && Excess(k, k - 1) > 0f) || (openSouth[k] > 0f && Excess(k, k - columns) > 0f))
+                    {
+                        Volatile.Write(ref steep, true);
+                        return;
+                    }
+                }
+            }
+        });
+        if (!steep)
+            return;
         foreach (int k in cells)
         {
             if (openWest[k] > 0f)
@@ -579,9 +656,13 @@ public sealed class RiverBedFlow
                 depth[k] = Math.Max(0.5f * film, depth[k] - d);
         }
 
+        float Step(int a, int b) => bed[a] + grade[a] - bed[b] - grade[b];
+        // How much more than the sand can stand at.
+        float Excess(int a, int b) => Math.Abs(Step(a, b)) - standsTo;
+
         void Between(int a, int b)
         {
-            float step = bed[a] + grade[a] - bed[b] - grade[b], over = Math.Abs(step) - standsTo;
+            float step = Step(a, b), over = Excess(a, b);
             if (!(over > 0f))
                 return;
             // A cell has four neighbours: a quarter of the excess to each never slides past the angle of repose.
@@ -597,36 +678,39 @@ public sealed class RiverBedFlow
     {
         var thinnest = new Vector<float>(film);
         var still = new Vector<float>(Still);
-        for (int r = 0; r < rowFrom.Length; r++)
+        Rows((from, to) =>
         {
-            for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+            for (int r = from; r < to; r++)
             {
-                Vector<float> x = new Vector<float>(middleU, k), y = new Vector<float>(middleV, k), h = new Vector<float>(depth, k), drag = new Vector<float>(friction, k);
-                Vector<float> perX = new Vector<float>(gradX, k), perY = new Vector<float>(gradY, k);
-                var speed = Vector.SquareRoot(x * x + y * y);
-                var moves = Vector.GreaterThan(h, thinnest) & Vector.GreaterThan(speed, still) & Vector.GreaterThan(perX, Vector<float>.Zero);
-                speed = Vector.Max(speed, still);
-                h = Vector.Max(h, thinnest);
-                var load = Vector.ConditionalSelect(moves, Principles.MovingBed.SandCarried(speed, drag, grain, settings.porosity), Vector<float>.Zero);
-                load.CopyTo(carried, k);
-                (load / speed).CopyTo(perSpeed, k);
-                (load / (speed * h)).CopyTo(settledSand, k);
-                (load / Vector.Max(Principles.MovingBed.SideSlopeFactor(speed, h, drag, grain), new Vector<float>(1e-3f))).CopyTo(downSlope, k);
-                var curvature = Principles.MovingBed.PathCurvature(x, y, speed,
-                    perX * (Open(middleU, openWest, k + 1, 0, x) - Open(middleU, openWest, k, -1, x)),
-                    perY * (Open(middleU, openSouth, k + columns, 0, x) - Open(middleU, openSouth, k, -columns, x)),
-                    perX * (Open(middleV, openWest, k + 1, 0, y) - Open(middleV, openWest, k, -1, y)),
-                    perY * (Open(middleV, openSouth, k + columns, 0, y) - Open(middleV, openSouth, k, -columns, y)));
-                // Water turning about itself: its bend, and the change of its speed across it (the bend parameter takes both).
-                var turning = perX * (Open(middleV, openWest, k + 1, 0, y) - Open(middleV, openWest, k, -1, y))
-                    - perY * (Open(middleU, openSouth, k + columns, 0, x) - Open(middleU, openSouth, k, -columns, x));
-                // Where the speed drops fast enough across the bend the sharp-bend law leaves the gentle-curve one whole: the path is turned by at most 45 degrees.
-                var spiral = Vector.Min(Vector<float>.One, Vector.Max(-Vector<float>.One, Principles.MovingBed.SpiralTurn(h, drag, curvature)
-                    * Principles.MovingBed.SharpBendShare(h, drag, curvature, turning / speed)));
-                Vector.ConditionalSelect(moves, spiral, Vector<float>.Zero).CopyTo(settledTurn, k);
-                Vector.ConditionalSelect(moves, new Vector<float>(turn, k), Vector<float>.Zero).CopyTo(usedTurn, k);
+                for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+                {
+                    Vector<float> x = new Vector<float>(middleU, k), y = new Vector<float>(middleV, k), h = new Vector<float>(depth, k), drag = new Vector<float>(friction, k);
+                    Vector<float> perX = new Vector<float>(gradX, k), perY = new Vector<float>(gradY, k);
+                    var speed = Vector.SquareRoot(x * x + y * y);
+                    var moves = Vector.GreaterThan(h, thinnest) & Vector.GreaterThan(speed, still) & Vector.GreaterThan(perX, Vector<float>.Zero);
+                    speed = Vector.Max(speed, still);
+                    h = Vector.Max(h, thinnest);
+                    var load = Vector.ConditionalSelect(moves, Principles.MovingBed.SandCarried(speed, drag, grain, settings.porosity), Vector<float>.Zero);
+                    load.CopyTo(carried, k);
+                    (load / speed).CopyTo(perSpeed, k);
+                    (load / (speed * h)).CopyTo(settledSand, k);
+                    (load / Vector.Max(Principles.MovingBed.SideSlopeFactor(speed, h, drag, grain), new Vector<float>(1e-3f))).CopyTo(downSlope, k);
+                    var curvature = Principles.MovingBed.PathCurvature(x, y, speed,
+                        perX * (Open(middleU, openWest, k + 1, 0, x) - Open(middleU, openWest, k, -1, x)),
+                        perY * (Open(middleU, openSouth, k + columns, 0, x) - Open(middleU, openSouth, k, -columns, x)),
+                        perX * (Open(middleV, openWest, k + 1, 0, y) - Open(middleV, openWest, k, -1, y)),
+                        perY * (Open(middleV, openSouth, k + columns, 0, y) - Open(middleV, openSouth, k, -columns, y)));
+                    // Water turning about itself: its bend, and the change of its speed across it (the bend parameter takes both).
+                    var turning = perX * (Open(middleV, openWest, k + 1, 0, y) - Open(middleV, openWest, k, -1, y))
+                        - perY * (Open(middleU, openSouth, k + columns, 0, x) - Open(middleU, openSouth, k, -columns, x));
+                    // Where the speed drops fast enough across the bend the sharp-bend law leaves the gentle-curve one whole: the path is turned by at most 45 degrees.
+                    var spiral = Vector.Min(Vector<float>.One, Vector.Max(-Vector<float>.One, Principles.MovingBed.SpiralTurn(h, drag, curvature)
+                        * Principles.MovingBed.SharpBendShare(h, drag, curvature, turning / speed)));
+                    Vector.ConditionalSelect(moves, spiral, Vector<float>.Zero).CopyTo(settledTurn, k);
+                    Vector.ConditionalSelect(moves, new Vector<float>(turn, k), Vector<float>.Zero).CopyTo(usedTurn, k);
+                }
             }
-        }
+        });
     }
 
     /// <summary>The value of the cell at <paramref name="side"/> + <paramref name="offset"/> where that side is open, else <paramref name="otherwise"/>.</summary>
@@ -644,18 +728,21 @@ public sealed class RiverBedFlow
     {
         var half = new Vector<float>(u ? -0.5f : 0.5f);
         var slope = new Vector<float>(0.5f / cell);
-        for (int r = 0; r < rowFrom.Length; r++)
+        Rows((from, to) =>
         {
-            for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+            for (int r = from; r < to; r++)
             {
-                var sideways = half * (new Vector<float>(usedTurn, k) * new Vector<float>(other, k)
-                    + new Vector<float>(usedTurn, k - back) * new Vector<float>(other, k - back));
-                var swept = Upwind(sideways, new Vector<float>(perSpeed, k - back), new Vector<float>(perSpeed, k));
-                var slides = slope * (new Vector<float>(downSlope, k) + new Vector<float>(downSlope, k - back))
-                    * (new Vector<float>(bed, k) - new Vector<float>(bed, k - back));
-                (new Vector<float>(open, k) * (swept - slides)).CopyTo(through, k);
+                for (int k = rowFrom[r]; k < rowTo[r]; k += Lanes)
+                {
+                    var sideways = half * (new Vector<float>(usedTurn, k) * new Vector<float>(other, k)
+                        + new Vector<float>(usedTurn, k - back) * new Vector<float>(other, k - back));
+                    var swept = Upwind(sideways, new Vector<float>(perSpeed, k - back), new Vector<float>(perSpeed, k));
+                    var slides = slope * (new Vector<float>(downSlope, k) + new Vector<float>(downSlope, k - back))
+                        * (new Vector<float>(bed, k) - new Vector<float>(bed, k - back));
+                    (new Vector<float>(open, k) * (swept - slides)).CopyTo(through, k);
+                }
             }
-        }
+        });
     }
 
     /// <summary>How long the bed may go on changing at this rate (s): no bed wave crosses more than part of a cell, no side slope overshoots.</summary>
@@ -669,18 +756,29 @@ public sealed class RiverBedFlow
 
     private float Limit(bool deepOnly, out float sum)
     {
-        float time = float.MaxValue;
+        // Added up in one order, so that the last digits do not depend on the number of threads.
         sum = 0f;
         foreach (int k in cells)
-        {
             sum += carried[k];
-            if (carried[k] <= 0f || (deepOnly && depth[k] <= StepSettingDepth * meanDepth))
-                continue;
-            float speed = carried[k] / perSpeed[k], settles = speed * depth[k] / fall;
-            time = Math.Min(time, BedWaveStep * cell * depth[k] / (BedWaveSpeed * carried[k] * (Math.Abs(usedTurn[k]) + cell / (settles + cell))));
-            time = Math.Min(time, SideSlopeStep * cell * cell / downSlope[k]);
-        }
-        return time;
+        float shortest = float.MaxValue;
+        Rows((from, to) =>
+        {
+            float time = float.MaxValue;
+            for (int r = from; r < to; r++)
+            {
+                for (int k = rowFrom[r]; k < rowTo[r]; k++)
+                {
+                    if (carried[k] <= 0f || (deepOnly && depth[k] <= StepSettingDepth * meanDepth))
+                        continue;
+                    float speed = carried[k] / perSpeed[k], settles = speed * depth[k] / fall;
+                    time = Math.Min(time, BedWaveStep * cell * depth[k] / (BedWaveSpeed * carried[k] * (Math.Abs(usedTurn[k]) + cell / (settles + cell))));
+                    time = Math.Min(time, SideSlopeStep * cell * cell / downSlope[k]);
+                }
+            }
+            lock (cells)
+                shortest = Math.Min(shortest, time);
+        });
+        return shortest;
     }
 
     /// <summary>The river above the map looks like the river on it: the bed at the top end takes the shape of the bed further down, at its own height.</summary>

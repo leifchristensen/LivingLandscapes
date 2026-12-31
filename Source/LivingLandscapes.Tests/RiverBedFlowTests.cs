@@ -184,6 +184,52 @@ public class RiverBedFlowTests
     }
 
     [Fact]
+    public void Any_number_of_threads_gives_the_same_bed()
+    {
+        float[] Bed(int threads)
+        {
+            var settings = new RiverBedFlowSettings { settledChange = 0f, longestTime = 2, threads = threads, cellsPerThread = 1 };
+            RiverBedFlow flow = Straight(12, 120, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
+            flow.Roughen(3);
+            flow.Run();
+            return flow.Cells.Select(k => flow.RiseAt(k)).ToArray();
+        }
+        float[] one = Bed(1);
+        Assert.Contains(one, z => z != 0f);
+        // To the last digit, not nearly: heights must not depend on the computer (issue #262).
+        Assert.Equal(one, Bed(2));
+        Assert.Equal(one, Bed(4));
+        Assert.Equal(one, Bed(7));
+    }
+
+    [Fact]
+    public void Threads_share_all_rows_and_each_row_once()
+    {
+        foreach (int threads in new[] { 1, 2, 4, 9 })
+        {
+            const int rows = 9;
+            using var team = new RowTeam(threads, rows, r => 1 + r * r);
+            var done = new int[rows];
+            for (int round = 0; round < 500; round++)
+            {
+                team.Run((from, to) =>
+                {
+                    for (int r = from; r < to; r++)
+                        done[r]++;
+                });
+            }
+            Assert.All(done, times => Assert.Equal(500, times));
+        }
+    }
+
+    [Fact]
+    public void A_fault_on_any_thread_reaches_the_caller()
+    {
+        using var team = new RowTeam(3, 3, r => 1);
+        Assert.Throws<InvalidOperationException>(() => team.Run((from, to) => { if (to == 3) throw new ArithmeticException(); }));
+    }
+
+    [Fact]
     public void In_a_bend_the_outer_bank_is_deep_and_the_inner_shallow()
     {
         // A quarter circle with straight ends on the map, in cells of a metre: the river turns left round (60, 60).
