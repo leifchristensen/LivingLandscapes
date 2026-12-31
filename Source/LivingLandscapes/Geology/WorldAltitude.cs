@@ -61,6 +61,24 @@ public static class WorldAltitude
     public static float TemperatureAt(PlanetTile tile, Tile info)
         => info == null ? 10f : info.temperature + (tile.Valid ? TemperatureOffset(tile) : 0f);
 
+    /// <summary>The remembered field of the current world as it is, null when not worked out yet (test runs store it: <see cref="DevTools.SavedTestWorld"/>).</summary>
+    internal static float[] Remembered
+    {
+        get
+        {
+            lock (computeLock)
+                return cachedWorld == Find.World ? cached : null;
+        }
+        set
+        {
+            lock (computeLock)
+            {
+                cachedWorld = Find.World;
+                cached = value;
+            }
+        }
+    }
+
     /// <summary>The model's height for every surface tile, worked out once per world (null if it cannot be).</summary>
     public static float[] Field()
     {

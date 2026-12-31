@@ -31,6 +31,7 @@
     <Compile Include="..\LivingLandscapes\Geology\WaterFeatureMath.cs" Link="Linked\WaterFeatureMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\GroundCover.cs" Link="Linked\GroundCover.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ScatterPlacement.cs" Link="Linked\ScatterPlacement.cs" />
+    <Compile Include="..\LivingLandscapes\DevTools\CodeFingerprint.cs" Link="Linked\CodeFingerprint.cs" />
     <Compile Include="..\LivingLandscapes\DevTools\ForcedTileNotes.cs" Link="Linked\ForcedTileNotes.cs" />
     <Compile Include="..\LivingLandscapes\DevTools\NaturalTileRequest.cs" Link="Linked\NaturalTileRequest.cs" />
     <Compile Include="..\LivingLandscapes\DevTools\DryHollowBalance.cs" Link="Linked\DryHollowBalance.cs" />
