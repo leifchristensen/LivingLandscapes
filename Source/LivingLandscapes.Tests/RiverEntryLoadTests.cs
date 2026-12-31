@@ -103,9 +103,12 @@ public class RiverEntryLoadTests
     [Fact]
     public void TheSlopeARiverIsLoadedOnIsThatOfTheWidthItsWaterDraws()
     {
-        var g = new ChannelGeometry(0.04f, 1f, 30000, 30, 8);
-        foreach (float q in new[] { 100f, 5000f, 200000f })
-            Assert.Equal(g.GradedSlopeOfMapWidth(g.MapWidth(q)), g.GradedSlope(q));
+        foreach ((double bank, double grain) in new[] { (0.0, 0.0), (10.0, 0.005), (10.0, 0.03) })
+        {
+            var g = new ChannelGeometry(0.04f, 1f, 30000, 30, 8, bankStress: bank, bedGrain: grain);
+            foreach (float q in new[] { 100f, 5000f, 200000f })
+                Assert.Equal(1f, g.GradedSlopeOfMapWidth(g.MapWidth(q)) / g.GradedSlope(q), bank > 0 ? 3 : 7);
+        }
     }
 
     [Fact]

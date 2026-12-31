@@ -20,8 +20,7 @@ public class RiverNetworkSettings
     /// <summary>
     /// The real flow (m^3 / s) of a world river by the width vanilla gives its class (creek 4, river 6, large river 14, huge
     /// river 30); its width, depth and speed follow from it. Vanilla's order of classes is kept. A rule, tracked in issue 391: the world map gives a
-    /// river a class, not a flow in real units, so each class's flow is set here (owner 2026-12-31; until then each class had a real width,
-    /// 4, 15, 80 and 400 m, which these flows give within 4%).
+    /// river a class, not a flow in real units, so each class's flow is set here (owner 2026-12-31).
     /// </summary>
     public SimpleCurve worldRiverFlow = new SimpleCurve
     {

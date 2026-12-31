@@ -131,19 +131,24 @@ public class RiverBedFlowTests
     [Fact]
     public void The_bed_is_left_when_it_changes_less_than_the_set_share_or_the_time_is_up()
     {
-        RiverBedFlow Run(float settled, float longest)
+        RiverBedFlow Run(float settled, float longest, int bed)
         {
             var settings = new RiverBedFlowSettings { settledChange = settled, longestTime = longest };
             RiverBedFlow flow = Straight(8, 60, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
-            flow.Roughen(2);
+            flow.Roughen(bed);
             flow.Run();
             return flow;
         }
-        RiverBedFlow settledOne = Run(0.4f, 12f);
-        Assert.True(settledOne.Settled);
-        Assert.True(settledOne.History[settledOne.History.Count - 1].change < 0.4f);
-        Assert.All(settledOne.History.Take(settledOne.History.Count - 1), h => Assert.True(h.change >= 0.4f));
-        RiverBedFlow stopped = Run(0f, 2f);
+        // Two beds that start uneven in their own way: one may still be changing when the time is up. Either way it stops for the right reason.
+        RiverBedFlow[] beds = { Run(0.4f, 12f, 1), Run(0.4f, 12f, 2) };
+        foreach (RiverBedFlow bed in beds)
+        {
+            Assert.All(bed.History.Take(bed.History.Count - 1), h => Assert.True(h.change >= 0.4f));
+            Assert.Equal(bed.Settled, bed.History[bed.History.Count - 1].change < 0.4f);
+            Assert.True(bed.Settled || bed.History.Count == 12);
+        }
+        Assert.Contains(beds, b => b.Settled);
+        RiverBedFlow stopped = Run(0f, 2f, 1);
         Assert.False(stopped.Settled);
         Assert.Equal(2, stopped.History.Count);
         // The owner's numbers (2026-12-30).

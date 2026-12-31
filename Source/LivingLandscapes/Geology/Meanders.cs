@@ -122,7 +122,7 @@ public static class Meanders
             float w = Mathf.Max(width[t[Mathf.Max(0, t.Count - 2)]], 1f), d = Mathf.Max(depth[t[Mathf.Max(0, t.Count - 2)]], 0.05f);
             float slope = Mathf.Max(1e-4f, (filled[t[back]] - filled[last]) / len);
             float speed = (float)Principles.FlowResistance.Speed(d, slope, geometry.Roughness(d));
-            inflows[trunk].Add(new Inflow { Cell = last, Dx = dx / len, Dz = dz / len, Flux = w * w * speed });
+            inflows[trunk].Add(new Inflow { Cell = last, Dx = dx / len, Dz = dz / len, Flux = geometry.DischargeOfMapWidth(w) * speed });
         }
         float[] soil = stems.Count > 0 ? soilDepth() : null;
         for (int k = 0; k < stems.Count; k++)
@@ -235,7 +235,7 @@ public static class Meanders
             float ml = Mathf.Sqrt(mx * mx + mz * mz);
             if (ml < 1e-3f)
                 continue;
-            float fluxMain = start[j - 1].Width * start[j - 1].Width * start[j - 1].Speed;
+            float fluxMain = geometry.DischargeOfMapWidth(start[j - 1].Width) * start[j - 1].Speed;
             var joined = Principles.FlowMomentum.JoinedDirection(new double[] { fluxMain, inflow.Flux },
                 new double[] { mx / ml, inflow.Dx }, new double[] { mz / ml, inflow.Dz });
             MeanderGrowth.Node hub = start[j];

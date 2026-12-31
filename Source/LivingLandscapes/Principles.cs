@@ -362,7 +362,7 @@ internal static class BankLimitedRiver
         if (unitFlow <= 0f) return 0f;
         if (slope <= 0f) return float.PositiveInfinity;
         double normal = Math.Pow(unitFlow / Speed(1.0, slope, grain), 1.0 / FlowOverDepth);
-        return (float)Math.Max(normal, Math.Pow((double)unitFlow * unitFlow / PhysicalConstants.Gravity, 1.0 / 3.0));
+        return (float)Math.Max(normal, FlowResistance.CriticalDepth(unitFlow));
     }
 
     /// <summary>The flow of a metre of width goes with depth to this power on one slope (5/3 by Manning's law).</summary>
@@ -435,8 +435,11 @@ internal static class FlowResistance
         if (unitFlow <= 0f) return 0f;
         if (slope <= 0f) return float.PositiveInfinity;
         double normal = Math.Pow(manningN * unitFlow / Math.Sqrt(slope), 0.6);
-        return (float)Math.Max(normal, Math.Pow(unitFlow * unitFlow / PhysicalConstants.Gravity, 1.0 / 3.0));
+        return (float)Math.Max(normal, CriticalDepth(unitFlow));
     }
+
+    /// <summary>The depth (m) at which this much water per metre of width (m^2 / s) runs at its critical speed: (q^2 / g)^(1/3).</summary>
+    public static double CriticalDepth(float unitFlow) => Math.Pow(unitFlow * unitFlow / PhysicalConstants.Gravity, 1.0 / 3.0);
 
     /// <summary>Bed drag coefficient that matches Manning's equation: Cf = g n^2 / d^(1/3).</summary>
     public static double DragCoefficient(double depth, double manningN) =>
@@ -1315,7 +1318,8 @@ internal static class RiverBedShape
 
     /// <summary>
     /// How steep a sideways slope the moving bed can hold against gravity: f = 9 (D / d)^0.3 sqrt(theta) (Talmon et al. 1995, the
-    /// form for natural rivers). With 0.5 mm sand the Shields stress of the map's large rivers is near 3 and of its huge ones near 5, beyond the measurements the law was fitted to: there it is an extrapolation.
+    /// form for natural rivers). For 0.5 mm sand in the map's rivers, on 16 to 60 mm gravel, the Shields stress is about 1.5 to 6,
+    /// beyond the measurements the law was fitted to: there it is an extrapolation.
     /// </summary>
     /// <param name="grainDiameter">Grain size D (m).</param>
     /// <param name="depth">Water depth d (m).</param>

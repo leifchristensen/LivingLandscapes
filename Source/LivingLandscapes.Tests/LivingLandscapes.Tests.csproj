@@ -22,6 +22,7 @@
     <Compile Include="..\LivingLandscapes\Geology\RiverBedFlow.cs" Link="Linked\RiverBedFlow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBedReach.cs" Link="Linked\RiverBedReach.cs" />
     <Compile Include="..\LivingLandscapes\Geology\BankSlump.cs" Link="Linked\BankSlump.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\BankStrengthSettings.cs" Link="Linked\BankStrengthSettings.cs" />
     <Compile Include="..\LivingLandscapes\Geology\FloodPlains.cs" Link="Linked\FloodPlains.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RankMath.cs" Link="Linked\RankMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Throughflow.cs" Link="Linked\Throughflow.cs" />

@@ -75,6 +75,17 @@ public sealed class RiverFlow
     /// <param name="runsAbove">Whether a stream already runs into the cell.</param>
     public static float TakenByGround(float water, float seepCapacity, bool runsAbove) => runsAbove || water > seepCapacity ? 0f : seepCapacity;
 
+    /// <summary>A stream that runs at cell <paramref name="c"/> runs on in the cell it drains to and, where it divides, in the first cell of its side arm.</summary>
+    public static void RunsOn(int c, int[] receiver, int[] secondary, bool[] moving)
+    {
+        if (!moving[c])
+            return;
+        if (receiver[c] >= 0)
+            moving[receiver[c]] = true;
+        if (secondary != null && secondary[c] >= 0)
+            moving[secondary[c]] = true;
+    }
+
     /// <summary>The depth (m) the water of river cell <paramref name="c"/> takes where its surface falls <paramref name="slope"/>.</summary>
     public float DepthOn(int c, float slope) => Mathf.Max(minDepth, OwnDepthOn(c, slope));
 

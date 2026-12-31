@@ -18,6 +18,97 @@ public class ChannelGeometryTests
     /// <summary>The geometry at the scale 1 : ratio.</summary>
     private static ChannelGeometry At(double ratio) => new ChannelGeometry(K, 1f, Tile, ratio, TrueScale);
 
+    /// <summary>Every scale with rivers sized by their flow alone, and as in the game: held by soil banks (5 mm gravel) or by their gravel bed (30 mm).</summary>
+    public static TheoryData<double, double, double> EveryLaw()
+    {
+        var all = new TheoryData<double, double, double>();
+        foreach (double ratio in Ratios)
+        {
+            all.Add(ratio, 0, 0);
+            all.Add(ratio, 10, 0.005);
+            all.Add(ratio, 10, 0.03);
+        }
+        return all;
+    }
+
+    private static ChannelGeometry At(double ratio, double bank, double grain) => new ChannelGeometry(K, 1f, Tile, ratio, TrueScale, bankStress: bank, bedGrain: grain);
+
+    /// <summary>Issue 391: however a river divides, the widths its arms are drawn stand for all its water, and two equal rivers joining for twice theirs.</summary>
+    [Theory]
+    [MemberData(nameof(EveryLaw))]
+    public void ArmsCarryAllTheWaterOfTheirRiver_WhateverHoldsIt(double ratio, double bank, double grain)
+    {
+        ChannelGeometry g = At(ratio, bank, grain);
+        foreach (float flow in new[] { 4f, 120f, 3000f })
+        {
+            float river = flow * g.ModelDischargePerCubicMetre;
+            foreach (float share in new[] { 0.5f, 0.3f, 0.05f })
+                Assert.Equal(river, g.DischargeOfMapWidth(g.MapWidth(river * share)) + g.DischargeOfMapWidth(g.MapWidth(river * (1f - share))), river * 2e-3f);
+            Assert.Equal(2f * river, g.DischargeOfMapWidth(g.MapWidth(2f * river)), river * 4e-3f);
+        }
+    }
+
+    /// <summary>What a cell of the drawn width carries is what a metre of the real river does, never more than all its water.</summary>
+    [Theory]
+    [MemberData(nameof(EveryLaw))]
+    public void ACellOfWidthCarriesWhatAMetreOfTheRiverDoes_WhateverHoldsIt(double ratio, double bank, double grain)
+    {
+        ChannelGeometry g = At(ratio, bank, grain);
+        for (float q = 1000f; q < 2e8f; q *= 1.5f)
+        {
+            Assert.Equal(1f, g.RealWater(q) / g.MapWidth(q) / (q / g.RealWidth(q)), 2e-3f);
+            Assert.InRange(g.RealWater(q), 0f, q * 1.0001f);
+        }
+    }
+
+    /// <summary>More water never makes a river shallower, narrower or steeper.</summary>
+    [Theory]
+    [MemberData(nameof(EveryLaw))]
+    public void MoreWaterMakesARiverDeeperAndWiderAndNoSteeper_WhateverHoldsIt(double ratio, double bank, double grain)
+    {
+        ChannelGeometry g = At(ratio, bank, grain);
+        for (float q = 100f; q < 2e8f; q *= 1.5f)
+        {
+            Assert.True(g.Depth(1.5f * q) > g.Depth(q) && g.RealWidth(1.5f * q) > g.RealWidth(q) && g.MapWidth(1.5f * q) > g.MapWidth(q), $"at discharge {q}");
+            Assert.True(g.GradedSlope(1.5f * q) <= g.GradedSlope(q) * 1.0001f, $"steeper at discharge {q}");
+        }
+    }
+
+    /// <summary>
+    /// The strength of a river's banks (issue 390, owner 2026-12-31: "by local ground"): soil where they are soil, the river's own sand and mud or
+    /// gravel where it has laid them, half and half where a deposit reaches halfway down; hard rock is counted apart.
+    /// </summary>
+    [Fact]
+    public void BanksAreAsStrongAsTheGroundTheyAreMadeOf()
+    {
+        const int size = 21, middle = 10 * size + 10;
+        var banks = new BankStrengthSettings();
+        float gravel = At(120, 10, 0.03).GravelStress;
+        Assert.True(gravel > banks.soil);
+        var classes = new System.Collections.Generic.List<GrainClass> { new GrainClass { name = "sand", index = 0.5f }, new GrainClass { name = "gravel", index = 1f } };
+        // The ground beside the river stands at the water's level, 1 m above its bed.
+        float Strength(float laid, float grain, bool rock, out float rockShare)
+        {
+            float[] ground = new float[size * size], loose = new float[size * size], thick = new float[size * size], grains = new float[size * size];
+            var hard = new bool[size * size];
+            for (int i = 0; i < ground.Length; i++)
+            {
+                thick[i] = laid;
+                grains[i] = laid * grain;
+                hard[i] = rock;
+            }
+            rockShare = banks.RockShare(ground, 0f, 1f, middle, new UnityEngine.Vector2(0f, 1f), 5f, hard, loose, thick, grains, classes, gravel, size, size, out float strength);
+            return strength;
+        }
+        Assert.Equal(banks.soil, Strength(0f, 0f, false, out float share), 4);
+        Assert.Equal(0f, share);
+        Assert.Equal(banks.sandAndMud, Strength(5f, 0.5f, false, out _), 4);
+        Assert.Equal(gravel, Strength(5f, 1f, false, out _), 3);
+        Assert.Equal(0.5f * (banks.sandAndMud + banks.soil), Strength(0.5f, 0.5f, false, out _), 3);
+        Strength(0f, 0f, true, out float allRock);
+        Assert.Equal(1f, allRock, 4);
+    }
+
     /// <summary>The width (cells) a real river of this width is drawn at the scale 1 : ratio.</summary>
     private static float Drawn(double realWidth, double ratio) => (float)LandscapeScale.MapLength(realWidth, Tile, ratio, TrueScale);
 

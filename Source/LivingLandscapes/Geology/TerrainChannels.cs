@@ -13,8 +13,8 @@ namespace LivingLandscapes.Geology;
 /// the steepest descent of the depression-filled landform; a channel forms wherever the discharge it gathers passes a
 /// threshold, so channels follow the valleys the erosion model cut and bend with the terrain's own relief. Water
 /// entering from beyond the map (world rivers, the region's channels) adds its discharge where it enters. Width and
-/// depth follow discharge (hydraulic geometry), depth also stream power, each roughened by low-frequency noise as
-/// vanilla does. The water surface is the filled landform, which never rises downstream (rule W1); where a channel
+/// depth follow from the water, the gravel and the banks (<see cref="ChannelGeometry"/>); the width varies along the
+/// course as measured rivers' does. The water surface is the filled landform, which never rises downstream (rule W1); where a channel
 /// crosses a hollow deeper than itself the lake model fills the hollow instead.
 ///
 /// The work is split by stage into partial files: Drain (where water enters and runs), Route (how much each cell
@@ -104,7 +104,6 @@ public static partial class TerrainChannels
         int splits = 0;
         float dischargeScale = 1f;
         bool[] moving = null;
-        float[] power = null;
         int carvedMeanders = 0, cutoffs = 0, impactCuts = 0, impactCells = 0, slumpedCells = 0;
         float slumpedVolume = 0f;
         var gouged = new float[n];
@@ -199,11 +198,10 @@ public static partial class TerrainChannels
             width = new float[n];
             depth = new float[n];
             spread = new float[n];
-            power = new float[n];
             regimes = new Dictionary<string, int>();
             // Width and depth from the water the channel still carries after losses into its bed.
-            Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
-                width, depth, spread, moving = new bool[n], power, regimes, seepCapacity = new float[n], widthNoise, widthUnderTrees,
+            Shape(cells, height, filled, rockStrength, receiver, secondary, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
+                width, depth, spread, moving = new bool[n], regimes, seepCapacity = new float[n], widthNoise, widthUnderTrees,
                 hardRock, bankSoil ??= LooseGround(), ledger.Aggraded, ledger.GrainSum);
             // Below a junction the channel carries both arms' water: noise and regimes do not thin it there (#220).
             var channelWater = new float[n];

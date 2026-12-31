@@ -260,7 +260,7 @@ public static class LandscapeGenerator
         int sizeX = map.Size.x, sizeZ = map.Size.z;
         float metresPerModelCell = Mathf.Max(p.erosionCellSize, p.cellSize);
         float mapCellsPerModelCell = metresPerModelCell / p.cellSize;
-        // The landscape scale the player chose and this tile's largest world river apply to this map's channels from here on.
+        // The landscape scale the player chose and the gravel of this tile's rivers apply to this map's channels from here on.
         p.BindChannelGeometry(world.RiverGravel);
         ChannelGeometry sizes = p.terrainChannels.Geometry;
         Log.Message($"[LivingLandscapes] River gravel: {1000f * world.RiverGravel:F0} mm from the hills and rock upstream"

@@ -56,15 +56,16 @@
       <li Class="LivingLandscapes.Geology.GeologyGenerationExtension">
         <!-- Channels from drainage (TerrainChannels). The ground absorbs rain first: runoff = (climate wetness -
              absorption) / (1 - absorption), by biome. Drainage lines are seeps until their water exceeds what the
-             saturated ground carries (seepCapacityWidth at the median slope, more on gentle ground: channel heads); the
-             channel carries the excess, so it starts one cell wide. Seeps are marsh, mud, or a damp or dry bed by how
+             saturated ground carries (seepCapacityWidth at the median slope, more on gentle ground: channel heads); from
+             there on the stream has all its water, and is drawn at least two cells wide. Seeps are marsh, mud, or a damp or dry bed by how
              much water they gather. On a tile without
              a world river the map's water is vanilla's world flow through the tile as a share of a creek's. Channels lose
              water into their bed (transmissionLoss x the biome's absorption, per cell of length and width). -->
         <terrainChannels>
           <!-- A real river's mean depth (m) = realDepthCoefficient x Q^realDepthExponent, Q its real discharge in m3/s
                (Principles.HydraulicGeometry; Moody and Troutman 2002 as quoted by Andreadis et al. 2013; owner 2026-12-25,
-               issue 398). Every channel's depth and a world river's bed slope use it. At exponent 0.3 every river falls at
+               issue 398). Not used in play since 2026-12-31: gravel and banks (below) set depth and slope. It serves the
+               comparison launch "-ll-banks=off". At exponent 0.3 every river falls at
                the same rate; above it bigger rivers fall more gently (issue 399). -->
           <realDepthCoefficient>0.27</realDepthCoefficient>
           <realDepthExponent>0.30</realDepthExponent>

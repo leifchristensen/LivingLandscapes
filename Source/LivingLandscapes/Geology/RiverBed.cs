@@ -205,6 +205,29 @@ public static class PrescribedCourse
     }
 
     /// <summary>
+    /// Where the world's rivers bring their water to the courses, and how much: a river from beyond the map at the edge cell it enters by; one that
+    /// rises on the map with all its springs together at the <paramref name="head"/> of its course, since its springs lie spread over a hollow and
+    /// most of them beside the course (issue 399: counted where they lie, the course fell at the slope of the few springs on its line).
+    /// </summary>
+    public static System.Collections.Generic.List<(int cell, float flow)> Sources(bool[] worldSource, float[] inflow, int head, Func<int, bool> onEdge)
+    {
+        var sources = new System.Collections.Generic.List<(int cell, float flow)>();
+        float springs = 0f;
+        for (int i = 0; i < worldSource.Length; i++)
+        {
+            if (!worldSource[i])
+                continue;
+            if (onEdge(i))
+                sources.Add((i, inflow[i]));
+            else
+                springs += inflow[i];
+        }
+        if (springs > 0f && head >= 0)
+            sources.Add((head, springs));
+        return sources;
+    }
+
+    /// <summary>
     /// The drainage area each course cell carries for the rivers entering at <paramref name="starts"/> (<paramref name="amounts"/>:
     /// the area each brings in): every river's amount is added once to each cell its water passes, following the bound receivers
     /// (<paramref name="receivers"/>, as <see cref="PrescribedReceivers"/> makes them) from its start to where the binding ends.
