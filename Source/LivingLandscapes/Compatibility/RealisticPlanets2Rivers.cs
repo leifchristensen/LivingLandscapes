@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using LivingLandscapes.Geology;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -91,6 +92,44 @@ public static class RealisticPlanets2Rivers
                 down[i] = neighbours[k].tileId;
         }
         return down;
+    }
+
+    /// <summary>
+    /// <see cref="Downstream"/> with the lakes joined up: RP2 passes a full lake's water on over one exit tile, and its deepest tile, where
+    /// the drainage of the land around it ends, points nowhere. Here that tile drains to where the exit spills. For asking what land lies
+    /// above a tile; the world's rivers are drawn without it.
+    /// </summary>
+    public static int[] DownstreamThroughLakes(PlanetLayer layer)
+    {
+        int[] down = Downstream(layer);
+        object climate = Climate();
+        int[] lake = Field<int[]>(climate, "MergedLakeIDHydrology"), spill = Field<int[]>(climate, "SpillDirectionHydrology");
+        if (down == null || lake == null || spill == null || !Tier2Hydrology())
+            return down;
+        int n = Math.Min(down.Length, Math.Min(lake.Length, spill.Length));
+        var target = new Dictionary<int, int>();
+        var neighbours = new List<PlanetTile>();
+        for (int i = 0; i < n; i++)
+        {
+            if (lake[i] < 0 || spill[i] < 0)
+                continue;
+            Find.WorldGrid.GetTileNeighbors(new PlanetTile(i, layer), neighbours);
+            if (spill[i] < neighbours.Count)
+                target[lake[i]] = neighbours[spill[i]].tileId;
+        }
+        return RiverSupply.ThroughLakes(down, lake, target);
+    }
+
+    /// <summary>The land one world tile stands for in RP2's water (km2), and the tile its flow is counted in; false if unavailable.</summary>
+    public static bool TileAreas(out float tile, out float flowUnit)
+    {
+        tile = flowUnit = 0f;
+        Type scale = Loaded ? AccessTools.TypeByName("Planets.WorldGen.Constants.EarthScaleConstants") : null;
+        if (scale == null)
+            return false;
+        tile = AccessTools.Property(scale, "TILE_AREA_KM2")?.GetValue(null) as float? ?? 0f;
+        flowUnit = AccessTools.Property(scale, "TILE_AREA_KM2_AT_SCALE_10")?.GetValue(null) as float? ?? 0f;
+        return tile > 0f && flowUnit > 0f;
     }
 
     private static bool Tier2Hydrology()

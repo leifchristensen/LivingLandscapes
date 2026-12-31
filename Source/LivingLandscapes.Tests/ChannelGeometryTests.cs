@@ -280,4 +280,18 @@ public class ChannelGeometryTests
         Assert.Equal(30f, g.RealWidth(q), 3);
         Assert.Equal(HydraulicGeometry.RealDepthForWidth(30, HydraulicGeometry.RealDepthCoefficient, HydraulicGeometry.RealDepthExponent), g.Depth(q), 3);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(60)]
+    [InlineData(120)]
+    public void A_real_width_is_drawn_as_wide_as_the_map_width_it_was_read_from(double ratio)
+    {
+        // On a tile of its own streams, and on a huge river's, where wider than the river itself is read in proportion.
+        foreach (ChannelGeometry g in new[] { At(ratio), OnHugeRiverTile(ratio) })
+        {
+            foreach (float cells in new[] { 0.5f, 3f, 8f, 15f, 21f, 41f, 60f })
+                Assert.InRange(g.MapWidthOfRealWidth(g.RealWidthOfMapWidth(cells)) / cells, 0.9999f, 1.0001f);
+        }
+    }
 }

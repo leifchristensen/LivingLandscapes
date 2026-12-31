@@ -379,4 +379,24 @@ public class GridMathTests
                 block[z * 10 + x] = true;
         Assert.Equal(0, GridMath.Strips(block, 10, 10));
     }
+
+    [Fact]
+    public void OneHollow_HasOneSpillLevel_HoweverNearTheHeightsOfItsRims()
+    {
+        // A bowl 40 cells wide; on the west its rim is 1 cm lower than on the east, and the ground falls away on both sides.
+        const int size = 60;
+        var ground = new float[size * size];
+        for (int z = 0; z < size; z++)
+        {
+            for (int x = 0; x < size; x++)
+                ground[z * size + x] = z < 10 || z >= 50 ? 20f : x < 10 ? 5f + 0.01f * x : x == 10 ? 10f : x == 49 ? 10.01f : x >= 50 ? 5f + 0.01f * (size - x) : 4f;
+        }
+        var spill = new float[ground.Length];
+        GridMath.FillDepressions((float[])ground.Clone(), size, size, _ => false, 1e-3f, spill: spill);
+        for (int z = 10; z < 50; z++)
+        {
+            for (int x = 11; x < 49; x++)
+                Assert.Equal(10f, spill[z * size + x]);
+        }
+    }
 }

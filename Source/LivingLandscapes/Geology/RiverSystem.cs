@@ -140,6 +140,9 @@ public class RiverSystem
     /// </summary>
     public List<string> WaterEnergyReport = new List<string>();
 
+    /// <summary>Stretches of river whose bed was made by their moving water and sand (<see cref="RiverBedFlow"/>, issue #446). For checks and reports.</summary>
+    public readonly List<RiverBedReach> MovingBeds = new List<RiverBedReach>();
+
     /// <summary>
     /// The grain loads of the final sediment walk (speed, depth, slope, per-class deposit, local pick-up and load carried in per
     /// cell; #186 grain order 4). Its speed and depth are the river's own speed the wading rule reads when the ground is

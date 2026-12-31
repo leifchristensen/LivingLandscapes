@@ -203,8 +203,19 @@ public class GrainLoadsTests
         GrainLoads grains = channel.Grains(p);
         channel.Deposits(p, grains, out _, out _, out _, out _, out _, out _);
         float gravel = MeanPosition(grains.Deposit[0]), sand = MeanPosition(grains.Deposit[1]), fines = MeanPosition(grains.Deposit[2]);
-        Assert.False(float.IsNaN(gravel) || float.IsNaN(sand) || float.IsNaN(fines));
+        Assert.False(float.IsNaN(gravel) || float.IsNaN(sand));
         Assert.True(gravel < sand, $"gravel {gravel} settles upstream of sand {sand}");
+        // Mud is wash load (issue 458, owner 2026-12-31): this river, at 1.2 m/s to its end, carries all of it through.
+        Assert.True(float.IsNaN(fines), $"the fast water lets go of mud at {fines}");
+
+        // The same river coming to rest lets go of its mud too, and last.
+        var slowing = new Channel(false);
+        for (int x = 0; x < SizeX; x++)
+            slowing.Speed[Row * SizeX + x] = 1.2f * (float)Math.Exp(-x / 5.0);
+        GrainLoads slower = slowing.Grains(p);
+        slowing.Deposits(p, slower, out _, out _, out _, out _, out _, out _);
+        sand = MeanPosition(slower.Deposit[1]);
+        fines = MeanPosition(slower.Deposit[2]);
         Assert.True(sand < fines, $"sand {sand} settles upstream of fines {fines}");
     }
 
@@ -926,29 +937,35 @@ public class GrainLoadsTests
         // what floods take over the bank lies beside it. The fixture has no floods, so its beds (3 rows, 1 m of room) fill and the rest
         // travels on; before, the drop was spread over the plain by a fixed reach. The walk is unchanged. Before: mouth 0.2344 (grain 0.7655) /
         // 0.8295 (0.7288), laid 70.2777 / 70.1867, trace 0.5437 / 0.5558, sea 0, exit 0.2774 / 0, washload 0 / 4.6255.
-        PinFixture(baseLevel: false, total: 4.4513f, atBase: 0.0000f, eroded: 4.7199f, exits: 0.2686f, kappa: 15.8505f,
-            dep: new[] { 0.4919f, 0.2546f, 0.0788f, 0.0390f }, grn: new[] { 0.8000f, 0.7945f, 0.7688f, 0.7057f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 1.0000f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.8000f },
-            offered: 70.5551f, laid: 60.0000f, trace: 0.0000f, sea: 0.0000f, lake: 0.0000f, exit: 10.5551f, unplaced: 0.0000f, washload: 0.0000f);
+        // Re-pinned 2026-12-31 (issue 458, owner decisions "The new one, everywhere", "Carried until water slows"; issue 275 for the flow): sand by the
+        // Engelund and Hansen formula at the river's own depth and speed, mud apart from it, and the unit's metres refitted with it (kappa 0.5065).
+        // The numbers of a unit are of another formula, so nothing compares one to one; the books close as before. Before: total 4.4513, eroded 4.7199,
+        // exits 0.2686, kappa 15.8505, deposits 0.4919 / 0.2546 / 0.0788 / 0.0390 (mouth 0.3076), laid 60.0 / 58.6, sea 7.0832, exit 10.5551, washload 9.1290.
+        PinFixture(baseLevel: false, total: 58.1203f, atBase: 0.0000f, eroded: 59.5530f, exits: 1.4326f, kappa: 0.5065f,
+            dep: new[] { 1.2712f, 0.1308f, 0.0395f, 0.5066f }, grn: new[] { 0.8000f, 0.7947f, 0.7988f, 0.7799f },
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.0868f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7802f },
+            offered: 29.4368f, laid: 29.4309f, trace: 0.4499f, sea: 0.0000f, lake: 0.0000f, exit: 0.0059f, unplaced: 0.0000f, washload: 0.0000f);
         // Re-pinned 2026-12-17 (P29, owner approved): the jet now fills still water only to the depth at which a mouth bar stalls
         // (0.4 of the mouth's depth below the surface), not a flood depth above it, and the share of a flood spread that falls on the open sea stays in the water; the fixture's sea
         // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
         // Coarse first applies in still water too, but only a bed with no room lowers the share: this mouth has room (sea 0), so
         // what stays in suspension past the jet's reach is washload as before and nothing is held back. (2026-12-29: the gravel that
-        // now reaches the mouth fills it to its 1.6 m, so part of the load is held back to the sea.)
-        PinFixture(baseLevel: true, total: 4.7199f, atBase: 0.3076f, eroded: 4.7199f, exits: 0.0000f, kappa: 15.8505f,
-            dep: new[] { 0.4919f, 0.2546f, 0.0788f, 0.3076f }, grn: new[] { 0.8000f, 0.7945f, 0.7688f, 0.4570f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 1.6000f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.8000f },
-            offered: 74.8122f, laid: 58.6000f, trace: 0.0000f, sea: 7.0832f, lake: 0.0000f, exit: 0.0000f, unplaced: 0.0000f, washload: 9.1290f);
+        // now reaches the mouth fills it to its 1.6 m, so part of the load is held back to the sea.
+        // 2026-12-31: the refitted unit no longer fills the mouth, so nothing is held back; LandInTheJetsPathDoesNotHoldTheFinerSizesBack covers that way.)
+        PinFixture(baseLevel: true, total: 59.5530f, atBase: 1.9392f, eroded: 59.5530f, exits: 0.0000f, kappa: 0.5065f,
+            dep: new[] { 1.2712f, 0.1308f, 0.0395f, 1.9392f }, grn: new[] { 0.8000f, 0.7947f, 0.7988f, 0.6310f },
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2604f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7800f },
+            offered: 30.1624f, laid: 29.4309f, trace: 0.4499f, sea: 0.0000f, lake: 0.0000f, exit: 0.0000f, unplaced: 0.0000f, washload: 0.7314f);
     }
 
 
-    /// <summary>A tenth of the time lays a bed below its fill limit, so the way the load spreads along and across the river shows.</summary>
+    /// <summary>Three times the shipped share of time still lays a bed below its fill limit, so the way the load spreads along and across the river shows.</summary>
     [Fact]
     public void Spread_WithLittleLoad_ThinsDownstream_AndClosesItsLedger()
     {
         var channel = new Channel(false);
-        var p = new SedimentSettings();
+        // Since 2026-12-31 (issue 458) three times the shipped share, and thin layers count too, so all six places show: with the refitted unit the lower half lies under the least thickness the layer shows.
+        var p = new SedimentSettings { minThickness = 0f, activeShare = 1.3e-5f };
         GrainLoads grains = channel.Grains(p);
         Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
             SizeX, p, out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(channel.Receiver, channel.Filled, channel.Inflow, channel.BaseLevel, SizeX),
@@ -956,10 +973,10 @@ public class GrainLoadsTests
         LayTotals t = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, (float[])channel.Filled.Clone(),
             SizeX, SizeZ, p, new DepositLedger(p, 0.3f), out float[] alluvium, out _, channel.Discharge, channel.BaseLevel, grains: grains);
         float At(int x, int dz = 0) => alluvium[(Row + dz) * SizeX + x];
-        // Pinned 2026-12-30; the bed lies under its fill limit (1 m) everywhere, so a change in how the load is shared out shows.
-        float[] want = { 0.7797f, 0.6363f, 0.4035f, 0.2298f, 0.1250f, 0.0603f };
+        // Pinned 2026-12-31 (before issue 458: 0.7797, 0.6363, 0.4035, 0.2298, 0.1250, 0.0603); the bed lies under its fill limit (1 m) everywhere, so a change in how the load is shared out shows.
+        float[] want = { 0.97258f, 0.23051f, 0.05993f, 0.02117f, 0.00885f, 0.00413f };
         for (int k = 0; k < want.Length; k++)
-            Assert.Equal(want[k], At(6 + 3 * k), 3);
+            Assert.Equal(want[k], At(6 + 3 * k), 4);
         Assert.Equal(At(6), At(6, 1), 4);   // even across the bed
         Assert.Equal(0f, At(6, 4));         // too little for the floods to show on the plain
         Assert.Equal(t.Offered, t.Laid + t.Sea + t.Lake + t.Exit + t.Unplaced + t.Washload, 2);
@@ -1080,7 +1097,7 @@ public class GrainLoadsTests
         for (int x = 0; x < SX; x++)
         {
             float t = (float)x / (SX - 1);
-            filled[SX + x] = 0.40f * (1f - t) * (1f - t); // a flat concave plain: ~0.02 m per cell at the head, less below
+            filled[SX + x] = 0.040f * (1f - t) * (1f - t); // a flat concave plain: ~0.002 m per cell at the head, less below
         }
         filled[JunctionX] = 1.5f; // steep ground above the plain
         var discharge = new float[N];
@@ -1088,9 +1105,9 @@ public class GrainLoadsTests
             discharge[SX + x] = 10f;
         discharge[JunctionX] = tributary ? 4f : 0f;
         var gouged = new float[N];
-        gouged[SX] = 0.6f; // the plain's own soft source: flat ground, so fines
+        gouged[SX] = 60f; // the plain's own soft source: flat ground, so mud and more sand than the plain's water can carry
         if (tributary)
-            gouged[JunctionX] = 1.5f; // the mountain's gravel
+            gouged[JunctionX] = 15f; // the mountain's gravel
         var p = Classes();
         var speed = new float[N];
         var depth = new float[N];
@@ -1099,6 +1116,7 @@ public class GrainLoadsTests
             speed[i] = 1.2f;
             depth[i] = 1f;
         }
+        RiverSlopes.RunWithTheGround(cells, receiver, filled, speed, depth, SX);
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, new float[N], null, null, SX, p,
             out deposit, out grain, out _, out _, out _, out _, gouged: gouged, grains: new GrainLoads(p, speed, depth));
         mainStem = new List<int>();
@@ -1249,13 +1267,14 @@ public class GrainLoadsTests
             speed[i] = 1.2f;
             depth[i] = 1f;
         }
-        // Ground: 0.001 m per cell for the first ten (a flat head), a break of 0.25 m per cell at x=10..11, 0.01 m per cell below.
+        // Ground: 0.0001 m per cell for the first ten (a flat head), a break of 0.25 m per cell at x=10..11, 0.001 m per cell below.
         float height = 1.2f;
         for (int x = 0; x < n; x++)
         {
             filled[x] = height;
-            height -= x < 10 ? 0.001f : x < 12 ? 0.25f : 0.01f;
+            height -= x < 10 ? 0.0001f : x < 12 ? 0.25f : 0.001f;
         }
+        RiverSlopes.RunWithTheGround(cells, receiver, filled, speed, depth, n);
         var p = Classes();
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, new float[n], null, null, n, p,
             out float[] deposit, out float[] grain, out _, out _, out _, out _,
@@ -1310,6 +1329,7 @@ public class GrainLoadsTests
             filled[x] = height;
             height -= drop[x];
         }
+        RiverSlopes.RunWithTheGround(cells, receiver, filled, speed, depth, n);
         p = Classes();
         Sediment.Deposits(cells, receiver, discharge, 1f, filled, new float[n], null, null, n, p,
             out deposit, out grain, out _, out _, out _, out _,
@@ -1400,7 +1420,8 @@ public class GrainLoadsTests
     }
 
     /// <summary>
-    /// C2 (#186): the map's failure signature, reproduced. The channels invariant 9 (the bed must not coarsen downstream) flags
+    /// Since issue 458 (2026-12-31) the fault described below no longer appears, and this test holds that it stays away (see the note in it).
+    /// C2 (#186): the map's failure signature, as first reproduced. The channels invariant 9 (the bed must not coarsen downstream) flags
     /// (f1 ch131, f3 ch52, f8 ch4 in battery mcp-20261110-011823) read fine in the head, then gravel, then fines, with no tributary
     /// near the climb. The fixture is the same river over ground that steepens: 0.01 m per cell to x=9, 0.20 m per cell at x=10..13,
     /// 0.01 below. Measured (grainfix-aggrading-break-probe.txt): the head lays grain 0.30, the bed jumps to gravel (0.80) at x=7 and
@@ -1409,7 +1430,7 @@ public class GrainLoadsTests
     /// Hydraulics.cs:23,63-74), which already sees the steep stretch from x=6 (0.048) and reaches 0.086 at x=7, and the mix the valley
     /// hands the river follows that slope (0.215 at x=5, 0.560 at x=7).
     ///
-    /// This test pins the MODEL bug, not a legitimate process. Measured against the mix it is handed at each cell the river still
+    /// It was a fault of the model, not a legitimate process. Measured against the mix it is handed at each cell the river still
     /// lays a bed that coarsens (supply-relative climb 0.125 with real fall speeds before L19, 0.086 after it, 0.069 since issue 422, under the 0.15 tolerance; at x=7 the bed is 0.80
     /// against a mix of 0.560), so "the valley steepened under it" does not explain it. The cause is in the scour: over loose alluvium the flow takes up as
     /// much as its capacity allows (Sediment.Grains.cs:277-278, capacity proportional to slope, :262) and the mix it takes is graded
@@ -1425,7 +1446,7 @@ public class GrainLoadsTests
     /// only the bed erosion still takes the slope-graded mix. That is why the supply-relative excess fell from 0.125 to 0.086.
     /// </summary>
     [Fact]
-    public void AnAggradingChannelCoarsensItsBedWhereTheReachSteepens()
+    public void ALoadedRiverOverLooseSandKeepsASandBedWhereTheReachSteepens()
     {
         const int n = 26;
         var drop = new float[n];
@@ -1441,45 +1462,16 @@ public class GrainLoadsTests
         WriteGrainProfile("grainfix-aggrading-break-probe.txt", cells, receiver, filled, deposit, grain, supply, climb, relative,
             tolerance);
 
-        // 1. The head lays fines, so the climb is a climb and not the running mean starting at the gravel.
-        Assert.True(deposit[5] > 0f && grain[5] < 0.45f,
-            $"the aggrading head must lay fines: at x=5 laid {deposit[5]:F4} m of grain {grain[5]:F2}");
-        int coarsest = 0;
+        // This fixture used to pin a fault: with the stream-power capacity the bed here turned to gravel where the reach steepened (grain
+        // 0.80 against under 0.45 at the head, a climb over the tolerance), though the river runs on loose sand the whole way. With the
+        // Engelund and Hansen capacity (issue 458, owner 2026-12-31) a steep reach has room for far more of the loose sand, which fills it,
+        // and the bed stays sand. What is held here now is that the fault stays away.
+        Assert.True(deposit[5] > 0f && grain[5] < 0.45f, $"the aggrading head must lay sand: at x=5 laid {deposit[5]:F4} of grain {grain[5]:F2}");
         for (int x = 1; x < n; x++)
-            if (deposit[x] > 0f && grain[x] > grain[coarsest])
-                coarsest = x;
-        // 2. The bed coarsens exactly where the model's reach slope has risen: the scour is graded by slope, not by speed.
-        float headSlope = Hydraulics.ReachSlope(5, receiver, filled, n);
-        Assert.True(grain[coarsest] > grain[5] + 0.15f && Hydraulics.ReachSlope(coarsest, receiver, filled, n) > 3f * headSlope,
-            $"the coarse bed must sit where the model's reach slope has risen, not on the uniform head: grain {grain[coarsest]:F2} " +
-            $"at x={coarsest} (reach slope {Hydraulics.ReachSlope(coarsest, receiver, filled, n):F4}) against {grain[5]:F2} at x=5 " +
-            $"(reach slope {headSlope:F4})");
-        // 3. Below the steep stretch the bed fines again.
-        Assert.True(grain[n - 2] < grain[coarsest] - 0.05f,
-            $"the bed must fine from the steep stretch to the mouth: {grain[coarsest]:F2} at x={coarsest} against " +
-            $"{grain[n - 2]:F2} at x={n - 2}");
-        // 4. The check as written flags it: the map failure, reproduced in a fixture.
-        Assert.True(climb > tolerance,
-            $"this fixture must reproduce the map failure (invariant 9 flagging a bed the slope-graded scour coarsened): measured a " +
-            $"climb of {climb:F3} against the tolerance {tolerance:F2}");
-        // 5. And it is the river, not the valley: somewhere on the steep stretch the bed is coarser than the mix handed at the same
-        // cell. (Layer 14 review: with the threshold of motion on, the scour is graded per class by the bed stress, and the bed at the
-        // steepest cells, x=9 and 10, is now finer than the mix there (0.80 against 0.85); the bed at x=7 is still 0.80 against a
-        // mix of 0.56, so the bug is still here, at the head of the steep stretch. The cell is found by the largest excess over the
-        // mix, not by the coarsest grain, which ties at 0.80 over x=7..9.)
-        int worstExcessAt = 0;
-        for (int x = 1; x < n; x++)
-            if (deposit[x] > 0f && grain[x] - supply[x] > grain[worstExcessAt] - supply[worstExcessAt])
-                worstExcessAt = x;
-        Assert.True(grain[worstExcessAt] > supply[worstExcessAt] + tolerance,
-            $"the bug this pins: laid {grain[worstExcessAt]:F2} at x={worstExcessAt} against a mix of {supply[worstExcessAt]:F2}");
-        // The excess also grows downstream. With real fall speeds it measures 0.125, under the tolerance (0.197, over it, with the
-        // former relative fall speeds); pinned so that a change in the model shows up here. L19: the fixture walks over loose sand
-        // the whole way, and the sand the flow takes up there is now booked as the sand class (a grain keeps its size when picked up),
-        // not with the valley's mix, so the excess fell from 0.125 to 0.086; asserts 1-5 above are unchanged. Same band width (0.03).
-        // Issue 422 (owner, 2026-12-28): the bed supplies only water with room for more, so the loaded river digs less slope-graded
-        // gravel on the steep stretch and the excess fell from 0.086 to 0.069. Same band width.
-        Assert.InRange(relative, 0.054f, 0.084f);
+            Assert.True(deposit[x] <= 0f || grain[x] < grain[5] + 0.05f, $"gravel on a bed of loose sand: grain {grain[x]:F2} at x={x} against {grain[5]:F2} at the head");
+        Assert.True(climb <= tolerance, $"the bed must not coarsen downstream: a climb of {climb:F3} over the tolerance {tolerance:F2}");
+        // The steep reach carries more than the gentle one below it can, so the load is dropped there.
+        Assert.True(deposit[14] > 50f * deposit[5], $"laid {deposit[14]:F3} below the steep reach against {deposit[5]:F3} at the head");
     }
 
     /// <summary>

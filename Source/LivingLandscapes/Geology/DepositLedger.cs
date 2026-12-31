@@ -160,6 +160,13 @@ public sealed class DepositLedger
     /// </summary>
     public LaidPass LastLaid;
 
+    /// <summary>
+    /// What the rivers moved about on their own beds (<see cref="Rework"/>), in metres times cells: dug from their deposits, dug from the ground below
+    /// them, piled up, and what came in over the ends of the stretch beyond what left (below 0: more left).
+    /// <c>BedPiled = BedDugDeposit + BedDugGround + BedThroughEnds</c>.
+    /// </summary>
+    public float BedDugDeposit, BedDugGround, BedPiled, BedThroughEnds;
+
     /// <summary>Total of <see cref="Aggraded"/> (metres times cells).</summary>
     public float AggradedVolume { get; private set; }
 
@@ -252,6 +259,64 @@ public sealed class DepositLedger
             rise[i] = (float)Principles.SedimentBudget.Aggradation(alluvium[i], share, room != null ? room[i] : float.PositiveInfinity);
         }
         return rise;
+    }
+
+    /// <summary>
+    /// Books what one river moved about on its bed (issue #446; owner 2026-12-31: one account, "bars get the dug-up mix"). Where it dug, the deposit
+    /// goes first, in its own grain, and below that the old ground, which counts as the bed's sand. What it piled up is made of what it dug,
+    /// all mixed; what the digging does not cover came in with the water, as sand.
+    /// </summary>
+    /// <param name="moved">Rise of the bed per map cell (m; below 0: dug).</param>
+    /// <param name="sandIndex">Grain index of the bed's sand.</param>
+    public void Rework(IReadOnlyCollection<(int cell, float rise)> moved, float sandIndex)
+    {
+        // No pass kept a record (the feedback passes switched off, a test run only): there is no account to enter this in.
+        if (Aggraded == null || GrainSum == null)
+            return;
+        float deposit = 0f, ground = 0f, piled = 0f, grains = 0f;
+        foreach ((int i, float rise) in moved)
+        {
+            if (rise >= 0f)
+            {
+                piled += rise;
+                continue;
+            }
+            float taken = Mathf.Min(Aggraded[i], -rise);
+            if (taken > 0f)
+            {
+                float left = 1f - taken / Aggraded[i];
+                grains += GrainSum[i] * (1f - left);
+                Aggraded[i] *= left;
+                GrainSum[i] *= left;
+                if (OwnAggraded != null)
+                {
+                    OwnAggraded[i] *= left;
+                    OwnGrainSum[i] *= left;
+                }
+            }
+            deposit += taken;
+            ground += -rise - taken;
+        }
+        float dug = deposit + ground, through = piled - dug;
+        grains += ground * sandIndex;
+        float mix = through > 0f ? (grains + through * sandIndex) / piled : dug > 0f ? grains / dug : sandIndex;
+        foreach ((int i, float rise) in moved)
+        {
+            if (rise <= 0f)
+                continue;
+            Aggraded[i] += rise;
+            GrainSum[i] += rise * mix;
+            if (OwnAggraded != null)
+            {
+                OwnAggraded[i] += rise;
+                OwnGrainSum[i] += rise * mix;
+            }
+        }
+        AggradedVolume += piled - deposit;
+        BedDugDeposit += deposit;
+        BedDugGround += ground;
+        BedPiled += piled;
+        BedThroughEnds += through;
     }
 
     private float Book(float[] rise)

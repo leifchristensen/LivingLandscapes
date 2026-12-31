@@ -69,7 +69,9 @@ public static partial class TerrainChannels
             float rockBanks = HardRockBanks(natural, filled[c], p.Geometry.Depth(carried), c, direction[c], baseWidth, hardRock, looseGround, sizeX, sizeZ);
             float held = rockBanks <= 0f ? widthUnderTrees : (float)Principles.HydraulicGeometry.WidthBetweenBanks(widthUnderTrees,
                 Principles.HydraulicGeometry.WidthInHardRock(p.Geometry.RealWidthOfMapWidth(baseWidth)), rockBanks);
-            width[c] = Mathf.Max(floorWidth, baseWidth * held
+            // The hold of roots and rock was measured on real rivers' widths, and the map draws a wide river shortened: it narrows the real river, which is
+            // then drawn. Taken from the drawn width it counted several times over, and rivers under trees ran far too deep.
+            width[c] = Mathf.Max(floorWidth, p.Geometry.MapWidthOfRealWidth(p.Geometry.RealWidthOfMapWidth(baseWidth) * held)
                                              * Mathf.Max(0f, 1f + p.widthVariation / WidthNoiseDeviation * (float)widthNoise.GetValue(x, 0.0, z)));
             // P3 depth: the real mean depth of the real river this channel is drawn from (issue #388, owner 2026-12-24), from the water
             // the channel carries (what the seep takes runs through the ground), spread over the width drawn above: narrower than that

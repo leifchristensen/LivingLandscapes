@@ -15,7 +15,10 @@ public sealed class LaidBooks
     /// <summary>What kind of water laid a source cell's deposit: running water, still water, or a seep (which lays nothing).</summary>
     public const byte None = 0, Running = 1, StillWater = 2, Seep = 3;
 
-    public float[][] Offered, Carried, Due, Laid, Out, OnBed;
+    public float[][] Offered, Carried, Due, OnBed;
+
+    /// <summary>In double: thousands of small amounts are added up here (one source can lay over a whole lake), and in float their rounding alone broke the check.</summary>
+    public double[][] Laid, Out;
 
     /// <summary>Per class, the units that ended off the bed: in the sea, held by a closed basin, off the map's edge, washed off as washload, or booked unplaced.</summary>
     public float[] Sea, Lake, Exit, Washload, Unplaced;
@@ -43,8 +46,8 @@ public sealed class LaidBooks
         Offered = Make();
         Carried = Make();
         Due = Make();
-        Laid = Make();
-        Out = Make();
+        Laid = System.Array.ConvertAll(Make(), a => new double[n]);
+        Out = System.Array.ConvertAll(Make(), a => new double[n]);
         OnBed = Make();
         Sea = new float[classes];
         Lake = new float[classes];
@@ -185,7 +188,7 @@ public sealed class SedimentCheck
     {
         if (cell >= 0 && (BreakCells.Count == 0 || BreakCells[BreakCells.Count - 1] != cell))
             BreakCells.Add(cell);
-        if (size > Worst)
+        if (!float.IsNaN(Worst) && !(size <= Worst))
         {
             Worst = size;
             WorstCell = cell;
@@ -223,6 +226,9 @@ public static class SedimentChecks
     /// </summary>
     public static float RoundingGuard(float amount) => 1e-4f * Math.Abs(amount) + 1e-4f;
 
+    /// <summary>Whether a book is out by more than <paramref name="allowed"/>. A sum that is no number is out too: it must never pass as balanced.</summary>
+    private static bool Beyond(float over, float allowed) => !(over <= allowed);
+
     /// <summary>
     /// What a difference of two sums as large as <paramref name="sum"/> can be off by, however small the difference itself is: a
     /// single-precision number is right to 2^-24 of itself, and the walk rounds such a sum up to four times (the load, what the cell
@@ -257,7 +263,7 @@ public static class SedimentChecks
                 cumOut += outOf;
                 // Coarse classes may lose mass to finer ones, never gain; all classes together neither gain nor lose.
                 float over = (float)(i < fines ? cumOut - cumIn : Math.Abs(cumOut - cumIn));
-                if (over > RoundingGuard((float)cumIn))
+                if (Beyond(over, RoundingGuard((float)cumIn)))
                 {
                     broke = true;
                     result.Break(over, c, i);
@@ -318,7 +324,7 @@ public static class SedimentChecks
                 float arrived = g.Walked[c] ? g.DropLoad[i][c] - g.Added[i][c] : b != null ? b.Offered[i][c] : 0f;
                 float gap = handed[i][c] - arrived;
                 lost[i] += gap;
-                if (Math.Abs(gap) > RoundingGuard(Math.Max(handed[i][c], arrived)) + (g.Walked[c] ? DifferenceRounding(g.DropLoad[i][c]) : 0f))
+                if (Beyond(Math.Abs(gap), RoundingGuard(Math.Max(handed[i][c], arrived)) + (g.Walked[c] ? DifferenceRounding(g.DropLoad[i][c]) : 0f)))
                 {
                     broke = true;
                     result.Break(Math.Abs(gap), c, i);
@@ -354,7 +360,7 @@ public static class SedimentChecks
                 cumIn += into;
                 cumOut += outOf;
                 float over = (float)(i < fines ? cumOut - cumIn : Math.Abs(cumOut - cumIn));
-                if (over > RoundingGuard((float)cumIn))
+                if (Beyond(over, RoundingGuard((float)cumIn)))
                 {
                     broke = true;
                     result.Break(over, c, i);
@@ -394,7 +400,7 @@ public static class SedimentChecks
             cumIn += offered;
             cumOut += onBed + ended;
             float over = (float)(i < fines ? cumOut - cumIn : Math.Abs(cumOut - cumIn));
-            if (over > RoundingGuard((float)cumIn))
+            if (Beyond(over, RoundingGuard((float)cumIn)))
             {
                 result.Breaks++;
                 result.Break(over, -1, i);
@@ -423,7 +429,7 @@ public static class SedimentChecks
             for (int i = 0; i < k; i++)
             {
                 float over = g.Deposit[i][c] - drop[i];
-                if (over > RoundingGuard(load[i]))
+                if (Beyond(over, RoundingGuard(load[i])))
                 {
                     broke = true;
                     result.ByClass[i] += over;
@@ -469,8 +475,8 @@ public static class SedimentChecks
             {
                 // What floods carry is laid by the overbank law whatever the cell's own water does, so it is allowed on both kinds.
                 float allowed = (kind == LaidBooks.Seep ? 0f : Math.Max(drop[i], g.Deposit[i][c])) + b.FloodLaid[i][c];
-                float over = b.Laid[i][c] - allowed;
-                if (over > RoundingGuard(kind == LaidBooks.Seep ? b.Laid[i][c] : load[i]))
+                float over = (float)b.Laid[i][c] - allowed;
+                if (Beyond(over, RoundingGuard(kind == LaidBooks.Seep ? (float)b.Laid[i][c] : load[i])))
                 {
                     broke = true;
                     result.ByClass[i] += over;
@@ -496,7 +502,7 @@ public static class SedimentChecks
             if (b.Kind[c] != LaidBooks.Running)
                 continue;
             for (int i = 0; i < k; i++)
-                moved[i] += Math.Max(0f, b.Due[i][c] - b.Laid[i][c]);
+                moved[i] += Math.Max(0f, b.Due[i][c] - (float)b.Laid[i][c]);
         }
         var result = new float[k];
         for (int i = 0; i < k; i++)
@@ -536,7 +542,7 @@ public static class SedimentChecks
             for (int i = 0; i < k; i++)
             {
                 into[i] = (walked ? g.DropLoad[i][c] : b.Offered[i][c]) + (b != null ? b.Carried[i][c] : 0f);
-                on[i] = (walked ? g.Onward[i][c] + g.OnwardSecond[i][c] : 0f) + (b != null ? b.Out[i][c] : 0f);
+                on[i] = (walked ? g.Onward[i][c] + g.OnwardSecond[i][c] : 0f) + (b != null ? (float)b.Out[i][c] : 0f);
                 // What floods took left the channel with the water, by the overbank law: with the books of the laying step, the part
                 // the floodplain took (what it refused is in Out already); on the walk alone, all of it.
                 on[i] += b != null ? b.FloodLaid[i][c] : walked && g.Overbank != null ? g.Overbank[i][c] : 0f;
@@ -553,7 +559,7 @@ public static class SedimentChecks
                 cumIn += into[i];
                 cumOn += on[i];
                 float rise = cumOn - cumIn * (onTotal / inTotal);
-                if (rise > RoundingGuard(inTotal))
+                if (Beyond(rise, RoundingGuard(inTotal)))
                 {
                     broke = true;
                     result.ByClass[i] += rise;

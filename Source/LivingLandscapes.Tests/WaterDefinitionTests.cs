@@ -65,6 +65,8 @@ public class WaterDefinitionTests
     [InlineData("Layers/WaterDistanceWorker.cs", "WaterDefinition.DistanceByTerrain")]
     [InlineData("Geology/VanillaTerrainWriter.cs", "WaterDefinition.DistanceByDepth")]
     [InlineData("Geology/GroundRules.cs", "WaterDefinition.IsCover")]
+    [InlineData("Layers/SurfaceWaterWorkers.cs", "Geology.WaterDefinition.MinDepth")]
+    [InlineData("DevTools/TerrainInvariants.cs", "WaterDefinition.MinDepth")]
     [InlineData("Patches/Patch_TileMutatorWorker_River_GetDepth.cs", "GroundCovers.IsWaterTerrain")]
     public void ConsumerReadsTheSharedDefinition(string file, string call)
     {
@@ -81,6 +83,16 @@ public class WaterDefinitionTests
         Assert.DoesNotContain("terrain.IsWater", text);
         Assert.DoesNotContain("water[i] > 0f", text);
         Assert.DoesNotContain("GridMath.DistanceTo(i => GroundCovers.IsWater", text);
+    }
+
+    /// <summary>The ground rules turn a cell into still water from the same depth on.</summary>
+    [Fact]
+    public void TheGroundRuleDrawsWaterFromTheSameDepth()
+    {
+        string rules = Path.Combine(Path.GetDirectoryName(FindSource("Geology/GroundRules.cs")), "..", "..", "..", "1.7", "Defs", "GroundRules", "GroundRules.xml");
+        var min = System.Linq.Enumerable.Single(System.Linq.Enumerable.Single(System.Xml.Linq.XDocument.Load(rules).Descendants("li"),
+            li => (string)li.Element("label") == "shallow water").Descendants("min"));
+        Assert.Equal(WaterDefinition.MinDepth, (float)min);
     }
 
     private static string FindSource(string relative)

@@ -72,15 +72,16 @@ public static class WaterBalanceMath
     /// on its own: without this, a film of water cut off from the deep part by a river is painted as open water on the
     /// strength of a depth it does not touch. Cells at or above <paramref name="level"/> are dry; flowing cells
     /// (<paramref name="flowing"/>) belong to the river, so they are never returned. Still river water (a spring pool) is
-    /// not flowing: it joins the body and counts towards its floor. Bodies join through shared edges, not corners.
+    /// not flowing: it joins the body and counts towards its floor. Bodies join through shared edges, not corners, and only through water at least
+    /// <paramref name="drawnFrom"/> metres deep: thinner water is not on the map, so a film joined to the deep part by it alone touches no depth either.
     /// </summary>
     public static List<int> StillWaterBodies(IReadOnlyList<int> hollow, float[] ground, float level, Func<int, bool> flowing,
-        Func<float, bool> holds, int sizeX)
+        Func<float, bool> holds, int sizeX, float drawnFrom = 0f)
     {
         var open = new HashSet<int>();
         foreach (int c in hollow)
         {
-            if (ground[c] < level && !flowing(c))
+            if (ground[c] < level && level - ground[c] >= drawnFrom && !flowing(c))
                 open.Add(c);
         }
         var wet = new List<int>();

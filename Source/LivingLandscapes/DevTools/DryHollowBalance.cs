@@ -42,10 +42,10 @@ public static class DryHollowBalance
     /// stands at its balance level (<paramref name="hollowLevel"/> at its lowest cell, at most the spill level). A flowing river
     /// (<paramref name="flowing"/>) divides that water into bodies, and each body is a lake only where it passes the lake rule
     /// (<paramref name="holdsLake"/>, floor and level) on its own (<see cref="WaterBalanceMath.StillWaterBodies"/>). River cells
-    /// (<paramref name="inRiver"/>) are the river's water, not the lake's, so they are never returned.
+    /// (<paramref name="inRiver"/>) are the river's water, not the lake's, so they are never returned. Water thinner than <paramref name="drawnFrom"/> is not drawn.
     /// </summary>
     public static bool[] LakeWater(float[] ground, float[] spill, float[] hollowLevel, Func<int, bool> inRiver, Func<int, bool> flowing,
-        Func<float, float, bool> holdsLake, int sizeX, int sizeZ)
+        Func<float, float, bool> holdsLake, int sizeX, int sizeZ, float drawnFrom = 0f)
     {
         int n = ground.Length;
         var wet = new bool[n];
@@ -71,7 +71,7 @@ public static class DryHollowBalance
             float level = Math.Min(spill[hollow[0]], balance);
             if (!holdsLake(ground[hollow[0]], level))
                 continue;
-            foreach (int c in WaterBalanceMath.StillWaterBodies(hollow, ground, level, flowing ?? (_ => false), floor => holdsLake(floor, level), sizeX))
+            foreach (int c in WaterBalanceMath.StillWaterBodies(hollow, ground, level, flowing ?? (_ => false), floor => holdsLake(floor, level), sizeX, drawnFrom))
             {
                 if (inRiver == null || !inRiver(c))
                     wet[c] = true;

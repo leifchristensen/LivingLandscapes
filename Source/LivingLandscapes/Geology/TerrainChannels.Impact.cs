@@ -75,7 +75,7 @@ public static partial class TerrainChannels
     private static int Impact(List<int> cells, float[] height, float[] filled, int[] receiver, int[] main, int[] secondary, float[] secondaryShare,
         float[] discharge, float[] width, float[] depth, bool[] moving, float[] rockStrength, bool[] sand, System.Func<int, bool> isOutlet,
         int sizeX, int sizeZ, ImpactSettings p, float bendRadiusWidths, float momentumCells, float[] gouged, out int cutCells, ImpactTally tally = null,
-        bool[] handOver = null)
+        bool[] handOver = null, RiverFlow riverFlow = null)
     {
         cutCells = 0;
         int cuts = 0;
@@ -88,7 +88,7 @@ public static partial class TerrainChannels
         var leftBy = new bool[height.Length];
         var backAt = new HashSet<int>();
         // The speed of every cell (reach slope, the momentum of all its donors) and the momentum of the incoming water.
-        float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, p.manningN);
+        float[] speeds = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, p.manningN, riverFlow);
         Vector2[] flow = Hydraulics.Momentum(cells, receiver, discharge, sizeX, secondary, secondaryShare, handOver);
         // Join weight: the main stem's own direction, tilted by the cross momentum its tributaries bring as a share of the joined flow.
         Vector2[] push = Hydraulics.JoinPush(cells, receiver, main, discharge, sizeX, secondary, secondaryShare, flow, out Vector2[] stem, handOver);

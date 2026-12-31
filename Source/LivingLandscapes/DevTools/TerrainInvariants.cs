@@ -83,7 +83,7 @@ public static class TerrainInvariants
         float[] river = rivers?.WaterLevel;
         bool InRiver(int i) => river != null && !float.IsNaN(river[i]);
         bool[] lakeWater = DryHollowBalance.LakeWater(drainage.Ground, drainage.Spill, drainage.HollowLevel, InRiver,
-            i => InRiver(i) && !(rivers.Still != null && rivers.Still[i]), lake.HoldsLake, sizeX, landform.Length / sizeX);
+            i => InRiver(i) && !(rivers.Still != null && rivers.Still[i]), lake.HoldsLake, sizeX, landform.Length / sizeX, WaterDefinition.MinDepth);
         DryHollowBalance.Verdict v = DryHollowBalance.Judge(labels, regions, drainage.Ground, drainage.HollowLevel, lakeWater);
         float Share(int cells) => land > 0 ? cells * 100f / land : 0f;
         summary.AppendLine($"terrain dry hollows by water balance: {(v.Fails ? "FAIL" : "ok")} | {v.Wet} of {regions} dry hollows ({Share(v.WetCells):F2}% of land) " +
