@@ -77,6 +77,50 @@ public class FloodPlainsTests
         Assert.True(builds[At(30, 19)] < builds[At(30, 4)] - 0.01f, $"far out {builds[At(30, 19)]}, at the bank {builds[At(30, 4)]}");
     }
 
+    /// <summary>
+    /// A large river's sand thins evenly across the line where a side river's plain begins, also where that river is too slow to lift sand:
+    /// it once stopped there along a ruled line (issue 391).
+    /// </summary>
+    [Theory]
+    [InlineData(120f)]
+    [InlineData(40f)]
+    public void SandOfALargeRiverThinsEvenlyOntoASideRiversPlain(float sideFlow)
+    {
+        const int size = 140, row = 40, column = 70, n = size * size;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        float[] width = new float[n], depth = new float[n], level = new float[n];
+        Array.Fill(receiver, -1);
+        for (int z = size - 1; z > row; z--)
+        {
+            int c = z * size + column;
+            cells.Add(c);
+            (receiver[c], width[c], depth[c]) = (c - size, 10f, 2f);
+        }
+        for (int x = 0; x < size; x++)
+        {
+            int c = row * size + x;
+            cells.Add(c);
+            (receiver[c], width[c], depth[c]) = (x < size - 1 ? c + 1 : -1, 24f, 8f);
+        }
+        bool Large(int c) => width[c] > 20f;
+        var plains = new FloodPlains(cells, receiver, width, depth, level, new float[n], null, null, size, size, new SedimentSettings(), _ => 0.033f,
+            c => Large(c) ? 120f : 28f, null, real => real > 50f ? 3000f : sideFlow);
+        var over = new[] { new float[n], new float[n], new float[n] };
+        foreach (int c in cells)
+        {
+            plains.Carries(c, k => 1f);
+            over[1][c] = Large(c) ? 25f : 0f;
+        }
+        plains.Sheet(over, level, size, size, (i, c) => 1f, c => Large(c) ? new Vector2(1f, 0f) : new Vector2(0f, -1f), out float[][] settles, out _);
+        float Falls(int z) => settles[1][z * size + 40] / Mathf.Max(settles[1][(z + 1) * size + 40], 1e-12f);
+        for (int z = 56; z < 88; z++) // the side river's plain begins near 75
+        {
+            float change = Falls(z + 1) / Falls(z);
+            Assert.True(change < 1.2f, $"the sand falls {Falls(z):F2} times over one cell and {Falls(z + 1):F2} over the next, {z - row} cells out");
+        }
+    }
+
     [Fact]
     public void WhatFloodsTakeComesDownOnThePlainAndNoneInTheBed()
     {
