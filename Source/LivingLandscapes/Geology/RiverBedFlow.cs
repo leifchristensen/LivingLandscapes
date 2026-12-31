@@ -115,6 +115,12 @@ public sealed class RiverBedFlow
     public readonly List<(float relief, float change)> History = new List<(float, float)>();
 
     public IReadOnlyList<int> Cells => cells;
+    /// <summary>The cells the river comes in through.</summary>
+    public IReadOnlyList<int> Top => top;
+    /// <summary>The cells it leaves through.</summary>
+    public IReadOnlyList<int> Bottom => bottom;
+    /// <summary>Water joining along the way, by the part each cell gets of it (m^3 / s; below 0: leaving).</summary>
+    public IEnumerable<float> SideWater => sideWater.Select(w => w.share);
     /// <summary>Water depth (m) of a grid cell; next to nothing on a dry bar.</summary>
     public float DepthAt(int k) => depth[k];
     /// <summary>How far the bed of a grid cell stands above the even bed it began from (m; below 0: dug).</summary>
@@ -327,16 +333,46 @@ public sealed class RiverBedFlow
         WaterSteps++;
     }
 
-    /// <summary>Water in at the top, more where it is deep (as a river's water is spread over its section); side water; the level held at the bottom.</summary>
+    /// <summary>
+    /// Water in at the top, spread as a river's water is over its section: more where the bed lies deep under the one level the river above the map
+    /// stands at. Side water. Shared out by the depth of each cell itself, a corner that leads nowhere filled up, got the more for it, and burst.
+    /// </summary>
     private void LetIn(float dt)
     {
-        float room = 0f, perArea = dt / (cell * cell);
+        float room = 0f, perArea = dt / (cell * cell), held = 0f;
         foreach (int k in top)
-            room += Principles.FlowResistance.ConveyanceFloat(depth[k], 1f, 1f);
+            held += depth[k];
+        float level = LevelHolding(held);
         foreach (int k in top)
-            depth[k] += discharge * perArea * Principles.FlowResistance.ConveyanceFloat(depth[k], 1f, 1f) / Math.Max(room, 1e-12f);
+            room += Principles.FlowResistance.ConveyanceFloat(Math.Max(0f, level - bed[k]), 1f, 1f);
+        foreach (int k in top)
+            depth[k] += discharge * perArea * Principles.FlowResistance.ConveyanceFloat(Math.Max(0f, level - bed[k]), 1f, 1f) / Math.Max(room, 1e-12f);
         foreach ((int k, float share) in sideWater)
             depth[k] = Math.Max(0f, depth[k] + share * perArea);
+    }
+
+    /// <summary>The level over the river's even bed at which the top end's cells hold this much water together (sum of their depths, m).</summary>
+    private float LevelHolding(float held)
+    {
+        // Bars that stand above the level hold none: leaving them out lowers it, until no more drop out.
+        float level = float.MaxValue;
+        for (int under = top.Length, before = -1; under != before && under > 0;)
+        {
+            float beds = 0f;
+            int count = 0;
+            foreach (int k in top)
+            {
+                if (bed[k] >= level)
+                    continue;
+                beds += bed[k];
+                count++;
+            }
+            before = under;
+            under = count;
+            if (count > 0)
+                level = (held + beds) / count;
+        }
+        return level;
     }
 
     /// <summary>At the bottom end the water stands at the river's own level, whatever has gathered there.</summary>

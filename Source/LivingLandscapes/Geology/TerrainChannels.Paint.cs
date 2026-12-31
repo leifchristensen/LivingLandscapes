@@ -293,8 +293,9 @@ public static partial class TerrainChannels
                 return dry;
             float grain = p.sediment.grains[p.sediment.grains.Count / 2].diameter / 1000f;
             var watch = System.Diagnostics.Stopwatch.StartNew();
+            RiverBedForm.SideArms(cells, receiver, on, branchFrom, branchShare, out int[] side, out float[] sideShare);
             foreach (RiverBedReach reach in RiverBedReach.Find(cells, c => moving[c] && !system.HandedToLake[c] && !still[c], owner, stem, on, width,
-                depthBeforeScour, riverFlow.Water, sizeX, sizeZ, p.Geometry, grain, p.movingBed))
+                depthBeforeScour, riverFlow.Water, sizeX, sizeZ, p.Geometry, grain, p.movingBed, side, sideShare))
             {
                 reach.Flow.Roughen(reach.FirstCell);
                 reach.Flow.Run();

@@ -135,7 +135,7 @@ public class RiverBedFlowTests
         {
             var settings = new RiverBedFlowSettings { settledChange = settled, longestTime = longest };
             RiverBedFlow flow = Straight(8, 60, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
-            flow.Roughen(1);
+            flow.Roughen(2);
             flow.Run();
             return flow;
         }
@@ -301,6 +301,131 @@ public class RiverBedFlowTests
         reach.Flow.Run();
         // Bars grow. With the pool as its lower end every cell was both end and start, and the bed stayed as it began.
         Assert.True(reach.Flow.History.Last().relief > 0.2f, $"relief {reach.Flow.History.Last().relief}");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_arm_that_comes_back_is_part_of_the_river_it_left(bool returns)
+    {
+        // Straight up the map. A third of the water leaves for an arm three cells beside the middle, within the river's own bed; it comes back four cells on, or
+        // is lost. Taken for a river of its own the arm was cut out of the bed like land (a large river at the sea, 2026-12-31).
+        const int size = 120, middle = 60, at = 20;
+        const float width = 16f, share = 0.33f;
+        var geometry = ChannelGeometry.TrueScale(0.04f);
+        List<int> line = Enumerable.Range(3, size - 6).Select(z => z * size + middle).ToList(), arm = Enumerable.Range(1, 3).Select(i => line[at + i] + 3).ToList();
+        List<int> cells = line.Take(at + 1).Concat(arm).Concat(line.Skip(at + 1)).ToList();
+        int n = size * size;
+        int[] main = Enumerable.Repeat(-1, n).ToArray(), receiver = Enumerable.Repeat(-1, n).ToArray(), owner = Enumerable.Repeat(-1, n).ToArray(),
+            branchFrom = Enumerable.Repeat(-1, n).ToArray();
+        float[] widths = new float[n], depths = new float[n], water = new float[n], shares = new float[n];
+        void Join(List<int> way)
+        {
+            for (int i = 0; i + 1 < way.Count; i++)
+            {
+                main[way[i + 1]] = way[i];
+                receiver[way[i]] = way[i + 1];
+            }
+        }
+        Join(line);
+        Join(arm);
+        branchFrom[arm[0]] = line[at];
+        shares[line[at]] = share;
+        receiver[arm[2]] = returns ? line[at + 4] : -1;
+        foreach (int c in cells)
+        {
+            widths[c] = arm.Contains(c) ? 5f : width;
+            depths[c] = geometry.DepthOfMapWidth(width);
+            water[c] = 100f;
+            if (!arm.Contains(c))
+            {
+                for (int x = middle - (int)width / 2; x < middle + (int)width / 2; x++)
+                    owner[c - middle + x] = c;
+            }
+        }
+        foreach (int c in arm)
+        {
+            water[c] = 100f * share;
+            water[c - 3] = 100f * (1f - share);
+            for (int x = -1; x <= 2; x++)
+                owner[c + x] = c;
+        }
+        RiverBedForm.FollowTheWater(cells, main, receiver, branchFrom, shares, water, out int[] stem, out int[] on);
+        RiverBedForm.SideArms(cells, receiver, on, branchFrom, shares, out int[] side, out float[] sideShare);
+        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, _ => true, owner, stem, on, widths, depths, water, size, size, geometry, Grain,
+            new RiverBedFlowSettings(), side, sideShare));
+        Assert.Equal(returns, reach.MapCells.Contains(arm[1]));
+        // What leaves and comes back is no water lost: none is taken from the river, and none added.
+        Assert.Equal(returns ? 0f : -100f * share, reach.Flow.SideWater.Where(w => w < 0f).Sum(), 0.5f);
+        Assert.Equal(returns ? 0f : 100f * share, reach.Flow.SideWater.Where(w => w > 0f).Sum(), 0.5f);
+    }
+
+    [Fact]
+    public void A_corner_at_the_top_that_leads_nowhere_does_not_draw_the_river()
+    {
+        // A straight river 8 cells wide; its first two columns run on 5 cells beside it, behind the bank, open to the river at one cell only.
+        const int across = 8, along = 60, corner = 5, m = RiverBedFlow.Margin, columns = along + 2 * m;
+        const float width = 40f, depth = 1.2f, cell = width / across;
+        var river = new bool[columns * (across + corner + 2 * m)];
+        var grade = new float[river.Length];
+        for (int y = 0; y < across + corner; y++)
+        {
+            for (int x = 0; x < along; x++)
+            {
+                int k = (y + m) * columns + x + m;
+                river[k] = y < across || x < 1 || (x < 2 && y > across);
+                grade[k] = -Slope * x * cell;
+            }
+        }
+        int[] Row(int x) => Enumerable.Range(0, across).Select(y => (y + m) * columns + x + m).ToArray();
+        var flow = new RiverBedFlow(river, columns, grade, cell, width, depth, Discharge(width, depth, RiverRoughness), Grain, new RiverBedFlowSettings());
+        int[] top = Enumerable.Range(0, across + corner).Select(y => (y + m) * columns + m).ToArray();
+        flow.SetEnds(top, Row(along - 1).Concat(Row(along - 2)).ToArray(), Array.Empty<int>(), Row(along - 3).Concat(Row(along - 3)).ToArray());
+        flow.Roughen(1);
+        flow.RunWater(4000);
+        float inCorner = top.Skip(across).Max(flow.DepthAt), inRiver = flow.Cells.Where(k => k % columns - m == along / 2).Average(flow.DepthAt);
+        Assert.True(inCorner < 2f * inRiver, $"corner {inCorner}, river {inRiver}");
+    }
+
+    [Theory]
+    // Up the map at 45 degrees from the west edge.
+    [InlineData(false)]
+    // Along the west edge and out over it again: its water touches the edge the whole way, though it lies on the map in its full width in two places.
+    [InlineData(true)]
+    public void A_river_that_crosses_the_edge_aslant_comes_in_along_the_whole_crossing(bool alongTheEdge)
+    {
+        const int size = 120;
+        const float width = 16f;
+        var geometry = ChannelGeometry.TrueScale(0.04f);
+        List<int> cells = alongTheEdge ? Enumerable.Range(0, 80).Select(i => (20 + i) * size + Math.Min(i == 20 || i == 59 ? 8 : 7, Math.Min(i, 79 - i))).ToList()
+            : Enumerable.Range(0, 90).Select(i => (20 + i) * size + i).ToList();
+        int n = size * size;
+        int[] main = Enumerable.Repeat(-1, n).ToArray(), receiver = Enumerable.Repeat(-1, n).ToArray(), owner = Enumerable.Repeat(-1, n).ToArray();
+        float[] widths = new float[n], depths = new float[n], water = Enumerable.Repeat(100f, n).ToArray();
+        for (int i = 0; i < cells.Count; i++)
+        {
+            main[cells[i]] = i > 0 ? cells[i - 1] : -1;
+            receiver[cells[i]] = i < cells.Count - 1 ? cells[i + 1] : -1;
+            widths[cells[i]] = width;
+            depths[cells[i]] = geometry.DepthOfMapWidth(width);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            int nearest = cells.OrderBy(c => Math.Pow(c % size - i % size, 2) + Math.Pow(c / size - i / size, 2)).First();
+            if (Math.Sqrt(Math.Pow(nearest % size - i % size, 2) + Math.Pow(nearest / size - i / size, 2)) < width / 2)
+                owner[i] = nearest;
+        }
+        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, water, size, size, geometry, Grain, new RiverBedFlowSettings()));
+        int touches = Enumerable.Range(0, size).Count(z => owner[z * size] >= 0);
+        if (!alongTheEdge)
+            Assert.InRange(reach.Flow.Top.Count, (int)(0.6f * touches), touches);
+        else
+        {
+            Assert.True(touches > 70, $"touches the edge over {touches} cells");
+            Assert.InRange(reach.Flow.Top.Count, 1, 2f * width);
+        }
+        Assert.NotEmpty(reach.Flow.Bottom);
+        Assert.Empty(reach.Flow.Top.Intersect(reach.Flow.Bottom));
     }
 
     [Fact]

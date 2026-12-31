@@ -124,6 +124,29 @@ public class RiverBedForm
     }
 
     /// <summary>
+    /// Where the lesser part of a dividing river's water goes, once the river has been followed by its water (<see cref="FollowTheWater"/>): the arm
+    /// that leaves it, or the old line where the arm took most of the water.
+    /// </summary>
+    /// <param name="side">That way's first cell, per cell (-1: the river does not divide there); <paramref name="sideShare"/>: its share of the water.</param>
+    internal static void SideArms(List<int> cells, int[] receiver, int[] on, int[] branchFrom, float[] branchShare, out int[] side, out float[] sideShare)
+    {
+        side = new int[on.Length];
+        sideShare = new float[on.Length];
+        Array.Fill(side, -1);
+        if (branchFrom == null || branchShare == null)
+            return;
+        foreach (int c in cells)
+        {
+            int from = branchFrom[c];
+            if (from < 0 || branchShare[from] <= 0f)
+                continue;
+            bool river = on[from] == c;
+            side[from] = river ? receiver[from] : c;
+            sideShare[from] = river ? 1f - branchShare[from] : branchShare[from];
+        }
+    }
+
+    /// <summary>
     /// The last cell down the channel that lies as near to cell <paramref name="i"/> as its own channel cell <paramref name="c"/> does: beside a fall
     /// the water has run down already. The owner is chosen by distance over the channel's width, so a wider section above a fall would else hold
     /// its water up beside the lower. A channel's own cells keep their own level, also where they carry too little water to run (a branch's
