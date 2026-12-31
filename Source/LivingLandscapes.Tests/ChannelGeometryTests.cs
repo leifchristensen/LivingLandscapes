@@ -309,7 +309,7 @@ public class ChannelGeometryTests
     [InlineData(3000)]
     public void ByBanks_TheRiverCarriesItsFlow_WithItsBanksAtTheirLimit(double flow)
     {
-        const double grain = 0.03, bank = 8;
+        const double grain = 0.005, bank = 8; // fine gravel: the banks withstand more than the bed
         var g = new ChannelGeometry(K, 1f, Tile, 120, TrueScale, bankStress: bank, bedGrain: grain);
         float q = (float)(flow * g.ModelDischargePerCubicMetre), width = g.RealWidth(q), depth = g.Depth(q), slope = g.GradedSlope(q);
         Assert.Equal(1.2 * bank, 1000 * 9.81 * depth * slope, 3);
@@ -347,5 +347,33 @@ public class ChannelGeometryTests
         float arm = g.MapWidthOfFlow(60);
         Assert.InRange(g.JoinedMapWidth(new[] { arm, arm }) / g.MapWidthOfFlow(120), 0.999f, 1.001f);
         Assert.Equal(arm, g.JoinedMapWidth(new[] { arm }));
+    }
+
+    /// <summary>
+    /// A river adjusts to the most resistant material lining it (Dunne and Jerolmack 2020): on coarse gravel it has the depth measured on gravel
+    /// rivers (Parker and others 2007) and about their width, B = 4.63 Q^0.4 / g^0.2 x Qd^0.0667; on fine gravel the banks decide.
+    /// </summary>
+    [Theory]
+    [InlineData(4, 0.048, true)]
+    [InlineData(120, 0.043, true)]
+    [InlineData(3000, 0.035, true)]
+    [InlineData(120, 0.005, false)]
+    public void ByBanks_AGravelBedHoldsTheRiverWhereItWithstandsMoreThanTheBanks(double flow, double grain, bool bedDecides)
+    {
+        var g = new ChannelGeometry(K, 1f, Tile, 120, TrueScale, bankStress: 10, bedGrain: grain);
+        float q = (float)(flow * g.ModelDischargePerCubicMetre);
+        double measured = 0.382 * System.Math.Pow(flow, 0.4) / System.Math.Pow(9.80665, 0.2);
+        double qd = flow / (System.Math.Sqrt(9.80665 * grain) * grain * grain), width = measured / 0.382 * 4.63 * System.Math.Pow(qd, 0.0667);
+        if (bedDecides)
+        {
+            Assert.Equal(1, g.Depth(q) / measured, 3);
+            Assert.InRange(g.RealWidth(q) / width, 0.75, 1.3);
+        }
+        else
+        {
+            Assert.True(g.Depth(q) > measured);
+            Assert.Equal(1.2 * 10, 1000 * 9.80665 * g.Depth(q) * g.GradedSlope(q), 2);
+        }
+        Assert.InRange(g.FlowOfRealWidth(g.RealWidth(q)) / flow, 0.999, 1.001);
     }
 }

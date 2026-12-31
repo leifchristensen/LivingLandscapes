@@ -290,7 +290,7 @@ internal static class HydraulicGeometry
 
 /// <summary>
 /// The size of a river from its flow, the gravel of its bed and the strength of its banks. Adopted by the owner on
-/// 2026-12-31 (issues 390 and 399); that sandy and muddy rivers borrow the slope measured on gravel rivers is a known gap (issue 399).
+/// 2026-12-31 (issues 390 and 399), the gravel bed's part included; that sandy and muddy rivers borrow the slope measured on gravel rivers is a known gap (issue 399).
 /// <para>
 /// Slope: S = 0.101 Qd^-0.344 with Qd = Q / (sqrt(g D) D^2), D the median grain of the bed (Parker and others 2007, Journal of Geophysical
 /// Research 112, F04005; 72 single-channel gravel reaches, Q 2.7 to 5,440 m^3 / s, D 27 to 168 mm; slopes scatter over a factor of about 15).
@@ -316,6 +316,21 @@ internal static class BankLimitedRiver
     public static double Depth(double slope, double bankStress) => slope <= 0 ? 0
         : StressOverBankStrength * bankStress / (PhysicalConstants.WaterDensity * PhysicalConstants.Gravity * slope);
 
+    /// <summary>
+    /// Mean depth (m) of a river its own gravel holds: H = 0.382 Q^0.4 / g^0.2, measured on the same 72 reaches as <see cref="Slope"/> (Parker and
+    /// others 2007); the size of the gravel drops out.
+    /// </summary>
+    public static double GravelDepth(double discharge) => discharge <= 0 ? 0 : GravelDepthCoefficient * Math.Pow(discharge, GravelDepthExponent) / Math.Pow(PhysicalConstants.Gravity, 0.2);
+
+    private const double GravelDepthCoefficient = 0.382, GravelDepthExponent = 0.4;
+
+    /// <summary>
+    /// What a river's gravel bed withstands, as the strength of banks that would hold it at the depth such rivers have (Pa). A river adjusts to the
+    /// most resistant material lining it, bed or bank (Dunne and Jerolmack 2020), so it counts where it is more than the banks withstand.
+    /// </summary>
+    public static double GravelStress(double discharge, double grain) =>
+        PhysicalConstants.WaterDensity * PhysicalConstants.Gravity * GravelDepth(discharge) * Slope(discharge, grain) / StressOverBankStrength;
+
     /// <summary>Width (m) that carries the flow at that depth and slope.</summary>
     public static double Width(double discharge, double grain, double bankStress, double manningN)
     {
@@ -323,6 +338,10 @@ internal static class BankLimitedRiver
         double s = Slope(discharge, grain), d = Depth(s, bankStress);
         return d <= 0 ? 0 : discharge * manningN / (Math.Pow(d, 5.0 / 3.0) * Math.Sqrt(s));
     }
+
+    /// <summary>The flow (m^3 / s) of a river this wide (m) that its gravel holds: its width grows as Q^(1 - 5/3 x 0.4 + 0.344 / 2).</summary>
+    public static double DischargeForGravelWidth(double width, double grain, double manningN) => width <= 0 ? 0
+        : Math.Pow(width / Width(1, grain, GravelStress(1, grain), manningN), 1.0 / (1.0 - 5.0 / 3.0 * GravelDepthExponent + 0.5 * SlopeExponent));
 
     /// <summary>
     /// How much wider the same river runs between banks of another strength, its flow and slope unchanged: depth goes with the strength
@@ -2325,6 +2344,26 @@ internal static class SedimentTransport
     /// <param name="finingCoefficient">a: fining per metre (calibration).</param>
     public static double DownstreamFining(double sourceGrainSize, double distance, double finingCoefficient) =>
         sourceGrainSize * Math.Exp(-finingCoefficient * distance);
+
+    /// <summary>
+    /// The size of the gravel in a river from all the land upstream: the mean size of what each piece of land supplied, worn on its way down
+    /// (<see cref="DownstreamFining"/>) and weighed by the gravel left of it, whose volume wears as the cube of its size. Land close by counts most,
+    /// so a river's bed mirrors the hillsides near it, and it fines only where the hills beside it give finer stone or none (Sklar and others 2006,
+    /// Water Resources Research 42, W06D18: the abstract, conclusions and parts of the theory read). Wear to silt only; no selective deposition.
+    /// </summary>
+    /// <param name="land">Each piece of land: the size of the stone it supplies, how much it supplies (relative), and how far upstream it lies (m).</param>
+    /// <param name="finingCoefficient">a: loss of size per metre.</param>
+    public static double RiverGravel(System.Collections.Generic.IEnumerable<(double size, double supply, double distance)> land, double finingCoefficient)
+    {
+        double sum = 0, left = 0;
+        foreach ((double size, double supply, double distance) in land)
+        {
+            double worn = DownstreamFining(1, distance, finingCoefficient), volume = supply * worn * worn * worn;
+            sum += volume * size * worn;
+            left += volume;
+        }
+        return left <= 0 ? 0 : sum / left;
+    }
 
     /// <summary>
     /// Grain of the sediment a hillslope supplies: coarser on steep slopes and from hard rock. lerp(0.2, 1, slope / coarseSlope)

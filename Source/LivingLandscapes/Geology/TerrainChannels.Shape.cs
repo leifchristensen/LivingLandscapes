@@ -71,8 +71,9 @@ public static partial class TerrainChannels
             float carried = Mathf.Max(0f, q - taken);
             float rockBanks = Banks(natural, filled[c], p.Geometry.Depth(carried), c, direction[c], baseWidth, hardRock, looseGround, laid, laidGrain,
                 p, sizeX, sizeZ, out float strength);
-            // Banks of loose ground hold the river by what they are made of (issue 390); the width so far is the one between banks of soil.
-            float loose = p.Geometry.ByBanks ? widthUnderTrees * (float)Principles.BankLimitedRiver.WidthRatio(strength, p.banks.soil) : widthUnderTrees;
+            // Banks of loose ground hold the river by what they are made of (issue 390); the width so far is the planned one, between banks of soil or on its own gravel.
+            float loose = p.Geometry.ByBanks ? widthUnderTrees * (float)Principles.BankLimitedRiver.WidthRatio(
+                Mathf.Max(strength, p.Geometry.BedStress(carried)), p.Geometry.PlannedStress(carried)) : widthUnderTrees;
             float held = rockBanks <= 0f ? loose : (float)Principles.HydraulicGeometry.WidthBetweenBanks(loose,
                 Principles.HydraulicGeometry.WidthInHardRock(p.Geometry.RealWidthOfMapWidth(baseWidth)), rockBanks);
             // The hold of roots and rock was measured on real rivers' widths, and the map draws a wide river shortened: it narrows the real river, which is
@@ -129,7 +130,7 @@ public static partial class TerrainChannels
                 float depositHere = laid == null || laid[i] <= 0f ? 0f : Mathf.Min(1f - Principles.BankStress.RockShareFloat(depth, above, laid[i]), 1f - rockHere);
                 held += (1f - rockHere - depositHere) * p.banks.soil;
                 if (depositHere > 0f)
-                    held += depositHere * p.banks.OfDeposit(laidGrain[i] / laid[i], sandIndex, gravelIndex);
+                    held += depositHere * p.banks.OfDeposit(laidGrain[i] / laid[i], sandIndex, gravelIndex, p.Geometry.GravelStress);
             }
         }
         if (counted - rock > 1e-3f)

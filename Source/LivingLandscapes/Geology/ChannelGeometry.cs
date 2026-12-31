@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace LivingLandscapes.Geology;
 
 /// <summary>
@@ -22,6 +24,18 @@ public sealed class ChannelGeometry
     /// <summary>What the banks withstand (Pa; 0: width and depth follow from the flow alone) and the bed's median gravel (m): <see cref="Principles.BankLimitedRiver"/>.</summary>
     private readonly double bankStress, bedGrain;
 
+    /// <summary>
+    /// What the gravel bed of a river of this flow (model units) withstands (Pa): it holds the river where that is more than the banks withstand
+    /// (<see cref="Principles.BankLimitedRiver.GravelStress"/>; owner 2026-12-31: "bed counts too").
+    /// </summary>
+    public float BedStress(float discharge) => ByBanks ? (float)Principles.BankLimitedRiver.GravelStress(discharge / ModelDischargePerCubicMetre, bedGrain) : 0f;
+
+    /// <summary>What the width and depth of a river of this flow are planned for (Pa): its bed or banks of soil, whichever withstands more.</summary>
+    public float PlannedStress(float discharge) => Mathf.Max((float)bankStress, BedStress(discharge));
+
+    /// <summary>What the gravel of the bed withstands (Pa), as a bank of it does.</summary>
+    public float GravelStress => (float)Principles.BankStress.ShieldsCriticalStress(bedGrain, Principles.BankStress.ShieldsParameter(bedGrain));
+
     /// <summary>Width and depth follow from what the banks withstand (issue 390).</summary>
     public bool ByBanks => bankStress > 0;
 
@@ -36,8 +50,8 @@ public sealed class ChannelGeometry
         double depthCoefficient = Principles.HydraulicGeometry.RealDepthCoefficient,
         double depthExponent = Principles.HydraulicGeometry.RealDepthExponent, double bankStress = 0, double bedGrain = 0)
     {
-        this.bankStress = bankStress;
         this.bedGrain = bedGrain;
+        this.bankStress = bankStress;
         this.depthCoefficient = depthCoefficient;
         this.depthExponent = depthExponent;
         this.widthPerSqrtDischarge = widthPerSqrtDischarge;
@@ -82,7 +96,7 @@ public sealed class ChannelGeometry
     /// <summary>The width (cells) of the river that carries <paramref name="discharge"/> at its real size.</summary>
     private float OwnCells(float discharge) =>
         discharge <= 0f ? 0f
-        : ByBanks ? (float)(Principles.BankLimitedRiver.Width(discharge / ModelDischargePerCubicMetre, bedGrain, bankStress, Principles.FlowResistance.DefaultManningN) / cellSize)
+        : ByBanks ? (float)(Principles.BankLimitedRiver.Width(discharge / ModelDischargePerCubicMetre, bedGrain, PlannedStress(discharge), Principles.FlowResistance.DefaultManningN) / cellSize)
         : widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(discharge, seepLoss: 0.0, widthPerSqrtDischarge: 1.0);
 
     /// <summary>The flow (model units) of a river <paramref name="cells"/> cells wide at its real size: the inverse of <see cref="OwnCells"/>.</summary>
@@ -91,7 +105,9 @@ public sealed class ChannelGeometry
 
     /// <summary>The flow (m^3 / s) of a real river this wide (m).</summary>
     public float FlowOfRealWidth(float realWidth) => (float)(ByBanks
-        ? Principles.BankLimitedRiver.DischargeForWidth(realWidth, bedGrain, bankStress, Principles.FlowResistance.DefaultManningN)
+        ? System.Math.Max(Principles.BankLimitedRiver.DischargeForWidth(realWidth, bedGrain, bankStress, Principles.FlowResistance.DefaultManningN),
+            // Whichever withstands more makes the river narrower, so a river of a given width carries the larger of the two flows.
+            Principles.BankLimitedRiver.DischargeForGravelWidth(realWidth, bedGrain, Principles.FlowResistance.DefaultManningN))
         : Principles.HydraulicGeometry.RealDischargeForWidth(realWidth));
 
     /// <summary>The width (cells) a river of this flow (m^3 / s) is drawn: a world river's by its class.</summary>
@@ -133,7 +149,7 @@ public sealed class ChannelGeometry
 
     /// <summary>The real mean depth (m) of the river a channel carrying <paramref name="discharge"/> stands for.</summary>
     public float Depth(float discharge) =>
-        discharge <= 0f ? 0f : ByBanks ? (float)Principles.BankLimitedRiver.Depth(GradedSlope(discharge), bankStress)
+        discharge <= 0f ? 0f : ByBanks ? (float)Principles.BankLimitedRiver.Depth(GradedSlope(discharge), PlannedStress(discharge))
         : Principles.HydraulicGeometry.RealDepthForWidthFloat(RealWidth(discharge), depthCoefficient, depthExponent);
 
     /// <summary>The real mean depth (m) of the river a channel drawn <paramref name="mapWidth"/> cells wide stands for.</summary>

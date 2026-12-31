@@ -39,10 +39,11 @@ public class GeologyGenerationExtension : DefModExtension
     /// Binds the channel geometry to this map (<see cref="TerrainChannelSettings.Geometry"/>): its landscape scale, which the
     /// player can change from one map to the next. Called when a map's generation starts.
     /// </summary>
-    public void BindChannelGeometry()
+    /// <param name="gravel">Median size (m) of the gravel in this map's rivers (<see cref="WorldContext.RiverGravel"/>).</param>
+    public void BindChannelGeometry(double gravel)
     {
         terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
-            terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent, BankLawOff ? 0.0 : terrainChannels.banks.soil, terrainChannels.banks.gravelMillimetres / 1000.0);
+            terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent, BankLawOff ? 0.0 : terrainChannels.banks.soil, gravel);
         // Lengths that follow river width stop at the scale's ceiling (issue 391): bend spacing reads it here.
         terrainChannels.meander.growth.LongestFollowingLength = FollowingLengthCeilingCells();
         // The sediment conversion's water unit is a model fact that follows the channel width setting (issue 395).
@@ -260,7 +261,11 @@ public static class LandscapeGenerator
         float metresPerModelCell = Mathf.Max(p.erosionCellSize, p.cellSize);
         float mapCellsPerModelCell = metresPerModelCell / p.cellSize;
         // The landscape scale the player chose and this tile's largest world river apply to this map's channels from here on.
-        p.BindChannelGeometry();
+        p.BindChannelGeometry(world.RiverGravel);
+        ChannelGeometry sizes = p.terrainChannels.Geometry;
+        Log.Message($"[LivingLandscapes] River gravel: {1000f * world.RiverGravel:F0} mm from the hills and rock upstream"
+            + (world.RiverInflows.Count > 0 ? $" (each river entering: {string.Join(" ", world.RiverInflows.Select(r => $"{1000f * r.Supply?.Gravel ?? 0f:F0}"))})" : "")
+            + $"; rivers of 4, 120 and 3,000 m3/s are planned for {sizes.PlannedStress(4f * sizes.ModelDischargePerCubicMetre):F1}, {sizes.PlannedStress(120f * sizes.ModelDischargePerCubicMetre):F1} and {sizes.PlannedStress(3000f * sizes.ModelDischargePerCubicMetre):F1} Pa.");
         float regionScale = Mathf.Max(1f, p.regionScale);
         int gx = Mathf.Max(8, Mathf.CeilToInt(sizeX * regionScale / mapCellsPerModelCell) + 1);
         int gz = Mathf.Max(8, Mathf.CeilToInt(sizeZ * regionScale / mapCellsPerModelCell) + 1);

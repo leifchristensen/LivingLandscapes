@@ -222,6 +222,9 @@ public class TerrainChannelSettings
     /// <summary>What the banks of a river withstand, by the ground they are made of (issue 390).</summary>
     public BankStrengthSettings banks = new BankStrengthSettings();
 
+    /// <summary>How coarse the gravel of the rivers is, from the hills and rock upstream (issue 399).</summary>
+    public RiverGravelSettings gravel = new RiverGravelSettings();
+
     /// <summary>What the land upstream of a world river is like where the world map does not say (<see cref="RiverSupply"/>).</summary>
     public RiverSupplySettings supply = new RiverSupplySettings();
 

@@ -69,14 +69,19 @@
           <realDepthCoefficient>0.27</realDepthCoefficient>
           <realDepthExponent>0.30</realDepthExponent>
           <!-- What river banks withstand before the water moves them, in Pa (issue 390, owner 2026-12-31): a river widens until its
-               water just reaches it (Dunne and Jerolmack 2020), so weak banks make it wide and shallow. soil 0 turns the law off.
-               gravelMillimetres: the gravel rivers carry; it sets their slope (Parker and others 2007) and how strong gravel
-               banks are. A stand-in for the grain the land upstream would give (issue 399). -->
+               water just reaches it (Dunne and Jerolmack 2020), so weak banks make it wide and shallow. soil 0 turns the law off. -->
           <banks>
             <soil>10</soil>
             <sandAndMud>8</sandAndMud>
-            <gravelMillimetres>30</gravelMillimetres>
           </banks>
+          <!-- The gravel rivers carry, from the hills and rock upstream; it sets their slope (Parker and others 2007). A stand-in: studies agree
+               on the direction, none gives millimetres (issue 399). coarsestMillimetres: below the steepest, hardest land. steepLand: hillside
+               slope (m per m) that gives it. wearPerKilometre: share of its size gravel loses in a kilometre. -->
+          <gravel>
+            <coarsestMillimetres>100</coarsestMillimetres>
+            <steepLand>0.8</steepLand>
+            <wearPerKilometre>0.007</wearPerKilometre>
+          </gravel>
           <transmissionLoss>6</transmissionLoss>
           <absorption>0.3</absorption>
           <seepCapacityWidth>2</seepCapacityWidth>

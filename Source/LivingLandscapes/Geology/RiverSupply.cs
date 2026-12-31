@@ -32,6 +32,9 @@ public class RiverSupply
     /// <summary>The slope of the hillsides of the upstream tile (m per m), and the mean strength of its rock (0..1).</summary>
     public float LandSlope, Rock;
 
+    /// <summary>Median size (m) of the river's gravel, from all the land upstream (<see cref="RiverGravelSettings"/>).</summary>
+    public float Gravel;
+
     /// <summary>Mud in the river's water, by volume.</summary>
     public float MudShare;
 
@@ -44,7 +47,10 @@ public class RiverSupply
 
     /// <summary>Every tile that drains to <paramref name="outlet"/>, itself first. Tiles beyond <paramref name="without"/> (the map's own tile) are left out.</summary>
     /// <param name="downstream">The tile each tile drains to; -1 for none.</param>
-    public static List<int> Catchment(int[] downstream, int outlet, int without)
+    public static List<int> Catchment(int[] downstream, int outlet, int without) => Catchment(downstream, outlet, without, out _);
+
+    /// <summary>The same, with how many tiles above the outlet each lies (<paramref name="steps"/>).</summary>
+    public static List<int> Catchment(int[] downstream, int outlet, int without, out List<int> steps)
     {
         var donors = new Dictionary<int, List<int>>();
         for (int i = 0; i < downstream.Length; i++)
@@ -56,6 +62,7 @@ public class RiverSupply
             list.Add(i);
         }
         var tiles = new List<int> { outlet };
+        steps = new List<int> { 0 };
         var seen = new HashSet<int> { outlet };
         for (int k = 0; k < tiles.Count; k++)
         {
@@ -63,8 +70,10 @@ public class RiverSupply
                 continue;
             foreach (int i in list)
             {
-                if (seen.Add(i))
-                    tiles.Add(i);
+                if (!seen.Add(i))
+                    continue;
+                tiles.Add(i);
+                steps.Add(steps[k] + 1);
             }
         }
         return tiles;
