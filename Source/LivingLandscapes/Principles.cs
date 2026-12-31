@@ -295,8 +295,8 @@ internal static class HydraulicGeometry
 /// Slope: S = 0.101 Qd^-0.344 with Qd = Q / (sqrt(g D) D^2), D the median grain of the bed (Parker and others 2007, Journal of Geophysical
 /// Research 112, F04005; 72 single-channel gravel reaches, Q 2.7 to 5,440 m^3 / s, D 27 to 168 mm; slopes scatter over a factor of about 15).
 /// Not measured on sandy rivers. Depth: banks widen until the water just moves them, rho g d S = 1.2 tau_c (Dunne and Jerolmack 2020,
-/// Science Advances 6, eabc1505; the supplement was not read). Width: what carries the flow at that depth and slope by Manning's law,
-/// where the paper uses a fixed friction factor.
+/// Science Advances 6, eabc1505; the supplement was not read). Width: what carries the flow at that depth and slope over
+/// that gravel (<see cref="Speed"/>), where Dunne and Jerolmack use a fixed friction factor.
 /// </para>
 /// </summary>
 internal static class BankLimitedRiver
@@ -331,30 +331,70 @@ internal static class BankLimitedRiver
     public static double GravelStress(double discharge, double grain) =>
         PhysicalConstants.WaterDensity * PhysicalConstants.Gravity * GravelDepth(discharge) * Slope(discharge, grain) / StressOverBankStrength;
 
-    /// <summary>Width (m) that carries the flow at that depth and slope.</summary>
-    public static double Width(double discharge, double grain, double bankStress, double manningN)
+    private const double WidthCoefficient = 4.63, WidthExponent = 0.0667,
+        ResistanceExponent = (0.5 * SlopeExponent - WidthExponent) / GravelDepthExponent;
+
+    private static readonly double ResistanceCoefficient = 1.0 / (GravelDepthCoefficient * WidthCoefficient * Math.Sqrt(GravelDepthCoefficient * SlopeCoefficient))
+        * Math.Pow(GravelDepthCoefficient, -ResistanceExponent);
+
+    /// <summary>
+    /// How a gravel bed holds up the water: speed over friction speed = 3.71 (H / D)^0.263. It is what the three relations measured on the same
+    /// reaches (width 4.63 Q^0.4 / g^0.2 x Qd^0.0667, depth and slope; Parker and others 2007) say together, since width x depth x speed is the
+    /// flow: coarse gravel in shallow water holds it up most.
+    /// </summary>
+    /// <param name="depth">H, mean depth (m).</param>
+    /// <param name="slope">S (m / m).</param>
+    /// <param name="grain">D, the bed's median gravel (m).</param>
+    /// <returns>Mean speed (m / s).</returns>
+    public static double Speed(double depth, double slope, double grain) => depth <= 0 || slope <= 0 || grain <= 0 ? 0
+        : ResistanceCoefficient * Math.Pow(depth / grain, ResistanceExponent) * Math.Sqrt(PhysicalConstants.Gravity * depth * slope);
+
+    /// <summary>The same resistance as Manning's roughness n (s / m^(1/3)) at that depth.</summary>
+    public static double Roughness(double depth, double grain) =>
+        Math.Pow(depth, 1.0 / 6.0) / (Math.Sqrt(PhysicalConstants.Gravity) * ResistanceCoefficient * Math.Pow(depth / grain, ResistanceExponent));
+
+    /// <summary>
+    /// The depth (m) at which a metre of width carries <paramref name="unitFlow"/> (m^2 / s) down this slope over this gravel (<see cref="Speed"/>),
+    /// no shallower than the critical depth; as <see cref="FlowResistance.DepthForFlowFloat"/> with a fixed roughness.
+    /// </summary>
+    public static float DepthForFlowFloat(float unitFlow, float slope, double grain)
+    {
+        if (unitFlow <= 0f) return 0f;
+        if (slope <= 0f) return float.PositiveInfinity;
+        double normal = Math.Pow(unitFlow / Speed(1.0, slope, grain), 1.0 / FlowOverDepth);
+        return (float)Math.Max(normal, Math.Pow((double)unitFlow * unitFlow / PhysicalConstants.Gravity, 1.0 / 3.0));
+    }
+
+    /// <summary>The flow of a metre of width goes with depth to this power on one slope (5/3 by Manning's law).</summary>
+    private const double FlowOverDepth = 1.5 + ResistanceExponent;
+
+    /// <summary>Width (m) that carries the flow at the depth its bed or banks hold (<see cref="Depth"/>) and its slope.</summary>
+    public static double Width(double discharge, double grain, double bankStress)
     {
         if (discharge <= 0) return 0;
         double s = Slope(discharge, grain), d = Depth(s, bankStress);
-        return d <= 0 ? 0 : discharge * manningN / (Math.Pow(d, 5.0 / 3.0) * Math.Sqrt(s));
+        return d <= 0 ? 0 : discharge / (d * Speed(d, s, grain));
     }
 
-    /// <summary>The flow (m^3 / s) of a river this wide (m) that its gravel holds: its width grows as Q^(1 - 5/3 x 0.4 + 0.344 / 2).</summary>
-    public static double DischargeForGravelWidth(double width, double grain, double manningN) => width <= 0 ? 0
-        : Math.Pow(width / Width(1, grain, GravelStress(1, grain), manningN), 1.0 / (1.0 - 5.0 / 3.0 * GravelDepthExponent + 0.5 * SlopeExponent));
+    /// <summary>The flow (m^3 / s) of a river this wide (m) that its gravel holds: its width grows as Q^(1 - 0.4 (1.5 + 0.263) + 0.344 / 2).</summary>
+    public static double DischargeForGravelWidth(double width, double grain) => width <= 0 ? 0
+        : Math.Pow(width / Width(1, grain, GravelStress(1, grain)), 1.0 / (1.0 - FlowOverDepth * GravelDepthExponent + 0.5 * SlopeExponent));
 
     /// <summary>
     /// How much wider the same river runs between banks of another strength, its flow and slope unchanged: depth goes with the strength
-    /// (<see cref="Depth"/>) and by Manning's law Q ~ W d^(5/3), so the width goes with strength^(-5/3).
+    /// (<see cref="Depth"/>) and the flow of a metre of width with depth^1.763, so the width goes with strength^-1.763.
     /// </summary>
     /// <param name="bankStress">What these banks withstand (Pa).</param>
     /// <param name="reference">What the banks the width is known for withstand (Pa).</param>
     public static double WidthRatio(double bankStress, double reference) =>
-        bankStress <= 0 || reference <= 0 ? 1 : Math.Pow(bankStress / reference, -5.0 / 3.0);
+        bankStress <= 0 || reference <= 0 ? 1 : Math.Pow(bankStress / reference, -FlowOverDepth);
 
-    /// <summary>The flow (m^3 / s) of a river this wide (m): the inverse of <see cref="Width"/>, which grows as Q^(1 - 7/6 x 0.344).</summary>
-    public static double DischargeForWidth(double width, double grain, double bankStress, double manningN) => width <= 0 ? 0
-        : Math.Pow(width / Width(1, grain, bankStress, manningN), 1.0 / (1.0 - 7.0 / 6.0 * SlopeExponent));
+    /// <summary>The depth of the same river, on the same slope, where it is <paramref name="ratio"/> times as wide.</summary>
+    public static double DepthAtWidth(double depth, double ratio) => ratio <= 0 ? depth : depth * Math.Pow(ratio, -1.0 / FlowOverDepth);
+
+    /// <summary>The flow (m^3 / s) of a river this wide (m) held by its banks: the inverse of <see cref="Width"/>, which grows as Q^(1 - 1.263 x 0.344).</summary>
+    public static double DischargeForWidth(double width, double grain, double bankStress) => width <= 0 ? 0
+        : Math.Pow(width / Width(1, grain, bankStress), 1.0 / (1.0 - (FlowOverDepth - 0.5) * SlopeExponent));
 }
 
 /// <summary>

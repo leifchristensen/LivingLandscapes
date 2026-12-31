@@ -59,7 +59,7 @@ public static partial class TerrainChannels
             baseLevel[c] = receiver[c] < 0 ? filled[c] : baseLevel[receiver[c]];
         }
         // The river's depth where it may divide: from its flow and the fall of its surface, as its channel is shaped (issue 275).
-        float FlowDepth(int c) => RiverFlow.DepthOnSlope(discharge[c] * scale, Hydraulics.ReachSlope(c, receiver, filled, sizeX), p.Geometry, p.impact.manningN);
+        float FlowDepth(int c) => RiverFlow.DepthOnSlope(discharge[c] * scale, Hydraulics.ReachSlope(c, receiver, filled, sizeX), p.Geometry);
         foreach (int c in order)
         {
             int r = receiver[c];

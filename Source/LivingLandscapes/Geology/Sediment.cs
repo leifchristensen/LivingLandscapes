@@ -592,7 +592,7 @@ public static partial class Sediment
         if (grains == null || grains.Deposit == null)
             throw new System.ArgumentException("the spread lays each grain class: pass the loads Sediment.Deposits filled", nameof(grains));
         // The ground each river cell floods, and what its floods carry there: the walk's own where it had floods.
-        FloodPlains plains = grains.Plains ??= new FloodPlains(cells, receiver, width, grains.Depth, filled, natural, still, moving, sizeX, sizeZ, p, grains.ManningN, grains.RealWidth, grains.SectionWidth, grains.FlowOfWidth);
+        FloodPlains plains = grains.Plains ??= new FloodPlains(cells, receiver, width, grains.Depth, filled, natural, still, moving, sizeX, sizeZ, p, grains.Roughness, grains.RealWidth, grains.SectionWidth, grains.FlowOfWidth);
         // Loads made without a walk: the river carries, all along, the mix it drops.
         var dropped = new float[grains.Count];
         for (int k = 0; k < dropped.Length && grains.DropLoad == null; k++)

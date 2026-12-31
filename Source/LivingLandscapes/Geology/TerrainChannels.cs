@@ -215,7 +215,7 @@ public static partial class TerrainChannels
             }
             var byWater = (float[])width.Clone();
             Confluences.WidthContinuity(cells, receiver, width, moving, p.confluences.widthRelax, channelWater, ownWidth,
-                p.Geometry.RealWidthOfMapWidth, p.Geometry.MapWidthOfRealWidth, depth, p.minDepth);
+                p.Geometry.RealWidthOfMapWidth, p.Geometry.MapWidthOfRealWidth, depth, p.minDepth, p.Geometry.DepthAtWidth);
             // Only a test run (-ll-export) writes this report: the widest channel of each routing, and how much of it the junctions above it give.
             if (GenCommandLine.CommandLineArgPassed("ll-export"))
             {
@@ -223,7 +223,7 @@ public static partial class TerrainChannels
                 Log.Message($"[LivingLandscapes] Widest channel of this routing: ({widest % sizeX},{widest / sizeX}) {width[widest]:F1} cells, {byWater[widest]:F1} by its own water ({carried[widest] * dischargeScale / p.Geometry.ModelDischargePerCubicMetre:F1} m3/s), reach {DrawnReach(width[widest]):F1}.");
             }
             // Now that the widths are final: each river cell's depth and speed from its own water (issue 275).
-            riverFlow = RiverFlow.Solve(cells, receiver, filled, carried, dischargeScale, seepCapacity, width, depth, sizeX, p.Geometry, p.impact.manningN, p.minDepth);
+            riverFlow = RiverFlow.Solve(cells, receiver, filled, carried, dischargeScale, seepCapacity, width, depth, sizeX, p.Geometry, p.minDepth);
             return true;
         }
         // Each channel is as wide as it is drawn, and its water is one body across that width (issue #403): the channel cell whose

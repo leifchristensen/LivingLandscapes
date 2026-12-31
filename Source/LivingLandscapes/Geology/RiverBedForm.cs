@@ -29,7 +29,7 @@ public class RiverBedForm
     /// <param name="directionSteps">Cells up and down the river each direction is averaged over: a bend is measured no closer.</param>
     /// <param name="grainMillimetres">Grain size of the moving bed (mm): the sediment step's sand, in every river.</param>
     public RiverBedForm(List<int> cells, int[] main, Vector2[] direction, float[] width, float[] depth, int sizeX, ChannelGeometry geometry,
-        float manningN, int directionSteps, float grainMillimetres)
+        int directionSteps, float grainMillimetres)
     {
         this.geometry = geometry;
         this.width = width;
@@ -60,9 +60,9 @@ public class RiverBedForm
         {
             if (width[c] <= 0f || depth[c] <= 0f)
                 continue;
-            double real = geometry.RealWidthOfMapWidth(width[c]), slope = geometry.GradedSlopeOfMapWidth(width[c], manningN);
+            double real = geometry.RealWidthOfMapWidth(width[c]), slope = geometry.GradedSlopeOfMapWidth(width[c]);
             double side = Principles.RiverBedShape.SideSlopeFactor(grain, depth[c], Principles.RiverBedShape.ShieldsStress(depth[c], slope, grain));
-            lean[c] = (float)(Principles.RiverBedShape.SpiralFlowFactor(depth[c], manningN) * side);
+            lean[c] = (float)(Principles.RiverBedShape.SpiralFlowFactor(depth[c], geometry.Roughness(depth[c])) * side);
             float here = turn[c] * width[c] / 2f;
             int up = main[c];
             if (up < 0)

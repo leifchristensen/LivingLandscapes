@@ -427,7 +427,7 @@ public static class LandscapeGenerator
             MeanderSettings bends = p.terrainChannels.meander;
             // The river has moved in its valley for as long as its sediment has gathered: the Holocene.
             float AgeOf(float channel) => (float)Principles.ChannelPlanform.AgeInWidths(bends.floodplainErodibility,
-                Principles.FlowResistance.Speed(geometry.DepthOfMapWidth(channel), geometry.GradedSlopeOfMapWidth(channel, bends.manningN), bends.manningN),
+                Principles.FlowResistance.Speed(geometry.DepthOfMapWidth(channel), geometry.GradedSlopeOfMapWidth(channel), geometry.Roughness(geometry.DepthOfMapWidth(channel))),
                 p.terrainChannels.sediment.accumulationYears, geometry.RealWidthOfMapWidth(channel));
             band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => bends.RockWear(StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK,
                 m => Mathf.Max(0f, withRiver[CellAt(m)]) / highestWithRiver * relief,
@@ -682,7 +682,7 @@ public static class LandscapeGenerator
                 (landPoints[0], landRises[0]) = GradedPlain.AboveSpring(coursePoints[0], rises[0], -world.Downhill.x, -world.Downhill.y,
                     world.RegionalGradient * p.cellSize, sizeX, sizeZ);
             riverRise = GridMath.Blur(GradedPlain.RiseField(landPoints, landRises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
-            Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {p.terrainChannels.Geometry.GradedSlopeOfMapWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
+            Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {p.terrainChannels.Geometry.GradedSlopeOfMapWidth(courseWidths[k]):E2} at its entry)"))}.");
         }
         for (int z = 0; z < sizeZ; z++)
         {

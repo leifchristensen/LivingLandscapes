@@ -204,7 +204,7 @@ public class RiverBedFlowTests
         int n = size * size;
         int[] main = Enumerable.Repeat(-1, n).ToArray(), receiver = Enumerable.Repeat(-1, n).ToArray(), owner = Enumerable.Repeat(-1, n).ToArray();
         float[] widths = new float[n], depths = new float[n], water = Enumerable.Repeat(
-            (float)FlowResistance.ManningSpeed(geometry.DepthOfMapWidth(width), geometry.GradedSlopeOfMapWidth(width, RiverRoughness), RiverRoughness)
+            (float)FlowResistance.ManningSpeed(geometry.DepthOfMapWidth(width), geometry.GradedSlopeOfMapWidth(width), RiverRoughness)
             * geometry.DepthOfMapWidth(width) * geometry.RealWidthOfMapWidth(width), n).ToArray();
         for (int i = 0; i < cells.Count; i++)
         {
@@ -221,7 +221,7 @@ public class RiverBedFlowTests
             if (Math.Sqrt(Math.Pow(nearest % size - i % size, 2) + Math.Pow(nearest / size - i / size, 2)) < width / 2)
                 owner[i] = nearest;
         }
-        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, water, size, size, geometry, RiverRoughness, Grain,
+        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, water, size, size, geometry, Grain,
             new RiverBedFlowSettings { longestTime = 4 }));
         reach.Flow.Roughen(1);
         reach.Flow.Run();
@@ -232,7 +232,7 @@ public class RiverBedFlowTests
         // A river too narrow for the grid is left to the drawn section.
         foreach (int c in cells)
             widths[c] = 4f;
-        Assert.Empty(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, water, size, size, geometry, RiverRoughness, Grain, new RiverBedFlowSettings()));
+        Assert.Empty(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, water, size, size, geometry, Grain, new RiverBedFlowSettings()));
     }
 
     [Fact]
@@ -282,7 +282,7 @@ public class RiverBedFlowTests
         int n = size * size, pool = cells[3];
         int[] main = Enumerable.Repeat(-1, n).ToArray(), receiver = Enumerable.Repeat(-1, n).ToArray(), owner = Enumerable.Repeat(-1, n).ToArray();
         float[] widths = new float[n], depths = new float[n], water = Enumerable.Repeat(
-            (float)FlowResistance.ManningSpeed(geometry.DepthOfMapWidth(width), geometry.GradedSlopeOfMapWidth(width, RiverRoughness), RiverRoughness)
+            (float)FlowResistance.ManningSpeed(geometry.DepthOfMapWidth(width), geometry.GradedSlopeOfMapWidth(width), RiverRoughness)
             * geometry.DepthOfMapWidth(width) * geometry.RealWidthOfMapWidth(width), n).ToArray();
         for (int i = 0; i < cells.Count; i++)
         {
@@ -296,7 +296,7 @@ public class RiverBedFlowTests
                 owner[cells[i] - middle + x] = cells[i];
         }
         RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, c => c != pool, owner, main, receiver, widths, depths, water, size, size, geometry,
-            RiverRoughness, Grain, new RiverBedFlowSettings()));
+            Grain, new RiverBedFlowSettings()));
         reach.Flow.Roughen(1);
         reach.Flow.Run();
         // Bars grow. With the pool as its lower end every cell was both end and start, and the bed stayed as it began.
@@ -327,7 +327,7 @@ public class RiverBedFlowTests
                 owner[cells[i] - middle + x] = cells[i];
         }
         RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, water, size, size, geometry,
-            RiverRoughness, Grain, new RiverBedFlowSettings()));
+            Grain, new RiverBedFlowSettings()));
         int below = reach.MapCells.Count(i => i / size > 65 && !float.IsNaN(reach.DepthAt(i)));
         Assert.True(below > 1000, $"{below} map cells below the neck");
     }

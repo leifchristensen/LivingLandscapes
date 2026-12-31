@@ -83,7 +83,7 @@ public static partial class TerrainChannels
             // P3 depth: the real mean depth of the real river this channel is drawn from (issue #388, owner 2026-12-24), from the water
             // the channel carries (a seep's runs through the ground), spread over the width drawn above: narrower than that
             // water asks for is deeper, wider is shallower, in the real river's widths (issue #447, owner 2026-12-29).
-            depth[c] = Mathf.Max(p.minDepth, Principles.HydraulicGeometry.DepthAtWidthFloat(p.Geometry.Depth(carried),
+            depth[c] = Mathf.Max(p.minDepth, p.Geometry.DepthAtWidth(p.Geometry.Depth(carried),
                 p.Geometry.RealWidth(carried), p.Geometry.RealWidthOfMapWidth(width[c])));
             spread[c] = nudge.spread;
             // Stream power per unit width: the flow's capacity to carry sediment.

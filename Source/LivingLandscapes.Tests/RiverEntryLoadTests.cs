@@ -25,7 +25,7 @@ public class RiverEntryLoadTests
         // Without the threshold of motion the entry load is the law's alone; the game runs with it on.
         var p = new SedimentSettings { motionThreshold = threshold, entryGrade = entryGrade };
         // As in the game: its depth and speed are those its own water takes on the ground (issue 275).
-        RiverFlow flow = RiverFlow.Solve(cells, receiver, level, discharge, 1f, new float[n], width, depth, n, Geometry, N, 0.15f);
+        RiverFlow flow = RiverFlow.Solve(cells, receiver, level, discharge, 1f, new float[n], width, depth, n, Geometry, 0.15f);
         GrainLoads grains = GrainLoads.Create(p, N, cells, receiver, null, null, discharge, level, depth, n, flow);
         if (from != null)
         {
@@ -105,7 +105,7 @@ public class RiverEntryLoadTests
     {
         var g = new ChannelGeometry(0.04f, 1f, 30000, 30, 8);
         foreach (float q in new[] { 100f, 5000f, 200000f })
-            Assert.Equal(g.GradedSlopeOfMapWidth(g.MapWidth(q), Principles.FlowResistance.DefaultManningN), g.GradedSlope(q));
+            Assert.Equal(g.GradedSlopeOfMapWidth(g.MapWidth(q)), g.GradedSlope(q));
     }
 
     [Fact]

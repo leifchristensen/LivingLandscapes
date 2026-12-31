@@ -38,7 +38,7 @@ public class FloodPlainsTests
 
         public FloodPlains Plains()
         {
-            var plains = new FloodPlains(Cells, Receiver, Width, Depth, Filled, Ground, null, null, SizeX, SizeZ, P, 0.035f, c => 60f);
+            var plains = new FloodPlains(Cells, Receiver, Width, Depth, Filled, Ground, null, null, SizeX, SizeZ, P, _ => 0.035f, c => 60f);
             foreach (int c in Cells)
                 plains.Carries(c, k => 1f);
             return plains;

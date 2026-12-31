@@ -128,7 +128,7 @@ public static partial class TerrainChannels
         // Each hollow's floor (the lowest ground in its connected filled area), to ask whether it can hold a lake.
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
         LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
-        var bed = new RiverBedForm(cells, stem, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps,
+        var bed = new RiverBedForm(cells, stem, direction, width, depthBeforeScour, sizeX, p.Geometry, p.flowSmoothingSteps,
             p.sediment.grains[p.sediment.grains.Count / 2].diameter);
         foreach (int c in cells)
         {
@@ -294,7 +294,7 @@ public static partial class TerrainChannels
             float grain = p.sediment.grains[p.sediment.grains.Count / 2].diameter / 1000f;
             var watch = System.Diagnostics.Stopwatch.StartNew();
             foreach (RiverBedReach reach in RiverBedReach.Find(cells, c => moving[c] && !system.HandedToLake[c] && !still[c], owner, stem, on, width,
-                depthBeforeScour, riverFlow.Water, sizeX, sizeZ, p.Geometry, p.impact.manningN, grain, p.movingBed))
+                depthBeforeScour, riverFlow.Water, sizeX, sizeZ, p.Geometry, grain, p.movingBed))
             {
                 reach.Flow.Roughen(reach.FirstCell);
                 reach.Flow.Run();

@@ -159,7 +159,7 @@ public static class Confluences
         if (sideQ > mainQ)
             (mainQ, sideQ) = (sideQ, mainQ);
         float mainDepth = geometry.Depth(mainQ), sideDepth = geometry.Depth(sideQ);
-        float Speed(float q, float depth) => (float)Principles.FlowResistance.Speed(depth, geometry.GradedSlope(q), Principles.FlowResistance.DefaultManningN);
+        float Speed(float q, float depth) => (float)Principles.FlowResistance.Speed(depth, geometry.GradedSlope(q), geometry.Roughness(depth));
         float momentum = Principles.ConfluenceHydraulics.MomentumRatioFloat(geometry.RealWidth(sideQ), sideDepth, Speed(sideQ, sideDepth),
             geometry.RealWidth(mainQ), mainDepth, Speed(mainQ, mainDepth));
         return Principles.ConfluenceHydraulics.ScourHoleDepthFloat(ratio, momentum, mainDepth, sideDepth);
@@ -206,8 +206,10 @@ public static class Confluences
     /// <param name="ownWidth">The real width (m) of a river of that water, by <see cref="ChannelGeometry.RealWidth"/>.</param>
     /// <param name="realWidth">The real width (m) a drawn width (cells) stands for.</param>
     /// <param name="mapWidth">The width (cells) a real width is drawn: the inverse of <paramref name="realWidth"/>.</param>
+    /// <param name="depthAtWidth">The depth of a river of a depth and real width at another width (<see cref="ChannelGeometry.DepthAtWidth"/>); null: by one roughness.</param>
     public static int WidthContinuity(List<int> cells, int[] receiver, float[] width, bool[] moving, float relax, float[] water, float[] ownWidth,
-        System.Func<float, float> realWidth, System.Func<float, float> mapWidth, float[] depth = null, float minDepth = 0f)
+        System.Func<float, float> realWidth, System.Func<float, float> mapWidth, float[] depth = null, float minDepth = 0f,
+        System.Func<float, float, float, float> depthAtWidth = null)
     {
         int n = receiver.Length;
         var donors = new int[n];
@@ -234,7 +236,7 @@ public static class Confluences
             if (hold[c] > width[c] && moving[c])
             {
                 if (depth != null)
-                    depth[c] = Mathf.Max(minDepth, Principles.HydraulicGeometry.DepthAtWidthFloat(depth[c], realWidth(width[c]), realWidth(hold[c])));
+                    depth[c] = Mathf.Max(minDepth, (depthAtWidth ?? Principles.HydraulicGeometry.DepthAtWidthFloat)(depth[c], realWidth(width[c]), realWidth(hold[c])));
                 width[c] = hold[c];
                 widened++;
             }

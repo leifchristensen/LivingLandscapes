@@ -35,10 +35,9 @@ public sealed class RiverBedReach
     /// <param name="width">Drawn width (cells).</param>
     /// <param name="depth">Mean depth (m), without junction holes.</param>
     /// <param name="flow">The real river's water at each cell (m^3 / s; <see cref="RiverFlow.Water"/>).</param>
-    /// <param name="roughness">Manning's n of the river as a whole: with it the water and its depth give the fall it runs on.</param>
     /// <param name="grain">Grain size of the bed's sand (m).</param>
     public static List<RiverBedReach> Find(List<int> cells, Func<int, bool> running, int[] owner, int[] main, int[] receiver, float[] width, float[] depth,
-        float[] flow, int sizeX, int sizeZ, ChannelGeometry geometry, float roughness, float grain, RiverBedFlowSettings settings)
+        float[] flow, int sizeX, int sizeZ, ChannelGeometry geometry, float grain, RiverBedFlowSettings settings)
     {
         var reaches = new List<RiverBedReach>();
         int[] riverOf = RiverBedForm.RiverOf(cells, main, owner.Length);
@@ -58,7 +57,7 @@ public sealed class RiverBedReach
                 var water = new bool[owner.Length];
                 for (int i = 0; i < water.Length; i++)
                     water[i] = part[i] == stretch.Key;
-                reaches.Add(new RiverBedReach(line, water, receiver, width, depth, flow, across, grid, sizeX, sizeZ, geometry, roughness, grain, settings));
+                reaches.Add(new RiverBedReach(line, water, receiver, width, depth, flow, across, grid, sizeX, sizeZ, geometry, grain, settings));
             }
         }
         return reaches;
@@ -81,7 +80,7 @@ public sealed class RiverBedReach
     }
 
     private RiverBedReach(List<int> line, bool[] water, int[] receiver, float[] width, float[] depth, float[] flow, float across, float grid, int sizeX, int sizeZ,
-        ChannelGeometry geometry, float roughness, float grain, RiverBedFlowSettings settings)
+        ChannelGeometry geometry, float grain, RiverBedFlowSettings settings)
     {
         this.sizeX = sizeX;
         this.sizeZ = sizeZ;
@@ -93,7 +92,7 @@ public sealed class RiverBedReach
         RealWidth = geometry.RealWidthOfMapWidth(across);
         MeanDepth = line.Average(c => depth[c]);
         // The fall that carries this river's water at the depth it was given: steeper than its graded slope where the ground is.
-        float slope = (float)Principles.FlowEnergy.FrictionSlope(line.Average(c => flow[c]) / (RealWidth * MeanDepth), MeanDepth, roughness),
+        float slope = (float)Principles.FlowEnergy.FrictionSlope(line.Average(c => flow[c]) / (RealWidth * MeanDepth), MeanDepth, geometry.Roughness(MeanDepth)),
             cell = RealWidth / across * grid;
 
         river = new bool[n];

@@ -51,9 +51,9 @@ public class ChannelGeometryTests
         Assert.NotEqual(real, real39);
         foreach (double ratio in Ratios)
         {
-            Assert.Equal(real, At(ratio).GradedSlopeOfMapWidth(Drawn(realWidth, ratio), n), real * 1e-3f);
+            Assert.Equal(real, At(ratio).GradedSlopeOfMapWidth(Drawn(realWidth, ratio)), real * 1e-3f);
             var g39 = new ChannelGeometry(K, 1f, Tile, ratio, TrueScale, c, 0.39);
-            Assert.Equal(real39, g39.GradedSlopeOfMapWidth(Drawn(realWidth, ratio), n), real39 * 2e-3f);
+            Assert.Equal(real39, g39.GradedSlopeOfMapWidth(Drawn(realWidth, ratio)), real39 * 2e-3f);
         }
     }
 
@@ -167,7 +167,6 @@ public class ChannelGeometryTests
     [Fact]
     public void AWiderDrawnRiverIsDeeper_AndFallsAsTheDepthRelationSays()
     {
-        const double n = FlowResistance.DefaultManningN;
         foreach (double ratio in Ratios)
         {
             // The default depth relation (exponent 0.30): every river the same fall (issue 399). With 0.39: a wider river a gentler one.
@@ -180,9 +179,9 @@ public class ChannelGeometryTests
                     if (wide <= narrow)
                         continue;
                     Assert.True(g.DepthOfMapWidth(wide) > g.DepthOfMapWidth(narrow), $"1:{ratio}: {wide} cells is not deeper than {narrow}");
-                    Assert.Equal(g.GradedSlopeOfMapWidth(narrow, n), g.GradedSlopeOfMapWidth(wide, n), g.GradedSlopeOfMapWidth(narrow, n) * 1e-4f);
+                    Assert.Equal(g.GradedSlopeOfMapWidth(narrow), g.GradedSlopeOfMapWidth(wide), g.GradedSlopeOfMapWidth(narrow) * 1e-4f);
                     Assert.True(steeper.DepthOfMapWidth(wide) > steeper.DepthOfMapWidth(narrow));
-                    Assert.True(steeper.GradedSlopeOfMapWidth(wide, n) < steeper.GradedSlopeOfMapWidth(narrow, n));
+                    Assert.True(steeper.GradedSlopeOfMapWidth(wide) < steeper.GradedSlopeOfMapWidth(narrow));
                 }
             }
         }
@@ -204,7 +203,7 @@ public class ChannelGeometryTests
         // The coefficient and exponent come from the map's tuning (XML), not from a number in the code.
         var g = new ChannelGeometry(K, 1f, Tile, 120, TrueScale, depthCoefficient: 0.5, depthExponent: 0.4);
         Assert.Equal((float)HydraulicGeometry.RealDepthForWidth(6, 0.5, 0.4), g.DepthOfMapWidth(6f));
-        Assert.Equal((float)FlowResistance.GradedSlopeForWidth(6, 0.035, 0.5, 0.4), g.GradedSlopeOfMapWidth(6f, 0.035));
+        Assert.Equal((float)FlowResistance.GradedSlopeForWidth(6, 0.035, 0.5, 0.4), g.GradedSlopeOfMapWidth(6f));
         // Without one, the default relation of the principles file.
         Assert.Equal((float)HydraulicGeometry.RealDepthForWidth(6, HydraulicGeometry.RealDepthCoefficient, HydraulicGeometry.RealDepthExponent), At(120).DepthOfMapWidth(6f));
     }
@@ -313,7 +312,7 @@ public class ChannelGeometryTests
         var g = new ChannelGeometry(K, 1f, Tile, 120, TrueScale, bankStress: bank, bedGrain: grain);
         float q = (float)(flow * g.ModelDischargePerCubicMetre), width = g.RealWidth(q), depth = g.Depth(q), slope = g.GradedSlope(q);
         Assert.Equal(1.2 * bank, 1000 * 9.81 * depth * slope, 3);
-        Assert.InRange(width * depth * FlowResistance.ManningSpeed(depth, slope, FlowResistance.DefaultManningN) / flow, 0.999, 1.001);
+        Assert.InRange(width * depth * BankLimitedRiver.Speed(depth, slope, grain) / flow, 0.999, 1.001);
         Assert.InRange(g.FlowOfRealWidth(width) / flow, 0.999, 1.001);
         Assert.InRange(g.DischargeOfMapWidth(g.MapWidth(q)) / q, 0.999f, 1.001f);
         Assert.InRange(g.DepthOfMapWidth(g.MapWidthOfFlow((float)flow)) / depth, 0.999f, 1.001f);
@@ -330,11 +329,30 @@ public class ChannelGeometryTests
     [InlineData(27)]
     public void ByBanks_OtherBanks_GiveTheLawsOwnWidthAndDepth(double bank)
     {
-        const double grain = 0.03, n = FlowResistance.DefaultManningN;
-        double soil = BankLimitedRiver.Width(120, grain, 10, n), ratio = BankLimitedRiver.WidthRatio(bank, 10), s = BankLimitedRiver.Slope(120, grain);
-        Assert.Equal(1, soil * ratio / BankLimitedRiver.Width(120, grain, bank, n), 9);
-        Assert.Equal(1, HydraulicGeometry.DepthAtWidth(BankLimitedRiver.Depth(s, 10), 1, ratio) / BankLimitedRiver.Depth(s, bank), 9);
+        const double grain = 0.03;
+        double soil = BankLimitedRiver.Width(120, grain, 10), ratio = BankLimitedRiver.WidthRatio(bank, 10), s = BankLimitedRiver.Slope(120, grain);
+        Assert.Equal(1, soil * ratio / BankLimitedRiver.Width(120, grain, bank), 9);
+        Assert.Equal(1, BankLimitedRiver.DepthAtWidth(BankLimitedRiver.Depth(s, 10), ratio) / BankLimitedRiver.Depth(s, bank), 9);
         Assert.Equal(1, BankLimitedRiver.WidthRatio(10, 10), 12);
+    }
+
+    /// <summary>
+    /// Gravel holds the water up (issue 391): the resistance the measured width, depth and slope give together is 3.71 (H / D)^0.263 in friction
+    /// speeds. Coarser gravel slows the same water, deep water is held up less, and depth and speed read back to the same flow.
+    /// </summary>
+    [Fact]
+    public void ByBanks_GravelSlowsTheWater_MostWhereItIsShallow()
+    {
+        const double slope = 0.002;
+        Assert.Equal(3.71 * System.Math.Pow(50, 0.263) * System.Math.Sqrt(9.80665 * 1.5 * slope), BankLimitedRiver.Speed(1.5, slope, 0.03), 2);
+        Assert.True(BankLimitedRiver.Speed(1.5, slope, 0.06) < BankLimitedRiver.Speed(1.5, slope, 0.03));
+        Assert.True(BankLimitedRiver.Roughness(8, 0.03) < BankLimitedRiver.Roughness(0.5, 0.03));
+        foreach (double depth in new[] { 0.3, 1.5, 8 })
+        {
+            double speed = BankLimitedRiver.Speed(depth, slope, 0.03);
+            Assert.Equal(1, FlowResistance.ManningSpeed(depth, slope, BankLimitedRiver.Roughness(depth, 0.03)) / speed, 6);
+            Assert.Equal(1, BankLimitedRiver.DepthForFlowFloat((float)(depth * speed), (float)slope, 0.03) / depth, 5);
+        }
     }
 
     /// <summary>Two rivers of 60 m^3 / s join into one of 120, whichever law gives the width (issue 391).</summary>
@@ -351,7 +369,7 @@ public class ChannelGeometryTests
 
     /// <summary>
     /// A river adjusts to the most resistant material lining it (Dunne and Jerolmack 2020): on coarse gravel it has the depth measured on gravel
-    /// rivers (Parker and others 2007) and about their width, B = 4.63 Q^0.4 / g^0.2 x Qd^0.0667; on fine gravel the banks decide.
+    /// rivers (Parker and others 2007) and their width, B = 4.63 Q^0.4 / g^0.2 x Qd^0.0667; on fine gravel the banks decide.
     /// </summary>
     [Theory]
     [InlineData(4, 0.048, true)]
@@ -367,7 +385,7 @@ public class ChannelGeometryTests
         if (bedDecides)
         {
             Assert.Equal(1, g.Depth(q) / measured, 3);
-            Assert.InRange(g.RealWidth(q) / width, 0.75, 1.3);
+            Assert.Equal(1, g.RealWidth(q) / width, 3); // and so their speed
         }
         else
         {

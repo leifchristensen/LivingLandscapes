@@ -37,7 +37,7 @@ public class RiverBedFormTests
             width[cells[k]] = cellsWide;
             depth[cells[k]] = geometry.DepthOfMapWidth(cellsWide);
         }
-        return new RiverBedForm(cells, main, direction, width, depth, Size, geometry, 0.035f, 3, 0.5f);
+        return new RiverBedForm(cells, main, direction, width, depth, Size, geometry, 3, 0.5f);
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class RiverBedFormTests
         double Share(float w)
         {
             ChannelGeometry g = ChannelGeometry.TrueScale(0.04f);
-            double real = g.RealWidthOfMapWidth(w), d = g.DepthOfMapWidth(w), slope = g.GradedSlopeOfMapWidth(w, 0.035);
+            double real = g.RealWidthOfMapWidth(w), d = g.DepthOfMapWidth(w), slope = g.GradedSlopeOfMapWidth(w);
             double f = Principles.RiverBedShape.SideSlopeFactor(0.0005, d, Principles.RiverBedShape.ShieldsStress(d, slope, 0.0005));
             return 1 - Math.Exp(-4 * w / (Principles.RiverBedShape.BedAdaptationLength(real, d, f) / real * w));
         }

@@ -40,7 +40,7 @@ public sealed class FloodPlains
     private readonly float[] distance;
     private readonly SedimentSettings p;
     private readonly float[][] shares, lengths, suspended;
-    private readonly float channelManning;
+    private readonly Func<float, float> channelRoughness;
 
     /// <summary>The sheet of flood water each cell lies under (<see cref="Sheet"/>), 0 where no flood comes.</summary>
     public int[] SheetOf { get; private set; }
@@ -72,20 +72,20 @@ public sealed class FloodPlains
     /// <summary>Metres the flood level rises for each e-fold a flood is rarer.</summary>
     public float StageRise(int c) => stageRise[c];
 
-    /// <param name="channelManning">Manning's roughness of the rivers' beds, as the river step has it.</param>
+    /// <param name="channelRoughness">Manning's roughness of the rivers' beds at a depth (m), as the river step has it.</param>
     /// <param name="realWidth">Width (m) of a river with this water in general: its full discharge. Null: the drawn width.</param>
     /// <param name="sectionWidth">Width (m) of the real river as wide as it is drawn here (narrower under trees and between rock), which
     /// goes with <paramref name="depth"/>: its section. Null: as <paramref name="realWidth"/>.</param>
     /// <param name="flowOfWidth">The flow (m^3 / s) of a river of a real width (m). Null: the general width relation read back.</param>
     public FloodPlains(List<int> cells, int[] receiver, float[] width, float[] depth, float[] filled, float[] ground, bool[] still,
-        bool[] moving, int sizeX, int sizeZ, SedimentSettings p, float channelManning, Func<int, float> realWidth = null,
+        bool[] moving, int sizeX, int sizeZ, SedimentSettings p, Func<float, float> channelRoughness, Func<int, float> realWidth = null,
         Func<int, float> sectionWidth = null, Func<float, float> flowOfWidth = null)
     {
         int n = ground.Length;
         this.p = p;
         this.receiver = receiver;
         this.sizeX = sizeX;
-        this.channelManning = channelManning;
+        this.channelRoughness = channelRoughness;
         this.depth = depth;
         speed = new float[n];
         water = new float[n];
@@ -221,7 +221,7 @@ public sealed class FloodPlains
                 across += Mathf.Max(width[c], 1f);
             }
             foreach (int c in run)
-                stageRise[c] = Principles.Floods.StageRiseFloat(depth[c], Area(c), land / across * channelManning / f.plainManning, 1f / f.floodsPerYear);
+                stageRise[c] = Principles.Floods.StageRiseFloat(depth[c], Area(c), land / across * channelRoughness(Mathf.Max(depth[c], p.dMin)) / f.plainManning, 1f / f.floodsPerYear);
         }
     }
 
@@ -373,7 +373,7 @@ public sealed class FloodPlains
     {
         int k = p.grains.Count;
         // The turbulence that holds grains up, from the river's own speed over its bed (Manning's friction).
-        float drag = (float)Principles.FlowResistance.DragCoefficient(Mathf.Max(depth[c], p.dMin), channelManning);
+        float drag = (float)Principles.FlowResistance.DragCoefficient(Mathf.Max(depth[c], p.dMin), channelRoughness(Mathf.Max(depth[c], p.dMin)));
         float shearSpeed = (float)Principles.FlowEnergy.ShearSpeed(speed[c], drag), sum = 0f;
         shares[c] = new float[k];
         lengths[c] = new float[k];

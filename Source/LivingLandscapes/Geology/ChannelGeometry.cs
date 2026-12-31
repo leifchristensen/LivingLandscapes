@@ -96,7 +96,7 @@ public sealed class ChannelGeometry
     /// <summary>The width (cells) of the river that carries <paramref name="discharge"/> at its real size.</summary>
     private float OwnCells(float discharge) =>
         discharge <= 0f ? 0f
-        : ByBanks ? (float)(Principles.BankLimitedRiver.Width(discharge / ModelDischargePerCubicMetre, bedGrain, PlannedStress(discharge), Principles.FlowResistance.DefaultManningN) / cellSize)
+        : ByBanks ? (float)(Principles.BankLimitedRiver.Width(discharge / ModelDischargePerCubicMetre, bedGrain, PlannedStress(discharge)) / cellSize)
         : widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(discharge, seepLoss: 0.0, widthPerSqrtDischarge: 1.0);
 
     /// <summary>The flow (model units) of a river <paramref name="cells"/> cells wide at its real size: the inverse of <see cref="OwnCells"/>.</summary>
@@ -105,9 +105,9 @@ public sealed class ChannelGeometry
 
     /// <summary>The flow (m^3 / s) of a real river this wide (m).</summary>
     public float FlowOfRealWidth(float realWidth) => (float)(ByBanks
-        ? System.Math.Max(Principles.BankLimitedRiver.DischargeForWidth(realWidth, bedGrain, bankStress, Principles.FlowResistance.DefaultManningN),
+        ? System.Math.Max(Principles.BankLimitedRiver.DischargeForWidth(realWidth, bedGrain, bankStress),
             // Whichever withstands more makes the river narrower, so a river of a given width carries the larger of the two flows.
-            Principles.BankLimitedRiver.DischargeForGravelWidth(realWidth, bedGrain, Principles.FlowResistance.DefaultManningN))
+            Principles.BankLimitedRiver.DischargeForGravelWidth(realWidth, bedGrain))
         : Principles.HydraulicGeometry.RealDischargeForWidth(realWidth));
 
     /// <summary>The width (cells) a river of this flow (m^3 / s) is drawn: a world river's by its class.</summary>
@@ -170,13 +170,24 @@ public sealed class ChannelGeometry
         return drawn <= 0f ? discharge : Principles.LandscapeScale.WaterThroughDrawnWidthFloat(DrawnSizeWater(discharge), RealWidth(discharge), drawn * cellSize);
     }
 
+    /// <summary>How rough the rivers' beds are at this depth (m), as Manning's n: by their gravel, or one value for all where no gravel is given.</summary>
+    public float Roughness(float depth) => (float)(ByBanks && depth > 0f ? Principles.BankLimitedRiver.Roughness(depth, bedGrain) : Principles.FlowResistance.DefaultManningN);
+
+    /// <summary>The depth (m) of a river of this depth and real width where the same water runs <paramref name="otherWidth"/> wide.</summary>
+    public float DepthAtWidth(float depth, float realWidth, float otherWidth) => ByBanks && realWidth > 0f && otherWidth > 0f
+        ? (float)Principles.BankLimitedRiver.DepthAtWidth(depth, (double)otherWidth / realWidth) : Principles.HydraulicGeometry.DepthAtWidthFloat(depth, realWidth, otherWidth);
+
+    /// <summary>The depth (m) this much water per metre of width (m^2 / s) takes on this slope.</summary>
+    public float DepthForFlow(float unitFlow, float slope) => ByBanks ? Principles.BankLimitedRiver.DepthForFlowFloat(unitFlow, slope, bedGrain)
+        : Principles.FlowResistance.DepthForFlowFloat(unitFlow, slope, (float)Principles.FlowResistance.DefaultManningN);
+
     /// <summary>
     /// The bed slope (m per m) a river drawn <paramref name="mapWidth"/> cells wide falls at: the graded slope of the real
     /// river with this map's depth relation, unchanged by the landscape scale.
     /// </summary>
-    public float GradedSlopeOfMapWidth(float mapWidth, double manningN) =>
+    public float GradedSlopeOfMapWidth(float mapWidth) =>
         ByBanks ? GradedSlope(DischargeOfMapWidth(mapWidth)) :
-        Principles.FlowResistance.GradedSlopeForWidthFloat(RealWidthOfMapWidth(mapWidth), manningN, depthCoefficient, depthExponent);
+        Principles.FlowResistance.GradedSlopeForWidthFloat(RealWidthOfMapWidth(mapWidth), Principles.FlowResistance.DefaultManningN, depthCoefficient, depthExponent);
 
     /// <summary>The bed slope (m per m) of the river a channel carrying <paramref name="discharge"/> (model units) stands for: what a river entering the map is loaded on.</summary>
     public float GradedSlope(float discharge) =>

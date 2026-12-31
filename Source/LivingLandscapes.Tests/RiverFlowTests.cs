@@ -32,7 +32,7 @@ public class RiverFlowTests
             carried[c] = water;
             seeps[c] = seep;
         }
-        return RiverFlow.Solve(cells, receiver, filled, carried, 1f, seeps, widths, depth, Length, Geometry, N, MinDepth);
+        return RiverFlow.Solve(cells, receiver, filled, carried, 1f, seeps, widths, depth, Length, Geometry, MinDepth);
     }
 
     [Theory]
@@ -119,7 +119,7 @@ public class RiverFlowTests
     {
         float water = 100f * Geometry.ModelDischargePerCubicMetre;
         Straight(water, Geometry.MapWidth(water), 0.004f, out float[] depth, out _, out _, out _, out _);
-        Assert.Equal(depth[10], RiverFlow.DepthOnSlope(water, 0.004f, Geometry, N), 3);
+        Assert.Equal(depth[10], RiverFlow.DepthOnSlope(water, 0.004f, Geometry), 3);
     }
 
     /// <summary>Issue 391, owner 2026-12-31: once a stream has surfaced the ground takes no more of it, so its water adds up where streams join and divide.</summary>
