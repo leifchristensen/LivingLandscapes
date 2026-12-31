@@ -842,20 +842,40 @@ public sealed class RiverBodies
     /// leaves by (<paramref name="wayOut"/>), and the river has not itself taken the ground it left onto, as its bed or as its line (a river
     /// divides at its bank, not inside its own water).
     /// </summary>
-    public bool StillDivides(int c, int second, int wayOut, float[] ground) =>
-        ground[second] < ground[c] && ground[wayOut] >= ground[second]
+    /// <param name="depth">The river's depth at <paramref name="c"/> (m).</param>
+    public bool StillDivides(int c, int second, int wayOut, float[] ground, int[] receiver, float depth) =>
+        LevelBeside(c, wayOut, ground, receiver, depth) > ground[second] && ground[wayOut] >= ground[second]
         && StreamOf(River[second]) != StreamOf(c);
 
     /// <summary>
-    /// The lowest place just outside the bank of the river at <paramref name="c"/> (<see cref="BankCells"/>) that its water can run
-    /// down to on the surface <paramref name="ground"/>, by <see cref="Outside"/>; -1 for none.
+    /// The level (m) of the river at <paramref name="c"/> at the cell <paramref name="edge"/> of its water. Beside a fall the water has run down
+    /// already: it is the level of the last stretch down the river that lies as near to that cell, unless its bed there stands clear of
+    /// that stretch's water by more than the river's depth (the fall itself). As the water is drawn (<see cref="RiverBedForm.LowestAsNear"/>), so no branch starts above the water it leaves.
     /// </summary>
-    public int LowestOutside(int c, float[] ground)
+    /// <param name="depth">The river's depth at <paramref name="c"/> (m).</param>
+    public float LevelBeside(int c, int edge, float[] ground, int[] receiver, float depth)
+    {
+        float bed = Math.Min((Outside ?? ground)[edge], ground[c] - depth);
+        int at = c, near = RiverBedForm.Apart(c, edge, sizeX);
+        for (int next = receiver[c]; next >= 0 && !Bound[next] && RiverBedForm.Apart(next, edge, sizeX) <= near && bed <= ground[next] + depth; next = receiver[at])
+        {
+            at = next;
+            near = RiverBedForm.Apart(at, edge, sizeX);
+        }
+        return ground[at];
+    }
+
+    /// <summary>
+    /// The lowest place just outside the bank of the river at <paramref name="c"/> (<see cref="BankCells"/>) that its water can run
+    /// down to on the surface <paramref name="ground"/> from its level there (<see cref="LevelBeside"/>), by <see cref="Outside"/>; -1 for none.
+    /// </summary>
+    /// <param name="depth">The river's depth at <paramref name="c"/> (m).</param>
+    public int LowestOutside(int c, float[] ground, int[] receiver, float depth)
     {
         int lowest = -1;
         foreach (int j in BankCells(c))
         {
-            if (ground[j] < ground[c] && (lowest < 0 || Outside[j] < Outside[lowest]))
+            if (LevelBeside(c, WayOut(c, j), ground, receiver, depth) > ground[j] && (lowest < 0 || Outside[j] < Outside[lowest]))
                 lowest = j;
         }
         return lowest;

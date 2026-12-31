@@ -274,7 +274,7 @@ public class RiverHandOverTests
         Assert.Contains(exit, unknown.BankCells(At(2, 1)));
         Assert.DoesNotContain(exit, known.BankCells(At(2, 1)));
         Assert.Contains(outside, known.BankCells(At(2, 1)));
-        Assert.Equal(6, known.LowestOutside(At(2, 1), ground) % Size);
+        Assert.Equal(6, known.LowestOutside(At(2, 1), ground, Enumerable.Repeat(-1, Size * Size).ToArray(), 1f) % Size);
     }
 
     [Fact]
@@ -284,11 +284,12 @@ public class RiverHandOverTests
         bodies.Level(ground);
         int c = At(2, 6), lower = At(2, 3), branch = At(6, 6), way = At(5, 6);
         ground[branch] = 8f;
-        Assert.True(bodies.StillDivides(c, branch, way, ground));
+        int[] course = Enumerable.Range(0, Size * Size).Select(i => i % Size == 2 && i >= Size ? i - Size : -1).ToArray();
+        Assert.True(bodies.StillDivides(c, branch, way, ground, course, 1f));
         // The bank it left by has gone over to a lower stretch: the water would have to climb.
         float held = ground[way];
         ground[way] = 7f;
-        Assert.False(bodies.StillDivides(c, branch, way, ground));
+        Assert.False(bodies.StillDivides(c, branch, way, ground, course, 1f));
         ground[way] = held;
         // The river came out wider and covers the branch's first cell, with a lower stretch of its own line.
         for (int z = 0; z <= 3; z++)
@@ -298,7 +299,7 @@ public class RiverHandOverTests
         int[] receiver = Enumerable.Repeat(-1, Size * Size).ToArray();
         Assert.Equal(1, bodies.HandOver(host, stream, ground, receiver));
         Assert.True(ground[branch] < ground[c]);
-        Assert.False(bodies.StillDivides(c, branch, way, ground));
+        Assert.False(bodies.StillDivides(c, branch, way, ground, course, 1f));
     }
 
     [Fact]
@@ -418,6 +419,36 @@ public class RiverHandOverTests
         // Next to the river's own line it leaves straight from there; so it does where nothing of the body is left beside the bank.
         Assert.Equal(high, bodies.WayOut(high, At(3, 7)));
         Assert.Equal(high, bodies.WayOut(high, At(9, 9)));
+    }
+
+    [Fact]
+    public void ARiverDoesNotLeaveOverABankBesideWhichItHasFallenBelowTheGroundOutside()
+    {
+        // The river comes down a 4 m fall from (2, 8) to (2, 7) and runs on; its wide water above the fall reaches along that bank.
+        int high = At(2, 8), low = At(2, 7), next = At(2, 6), edgeAbove = At(4, 9), edgeBelow = At(4, 6), bank = At(5, 6);
+        int[] host = Enumerable.Repeat(-1, Size * Size).ToArray(), receiver = Enumerable.Repeat(-1, Size * Size).ToArray();
+        receiver[high] = low;
+        receiver[low] = next;
+        host[edgeAbove] = host[edgeBelow] = high;
+        var bodies = new RiverBodies(host, Size, Size);
+        float[] ground = Enumerable.Repeat(9f, Size * Size).ToArray();
+        ground[high] = ground[edgeAbove] = ground[edgeBelow] = 5f;
+        ground[low] = ground[next] = 1f;
+        foreach (int i in new[] { edgeAbove, edgeBelow })
+        {
+            bodies.Bound[i] = true;
+            bodies.River[i] = high;
+        }
+        // Nearest to the high stretch: that is the water there. Beside the stretch below the fall it is the lower water.
+        Assert.Equal(5f, bodies.LevelBeside(high, edgeAbove, ground, receiver, 2.5f));
+        Assert.Equal(1f, bodies.LevelBeside(high, edgeBelow, ground, receiver, 2.5f));
+        // Half a metre above that water no branch can start; below it one can.
+        ground[bank] = 1.5f;
+        Assert.False(bodies.StillDivides(high, bank, edgeBelow, ground, receiver, 2.5f));
+        ground[bank] = 0.5f;
+        Assert.True(bodies.StillDivides(high, bank, edgeBelow, ground, receiver, 2.5f));
+        // A bed standing clear of the lower water is the ledge the river falls from: the high water stands on it.
+        Assert.Equal(5f, bodies.LevelBeside(high, edgeBelow, ground, receiver, 0.5f));
     }
 
     [Theory]

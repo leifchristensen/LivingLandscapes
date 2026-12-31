@@ -143,7 +143,8 @@ public class RiverBedForm
         return c;
     }
 
-    private static int Apart(int a, int b, int sizeX)
+    /// <summary>The distance between two cells, squared (cells).</summary>
+    internal static int Apart(int a, int b, int sizeX)
     {
         int dx = a % sizeX - b % sizeX, dz = a / sizeX - b / sizeX;
         return dx * dx + dz * dz;

@@ -89,13 +89,13 @@ public static partial class TerrainChannels
             bool choosing = chosenSecond == null && !handedOver;
             // Not where a lower stretch has since taken over the bank it left by (the water there would have to climb to the branch),
             // nor where the river has itself taken the ground it left onto.
-            if (!choosing && !handedOver && chosenSecond[c] >= 0 && bodies.StillDivides(c, chosenSecond[c], leavesBy[c], filled))
+            if (!choosing && !handedOver && chosenSecond[c] >= 0 && bodies.StillDivides(c, chosenSecond[c], leavesBy[c], filled, receiver, FlowDepth(c)))
             {
                 second = chosenSecond[c];
                 share = chosenShare[c];
             }
             if (choosing && bodies != null && discharge[c] * 0.5f >= threshold)
-                second = OverTheBank(filled, c, r, FlowDepth(c), sizeX, p, out share, bodies);
+                second = OverTheBank(filled, receiver, c, FlowDepth(c), sizeX, p, out share, bodies);
             if (choosing && second < 0 && p.tolerantRouting && discharge[c] * 0.5f >= threshold)
                 second = TolerantWay(filled, c, r, momentum[c], discharge[c] * scale, FlowDepth(c), filled[c] - baseLevel[c], sizeX, sizeZ, p, out share, bodies);
             // A rejected split gives its share back to the main way, so no water is lost. Both ways must stay channels: a
@@ -154,10 +154,10 @@ public static partial class TerrainChannels
     /// anywhere along its course. The two ways share the water by how well each carries it (Manning conveyance): the river its own
     /// depth on its own fall, the way out the depth that stands over the ground outside on the fall to it. -1 if it keeps its bed.
     /// </summary>
-    private static int OverTheBank(float[] h, int c, int primary, float depth, int sizeX, TerrainChannelSettings p, out float share, RiverBodies bodies)
+    private static int OverTheBank(float[] h, int[] receiver, int c, float depth, int sizeX, TerrainChannelSettings p, out float share, RiverBodies bodies)
     {
         share = 0f;
-        int lowest = bodies.LowestOutside(c, h);
+        int lowest = bodies.LowestOutside(c, h, receiver, depth), primary = receiver[c];
         if (lowest < 0)
             return -1;
         share = RiverBodies.ShareOverBank(h[c], depth, h[primary], Hydraulics.StepLength(c, primary, sizeX),
