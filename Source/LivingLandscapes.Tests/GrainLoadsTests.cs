@@ -964,7 +964,7 @@ public class GrainLoadsTests
     public void Spread_WithLittleLoad_ThinsDownstream_AndClosesItsLedger()
     {
         var channel = new Channel(false);
-        // Since 2026-12-31 (issue 458) thin layers count too: with the refitted unit the lower half lies under the least thickness the layer shows.
+        // Since 2026-12-31 (issue 458) three times the shipped share, and thin layers count too, so all six places show: with the refitted unit the lower half lies under the least thickness the layer shows.
         var p = new SedimentSettings { minThickness = 0f, activeShare = 1.3e-5f };
         GrainLoads grains = channel.Grains(p);
         Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
