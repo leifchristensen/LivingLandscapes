@@ -163,6 +163,13 @@ public static class GridMath
     public static void FillDepressions(float[] h, int sizeX, int sizeZ, Func<int, bool> isOutlet, float epsilon, bool includeEdges = true,
         float[] spill = null)
     {
+        if (spill != null && epsilon > 0f)
+        {
+            // Water in a hollow stands level at its lowest rim. The gradient would add up across a wide one to more than the difference between two
+            // rims, and each side of the hollow would take its own rim for the level: one lake in two halves, one of them without its catchment.
+            Flood((float[])h.Clone(), sizeX, sizeZ, isOutlet, 0f, carve: false, includeEdges, spill);
+            spill = null;
+        }
         Flood(h, sizeX, sizeZ, isOutlet, epsilon, carve: false, includeEdges, spill);
     }
 
