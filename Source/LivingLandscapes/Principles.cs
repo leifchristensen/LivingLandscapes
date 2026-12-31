@@ -289,8 +289,8 @@ internal static class HydraulicGeometry
 }
 
 /// <summary>
-/// The size of a river from its flow, the gravel of its bed and the strength of its banks. TRIAL (issues 390 and 399): not adopted, off unless
-/// a test run asks for it; the owner decides after seeing maps.
+/// The size of a river from its flow, the gravel of its bed and the strength of its banks. Adopted by the owner on
+/// 2026-12-31 (issues 390 and 399); that sandy and muddy rivers borrow the slope measured on gravel rivers is a known gap (issue 399).
 /// <para>
 /// Slope: S = 0.101 Qd^-0.344 with Qd = Q / (sqrt(g D) D^2), D the median grain of the bed (Parker and others 2007, Journal of Geophysical
 /// Research 112, F04005; 72 single-channel gravel reaches, Q 2.7 to 5,440 m^3 / s, D 27 to 168 mm; slopes scatter over a factor of about 15).
@@ -323,6 +323,15 @@ internal static class BankLimitedRiver
         double s = Slope(discharge, grain), d = Depth(s, bankStress);
         return d <= 0 ? 0 : discharge * manningN / (Math.Pow(d, 5.0 / 3.0) * Math.Sqrt(s));
     }
+
+    /// <summary>
+    /// How much wider the same river runs between banks of another strength, its flow and slope unchanged: depth goes with the strength
+    /// (<see cref="Depth"/>) and by Manning's law Q ~ W d^(5/3), so the width goes with strength^(-5/3).
+    /// </summary>
+    /// <param name="bankStress">What these banks withstand (Pa).</param>
+    /// <param name="reference">What the banks the width is known for withstand (Pa).</param>
+    public static double WidthRatio(double bankStress, double reference) =>
+        bankStress <= 0 || reference <= 0 ? 1 : Math.Pow(bankStress / reference, -5.0 / 3.0);
 
     /// <summary>The flow (m^3 / s) of a river this wide (m): the inverse of <see cref="Width"/>, which grows as Q^(1 - 7/6 x 0.344).</summary>
     public static double DischargeForWidth(double width, double grain, double bankStress, double manningN) => width <= 0 ? 0

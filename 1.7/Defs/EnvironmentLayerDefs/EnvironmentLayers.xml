@@ -68,6 +68,15 @@
                the same rate; above it bigger rivers fall more gently (issue 399). -->
           <realDepthCoefficient>0.27</realDepthCoefficient>
           <realDepthExponent>0.30</realDepthExponent>
+          <!-- What river banks withstand before the water moves them, in Pa (issue 390, owner 2026-12-31): a river widens until its
+               water just reaches it (Dunne and Jerolmack 2020), so weak banks make it wide and shallow. soil 0 turns the law off.
+               gravelMillimetres: the gravel rivers carry; it sets their slope (Parker and others 2007) and how strong gravel
+               banks are. A stand-in for the grain the land upstream would give (issue 399). -->
+          <banks>
+            <soil>10</soil>
+            <sandAndMud>8</sandAndMud>
+            <gravelMillimetres>30</gravelMillimetres>
+          </banks>
           <transmissionLoss>6</transmissionLoss>
           <absorption>0.3</absorption>
           <seepCapacityWidth>2</seepCapacityWidth>

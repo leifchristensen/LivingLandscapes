@@ -301,7 +301,7 @@ public class ChannelGeometryTests
         }
     }
 
-    /// <summary>TRIAL (issues 390, 399): with a grain and a bank strength given, size and flow invert each other, the banks stand at their limit and no water is lost.</summary>
+    /// <summary>Issues 390, 399: with a gravel size and a bank strength given, size and flow invert each other, the banks stand at their limit and no water is lost.</summary>
     [Theory]
     [InlineData(0.3)]
     [InlineData(4)]
@@ -319,8 +319,21 @@ public class ChannelGeometryTests
         Assert.InRange(g.DepthOfMapWidth(g.MapWidthOfFlow((float)flow)) / depth, 0.999f, 1.001f);
     }
 
-    /// <summary>TRIAL: Parker and others 2007, their slope for 30 mm gravel at 120 m^3 / s worked out by hand: Qd = 245,800, S = 0.101 Qd^-0.344.</summary>
+    /// <summary>Parker and others 2007, their slope for 30 mm gravel at 120 m^3 / s worked out by hand: Qd = 245,800, S = 0.101 Qd^-0.344.</summary>
     [Fact]
     public void ByBanks_TheSlopeIsParkers() =>
         Assert.Equal(0.00141, BankLimitedRiver.Slope(120, 0.03), 5);
+
+    /// <summary>The width between banks of another strength is the width the law itself gives for that strength, and the same water runs deeper there by as much.</summary>
+    [Theory]
+    [InlineData(8)]
+    [InlineData(27)]
+    public void ByBanks_OtherBanks_GiveTheLawsOwnWidthAndDepth(double bank)
+    {
+        const double grain = 0.03, n = FlowResistance.DefaultManningN;
+        double soil = BankLimitedRiver.Width(120, grain, 10, n), ratio = BankLimitedRiver.WidthRatio(bank, 10), s = BankLimitedRiver.Slope(120, grain);
+        Assert.Equal(1, soil * ratio / BankLimitedRiver.Width(120, grain, bank, n), 9);
+        Assert.Equal(1, HydraulicGeometry.DepthAtWidth(BankLimitedRiver.Depth(s, 10), 1, ratio) / BankLimitedRiver.Depth(s, bank), 9);
+        Assert.Equal(1, BankLimitedRiver.WidthRatio(10, 10), 12);
+    }
 }

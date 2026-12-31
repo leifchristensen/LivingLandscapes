@@ -19,10 +19,11 @@ public sealed class ChannelGeometry
     private readonly double tileMetres, ratio, trueScaleMetres;
     private readonly double depthCoefficient, depthExponent;
 
-    /// <summary>TRIAL (issues 390, 399; <see cref="Principles.BankLimitedRiver"/>): what the banks withstand (Pa; 0: off) and the bed's median grain (m).</summary>
+    /// <summary>What the banks withstand (Pa; 0: width and depth follow from the flow alone) and the bed's median gravel (m): <see cref="Principles.BankLimitedRiver"/>.</summary>
     private readonly double bankStress, bedGrain;
 
-    private bool ByBanks => bankStress > 0;
+    /// <summary>Width and depth follow from what the banks withstand (issue 390).</summary>
+    public bool ByBanks => bankStress > 0;
 
     /// <param name="widthPerSqrtDischarge">Hydraulic geometry calibration: width in cells for a discharge of 1 (<see cref="TerrainChannelSettings.widthPerSqrtDischarge"/>).</param>
     /// <param name="cellSize">Metres per map cell.</param>

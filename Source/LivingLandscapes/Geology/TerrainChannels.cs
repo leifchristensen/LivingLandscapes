@@ -204,7 +204,7 @@ public static partial class TerrainChannels
             // Width and depth from the water the channel still carries after losses into its bed.
             bankAmplitude = Shape(cells, height, filled, rockStrength, receiver, carried, dischargeScale, direction, sizeX, sizeZ, water, p,
                 width, depth, spread, moving = new bool[n], power, regimes, seepCapacity = new float[n], widthNoise, widthUnderTrees,
-                hardRock, bankSoil ??= LooseGround());
+                hardRock, bankSoil ??= LooseGround(), ledger.Aggraded, ledger.GrainSum);
             // Once water runs as a channel it keeps running downstream (cells are ordered highest first).
             foreach (int c in cells)
             {

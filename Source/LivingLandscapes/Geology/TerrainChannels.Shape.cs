@@ -25,7 +25,8 @@ public static partial class TerrainChannels
         float dischargeScale,
         Vector2[] direction, int sizeX, int sizeZ, WaterRegimeDef water, TerrainChannelSettings p, float[] width, float[] depth,
         float[] spread, bool[] moving, float[] power, Dictionary<string, int> regimes,
-        float[] seepCapacity, Perlin widthNoise, float widthUnderTrees, bool[] hardRock, float[] looseGround)
+        float[] seepCapacity, Perlin widthNoise, float widthUnderTrees, bool[] hardRock, float[] looseGround,
+        float[] laid, float[] laidGrain)
     {
         // Slope over a few cells downstream (single D8 steps across filled flats are nearly zero).
         var slope = new float[cells.Count];
@@ -65,8 +66,11 @@ public static partial class TerrainChannels
             // (continuity at the spring), so a headwater begins 2-3 cells wide instead of 1-2.
             float floorWidth = moving[c] ? Mathf.Max(p.minWidth, p.seepCapacityWidth) : p.minWidth;
             float carried = Mathf.Max(0f, q - seep);
-            float rockBanks = HardRockBanks(natural, filled[c], p.Geometry.Depth(carried), c, direction[c], baseWidth, hardRock, looseGround, sizeX, sizeZ);
-            float held = rockBanks <= 0f ? widthUnderTrees : (float)Principles.HydraulicGeometry.WidthBetweenBanks(widthUnderTrees,
+            float rockBanks = Banks(natural, filled[c], p.Geometry.Depth(carried), c, direction[c], baseWidth, hardRock, looseGround, laid, laidGrain,
+                p, sizeX, sizeZ, out float strength);
+            // Banks of loose ground hold the river by what they are made of (issue 390); the width so far is the one between banks of soil.
+            float loose = p.Geometry.ByBanks ? widthUnderTrees * (float)Principles.BankLimitedRiver.WidthRatio(strength, p.banks.soil) : widthUnderTrees;
+            float held = rockBanks <= 0f ? loose : (float)Principles.HydraulicGeometry.WidthBetweenBanks(loose,
                 Principles.HydraulicGeometry.WidthInHardRock(p.Geometry.RealWidthOfMapWidth(baseWidth)), rockBanks);
             // The hold of roots and rock was measured on real rivers' widths, and the map draws a wide river shortened: it narrows the real river, which is
             // then drawn. Taken from the drawn width it counted several times over, and rivers under trees ran far too deep.
@@ -87,17 +91,26 @@ public static partial class TerrainChannels
 
     /// <summary>
     /// Share of the two banks, from the bed to the water's level, that is hard rock, along a stretch as long as the river is wide.
-    /// A bank beyond the map is not counted.
+    /// A bank beyond the map is not counted. <paramref name="strength"/>: what the rest of the banks withstands (Pa), the mean over it of the river's own
+    /// deposits (<paramref name="laid"/>, m thick, and <paramref name="laidGrain"/>, thickness times grain index), which lie on top, and the soil under them.
     /// </summary>
-    private static float HardRockBanks(float[] ground, float level, float depth, int c, Vector2 direction, float width, bool[] hardRock, float[] looseGround,
-        int sizeX, int sizeZ)
+    private static float Banks(float[] ground, float level, float depth, int c, Vector2 direction, float width, bool[] hardRock, float[] looseGround,
+        float[] laid, float[] laidGrain, TerrainChannelSettings p, int sizeX, int sizeZ, out float strength)
     {
+        strength = p.banks.soil;
         if (hardRock == null || looseGround == null || direction == Vector2.zero || depth <= 0f)
             return 0f;
         var across = new Vector2(-direction.y, direction.x);
         var middle = new Vector2(c % sizeX + 0.5f, c / sizeX + 0.5f);
         int along = Mathf.FloorToInt(width * 0.5f), counted = 0;
-        float rock = 0f;
+        float rock = 0f, held = 0f, gravelIndex = 0f, sandIndex = 0f;
+        foreach (GrainClass grain in p.sediment.grains)
+        {
+            if (grain.name == "gravel")
+                gravelIndex = grain.index;
+            else if (grain.name == "sand")
+                sandIndex = grain.index;
+        }
         for (int side = -1; side <= 1; side += 2)
         {
             for (int t = -along; t <= along; t++)
@@ -108,10 +121,18 @@ public static partial class TerrainChannels
                     continue;
                 int i = z * sizeX + x;
                 counted++;
-                if (hardRock[i])
-                    rock += Principles.BankStress.RockShareFloat(depth, ground[i] - level, looseGround[i]);
+                float above = ground[i] - level;
+                float rockHere = hardRock[i] ? Principles.BankStress.RockShareFloat(depth, above, looseGround[i]) : 0f;
+                rock += rockHere;
+                // The deposits reach as far down the bank as they are thick; nothing of them lies below the rock.
+                float depositHere = laid == null || laid[i] <= 0f ? 0f : Mathf.Min(1f - Principles.BankStress.RockShareFloat(depth, above, laid[i]), 1f - rockHere);
+                held += (1f - rockHere - depositHere) * p.banks.soil;
+                if (depositHere > 0f)
+                    held += depositHere * p.banks.OfDeposit(laidGrain[i] / laid[i], sandIndex, gravelIndex);
             }
         }
+        if (counted - rock > 1e-3f)
+            strength = held / (counted - rock);
         return counted == 0 ? 0f : rock / counted;
     }
 
