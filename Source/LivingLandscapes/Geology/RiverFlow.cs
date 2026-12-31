@@ -55,7 +55,7 @@ public sealed class RiverFlow
             float across = geometry.RealWidthOfMapWidth(width[c]), water = Mathf.Max(0f, carried[c] * dischargeScale - seepCapacity[c]);
             if (across <= 0f || water <= 0f)
                 continue;
-            flow.Water[c] = (float)Principles.HydraulicGeometry.RealDischargeForWidth(geometry.RealWidth(water));
+            flow.Water[c] = geometry.FlowOfRealWidth(geometry.RealWidth(water));
             flow.PerWidth[c] = flow.Water[c] / across;
             flow.FullDepth[c] = depth[c];
             flow.OwnDepth[c] = flow.OwnDepthOn(c, Hydraulics.ReachSlope(c, receiver, filled, sizeX));
@@ -88,6 +88,6 @@ public sealed class RiverFlow
     {
         float width = geometry.RealWidth(Mathf.Max(discharge, 0f)), full = geometry.Depth(Mathf.Max(discharge, 0f));
         return width <= 0f ? full : Mathf.Min(full, Principles.FlowResistance.DepthForFlowFloat(
-            (float)Principles.HydraulicGeometry.RealDischargeForWidth(width) / width, slope, manningN));
+            geometry.FlowOfRealWidth(width) / width, slope, manningN));
     }
 }

@@ -33,12 +33,12 @@ public class RiverNetworkSettings
     /// with that class's flow (<see cref="worldRiverFlow"/>) drawn at the landscape scale. Between two classes the width on the map runs evenly
     /// from one class's to the next.
     /// </summary>
-    /// <param name="mapCells">Cells on the map of a real length in metres (<see cref="GeologyGenerationExtension.MapCells"/>).</param>
-    public SimpleCurve WorldRiverWidth(System.Func<float, float> mapCells)
+    /// <param name="mapWidthOfFlow">Cells a river of a real flow (m^3 / s) is drawn wide (<see cref="ChannelGeometry.MapWidthOfFlow"/>).</param>
+    public SimpleCurve WorldRiverWidth(System.Func<float, float> mapWidthOfFlow)
     {
         var curve = new SimpleCurve();
         foreach (CurvePoint point in worldRiverFlow.Points)
-            curve.Add(new CurvePoint(point.x, mapCells((float)Principles.HydraulicGeometry.Width(point.y, 0.0, Principles.HydraulicGeometry.RealWidthCoefficient))));
+            curve.Add(new CurvePoint(point.x, mapWidthOfFlow(point.y)));
         return curve;
     }
 

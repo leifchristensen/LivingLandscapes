@@ -42,15 +42,23 @@ public class GeologyGenerationExtension : DefModExtension
     public void BindChannelGeometry()
     {
         terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
-            terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent);
+            terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent, TrialArg("ll-trial-bank-stress"), TrialArg("ll-trial-bed-grain-mm") / 1000.0);
         // Lengths that follow river width stop at the scale's ceiling (issue 391): bend spacing reads it here.
         terrainChannels.meander.growth.LongestFollowingLength = FollowingLengthCeilingCells();
         // The sediment conversion's water unit is a model fact that follows the channel width setting (issue 395).
         terrainChannels.sediment.dischargePerCubicMetre = terrainChannels.Geometry.ModelDischargePerCubicMetre;
     }
 
+    /// <summary>The trial's switches as given to this run, for the test summary; empty when it is off.</summary>
+    internal static string TrialSwitches => string.Concat(new[] { "ll-trial-bed-grain-mm", "ll-trial-bank-stress" }
+        .Select(name => GenCommandLine.TryGetCommandLineArg(name, out string text) ? $" {name.Substring(3)}={text}" : ""));
+
+    /// <summary>TRIAL (issues 390, 399): a value a test run gives on the command line; 0 without it, and the trial is off.</summary>
+    private static double TrialArg(string name) =>
+        GenCommandLine.TryGetCommandLineArg(name, out string text) && double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value) ? value : 0;
+
     /// <summary>Width of a world river on the map (cells) by vanilla's width for its class, at the landscape scale.</summary>
-    public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(MapCells);
+    public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(terrainChannels.Geometry.MapWidthOfFlow);
 
     /// <summary>Height difference between the lowest and highest ground on a map, by tile hilliness.</summary>
     public float reliefFlat = 4f;

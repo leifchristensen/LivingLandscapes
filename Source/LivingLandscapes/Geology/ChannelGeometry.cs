@@ -19,6 +19,11 @@ public sealed class ChannelGeometry
     private readonly double tileMetres, ratio, trueScaleMetres;
     private readonly double depthCoefficient, depthExponent;
 
+    /// <summary>TRIAL (issues 390, 399; <see cref="Principles.BankLimitedRiver"/>): what the banks withstand (Pa; 0: off) and the bed's median grain (m).</summary>
+    private readonly double bankStress, bedGrain;
+
+    private bool ByBanks => bankStress > 0;
+
     /// <param name="widthPerSqrtDischarge">Hydraulic geometry calibration: width in cells for a discharge of 1 (<see cref="TerrainChannelSettings.widthPerSqrtDischarge"/>).</param>
     /// <param name="cellSize">Metres per map cell.</param>
     /// <param name="tileMetres">The real distance between neighbouring world tile centres (m).</param>
@@ -28,8 +33,10 @@ public sealed class ChannelGeometry
     /// <param name="depthExponent">How fast a real river's depth grows with its discharge (<see cref="TerrainChannelSettings.realDepthExponent"/>).</param>
     public ChannelGeometry(float widthPerSqrtDischarge, float cellSize, double tileMetres, double ratio, double trueScaleMetres,
         double depthCoefficient = Principles.HydraulicGeometry.RealDepthCoefficient,
-        double depthExponent = Principles.HydraulicGeometry.RealDepthExponent)
+        double depthExponent = Principles.HydraulicGeometry.RealDepthExponent, double bankStress = 0, double bedGrain = 0)
     {
+        this.bankStress = bankStress;
+        this.bedGrain = bedGrain;
         this.depthCoefficient = depthCoefficient;
         this.depthExponent = depthExponent;
         this.widthPerSqrtDischarge = widthPerSqrtDischarge;
@@ -73,7 +80,22 @@ public sealed class ChannelGeometry
 
     /// <summary>The width (cells) of the river that carries <paramref name="discharge"/> at its real size.</summary>
     private float OwnCells(float discharge) =>
-        discharge <= 0f ? 0f : widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(discharge, seepLoss: 0.0, widthPerSqrtDischarge: 1.0);
+        discharge <= 0f ? 0f
+        : ByBanks ? (float)(Principles.BankLimitedRiver.Width(discharge / ModelDischargePerCubicMetre, bedGrain, bankStress, Principles.FlowResistance.DefaultManningN) / cellSize)
+        : widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(discharge, seepLoss: 0.0, widthPerSqrtDischarge: 1.0);
+
+    /// <summary>The flow (model units) of a river <paramref name="cells"/> cells wide at its real size: the inverse of <see cref="OwnCells"/>.</summary>
+    private float DischargeOfOwnCells(float cells) => ByBanks ? FlowOfRealWidth(cells * cellSize) * ModelDischargePerCubicMetre
+        : Principles.HydraulicGeometry.DischargeForWidthFloat(cells, widthPerSqrtDischarge);
+
+    /// <summary>The flow (m^3 / s) of a real river this wide (m).</summary>
+    public float FlowOfRealWidth(float realWidth) => (float)(ByBanks
+        ? Principles.BankLimitedRiver.DischargeForWidth(realWidth, bedGrain, bankStress, Principles.FlowResistance.DefaultManningN)
+        : Principles.HydraulicGeometry.RealDischargeForWidth(realWidth));
+
+    /// <summary>The width (cells) a river of this flow (m^3 / s) is drawn: a world river's by its class.</summary>
+    public float MapWidthOfFlow(float flow) => ByBanks ? MapWidth(flow * ModelDischargePerCubicMetre)
+        : MapWidthOfRealWidth((float)Principles.HydraulicGeometry.Width(flow, 0.0, Principles.HydraulicGeometry.RealWidthCoefficient));
 
     /// <summary>The real width (m) of the river a channel drawn <paramref name="mapWidth"/> cells wide stands for: read back through the landscape scale.</summary>
     public float RealWidthOfMapWidth(float mapWidth) =>
@@ -85,7 +107,7 @@ public sealed class ChannelGeometry
 
     /// <summary>The water (model units) of the real river a channel drawn <paramref name="mapWidth"/> cells wide stands for: what a world river of that class brings.</summary>
     public float DischargeOfMapWidth(float mapWidth) =>
-        Principles.HydraulicGeometry.DischargeForWidthFloat(mapWidth * cellSize <= trueScaleMetres ? mapWidth : RealWidthOfMapWidth(mapWidth) / cellSize, widthPerSqrtDischarge);
+        DischargeOfOwnCells(mapWidth * cellSize <= trueScaleMetres ? mapWidth : RealWidthOfMapWidth(mapWidth) / cellSize);
 
     /// <summary>
     /// The water (model units) of a river whose real width is the width <paramref name="discharge"/> is drawn: for relations set on the
@@ -94,16 +116,17 @@ public sealed class ChannelGeometry
     public float DrawnSizeWater(float discharge)
     {
         float cells = OwnCells(discharge);
-        return cells * cellSize <= trueScaleMetres || trueScaleMetres <= 0 ? discharge : Principles.HydraulicGeometry.DischargeForWidthFloat(MapWidth(discharge), widthPerSqrtDischarge);
+        return cells * cellSize <= trueScaleMetres || trueScaleMetres <= 0 ? discharge : DischargeOfOwnCells(MapWidth(discharge));
     }
 
     /// <summary>The real mean depth (m) of the river a channel carrying <paramref name="discharge"/> stands for.</summary>
     public float Depth(float discharge) =>
-        discharge <= 0f ? 0f : Principles.HydraulicGeometry.RealDepthForWidthFloat(RealWidth(discharge), depthCoefficient, depthExponent);
+        discharge <= 0f ? 0f : ByBanks ? (float)Principles.BankLimitedRiver.Depth(GradedSlope(discharge), bankStress)
+        : Principles.HydraulicGeometry.RealDepthForWidthFloat(RealWidth(discharge), depthCoefficient, depthExponent);
 
     /// <summary>The real mean depth (m) of the river a channel drawn <paramref name="mapWidth"/> cells wide stands for.</summary>
     public float DepthOfMapWidth(float mapWidth) =>
-        mapWidth <= 0f ? 0f : Principles.HydraulicGeometry.RealDepthForWidthFloat(RealWidthOfMapWidth(mapWidth), depthCoefficient, depthExponent);
+        mapWidth <= 0f ? 0f : ByBanks ? Depth(DischargeOfMapWidth(mapWidth)) : Principles.HydraulicGeometry.RealDepthForWidthFloat(RealWidthOfMapWidth(mapWidth), depthCoefficient, depthExponent);
 
     /// <summary>
     /// The water (model units) the real river carries through the drawn width of a channel carrying <paramref name="discharge"/>
@@ -114,6 +137,8 @@ public sealed class ChannelGeometry
     public float RealWater(float discharge)
     {
         float drawn = MapWidth(discharge);
+        if (ByBanks) // each metre of the drawn width carries what a metre of the real river does
+            return drawn <= 0f ? discharge : discharge * System.Math.Min(1f, drawn * cellSize / RealWidth(discharge));
         return drawn <= 0f ? discharge : Principles.LandscapeScale.WaterThroughDrawnWidthFloat(DrawnSizeWater(discharge), RealWidth(discharge), drawn * cellSize);
     }
 
@@ -122,9 +147,11 @@ public sealed class ChannelGeometry
     /// river with this map's depth relation, unchanged by the landscape scale.
     /// </summary>
     public float GradedSlopeOfMapWidth(float mapWidth, double manningN) =>
+        ByBanks ? GradedSlope(DischargeOfMapWidth(mapWidth)) :
         Principles.FlowResistance.GradedSlopeForWidthFloat(RealWidthOfMapWidth(mapWidth), manningN, depthCoefficient, depthExponent);
 
     /// <summary>The bed slope (m per m) of the river a channel carrying <paramref name="discharge"/> (model units) stands for: what a river entering the map is loaded on.</summary>
     public float GradedSlope(float discharge) =>
+        ByBanks ? (float)Principles.BankLimitedRiver.Slope(discharge / ModelDischargePerCubicMetre, bedGrain) :
         Principles.FlowResistance.GradedSlopeForWidthFloat(RealWidth(discharge), Principles.FlowResistance.DefaultManningN, depthCoefficient, depthExponent);
 }

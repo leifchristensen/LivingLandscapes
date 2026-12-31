@@ -536,6 +536,7 @@ public static partial class TerrainChannels
         grains.Upstream = upstream;
         grains.RealWidth = c => p.Geometry.RealWidth(discharge[c] * dischargeScale);
         grains.SectionWidth = c => p.Geometry.RealWidthOfMapWidth(width[c]);
+        grains.FlowOfWidth = p.Geometry.FlowOfRealWidth;
         grains.Floods(natural, width, moving, sizeZ); // overbank floods on the ground the layers are spread over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, sand: sand, zones: zones,

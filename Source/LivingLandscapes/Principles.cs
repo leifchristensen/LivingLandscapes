@@ -289,6 +289,47 @@ internal static class HydraulicGeometry
 }
 
 /// <summary>
+/// The size of a river from its flow, the gravel of its bed and the strength of its banks. TRIAL (issues 390 and 399): not adopted, off unless
+/// a test run asks for it; the owner decides after seeing maps.
+/// <para>
+/// Slope: S = 0.101 Qd^-0.344 with Qd = Q / (sqrt(g D) D^2), D the median grain of the bed (Parker and others 2007, Journal of Geophysical
+/// Research 112, F04005; 72 single-channel gravel reaches, Q 2.7 to 5,440 m^3 / s, D 27 to 168 mm; slopes scatter over a factor of about 15).
+/// Not measured on sandy rivers. Depth: banks widen until the water just moves them, rho g d S = 1.2 tau_c (Dunne and Jerolmack 2020,
+/// Science Advances 6, eabc1505; the supplement was not read). Width: what carries the flow at that depth and slope by Manning's law,
+/// where the paper uses a fixed friction factor.
+/// </para>
+/// </summary>
+internal static class BankLimitedRiver
+{
+    /// <summary>Water in a river at its bank's limit presses on its bed this many times as hard as the bank withstands (Parker 1978, in Dunne and Jerolmack 2020).</summary>
+    public const double StressOverBankStrength = 1.2;
+
+    private const double SlopeCoefficient = 0.101, SlopeExponent = 0.344;
+
+    /// <summary>Slope (m / m) of a gravel river.</summary>
+    /// <param name="discharge">Q, bankfull (m^3 / s).</param>
+    /// <param name="grain">D, the bed's median grain (m).</param>
+    public static double Slope(double discharge, double grain) => discharge <= 0 || grain <= 0 ? 0
+        : SlopeCoefficient * Math.Pow(discharge / (Math.Sqrt(PhysicalConstants.Gravity * grain) * grain * grain), -SlopeExponent);
+
+    /// <summary>Mean depth (m) at which water on this slope presses a bank of critical stress <paramref name="bankStress"/> (Pa) to its limit.</summary>
+    public static double Depth(double slope, double bankStress) => slope <= 0 ? 0
+        : StressOverBankStrength * bankStress / (PhysicalConstants.WaterDensity * PhysicalConstants.Gravity * slope);
+
+    /// <summary>Width (m) that carries the flow at that depth and slope.</summary>
+    public static double Width(double discharge, double grain, double bankStress, double manningN)
+    {
+        if (discharge <= 0) return 0;
+        double s = Slope(discharge, grain), d = Depth(s, bankStress);
+        return d <= 0 ? 0 : discharge * manningN / (Math.Pow(d, 5.0 / 3.0) * Math.Sqrt(s));
+    }
+
+    /// <summary>The flow (m^3 / s) of a river this wide (m): the inverse of <see cref="Width"/>, which grows as Q^(1 - 7/6 x 0.344).</summary>
+    public static double DischargeForWidth(double width, double grain, double bankStress, double manningN) => width <= 0 ? 0
+        : Math.Pow(width / Width(1, grain, bankStress, manningN), 1.0 / (1.0 - 7.0 / 6.0 * SlopeExponent));
+}
+
+/// <summary>
 /// Flow resistance and conveyance (P4; Manning). Rough beds slow water; deep water carries more. Manning's equation gives the
 /// mean speed u = d^(2/3) S^(1/2) / n for a wide channel (hydraulic radius ~ depth), and water cannot run faster than the speed
 /// of a surface wave, sqrt(g d) (Froude number 1).

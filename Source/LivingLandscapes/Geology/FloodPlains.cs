@@ -76,9 +76,10 @@ public sealed class FloodPlains
     /// <param name="realWidth">Width (m) of a river with this water in general: its full discharge. Null: the drawn width.</param>
     /// <param name="sectionWidth">Width (m) of the real river as wide as it is drawn here (narrower under trees and between rock), which
     /// goes with <paramref name="depth"/>: its section. Null: as <paramref name="realWidth"/>.</param>
+    /// <param name="flowOfWidth">The flow (m^3 / s) of a river of a real width (m). Null: the general width relation read back.</param>
     public FloodPlains(List<int> cells, int[] receiver, float[] width, float[] depth, float[] filled, float[] ground, bool[] still,
         bool[] moving, int sizeX, int sizeZ, SedimentSettings p, float channelManning, Func<int, float> realWidth = null,
-        Func<int, float> sectionWidth = null)
+        Func<int, float> sectionWidth = null, Func<float, float> flowOfWidth = null)
     {
         int n = ground.Length;
         this.p = p;
@@ -134,7 +135,7 @@ public sealed class FloodPlains
             if (!Runs(c))
                 continue;
             // The river's full flow, evenly through its section: the speed at one cell of the map jumps with the ground's small steps.
-            float full = (float)Principles.HydraulicGeometry.RealDischargeForWidth(Width(c));
+            float full = flowOfWidth?.Invoke(Width(c)) ?? (float)Principles.HydraulicGeometry.RealDischargeForWidth(Width(c));
             speed[c] = full / Area(c);
             water[c] = full * width[c] / Section(c);
             top[c] = filled[c] + rarest * Principles.Floods.StageRiseFloat(depth[c], Area(c), 0f, 1f / f.floodsPerYear);

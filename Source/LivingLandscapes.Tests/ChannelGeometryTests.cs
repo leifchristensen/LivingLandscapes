@@ -300,4 +300,27 @@ public class ChannelGeometryTests
                 Assert.InRange(g.MapWidthOfRealWidth(g.RealWidthOfMapWidth(cells)) / cells, 0.9999f, 1.0001f);
         }
     }
+
+    /// <summary>TRIAL (issues 390, 399): with a grain and a bank strength given, size and flow invert each other, the banks stand at their limit and no water is lost.</summary>
+    [Theory]
+    [InlineData(0.3)]
+    [InlineData(4)]
+    [InlineData(120)]
+    [InlineData(3000)]
+    public void ByBanks_TheRiverCarriesItsFlow_WithItsBanksAtTheirLimit(double flow)
+    {
+        const double grain = 0.03, bank = 8;
+        var g = new ChannelGeometry(K, 1f, Tile, 120, TrueScale, bankStress: bank, bedGrain: grain);
+        float q = (float)(flow * g.ModelDischargePerCubicMetre), width = g.RealWidth(q), depth = g.Depth(q), slope = g.GradedSlope(q);
+        Assert.Equal(1.2 * bank, 1000 * 9.81 * depth * slope, 3);
+        Assert.InRange(width * depth * FlowResistance.ManningSpeed(depth, slope, FlowResistance.DefaultManningN) / flow, 0.999, 1.001);
+        Assert.InRange(g.FlowOfRealWidth(width) / flow, 0.999, 1.001);
+        Assert.InRange(g.DischargeOfMapWidth(g.MapWidth(q)) / q, 0.999f, 1.001f);
+        Assert.InRange(g.DepthOfMapWidth(g.MapWidthOfFlow((float)flow)) / depth, 0.999f, 1.001f);
+    }
+
+    /// <summary>TRIAL: Parker and others 2007, their slope for 30 mm gravel at 120 m^3 / s worked out by hand: Qd = 245,800, S = 0.101 Qd^-0.344.</summary>
+    [Fact]
+    public void ByBanks_TheSlopeIsParkers() =>
+        Assert.Equal(0.00141, BankLimitedRiver.Slope(120, 0.03), 5);
 }
