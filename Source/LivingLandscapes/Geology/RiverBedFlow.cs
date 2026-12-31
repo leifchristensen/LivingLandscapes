@@ -23,8 +23,11 @@ public class RiverBedFlowSettings
     /// <summary>Sideways mixing of the flow (<see cref="Principles.MovingBed.Mixing"/>).</summary>
     public float mixing = 0.15f;
 
-    /// <summary>Grid cells across the river. More show finer bars; the time grows with about the third power.</summary>
-    public float cellsAcross = 8f;
+    /// <summary>
+    /// Grid cells across the river; the time grows with about the third power. At 8 the island in the middle of a river 185 m wide is lost and a delta's
+    /// main river does not settle; from 12 on the bed no longer depends on the grid (tried at 8, 10, 12, 14, 16 and 24; issue 446).
+    /// </summary>
+    public float cellsAcross = 12f;
     /// <summary>A river with fewer grid cells across than this is too narrow to work out bars in, and keeps <see cref="RiverBedForm"/>'s section.
     /// The grid is never finer than the map. A rule, authorized by the owner 2026-12-30, tracked in issue 446.</summary>
     public float leastCellsAcross = 6f;
@@ -83,7 +86,7 @@ public sealed class RiverBedFlow
     private static readonly int Lanes = Vector<float>.Count;
 
     private readonly int columns;
-    private readonly float cell, meanDepth, film, discharge, grain, fall, startsWithin;
+    private readonly float cell, meanDepth, film, discharge, grain, fall, startsWithin, standsTo;
     // Sand that fills a stretch one width long to the mean depth, per metre of width (m^2): the measure of Time.
     private readonly float sectionFill;
     private readonly RiverBedFlowSettings settings;
@@ -97,7 +100,7 @@ public sealed class RiverBedFlow
     // Sand in the water and turn of the sand's path by the spiral flow: now, next, and what the flow here would settle at.
     private float[] sand, nextSand, turn, nextTurn;
     private readonly float[] settledSand, settledTurn;
-    private readonly float[] carried, perSpeed, downSlope, usedTurn, sandWest, sandSouth, change, gradX, gradY;
+    private readonly float[] carried, perSpeed, downSlope, usedTurn, sandWest, sandSouth, change, slides, gradX, gradY;
     private readonly List<(int cell, float share)> sideWater = new List<(int, float)>();
     private int[] top = Array.Empty<int>(), bottom = Array.Empty<int>(), copyFrom = Array.Empty<int>(), aboveBottom = Array.Empty<int>();
 
@@ -106,12 +109,16 @@ public sealed class RiverBedFlow
     public long WaterSteps { get; private set; }
     /// <summary>Whether <see cref="Run"/> ended because the bed settled (false: <see cref="RiverBedFlowSettings.longestTime"/>).</summary>
     public bool Settled { get; private set; }
+    /// <summary>Whether the numbers ran away: the bed is then no result, and is not to be used.</summary>
+    public bool Failed { get; private set; }
     /// <summary>Per whole unit of time: relief of the bed (standard deviation over mean depth) and its change since the last, as a share of that relief.</summary>
     public readonly List<(float relief, float change)> History = new List<(float, float)>();
 
     public IReadOnlyList<int> Cells => cells;
     /// <summary>Water depth (m) of a grid cell; next to nothing on a dry bar.</summary>
     public float DepthAt(int k) => depth[k];
+    /// <summary>How far the bed of a grid cell stands above the even bed it began from (m; below 0: dug).</summary>
+    public float RiseAt(int k) => bed[k];
 
     /// <param name="river">The river's cells on the grid, row by row, with <see cref="Margin"/> empty cells round them.</param>
     /// <param name="grade">Height of the river's even bed (m) per cell: its own fall along its course.</param>
@@ -131,6 +138,7 @@ public sealed class RiverBedFlow
         film = settings.filmShare * meanDepth;
         sectionFill = width * meanDepth;
         fall = (float)Principles.SedimentTransport.FallVelocity(grain);
+        standsTo = cell * MathF.Tan((float)Principles.SlopeStability.ReposeAngleDegrees * MathF.PI / 180f);
         int n = river.Length + Lanes;
         float[] New() => new float[n];
         this.river = new bool[n];
@@ -140,7 +148,7 @@ public sealed class RiverBedFlow
         bed = New(); depth = New(); surface = New(); u = New(); v = New(); nextU = New(); nextV = New();
         middleU = New(); middleV = New(); openWest = New(); openSouth = New(); friction = New(); nextDepth = New();
         sand = New(); nextSand = New(); turn = New(); nextTurn = New(); settledSand = New(); settledTurn = New();
-        carried = New(); perSpeed = New(); downSlope = New(); usedTurn = New(); sandWest = New(); sandSouth = New(); change = New();
+        carried = New(); perSpeed = New(); downSlope = New(); usedTurn = New(); sandWest = New(); sandSouth = New(); change = New(); slides = New();
         gradX = New(); gradY = New();
 
         cells = Enumerable.Range(0, river.Length).Where(k => river[k]).ToArray();
@@ -182,7 +190,7 @@ public sealed class RiverBedFlow
         this.aboveBottom = aboveBottom;
     }
 
-    /// <summary>Water joining along the way (m^3 / s), spread evenly over these cells.</summary>
+    /// <summary>Water joining along the way (m^3 / s; below 0: leaving), spread evenly over these cells.</summary>
     public void AddSideWater(IReadOnlyCollection<int> at, float water)
     {
         foreach (int k in at)
@@ -215,9 +223,9 @@ public sealed class RiverBedFlow
         }
         for (int unit = 1; unit <= settings.longestTime && !Settled; unit++)
         {
-            while (Time < unit && !Settled)
+            while (Time < unit && !Settled && !Failed)
                 Step();
-            if (Settled)
+            if (Settled || Failed)
                 return;
             float mean = 0f, square = 0f, moved = 0f;
             for (int i = 0; i < cells.Length; i++)
@@ -307,7 +315,7 @@ public sealed class RiverBedFlow
         foreach (int k in top)
             depth[k] += discharge * perArea * Principles.FlowResistance.ConveyanceFloat(depth[k], 1f, 1f) / Math.Max(room, 1e-12f);
         foreach ((int k, float share) in sideWater)
-            depth[k] += share * perArea;
+            depth[k] = Math.Max(0f, depth[k] + share * perArea);
     }
 
     /// <summary>At the bottom end the water stands at the river's own level, whatever has gathered there.</summary>
@@ -397,14 +405,19 @@ public sealed class RiverBedFlow
                 Vector<float> h = new Vector<float>(depth, k), west = new Vector<float>(u, k), east = new Vector<float>(u, k + 1),
                     south = new Vector<float>(v, k), north = new Vector<float>(v, k + columns);
                 // Water in through each side; negative: out.
-                var fromWest = Upwind(west, new Vector<float>(depth, k - 1), h);
-                var fromEast = -Upwind(east, h, new Vector<float>(depth, k + 1));
-                var fromSouth = Upwind(south, new Vector<float>(depth, k - columns), h);
-                var fromNorth = -Upwind(north, h, new Vector<float>(depth, k + columns));
-                Vector.Max(Vector<float>.Zero, h + perCell * (fromWest + fromEast + fromSouth + fromNorth)).CopyTo(nextDepth, k);
+                var fromWest = Upwind(west, Over(k - 1, k), Over(k, k - 1));
+                var fromEast = -Upwind(east, Over(k, k + 1), Over(k + 1, k));
+                var fromSouth = Upwind(south, Over(k - columns, k), Over(k, k - columns));
+                var fromNorth = -Upwind(north, Over(k, k + columns), Over(k + columns, k));
+                var after = Vector.Max(Vector<float>.Zero, h + perCell * (fromWest + fromEast + fromSouth + fromNorth));
+                after.CopyTo(nextDepth, k);
 
                 var deep = Vector.Max(h, thinnest);
-                var share = perCell / deep;
+                // What came in, as a share of the water that is there after: the sand is mixed through that water and none is lost. Where more ran
+                // through than stays, the cell holds what came in.
+                var came = perCell * (Vector.Max(fromWest, Vector<float>.Zero) + Vector.Max(fromEast, Vector<float>.Zero)
+                    + Vector.Max(fromSouth, Vector<float>.Zero) + Vector.Max(fromNorth, Vector<float>.Zero));
+                var share = perCell / Vector.Max(Vector.Max(after, came), thinnest);
                 var settling = falling / deep;
                 ((Mixed(sand) + settling * new Vector<float>(settledSand, k)) / (Vector<float>.One + settling)).CopyTo(nextSand, k);
                 var taking = step * Principles.MovingBed.SpiralGrowth(deep, new Vector<float>(friction, k)) * Vector.SquareRoot(west * west + south * south);
@@ -431,6 +444,17 @@ public sealed class RiverBedFlow
         foreach (int k in cells)
             depth[k] = nextDepth[k];
         HoldLevel();
+    }
+
+    /// <summary>
+    /// Depth of the water of the cells from <paramref name="k"/> on that stands over the bed of their neighbours from <paramref name="j"/> on: a step up
+    /// in the bed holds back what lies below its top (Audusse and others 2004), as it does where the side's speed is worked out.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Vector<float> Over(int k, int j)
+    {
+        Vector<float> own = new Vector<float>(depth, k), stepTop = new Vector<float>(surface, j) - new Vector<float>(depth, j);
+        return Vector.Min(own, Vector.Max(Vector<float>.Zero, new Vector<float>(surface, k) - stepTop));
     }
 
     /// <summary>What a speed through a side carries of a quantity, taken from the side it comes from.</summary>
@@ -478,6 +502,14 @@ public sealed class RiverBedFlow
             change[k] = 0f;
 
         float bedTime = BedTime(out float meanCarried), largest = settings.largestBedStep * meanDepth;
+        float water = 0f;
+        foreach (int k in cells)
+            water += depth[k];
+        if (!float.IsFinite(water) || !float.IsFinite(meanCarried) || !float.IsFinite(bedTime))
+        {
+            Failed = true;
+            return;
+        }
         if (meanCarried <= 0f)
         {
             // Too weak to move its sand: the bed stays as it is.
@@ -493,11 +525,50 @@ public sealed class RiverBedFlow
             if (depth[k] > film)
                 depth[k] = Math.Max(0.5f * film, depth[k] - d);
         }
+        Slide();
         Time += bedTime * meanCarried / sectionFill;
         for (int i = 0; i < bottom.Length; i++)
             bed[bottom[i]] = bed[aboveBottom[i]];
         HoldLevel();
         CopyBedAbove();
+    }
+
+    /// <summary>
+    /// Sand that stands steeper than its angle of repose (<see cref="Principles.SlopeStability.ReposeAngleDegrees"/>) slides down to its
+    /// neighbour: a hole the water digs is filled from its sides, and none of the sand is lost.
+    /// </summary>
+    public void Slide()
+    {
+        bool slid = false;
+        foreach (int k in cells)
+        {
+            if (openWest[k] > 0f)
+                Between(k, k - 1);
+            if (openSouth[k] > 0f)
+                Between(k, k - columns);
+        }
+        if (!slid)
+            return;
+        foreach (int k in cells)
+        {
+            float d = slides[k];
+            slides[k] = 0f;
+            bed[k] += d;
+            if (depth[k] > film)
+                depth[k] = Math.Max(0.5f * film, depth[k] - d);
+        }
+
+        void Between(int a, int b)
+        {
+            float step = bed[a] + grade[a] - bed[b] - grade[b], over = Math.Abs(step) - standsTo;
+            if (!(over > 0f))
+                return;
+            // A cell has four neighbours: a quarter of the excess to each never slides past the angle of repose.
+            float moved = 0.25f * Math.Sign(step) * over;
+            slides[a] -= moved;
+            slides[b] += moved;
+            slid = true;
+        }
     }
 
     /// <summary>What the flow in each cell would carry, and how its path and its side slopes turn that.</summary>
@@ -565,17 +636,25 @@ public sealed class RiverBedFlow
     /// <summary>How long the bed may go on changing at this rate (s): no bed wave crosses more than part of a cell, no side slope overshoots.</summary>
     private float BedTime(out float meanCarried)
     {
-        float time = float.MaxValue, sum = 0f;
+        float time = Limit(true, out float sum);
+        meanCarried = sum / cells.Length;
+        // Only where no deep cell carries sand do the thin ones set it.
+        return time < float.MaxValue ? time : Limit(false, out _);
+    }
+
+    private float Limit(bool deepOnly, out float sum)
+    {
+        float time = float.MaxValue;
+        sum = 0f;
         foreach (int k in cells)
         {
             sum += carried[k];
-            if (carried[k] <= 0f || (depth[k] <= StepSettingDepth * meanDepth && time < float.MaxValue))
+            if (carried[k] <= 0f || (deepOnly && depth[k] <= StepSettingDepth * meanDepth))
                 continue;
             float speed = carried[k] / perSpeed[k], settles = speed * depth[k] / fall;
             time = Math.Min(time, BedWaveStep * cell * depth[k] / (BedWaveSpeed * carried[k] * (Math.Abs(usedTurn[k]) + cell / (settles + cell))));
             time = Math.Min(time, SideSlopeStep * cell * cell / downSlope[k]);
         }
-        meanCarried = sum / cells.Length;
         return time;
     }
 

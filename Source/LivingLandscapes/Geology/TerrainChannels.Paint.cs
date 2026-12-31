@@ -104,9 +104,10 @@ public static partial class TerrainChannels
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, float[] bankAmplitude, System.Func<int, float> bankNoise, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, int[] receiver, RiverBodies bodies = null, int[] branchFrom = null, int[] leavesBy = null)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, int[] receiver, RiverFlow riverFlow, RiverBodies bodies = null, int[] branchFrom = null, float[] branchShare = null, int[] leavesBy = null)
     {
         int n = height.Length;
+        RiverBedForm.FollowTheWater(cells, main, receiver, branchFrom, branchShare, riverFlow.Water, out int[] stem, out int[] on);
         var best = new float[n];
         var owner = new int[n];
         var ownerT = new float[n];
@@ -128,7 +129,7 @@ public static partial class TerrainChannels
         // Each hollow's floor (the lowest ground in its connected filled area), to ask whether it can hold a lake.
         var lake = Environment.EnvironmentLayerDefOf.LL_SurfaceWater.GetModExtension<Layers.SurfaceWaterExtension>() ?? new Layers.SurfaceWaterExtension();
         LabelHollows(height, filled, sizeX, sizeZ, out int[] hollowOf, out float[] hollowFloor, i => bodies != null && bodies.Bound[i] && !still[i]);
-        var bed = new RiverBedForm(cells, main, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps,
+        var bed = new RiverBedForm(cells, stem, direction, width, depthBeforeScour, sizeX, p.Geometry, p.impact.manningN, p.flowSmoothingSteps,
             p.sediment.grains[p.sediment.grains.Count / 2].diameter);
         foreach (int c in cells)
         {
@@ -219,6 +220,25 @@ public static partial class TerrainChannels
                 }
             }
         }
+        // The last cell down the channel that lies as near to a cell as its own channel cell does: beside a fall the water has run down already.
+        // The owner is chosen by distance over the channel's width, so a wider section above a fall would else hold its water up beside the lower.
+        // A channel's own cells keep their own level. Not where the bed cut by the water above stands clear of the water below: that is the fall itself.
+        int LowestAsNear(int c, int i)
+        {
+            float cut = Mathf.Min(height[i], filled[c] - best[i]);
+            for (int next = receiver[c]; next >= 0 && moving[next] && planOf[next] == planOf[c] && Apart(next, i) <= Apart(c, i); next = receiver[c])
+            {
+                if (cut > filled[next] + depth[next])
+                    break;
+                c = next;
+            }
+            return c;
+        }
+        int Apart(int a, int b)
+        {
+            int dx = a % sizeX - b % sizeX, dz = a / sizeX - b / sizeX;
+            return dx * dx + dz * dz;
+        }
         // A single cell of water touching no other water is not a channel: bank noise and the bank-height test leave such specks
         // along the edge. The channel's own centre line keeps its cells.
         var speck = new bool[n];
@@ -251,7 +271,7 @@ public static partial class TerrainChannels
         // where the next one's cells begin. Each river keeps to its own sections; a junction's scour holes stay the deepest there.
         void BlendSections()
         {
-            int[] river = RiverBedForm.RiverOf(cells, main, n);
+            int[] river = RiverBedForm.RiverOf(cells, stem, n);
             float[] sum = new float[n], weight = new float[n];
             foreach (int c in cells)
             {
@@ -293,18 +313,25 @@ public static partial class TerrainChannels
                 return dry;
             float grain = p.sediment.grains[p.sediment.grains.Count / 2].diameter / 1000f;
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            foreach (RiverBedReach reach in RiverBedReach.Find(cells, c => moving[c] && !system.HandedToLake[c] && !still[c], owner, main, receiver, width,
-                depthBeforeScour, sizeX, sizeZ, p.Geometry, p.impact.manningN, grain, p.movingBed))
+            foreach (RiverBedReach reach in RiverBedReach.Find(cells, c => moving[c] && !system.HandedToLake[c] && !still[c], owner, stem, on, width,
+                depthBeforeScour, riverFlow.Water, sizeX, sizeZ, p.Geometry, p.impact.manningN, grain, p.movingBed))
             {
                 reach.Flow.Roughen(reach.FirstCell);
                 reach.Flow.Run();
-                float film = p.movingBed.filmShare * reach.MeanDepth;
+                if (reach.Flow.Failed)
+                {
+                    // Not a bed to draw: these cells keep the section drawn across the river. Said in the log, never passed over.
+                    Log.Warning($"[LivingLandscapes] River bed from moving sand (issue 446) at ({reach.FirstCell % sizeX},{reach.FirstCell / sizeX}) FAILED, its drawn section stands: {reach.Describe()}");
+                    continue;
+                }
+                // The map draws no water shallower than minDepth: what is shallower is drawn at that depth or dry, whichever is nearer.
+                float drawn = Mathf.Max(p.movingBed.filmShare * reach.MeanDepth, 0.5f * p.minDepth);
                 foreach (int i in reach.MapCells)
                 {
                     float d = reach.DepthAt(i);
                     if (float.IsNaN(d))
                         continue;
-                    dry[i] = d <= film && hole[i] <= 0f && owner[i] != i;
+                    dry[i] = d <= drawn && hole[i] <= 0f && owner[i] != i;
                     best[i] = Mathf.Max(p.minDepth, Mathf.Max(hole[i], d));
                     reach.Moved.Add((i, reach.MeanDepth - d));
                 }
@@ -326,7 +353,7 @@ public static partial class TerrainChannels
             }
             // Water never stands above the surface a cell drains at: below a fall, a cell the upper channel cell's disc reaches
             // (a hollow centre cell left to the lake model, say) keeps its own lower level rather than the water above the fall.
-            float level = Mathf.Min(filled[c], filled[i]);
+            float level = Mathf.Min(filled[planOf[i] >= 0 && moving[i] ? c : LowestAsNear(c, i)], filled[i]);
             if (handedPlan[i] == planOf[c])
                 level = handedLevel[i];
             system.WaterLevel[i] = level;

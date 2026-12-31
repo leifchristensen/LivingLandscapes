@@ -89,6 +89,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/RiverBedFlowTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the river bed made by moving water and sand |
 | `Source/LivingLandscapes.Tests/RiverBedShapeTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the laws of a river bed's shape and of depth at another width |
 | `Source/LivingLandscapes.Tests/RiverBedTests.cs` | 2-model-and-rivers | `RW7` | Unit tests for a world river's forced course and the rivers' bodies of water |
+| `Source/LivingLandscapes.Tests/RiverFlowTests.cs` | 2-model-and-rivers | `S10` | Unit tests for the depth and speed of a river from its flow |
 | `Source/LivingLandscapes.Tests/RiverEntryLoadTests.cs` | 2-model-and-rivers | `S10` | Unit tests for the sediment a river brings onto the map and takes from its bed |
 | `Source/LivingLandscapes.Tests/RiverEntryRulesTests.cs` | 2-model-and-rivers | `RW10` | Unit tests for where world rivers enter the map |
 | `Source/LivingLandscapes.Tests/RiverHandOverTests.cs` | 2-model-and-rivers | `R10` | Unit tests for the hand-over of channels at a wider river's bank |
@@ -248,7 +249,9 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/RiverCourse.cs` | 1-world-and-plan | `RW4` | World river's painted width and polyline reduction to segments |
 | `Source/LivingLandscapes/Geology/RiverEntryRules.cs` | 2-model-and-rivers | `RW10` | Where rivers enter the map and whether tributaries join the exit river |
 | `Source/LivingLandscapes/Geology/RiverExitRule.cs` | 2-model-and-rivers | `RW10` | Independent yardstick for where the world river should leave, for checks |
+| `Source/LivingLandscapes/Geology/RiverFlow.cs` | 2-model-and-rivers | `S10` | Depth and speed of every river from its flow, width and fall |
 | `Source/LivingLandscapes/Geology/RiverNetwork.cs` | 2-model-and-rivers | `R7` | Landscape model's channel network settings and channel courses |
+| `Source/LivingLandscapes/Geology/RiverSupply.cs` | 2-model-and-rivers | `S10` | Slope, land and mud of the world tile a river comes from |
 | `Source/LivingLandscapes/Geology/RiverSystem.cs` | 2-model-and-rivers | `R11` | River step's result: channels, water level, flow, deposits, handed on |
 | `Source/LivingLandscapes/Geology/RockProperties.cs` | 1-world-and-plan | `K6` | XML properties of each rock type used by the geology |
 | `Source/LivingLandscapes/Geology/RockStrata.cs` | 1-world-and-plan | `K6` | Rock beds: how layers lie and which rock is at a point |

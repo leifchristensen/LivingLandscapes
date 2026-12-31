@@ -96,9 +96,22 @@
                  against the single-lump path since deleted (grain-6): 1 put the silty share of the sediment cells closest to
                  that reference without exceeding it (0.25 and 0.5 stayed further below). -->
             <floodShare>1</floodShare>
+            <!-- activeShare: share of the Holocene the rivers move sediment at the rate worked out here; the one fitted number of the deposits' thickness
+                 (issue 458). washLoadFinerThan: grains finer than this (mm) are mud, carried until the water slows. -->
+            <activeShare>4.4E-06</activeShare>
+            <washLoadFinerThan>0.0625</washLoadFinerThan>
           </sediment>
+          <!-- The land upstream of a world river, for the mud it brings (Syvitski and Milliman 2007, RiverSupplySettings). rockFactor: 0.5 hard granite,
+               1 mixed, 2 mostly sedimentary, 3 loess. peopleFactor: 1 where few live, 0.3 behind many dams, 2 to 8 on bared land. heldByLakes: share
+               of the sediment lakes upstream hold back. -->
+          <supply>
+            <rockFactor>1</rockFactor>
+            <peopleFactor>1</peopleFactor>
+            <heldByLakes>0</heldByLakes>
+          </supply>
           <!-- The bed of every river at least leastCellsAcross cells wide is worked out from its moving water and sand (RiverBedFlow, issue 446).
-               sandRoughness: Manning's n of bare 0.5 mm sand. cellsAcross: grid cells across the river; the time grows with about its third power.
+               sandRoughness: Manning's n of bare 0.5 mm sand. cellsAcross: grid cells across the river; the time grows with about its third power. At 8 a huge
+               river's mid-stream island is lost; from 12 on the bed no longer depends on it (tried up to 24).
                settledChange: the bed has settled when it changes by less than this share of its own relief while the river moves
                enough sand to fill a stretch of itself one width long; longestTime: the longest it is worked on, in the same unit.
                leastLengthWidths: shorter stretches keep the drawn bed. porosity: gaps between the grains; mixing: sideways mixing of the flow (Fischer 1979).
@@ -107,7 +120,7 @@
           <movingBed>
             <enabled>true</enabled>
             <sandRoughness>0.022</sandRoughness>
-            <cellsAcross>8</cellsAcross>
+            <cellsAcross>12</cellsAcross>
             <leastCellsAcross>6</leastCellsAcross>
             <leastLengthWidths>2</leastLengthWidths>
             <porosity>0.4</porosity>

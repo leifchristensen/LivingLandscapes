@@ -793,6 +793,16 @@ public sealed class RiverBodies
     }
 
     /// <summary>
+    /// The neighbours a second way of the river at <paramref name="c"/> can take: those of <see cref="WaysOn"/> that are not on its own line either.
+    /// Where the line steps round a corner its next cell but one is a neighbour too: water that cuts the corner has not left the river.
+    /// </summary>
+    public List<int> SecondWays(int c)
+    {
+        int own = StreamOf(c);
+        return WaysOn(c).Where(j => StreamOf(j) != own).ToList();
+    }
+
+    /// <summary>
     /// The cells just outside the bank of the river at <paramref name="c"/>: next to a cell that hands its water to it, and
     /// neither in the body of its stream (the cells bound to any cell of the stream) nor on that stream's line, nor anywhere
     /// else within its width (the exits at its mouth, a lower channel in its bed): a river leaves its bed at its bank only.
@@ -829,12 +839,12 @@ public sealed class RiverBodies
     /// <summary>
     /// Whether a division chosen at <paramref name="c"/> onto <paramref name="second"/> still stands on the surface
     /// <paramref name="ground"/> once more cells were handed over: the water still falls to it from the river and from the cell it
-    /// leaves by (<paramref name="wayOut"/>), and the river has not itself taken the ground it left onto (a river divides at its
-    /// bank, not inside its own water).
+    /// leaves by (<paramref name="wayOut"/>), and the river has not itself taken the ground it left onto, as its bed or as its line (a river
+    /// divides at its bank, not inside its own water).
     /// </summary>
     public bool StillDivides(int c, int second, int wayOut, float[] ground) =>
         ground[second] < ground[c] && ground[wayOut] >= ground[second]
-        && !(Bound[second] && StreamOf(River[second]) == StreamOf(c));
+        && StreamOf(River[second]) != StreamOf(c);
 
     /// <summary>
     /// The lowest place just outside the bank of the river at <paramref name="c"/> (<see cref="BankCells"/>) that its water can run

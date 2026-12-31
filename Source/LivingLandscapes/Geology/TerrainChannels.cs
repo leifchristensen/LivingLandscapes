@@ -512,7 +512,7 @@ public static partial class TerrainChannels
             worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
         var natural = (float[])height.Clone();
         int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, BankNoiseAt, direction, planOf, sizeX, sizeZ, p, system,
-            worldCourse.Cells(n), stillBefore, main, receiver, bodies, branchFrom, leavesBy);
+            worldCourse.Cells(n), stillBefore, main, receiver, riverFlow, bodies, branchFrom, secondaryShare, leavesBy);
         // How close each seep comes to running: its water as a share of what the seep can hold.
         foreach (int c in cells)
         {

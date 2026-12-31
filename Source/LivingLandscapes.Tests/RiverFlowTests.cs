@@ -71,6 +71,23 @@ public class RiverFlowTests
     }
 
     [Fact]
+    public void ATrickleIsDrawnAtTheLeastDepthAndCarriesSandAtItsOwn()
+    {
+        float water = 0.05f * Geometry.ModelDischargePerCubicMetre;
+        RiverFlow flow = Straight(water, Geometry.MapWidth(water), 0.1f, out float[] depth, out _, out List<int> cells, out int[] receiver, out float[] filled);
+        Assert.Equal(MinDepth, depth[10]);
+        Assert.InRange(flow.OwnDepth[10], 0.001f, 0.1f);
+        var discharge = new float[Length];
+        Array.Fill(discharge, water);
+        GrainLoads grains = GrainLoads.Create(new SedimentSettings(), N, cells, receiver, null, null, discharge, filled, depth, Length, flow);
+        Assert.Equal(flow.OwnDepth[10], grains.Depth[10]);
+        Assert.Equal(flow.PerWidth[10], grains.Depth[10] * grains.Speed[10], 4);
+        Assert.Equal(MinDepth, depth[10]);
+        // Deeper than drawn at least: as it stands (held back by a junction or a scour).
+        Assert.Equal(0.4f, flow.CarryingDepth(10, 0.4f));
+    }
+
+    [Fact]
     public void WaterThatSeepsThroughTheGroundIsNoRiver()
     {
         RiverFlow flow = Straight(1000f, 1f, 0.01f, out float[] depth, out float full, out _, out _, out _, seep: 1000f);

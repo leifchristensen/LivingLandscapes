@@ -42,7 +42,7 @@ public class RiverEntryLoadTests
     {
         var p = new SedimentSettings();
         float perWidth = (float)Principles.HydraulicGeometry.RealDischargeForWidth(Geometry.RealWidth(River)) / Geometry.RealWidth(River);
-        float depth = Principles.FlowResistance.DepthForFlowFloat(perWidth, slope, N), speed = perWidth / depth;
+        float depth = Math.Min(Geometry.Depth(River), Principles.FlowResistance.DepthForFlowFloat(perWidth, slope, N)), speed = perWidth / depth;
         float share = Principles.MovingBed.SandShareOfWater(speed, depth, (float)Principles.FlowResistance.DragCoefficient(depth, N), 0.0005f);
         return Principles.SedimentTransport.SandCapacityFloat(River, share, p.capacityPerPower, p.transportEfficiency);
     }
@@ -68,6 +68,18 @@ public class RiverEntryLoadTests
         Assert.InRange(all, gentle, 2f * gentle);
         Assert.InRange(gentle, 0.999f * Carries(Graded), 1.001f * Carries(Graded));
         Assert.Equal(gentle, cliffBelow);
+    }
+
+    [Theory]
+    [InlineData(0.00005f)]
+    [InlineData(0.0005f)]
+    [InlineData(0.01f)]
+    public void ARiverBringsWhatItWouldCarryHereOnTheSameSlope(float slope)
+    {
+        // One depth rule on both sides of the map's edge (bug hunt 2026-12-31): on gentle slopes the river upstream was taken to run deeper than
+        // the same river on the map, so it arrived with a ninth of what it could carry and dug the rest out of its bed.
+        GrainLoads g = Walk(Falling(60, _ => slope), graded: slope);
+        Assert.InRange(SandAndGravel(g.Added, 0), 0.99f * g.DropCapacity[0], 1.01f * g.DropCapacity[0]);
     }
 
     [Fact]
@@ -175,7 +187,7 @@ public class RiverEntryLoadTests
         float[] ground = Falling(60, _ => Graded);
         float gentle = Walk(ground, from: new RiverSupply { Slope = 0.5f * Graded }).SuppliedByEntry; // no mud here; the hungry river also takes some from the bed
         float steep = SandAndGravel(Walk(ground, from: new RiverSupply { Slope = 4f * Graded }).Added, 0);
-        Assert.True(gentle < 0.6f * SandAndGravel(Walk(ground).Added, 0), $"half the slope must bring far less sand, not {gentle}");
+        Assert.True(gentle < 0.5f * steep, $"gentle {gentle}, steep {steep}");
         Assert.InRange(gentle, 0.999f * Carries(0.5f * Graded), 1.001f * Carries(0.5f * Graded));
         Assert.InRange(steep, 0.999f * Carries(4f * Graded), 1.001f * Carries(4f * Graded));
         // Where the world map gives the river no fall it is loaded on its own slope.

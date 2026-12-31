@@ -13,7 +13,8 @@ public class RiverBedFlowTests
     private const float Slope = 0.00186f, RiverRoughness = 0.035f, Grain = 0.0005f;
 
     /// <summary>A straight river along x, <paramref name="across"/> cells wide; the bed's roughness as the settings say.</summary>
-    private static RiverBedFlow Straight(int across, int along, float width, float depth, float discharge, RiverBedFlowSettings settings, out int columns, out bool[] river)
+    private static RiverBedFlow Straight(int across, int along, float width, float depth, float discharge, RiverBedFlowSettings settings, out int columns, out bool[] river,
+        float slope = Slope)
     {
         columns = along + 2 * RiverBedFlow.Margin;
         int rows = across + 2 * RiverBedFlow.Margin;
@@ -26,7 +27,7 @@ public class RiverBedFlowTests
             {
                 int k = (y + RiverBedFlow.Margin) * columns + x + RiverBedFlow.Margin;
                 river[k] = true;
-                grade[k] = -Slope * x * cell;
+                grade[k] = -slope * x * cell;
             }
         }
         var flow = new RiverBedFlow(river, columns, grade, cell, width, depth, discharge, Grain, settings);
@@ -79,7 +80,52 @@ public class RiverBedFlowTests
         RiverBedFlow flow = Straight(8, 40, 40f, 1.2f, 0f, new RiverBedFlowSettings(), out _, out _);
         flow.Run();
         Assert.True(flow.Settled);
+        Assert.False(flow.Failed);
         Assert.All(flow.Cells, k => Assert.False(float.IsNaN(flow.DepthAt(k))));
+    }
+
+    [Fact]
+    public void A_small_steep_stream_with_thin_water_never_runs_away()
+    {
+        // Bug hunt 2026-12-31: where water ran through a nearly dry cell its sand was mixed into the little that stood there before, which
+        // turned the sand negative and then to no number at all (7 m wide stream, one start in five).
+        const int starts = 24;
+        var failed = new bool[starts];
+        var worst = new float[starts];
+        System.Threading.Tasks.Parallel.For(0, starts, i =>
+        {
+            var settings = new RiverBedFlowSettings { settledChange = 0f, longestTime = 6 };
+            const float width = 7f, depth = 0.3f;
+            RiverBedFlow flow = Straight(8, 40, width, depth, 3.5f, settings, out int columns, out _, slope: 0.02f);
+            // Half of its water leaves on the way and comes back: the lower end runs thin.
+            int[] At(int from) => flow.Cells.Where(k => k % columns - RiverBedFlow.Margin == from).ToArray();
+            flow.AddSideWater(At(12), -2.5f);
+            flow.AddSideWater(At(30), 2.5f);
+            flow.Roughen(i + 1);
+            flow.Run();
+            failed[i] = flow.Failed;
+            worst[i] = flow.Cells.Max(flow.DepthAt);
+        });
+        Assert.All(failed, f => Assert.False(f));
+        Assert.All(worst, d => Assert.True(float.IsFinite(d) && d < 3f, $"deepest {d} m"));
+    }
+
+    [Fact]
+    public void Sand_steeper_than_its_angle_of_repose_slides_down()
+    {
+        // A bed that starts with steps of up to 1 in 1: loose sand stands at 33 degrees at most (0.65).
+        const float width = 7f, cell = width / 8;
+        var settings = new RiverBedFlowSettings { startUnevenness = 3f };
+        RiverBedFlow flow = Straight(8, 40, width, 0.3f, 1.5f, settings, out int columns, out bool[] river);
+        flow.Roughen(1);
+        float Steepest() => flow.Cells.SelectMany(k => new[] { k + 1, k + columns }.Where(j => river[j]).Select(j => Math.Abs(flow.RiseAt(j) - flow.RiseAt(k)) / cell)).Max();
+        Assert.True(Steepest() > 0.8f);
+        double before = flow.Cells.Sum(k => (double)flow.RiseAt(k));
+        for (int i = 0; i < 200; i++)
+            flow.Slide();
+        Assert.True(Steepest() < 0.67f, $"steepest {Steepest()}");
+        // None of it is lost.
+        Assert.Equal(before, flow.Cells.Sum(k => (double)flow.RiseAt(k)), 3);
     }
 
     [Fact]
@@ -157,7 +203,9 @@ public class RiverBedFlowTests
             cells.Add(z * size + 60 + (int)radius);
         int n = size * size;
         int[] main = Enumerable.Repeat(-1, n).ToArray(), receiver = Enumerable.Repeat(-1, n).ToArray(), owner = Enumerable.Repeat(-1, n).ToArray();
-        float[] widths = new float[n], depths = new float[n];
+        float[] widths = new float[n], depths = new float[n], water = Enumerable.Repeat(
+            (float)FlowResistance.ManningSpeed(geometry.DepthOfMapWidth(width), geometry.GradedSlopeOfMapWidth(width, RiverRoughness), RiverRoughness)
+            * geometry.DepthOfMapWidth(width) * geometry.RealWidthOfMapWidth(width), n).ToArray();
         for (int i = 0; i < cells.Count; i++)
         {
             if (i > 0)
@@ -173,7 +221,7 @@ public class RiverBedFlowTests
             if (Math.Sqrt(Math.Pow(nearest % size - i % size, 2) + Math.Pow(nearest / size - i / size, 2)) < width / 2)
                 owner[i] = nearest;
         }
-        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, size, size, geometry, RiverRoughness, Grain,
+        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, water, size, size, geometry, RiverRoughness, Grain,
             new RiverBedFlowSettings { longestTime = 4 }));
         reach.Flow.Roughen(1);
         reach.Flow.Run();
@@ -184,7 +232,7 @@ public class RiverBedFlowTests
         // A river too narrow for the grid is left to the drawn section.
         foreach (int c in cells)
             widths[c] = 4f;
-        Assert.Empty(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, size, size, geometry, RiverRoughness, Grain, new RiverBedFlowSettings()));
+        Assert.Empty(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, water, size, size, geometry, RiverRoughness, Grain, new RiverBedFlowSettings()));
     }
 
     [Fact]
@@ -197,7 +245,9 @@ public class RiverBedFlowTests
         List<int> cells = Enumerable.Range(3, size - 6).Select(z => z * size + middle).ToList();
         int n = size * size, pool = cells[3];
         int[] main = Enumerable.Repeat(-1, n).ToArray(), receiver = Enumerable.Repeat(-1, n).ToArray(), owner = Enumerable.Repeat(-1, n).ToArray();
-        float[] widths = new float[n], depths = new float[n];
+        float[] widths = new float[n], depths = new float[n], water = Enumerable.Repeat(
+            (float)FlowResistance.ManningSpeed(geometry.DepthOfMapWidth(width), geometry.GradedSlopeOfMapWidth(width, RiverRoughness), RiverRoughness)
+            * geometry.DepthOfMapWidth(width) * geometry.RealWidthOfMapWidth(width), n).ToArray();
         for (int i = 0; i < cells.Count; i++)
         {
             if (i > 0)
@@ -209,7 +259,7 @@ public class RiverBedFlowTests
             for (int x = middle - (int)width / 2; x < middle + (int)width / 2; x++)
                 owner[cells[i] - middle + x] = cells[i];
         }
-        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, c => c != pool, owner, main, receiver, widths, depths, size, size, geometry,
+        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, c => c != pool, owner, main, receiver, widths, depths, water, size, size, geometry,
             RiverRoughness, Grain, new RiverBedFlowSettings()));
         reach.Flow.Roughen(1);
         reach.Flow.Run();
@@ -218,10 +268,42 @@ public class RiverBedFlowTests
     }
 
     [Fact]
+    public void A_river_narrower_than_a_grid_cell_in_one_place_is_still_one_river()
+    {
+        const int size = 120, middle = 60;
+        const float width = 24f; // grid cells of 3 map cells
+        var geometry = ChannelGeometry.TrueScale(0.04f);
+        List<int> cells = Enumerable.Range(3, size - 6).Select(z => z * size + middle).ToList();
+        int n = size * size;
+        int[] main = Enumerable.Repeat(-1, n).ToArray(), receiver = Enumerable.Repeat(-1, n).ToArray(), owner = Enumerable.Repeat(-1, n).ToArray();
+        float[] widths = new float[n], depths = new float[n], water = Enumerable.Repeat(100f, n).ToArray();
+        for (int i = 0; i < cells.Count; i++)
+        {
+            if (i > 0)
+                main[cells[i]] = cells[i - 1];
+            if (i < cells.Count - 1)
+                receiver[cells[i]] = cells[i + 1];
+            widths[cells[i]] = width;
+            depths[cells[i]] = geometry.DepthOfMapWidth(width);
+            // Halfway its water is one map cell wide for a stretch.
+            int half = i >= 50 && i < 58 ? 0 : (int)width / 2;
+            for (int x = middle - half; x <= middle + half; x++)
+                owner[cells[i] - middle + x] = cells[i];
+        }
+        RiverBedReach reach = Assert.Single(RiverBedReach.Find(cells, _ => true, owner, main, receiver, widths, depths, water, size, size, geometry,
+            RiverRoughness, Grain, new RiverBedFlowSettings()));
+        int below = reach.MapCells.Count(i => i / size > 65 && !float.IsNaN(reach.DepthAt(i)));
+        Assert.True(below > 1000, $"{below} map cells below the neck");
+    }
+
+    [Fact]
     public void The_laws_taken_several_at_a_time_match_the_plain_ones()
     {
         var one = System.Numerics.Vector<float>.One;
         float friction = (float)FlowResistance.DragCoefficient(1.2, 0.022);
+        // Both sides of a junction carry sand by the one formula at their own speed.
+        foreach (float faster in new[] { 0f, 0.2f, 1f, 2.5f })
+            Assert.Equal(MovingBed.SandCarried(faster * 1.3f, friction, Grain, 0.4f) / MovingBed.SandCarried(1.3f, friction, Grain, 0.4f), MovingBed.SandAtSpeedRatio(faster), 2);
         Assert.Equal(friction, MovingBed.Friction(1.2f * one, 0.022f)[0], 5);
         Assert.Equal(1f, MovingBed.SandCarried(1.5f * one, friction * one, Grain, 0.4f)[0] / MovingBed.SandCarried(1.5f, friction, Grain, 0.4f), 4);
         // Shields stress of this flow, then the side slope law and the spiral flow of the drawn bed.

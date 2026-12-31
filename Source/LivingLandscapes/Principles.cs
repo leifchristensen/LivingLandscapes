@@ -1007,8 +1007,8 @@ internal static class ConfluenceHydraulics
     }
 
     /// <summary>
-    /// Reduced transport capacity in the slow separation zone: the capacity follows the speed squared, so a zone at a fraction
-    /// of the mean speed has a fraction-squared capacity and drops its load.
+    /// Bed stress in the slow separation zone as a share of the reach's: stress follows the speed squared. The sand each side of a
+    /// junction can carry follows a higher power of the speed (<see cref="MovingBed.SandAtSpeedRatio"/>, issue 458).
     /// </summary>
     /// <param name="speedFraction">Speed in the zone as a share of the mean reach speed (about 0.2).</param>
     public static double SlowZoneCapacity(double speedFraction) => speedFraction * speedFraction;
@@ -1325,6 +1325,17 @@ internal static class MovingBed
     /// <returns>m^3 of grains per m^3 of water; 0 in still water.</returns>
     public static float SandShareOfWater(float speed, float depth, float friction, float grainDiameter) =>
         speed <= 0f || depth <= 0f ? 0f : SandCarried(speed, friction, grainDiameter, 0f) / (speed * depth);
+
+    /// <summary>
+    /// Sand carried per metre of width by water at another speed and the same depth, as a share of what it carries now: the speed ratio to the
+    /// fifth power (<see cref="SandCarried(float, float, float, float)"/>, whose drag depends on the depth alone).
+    /// </summary>
+    /// <param name="speedRatio">The other speed over this one.</param>
+    public static float SandAtSpeedRatio(float speedRatio)
+    {
+        float r = Math.Max(0f, speedRatio), square = r * r;
+        return square * square * r;
+    }
 
     private static float SandCoefficient(float grainDiameter, float porosity) =>
         0.05f / (Gravity * Gravity * Submerged * Submerged * grainDiameter * (1f - porosity));

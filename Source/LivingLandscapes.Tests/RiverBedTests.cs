@@ -681,6 +681,9 @@ public class ChannelTreeTests
         Assert.DoesNotContain(6 * 11 + 2, on);
         Assert.Contains(5 * 11 + 1, on);
         Assert.Contains(5 * 11 + 3, on);
+        // But running on down its own line is no division of the river.
+        Assert.DoesNotContain(5 * 11 + 1, bodies.SecondWays(river));
+        Assert.DoesNotContain(5 * 11 + 3, bodies.SecondWays(river));
         // The first cells of the plain beyond the body, on both sides, are its banks; no cell of the body or of the river's line is.
         var bank = bodies.BankCells(river);
         Assert.Contains(1 * 11 + 2, bank);

@@ -240,14 +240,14 @@ public static partial class TerrainChannels
     }
 
     /// <summary>
-    /// The neighbours the water at <paramref name="c"/> could take a second way to. Not the cells in its own river's body
-    /// (<see cref="RiverBodies.WaysOn"/>; issue #403, owner 2026-12-27): a river is one body of water across its width and leaves it
+    /// The neighbours the water at <paramref name="c"/> could take a second way to. Not the cells in its own river's body or on its line
+    /// (<see cref="RiverBodies.SecondWays"/>; issue #403, owner 2026-12-27): a river is one body of water across its width and leaves it
     /// only at its bank (<see cref="OverTheBank"/>). A channel with no body has its eight neighbours, in the order they were always tried.
     /// </summary>
     private static IReadOnlyList<int> WaysOn(int c, int sizeX, int sizeZ, RiverBodies bodies)
     {
         if (bodies != null)
-            return bodies.WaysOn(c);
+            return bodies.SecondWays(c);
         var ways = new List<int>(8);
         int cx = c % sizeX, cz = c / sizeX;
         for (int dz = -1; dz <= 1; dz++)

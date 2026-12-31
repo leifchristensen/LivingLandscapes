@@ -15,15 +15,23 @@ public sealed class RiverFlow
     /// <summary>Per river cell, the real river's water per metre of its width (m^2 / s); 0 where no river runs (seeps, land).</summary>
     public readonly float[] PerWidth;
 
+    /// <summary>Per river cell, the real river's water (m^3 / s); 0 where no river runs.</summary>
+    public readonly float[] Water;
+
     /// <summary>Per river cell, the depth (m) the river's size gives at its width, running full: the water stands no deeper.</summary>
     public readonly float[] FullDepth;
+
+    /// <summary>Per river cell, the depth (m) its own water takes, before the least depth the map draws (<see cref="OwnDepthOn"/>): what it carries sand with.</summary>
+    public readonly float[] OwnDepth;
 
     private readonly float manningN, minDepth;
 
     private RiverFlow(int n, float manningN, float minDepth)
     {
         PerWidth = new float[n];
+        Water = new float[n];
         FullDepth = new float[n];
+        OwnDepth = new float[n];
         this.manningN = manningN;
         this.minDepth = minDepth;
     }
@@ -47,16 +55,27 @@ public sealed class RiverFlow
             float across = geometry.RealWidthOfMapWidth(width[c]), water = Mathf.Max(0f, carried[c] * dischargeScale - seepCapacity[c]);
             if (across <= 0f || water <= 0f)
                 continue;
-            flow.PerWidth[c] = (float)Principles.HydraulicGeometry.RealDischargeForWidth(geometry.RealWidth(water)) / across;
+            flow.Water[c] = (float)Principles.HydraulicGeometry.RealDischargeForWidth(geometry.RealWidth(water));
+            flow.PerWidth[c] = flow.Water[c] / across;
             flow.FullDepth[c] = depth[c];
-            depth[c] = flow.DepthOn(c, Hydraulics.ReachSlope(c, receiver, filled, sizeX));
+            flow.OwnDepth[c] = flow.OwnDepthOn(c, Hydraulics.ReachSlope(c, receiver, filled, sizeX));
+            depth[c] = Mathf.Max(minDepth, flow.OwnDepth[c]);
         }
         return flow;
     }
 
     /// <summary>The depth (m) the water of river cell <paramref name="c"/> takes where its surface falls <paramref name="slope"/>.</summary>
-    public float DepthOn(int c, float slope) =>
-        Mathf.Max(minDepth, Mathf.Min(FullDepth[c], Principles.FlowResistance.DepthForFlowFloat(PerWidth[c], slope, manningN)));
+    public float DepthOn(int c, float slope) => Mathf.Max(minDepth, OwnDepthOn(c, slope));
+
+    /// <summary>
+    /// <see cref="DepthOn"/> before the least depth the map draws. A trickle on a steep slope is a few centimetres deep and quick; drawn
+    /// deeper it is slower, but it still carries sand as the trickle it is.
+    /// </summary>
+    public float OwnDepthOn(int c, float slope) =>
+        Mathf.Min(FullDepth[c], Principles.FlowResistance.DepthForFlowFloat(PerWidth[c], slope, manningN));
+
+    /// <summary>The depth (m) river cell <paramref name="c"/> carries its sand at: as drawn, or its own where only the map's least depth draws it deeper.</summary>
+    public float CarryingDepth(int c, float drawn) => PerWidth[c] > 0f && drawn <= minDepth ? OwnDepth[c] : drawn;
 
     /// <summary>The speed (m / s) of river cell <paramref name="c"/>'s own water at this depth.</summary>
     public float SpeedAt(int c, float depth) => PerWidth[c] / Mathf.Max(depth, 0.01f);

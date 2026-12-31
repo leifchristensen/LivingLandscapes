@@ -96,6 +96,33 @@ public class RiverBedForm
     /// <summary>Half the river's width over the radius of the bend its bed has taken up at a cell; positive turns left. For checks.</summary>
     public float BendAt(int c) => bend[c];
 
+    /// <summary>
+    /// A river is followed by its water: where it divides and the arm that leaves it takes most of the water, that arm is the river, and what goes on
+    /// along the old line is the side arm. (Where two rivers join, <paramref name="main"/> follows the most water already.)
+    /// </summary>
+    /// <param name="branchFrom">For the first cell of an arm: the cell it leaves (-1: no such cell).</param>
+    /// <param name="branchShare">Share of a cell's water that leaves by the arm.</param>
+    /// <param name="flow">Water in each cell (m^3 / s).</param>
+    /// <param name="stem">The cell the river comes from, per cell; <paramref name="on"/>: the cell it goes on to.</param>
+    internal static void FollowTheWater(List<int> cells, int[] main, int[] receiver, int[] branchFrom, float[] branchShare, float[] flow, out int[] stem, out int[] on)
+    {
+        stem = (int[])main.Clone();
+        on = (int[])receiver.Clone();
+        if (branchFrom == null || branchShare == null)
+            return;
+        foreach (int c in cells)
+        {
+            int from = branchFrom[c];
+            if (from < 0 || branchShare[from] <= 0.5f || (main[c] >= 0 && flow[main[c]] >= branchShare[from] * flow[from]))
+                continue;
+            int old = receiver[from];
+            if (old >= 0 && stem[old] == from)
+                stem[old] = -1;
+            stem[c] = from;
+            on[from] = c;
+        }
+    }
+
     /// <summary>The river each channel cell belongs to, named by its first cell: a cell carries on the river of the main cell flowing into it, so
     /// a side stream ends where it joins and both arms of a divided river stay one river.</summary>
     /// <param name="cells">Channel cells, upstream before downstream.</param>

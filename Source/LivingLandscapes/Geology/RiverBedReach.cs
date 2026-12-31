@@ -34,10 +34,11 @@ public sealed class RiverBedReach
     /// <param name="receiver">Where each cell's water goes (-1: off the map).</param>
     /// <param name="width">Drawn width (cells).</param>
     /// <param name="depth">Mean depth (m), without junction holes.</param>
-    /// <param name="roughness">Manning's n of the river as a whole: with it the width and depth give the water it carries.</param>
+    /// <param name="flow">The real river's water at each cell (m^3 / s; <see cref="RiverFlow.Water"/>).</param>
+    /// <param name="roughness">Manning's n of the river as a whole: with it the water and its depth give the fall it runs on.</param>
     /// <param name="grain">Grain size of the bed's sand (m).</param>
     public static List<RiverBedReach> Find(List<int> cells, Func<int, bool> running, int[] owner, int[] main, int[] receiver, float[] width, float[] depth,
-        int sizeX, int sizeZ, ChannelGeometry geometry, float roughness, float grain, RiverBedFlowSettings settings)
+        float[] flow, int sizeX, int sizeZ, ChannelGeometry geometry, float roughness, float grain, RiverBedFlowSettings settings)
     {
         var reaches = new List<RiverBedReach>();
         int[] riverOf = RiverBedForm.RiverOf(cells, main, owner.Length);
@@ -57,7 +58,7 @@ public sealed class RiverBedReach
                 var water = new bool[owner.Length];
                 for (int i = 0; i < water.Length; i++)
                     water[i] = part[i] == stretch.Key;
-                reaches.Add(new RiverBedReach(line, water, receiver, width, depth, across, grid, sizeX, sizeZ, geometry, roughness, grain, settings));
+                reaches.Add(new RiverBedReach(line, water, receiver, width, depth, flow, across, grid, sizeX, sizeZ, geometry, roughness, grain, settings));
             }
         }
         return reaches;
@@ -79,7 +80,7 @@ public sealed class RiverBedReach
         return length;
     }
 
-    private RiverBedReach(List<int> line, bool[] water, int[] receiver, float[] width, float[] depth, float across, float grid, int sizeX, int sizeZ,
+    private RiverBedReach(List<int> line, bool[] water, int[] receiver, float[] width, float[] depth, float[] flow, float across, float grid, int sizeX, int sizeZ,
         ChannelGeometry geometry, float roughness, float grain, RiverBedFlowSettings settings)
     {
         this.sizeX = sizeX;
@@ -91,7 +92,9 @@ public sealed class RiverBedReach
         FirstCell = line[0];
         RealWidth = geometry.RealWidthOfMapWidth(across);
         MeanDepth = line.Average(c => depth[c]);
-        float slope = geometry.GradedSlopeOfMapWidth(across, roughness), cell = RealWidth / across * grid;
+        // The fall that carries this river's water at the depth it was given: steeper than its graded slope where the ground is.
+        float slope = (float)Principles.FlowEnergy.FrictionSlope(line.Average(c => flow[c]) / (RealWidth * MeanDepth), MeanDepth, roughness),
+            cell = RealWidth / across * grid;
 
         river = new bool[n];
         for (int y = RiverBedFlow.Margin; y < rows - RiverBedFlow.Margin; y++)
@@ -106,6 +109,8 @@ public sealed class RiverBedReach
         var inLine = new HashSet<int>(line);
         List<int> ends = line.Where(c => !Returns(c, receiver, inLine)).ToList();
         int last = ends.Count == 0 ? line[line.Count - 1] : ends.OrderByDescending(c => width[c]).First();
+        // The river's own line is always water: where its outline is narrower than a grid cell the river still runs through, one cell wide.
+        Connect(line, receiver, inLine);
         KeepOnePiece(NearestTo(line[0]));
         // How far down the river each cell lies (grid cells): between its distances from the two ends, evened out over the river's width.
         float[] fromTop = Distance(NearestTo(line[0])), fromEnd = Distance(NearestTo(last));
@@ -123,8 +128,7 @@ public sealed class RiverBedReach
         foreach (int k in all)
             grade[k] = -slope * down[k] * cell;
 
-        float Water(int c) => (float)Principles.FlowResistance.ManningSpeed(depth[c], slope, roughness) * depth[c] * geometry.RealWidthOfMapWidth(width[c]);
-        float carries = Water(line[0]);
+        float carries = flow[line[0]];
         Flow = new RiverBedFlow(river, columns, grade, cell, RealWidth, MeanDepth, carries, grain, settings);
 
         // The top and bottom rows are two cells deep, so a stepped edge leaves no gap in them.
@@ -143,11 +147,12 @@ public sealed class RiverBedReach
             : Enumerable.Range(0, row.Length).Select(i => below[(int)((i + 0.5f) / row.Length * below.Length)]).ToArray(),
             low.Select(k => inside.Length == 0 ? k : inside.OrderBy(j => Apart(j, k)).First()).ToArray());
 
-        // Water joining from side streams: wherever the river carries more than it did anywhere above, across its width there.
+        // Water joining from side streams, and leaving where the river divides or loses it to its bed: wherever the river carries more or
+        // less than it did above, across its width there.
         foreach (int c in line)
         {
-            float here = Water(c);
-            if (here <= carries * (1f + SideWaterNoise))
+            float here = flow[c];
+            if (Math.Abs(here - carries) <= carries * SideWaterNoise)
                 continue;
             int at = NearestTo(c);
             Flow.AddSideWater(all.Where(k => Apart(k, at) <= 0.5f * width[c] / grid).DefaultIfEmpty(at).ToArray(), here - carries);
@@ -172,10 +177,14 @@ public sealed class RiverBedReach
     }
 
     private const float EndRows = 2f;
-    // Smaller rises than this are rounding in the width and depth laws, not water.
+    // Smaller changes than this wait until they add up: each is a list of cells to visit every step.
     private const float SideWaterNoise = 0.01f;
 
-    /// <summary>Depth of the water (m) over a map cell of this river: between the grid cells round its middle. Next to nothing on a dry bar.</summary>
+    /// <summary>
+    /// Depth of the water (m) over a map cell of this river: between the grid cells round its middle; next to nothing on a dry bar, NaN where no
+    /// grid cell is near. The map takes the depth, not the bed's height: its water level stands, and only under this depth does the river there
+    /// carry its own flow. Where the bars hold the water up here, the bed on the map lies that much lower.
+    /// </summary>
     public float DepthAt(int mapCell)
     {
         float x = (mapCell % sizeX + 0.5f) / mapPerCell - 0.5f + RiverBedFlow.Margin, y = (mapCell / sizeX + 0.5f) / mapPerCell - 0.5f + RiverBedFlow.Margin;
@@ -196,7 +205,10 @@ public sealed class RiverBedReach
         return weight > 0f ? sum / weight : float.NaN;
     }
 
-    /// <summary>How far the moving sand raised the bed over the even bed it began from, per map cell of the river (m; below 0: dug).</summary>
+    /// <summary>
+    /// How far the river's working raised the bed on the map over the even bed it began from, per map cell (m; below 0: dug): the ground's own
+    /// change under the level the map holds, for the one account of the sand.
+    /// </summary>
     public readonly List<(int cell, float rise)> Moved = new List<(int, float)>();
 
     /// <summary>What the run did, for the log.</summary>
@@ -204,7 +216,7 @@ public sealed class RiverBedReach
     {
         float[] depths = Flow.Cells.Select(k => Flow.DepthAt(k) / MeanDepth).OrderBy(d => d).ToArray();
         float Part(double share) => depths[(int)(share * (depths.Length - 1))];
-        return $"{RealWidth:F0} m wide, {MeanDepth:F2} m deep, {depths.Length} grid cells, {(Flow.Settled ? "settled" : "not settled")} after {Flow.Time:F1}, "
+        return $"{RealWidth:F0} m wide, {MeanDepth:F2} m deep, {depths.Length} grid cells, {(Flow.Failed ? "FAILED" : Flow.Settled ? "settled" : "not settled")} after {Flow.Time:F1}, "
             + $"{Flow.WaterSteps} water steps; depth over mean 5% {Part(0.05):F2}, half {Part(0.5):F2}, 95% {Part(0.95):F2}, deepest {Part(1):F2}; "
             + $"relief and its change per unit: {string.Join(" ", Flow.History.Select(h => $"{h.relief:F2}/{h.change:F2}"))}";
     }
@@ -233,6 +245,30 @@ public sealed class RiverBedReach
         }
         return best;
     }
+
+    /// <summary>
+    /// Keeps the river's line open on the grid. Without it a neck narrower than a grid cell cut the river in two, and what lay below was
+    /// silently left as it was.
+    /// </summary>
+    private void Connect(List<int> line, int[] receiver, HashSet<int> inLine)
+    {
+        foreach (int c in line)
+        {
+            int at = GridCellOf(c), to = receiver[c] >= 0 && inLine.Contains(receiver[c]) ? GridCellOf(receiver[c]) : at;
+            river[at] = true;
+            // By the sides only: water does not pass between two cells that touch at a corner. Where the way on lies some cells off, straight to it.
+            while (at != to)
+            {
+                int dx = to % columns - at % columns, dy = to / columns - at / columns;
+                int byX = at + Math.Sign(dx), byY = at + Math.Sign(dy) * columns;
+                at = dx == 0 || (dy != 0 && (river[byY] && !river[byX] || (river[byX] == river[byY] && Math.Abs(dy) > Math.Abs(dx)))) ? byY : byX;
+                river[at] = true;
+            }
+        }
+    }
+
+    private int GridCellOf(int mapCell) => (Mathf.FloorToInt((mapCell / sizeX + 0.5f) / mapPerCell) + RiverBedFlow.Margin) * columns
+        + Mathf.FloorToInt((mapCell % sizeX + 0.5f) / mapPerCell) + RiverBedFlow.Margin;
 
     /// <summary>Drops grid cells not joined to the river's first: a corner the coarser grid cut off.</summary>
     private void KeepOnePiece(int start)

@@ -937,20 +937,24 @@ public class GrainLoadsTests
         // what floods take over the bank lies beside it. The fixture has no floods, so its beds (3 rows, 1 m of room) fill and the rest
         // travels on; before, the drop was spread over the plain by a fixed reach. The walk is unchanged. Before: mouth 0.2344 (grain 0.7655) /
         // 0.8295 (0.7288), laid 70.2777 / 70.1867, trace 0.5437 / 0.5558, sea 0, exit 0.2774 / 0, washload 0 / 4.6255.
-        PinFixture(baseLevel: false, total: 4.4513f, atBase: 0.0000f, eroded: 4.7199f, exits: 0.2686f, kappa: 15.8505f,
-            dep: new[] { 0.4919f, 0.2546f, 0.0788f, 0.0390f }, grn: new[] { 0.8000f, 0.7945f, 0.7688f, 0.7057f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 1.0000f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.8000f },
-            offered: 70.5551f, laid: 60.0000f, trace: 0.0000f, sea: 0.0000f, lake: 0.0000f, exit: 10.5551f, unplaced: 0.0000f, washload: 0.0000f);
+        // Re-pinned 2026-12-31 (issue 458, owner decisions "The new one, everywhere", "Carried until water slows"; issue 275 for the flow): sand by the
+        // Engelund and Hansen formula at the river's own depth and speed, mud apart from it, and the unit's metres refitted with it (kappa 0.5065).
+        // The numbers of a unit are of another formula, so nothing compares one to one; the books close as before. Before: total 4.4513, eroded 4.7199,
+        // exits 0.2686, kappa 15.8505, deposits 0.4919 / 0.2546 / 0.0788 / 0.0390 (mouth 0.3076), laid 60.0 / 58.6, sea 7.0832, exit 10.5551, washload 9.1290.
+        PinFixture(baseLevel: false, total: 58.1203f, atBase: 0.0000f, eroded: 59.5530f, exits: 1.4326f, kappa: 0.5065f,
+            dep: new[] { 1.2712f, 0.1308f, 0.0395f, 0.5066f }, grn: new[] { 0.8000f, 0.7947f, 0.7988f, 0.7799f },
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.0868f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7802f },
+            offered: 29.4368f, laid: 29.4309f, trace: 0.4499f, sea: 0.0000f, lake: 0.0000f, exit: 0.0059f, unplaced: 0.0000f, washload: 0.0000f);
         // Re-pinned 2026-12-17 (P29, owner approved): the jet now fills still water only to the depth at which a mouth bar stalls
         // (0.4 of the mouth's depth below the surface), not a flood depth above it, and the share of a flood spread that falls on the open sea stays in the water; the fixture's sea
         // is 2 m deep (see PinFixture). The mouth (x = 23) now takes its load from the jet alone.
         // Coarse first applies in still water too, but only a bed with no room lowers the share: this mouth has room (sea 0), so
         // what stays in suspension past the jet's reach is washload as before and nothing is held back. (2026-12-29: the gravel that
         // now reaches the mouth fills it to its 1.6 m, so part of the load is held back to the sea.)
-        PinFixture(baseLevel: true, total: 4.7199f, atBase: 0.3076f, eroded: 4.7199f, exits: 0.0000f, kappa: 15.8505f,
-            dep: new[] { 0.4919f, 0.2546f, 0.0788f, 0.3076f }, grn: new[] { 0.8000f, 0.7945f, 0.7688f, 0.4570f },
-            all: new[] { 1.0000f, 1.0000f, 0.0000f, 1.6000f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.8000f },
-            offered: 74.8122f, laid: 58.6000f, trace: 0.0000f, sea: 7.0832f, lake: 0.0000f, exit: 0.0000f, unplaced: 0.0000f, washload: 9.1290f);
+        PinFixture(baseLevel: true, total: 59.5530f, atBase: 1.9392f, eroded: 59.5530f, exits: 0.0000f, kappa: 0.5065f,
+            dep: new[] { 1.2712f, 0.1308f, 0.0395f, 1.9392f }, grn: new[] { 0.8000f, 0.7947f, 0.7988f, 0.6310f },
+            all: new[] { 1.0000f, 1.0000f, 0.0000f, 0.2604f }, gs: new[] { 0.8000f, 0.8000f, 0.0000f, 0.7800f },
+            offered: 30.1624f, laid: 29.4309f, trace: 0.4499f, sea: 0.0000f, lake: 0.0000f, exit: 0.0000f, unplaced: 0.0000f, washload: 0.7314f);
     }
 
 
@@ -959,7 +963,8 @@ public class GrainLoadsTests
     public void Spread_WithLittleLoad_ThinsDownstream_AndClosesItsLedger()
     {
         var channel = new Channel(false);
-        var p = new SedimentSettings();
+        // Three times the shipped share since 2026-12-31 (issue 458): with the refitted unit the bed would lie too thin downstream to show anything.
+        var p = new SedimentSettings { activeShare = 1.3e-5f };
         GrainLoads grains = channel.Grains(p);
         Sediment.Deposits(channel.Cells, channel.Receiver, channel.Discharge, 1f, channel.Filled, channel.Inflow, null, channel.BaseLevel,
             SizeX, p, out float[] deposit, out float[] grain, out _, out _, out _, out _, grains: grains, gradedSlope: RiverSlopes.InBalance(channel.Receiver, channel.Filled, channel.Inflow, channel.BaseLevel, SizeX),
@@ -967,8 +972,8 @@ public class GrainLoadsTests
         LayTotals t = Sediment.Spread(channel.Cells, channel.Receiver, null, deposit, grain, channel.Width, channel.Filled, (float[])channel.Filled.Clone(),
             SizeX, SizeZ, p, new DepositLedger(p, 0.3f), out float[] alluvium, out _, channel.Discharge, channel.BaseLevel, grains: grains);
         float At(int x, int dz = 0) => alluvium[(Row + dz) * SizeX + x];
-        // Pinned 2026-12-30; the bed lies under its fill limit (1 m) everywhere, so a change in how the load is shared out shows.
-        float[] want = { 0.7797f, 0.6363f, 0.4035f, 0.2298f, 0.1250f, 0.0603f };
+        // Pinned 2026-12-31 (before issue 458: 0.7797, 0.6363, 0.4035, 0.2298, 0.1250, 0.0603); the bed lies under its fill limit (1 m) everywhere, so a change in how the load is shared out shows.
+        float[] want = { 0.9726f, 0.23051f, 0.0599f, 0f, 0f, 0f };
         for (int k = 0; k < want.Length; k++)
             Assert.Equal(want[k], At(6 + 3 * k), 3);
         Assert.Equal(At(6), At(6, 1), 4);   // even across the bed
@@ -1414,7 +1419,8 @@ public class GrainLoadsTests
     }
 
     /// <summary>
-    /// C2 (#186): the map's failure signature, reproduced. The channels invariant 9 (the bed must not coarsen downstream) flags
+    /// Since issue 458 (2026-12-31) the fault described below no longer appears, and this test holds that it stays away (see the note in it).
+    /// C2 (#186): the map's failure signature, as first reproduced. The channels invariant 9 (the bed must not coarsen downstream) flags
     /// (f1 ch131, f3 ch52, f8 ch4 in battery mcp-20261110-011823) read fine in the head, then gravel, then fines, with no tributary
     /// near the climb. The fixture is the same river over ground that steepens: 0.01 m per cell to x=9, 0.20 m per cell at x=10..13,
     /// 0.01 below. Measured (grainfix-aggrading-break-probe.txt): the head lays grain 0.30, the bed jumps to gravel (0.80) at x=7 and
@@ -1423,7 +1429,7 @@ public class GrainLoadsTests
     /// Hydraulics.cs:23,63-74), which already sees the steep stretch from x=6 (0.048) and reaches 0.086 at x=7, and the mix the valley
     /// hands the river follows that slope (0.215 at x=5, 0.560 at x=7).
     ///
-    /// This test pins the MODEL bug, not a legitimate process. Measured against the mix it is handed at each cell the river still
+    /// It was a fault of the model, not a legitimate process. Measured against the mix it is handed at each cell the river still
     /// lays a bed that coarsens (supply-relative climb 0.125 with real fall speeds before L19, 0.086 after it, 0.069 since issue 422, under the 0.15 tolerance; at x=7 the bed is 0.80
     /// against a mix of 0.560), so "the valley steepened under it" does not explain it. The cause is in the scour: over loose alluvium the flow takes up as
     /// much as its capacity allows (Sediment.Grains.cs:277-278, capacity proportional to slope, :262) and the mix it takes is graded

@@ -20,8 +20,9 @@ public class SedimentSettings
 
     /// <summary>
     /// Water entering the map arrives loaded from the land upstream (P7, a graded river): a river from far away neither builds
-    /// nor cuts its bed on average, so it carries its capacity at the depth and speed it has on its own graded slope, from
-    /// <see cref="ChannelGeometry.GradedSlope"/>. This multiplies that load: above 1 the river arrives
+    /// nor cuts its bed on average, so it carries its capacity at the depth and speed it has on the slope it comes down: a world river's fall
+    /// through the upstream tile (<see cref="RiverSupply.Slope"/>, owner 2026-12-31), or its own graded slope
+    /// (<see cref="ChannelGeometry.GradedSlope"/>) where the world map gives none. This multiplies that load: above 1 the river arrives
     /// overloaded (it aggrades), below 1 hungry.
     /// </summary>
     public float entryGrade = 1f;
@@ -72,7 +73,8 @@ public class SedimentSettings
 
     /// <summary>
     /// Set to 4.4e-6 (about 19 days of sustained transport in the Holocene) with the Engelund and Hansen capacity, on 2026-12-31 (issue
-    /// 458): 90th percentile of covered ground on the flat maps with a large river FITRESULT. What follows is the history of the
+    /// 458): 90th percentile of covered ground on the two flat maps with a large river 0.92 m (nt07) and 1.36 m (nt11), run ci1. 6.2e-6 was
+    /// tried: 0.94 and 1.48 m, since the room under the flood level limits the thickness there, not this number. What follows is the history of the
     /// value 1.377e-4 used with the stream-power capacity before it.
     ///
     /// Calibration constant (the one tuning value of the real units). Plainly: an empirical scale factor for the model budget, not a
@@ -259,7 +261,7 @@ public class GrainClass
 
 /// <summary>
 /// The sediment budget of the channel network (Docs/SEDIMENT-PLAN.md, issues #16 and #36). Every channel cell carries a load
-/// downstream and has a capacity, its stream power (discharge x slope); where the load exceeds the capacity the excess
+/// downstream and has a capacity, the sand its water can carry at its own depth and speed (Engelund and Hansen, issue 458); where the load exceeds the capacity the excess
 /// settles, coarsest first. Capacity is zero at base level (sea, lakes), so a river drops everything there (a delta); it falls
 /// where the slope eases (fans, bars) and rises on steep reaches (erosion, coarse supply). Each deposit spreads over the ground
 /// near its water (floodplain), coarse by the channel, fine farther out. The result is two fields: alluvium thickness and its
@@ -288,8 +290,8 @@ public static partial class Sediment
     /// width (<see cref="ChannelGeometry.RealWater"/>, issue 388): capacity, supply and the load a river brings in are worked out
     /// from that, so a river drawn narrower than it is carries a real river's sediment through each cell of its width. Without
     /// one every channel is taken at its real size. <paramref name="gradedSlope"/> gives the slope the river of a relative discharge
-    /// runs at in balance (<see cref="ChannelGeometry.GradedSlope"/>): the load water enters the map with is worked out on it, so it is
-    /// required where <paramref name="inflow"/> brings any in over land.
+    /// runs at in balance (<see cref="ChannelGeometry.GradedSlope"/>): the load water enters the map with is worked out on it where the
+    /// upstream tile gives no fall (<see cref="GrainLoads.EntrySlope"/>), so it is required where <paramref name="inflow"/> brings any in over land.
     /// </summary>
     public static void Deposits(List<int> cells, int[] receiver, float[] discharge, float dischargeScale, float[] filled,
         float[] inflow, float[] rockStrength, bool[] baseLevel, int sizeX, SedimentSettings p,

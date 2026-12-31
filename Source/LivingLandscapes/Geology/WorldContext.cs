@@ -268,11 +268,12 @@ public class WorldContext
         foreach (int i in catchment)
         {
             var land = new PlanetTile(i, from.Layer);
-            highest = Mathf.Max(highest, WorldAltitude.At(land));
+            // A tile's height is its mean: its hills stand half their relief above that and its valleys as far below.
+            highest = Mathf.Max(highest, WorldAltitude.At(land) + 0.5f * p.ReliefFor(HillinessFor(Find.WorldGrid[land])));
             warmth += WorldAltitude.TemperatureAt(land, Find.WorldGrid[land]);
         }
         supply.Area = catchment.Count * tileArea;
-        supply.Relief = Mathf.Max(0f, highest - Mathf.Max(WorldAltitude.At(from), 0f)) / 1000f;
+        supply.Relief = Mathf.Max(0f, highest - Mathf.Max(WorldAltitude.At(from), 0f) + 0.5f * p.ReliefFor(hills)) / 1000f;
         supply.Temperature = warmth / catchment.Count;
         supply.Water = WorldFlow.At(from) * flowUnit * 1e-6f; // millimetres a year over square kilometres
         supply.SetMud(p.terrainChannels.supply);

@@ -25,7 +25,7 @@ public sealed class GrainLoads
 
     /// <summary>
     /// Measurement only (L14 review): the supply split by where it came from, in the budget's units, after the threshold of motion:
-    /// the bed and banks (stream-power erosion), loose sand taken up, ground the impact gouged, and rivers entering the map loaded.
+    /// the bed and banks (erosion), loose sand taken up, ground the impact gouged, and rivers entering the map loaded.
     /// </summary>
     public float SuppliedByBed, SuppliedByLooseSand, SuppliedByGouging, SuppliedByEntry;
 
@@ -163,6 +163,19 @@ public sealed class GrainLoads
         if (p.grains == null || p.grains.Count == 0)
             throw new System.ArgumentException("the grain table needs at least one class", nameof(p));
         float[] speed = Hydraulics.Speeds(cells, receiver, secondary, secondaryShare, discharge, filled, depth, sizeX, manningN, flow);
+        if (flow != null)
+        {
+            // Sand is carried by the water as it runs, not as it is drawn: a trickle is thinner and quicker than the least depth of the map.
+            depth = (float[])depth.Clone();
+            foreach (int c in cells)
+            {
+                float own = flow.CarryingDepth(c, depth[c]);
+                if (own >= depth[c])
+                    continue;
+                depth[c] = own;
+                speed[c] = flow.SpeedAt(c, own);
+            }
+        }
         var grains = new GrainLoads(p, speed, depth) { ManningN = manningN, flow = flow };
         return grains;
     }
@@ -330,10 +343,11 @@ public sealed class GrainLoads
     }
 
     /// <summary>
-    /// The depth (m) the water entering at cell <paramref name="c"/> has on the slope it comes from; 0 without a slope. It is not held to the
-    /// depth of its bed on this map: on a gentle slope a river runs deep and slow, and that is why it brings little sand.
+    /// The depth (m) the water entering at cell <paramref name="c"/> has on the slope it comes from; 0 without a slope. By the rule every river of
+    /// the map runs by (<see cref="RiverFlow.OwnDepthOn"/>): the tile upstream passes on what the same river would carry there.
     /// </summary>
-    internal float DepthUpstream(int c, float slope) => slope <= 0f ? 0f : Principles.FlowResistance.DepthForFlowFloat(PerWidth(c), slope, ManningN);
+    internal float DepthUpstream(int c, float slope) => slope <= 0f ? 0f
+        : flow != null && flow.PerWidth[c] > 0f ? flow.OwnDepthOn(c, slope) : Principles.FlowResistance.DepthForFlowFloat(PerWidth(c), slope, ManningN);
 
     private float PerWidth(int c) => flow != null && flow.PerWidth[c] > 0f ? flow.PerWidth[c] : Speed[c] * Depth[c];
 
@@ -418,15 +432,13 @@ public sealed class GrainLoads
         float u = Speed[c], d = Depth[c];
         if (a > 0f)
         {
-            // Below a junction the flow splits across the channel: the slow side (share a) gets (u_slow / u)^2 of the
-            // capacity and the fast side gets the capacity times 1 / (1 - a); each side is shared among the classes it can
-            // move, at its own speed. The fast side's capacity factor matched the old square-root speed; it was left as it
-            // is (and without a floor) when the speed below became the full 1 / (1 - a) - an open question for the owner.
-            // The fast side's speed follows conservation of water (owner, 2026-12-04): the same discharge through the
-            // narrowed width (1 - a) runs 1 / (1 - a) faster in full (shared law, channel width 1, the fast side kept at
-            // least 5% of it; a is at most 1 - 1/w3 here, so the floor is a safety guard only).
-            float uSlow = u * Mathf.Sqrt(Mathf.Max(slowCap, 0f));
-            float uFast = u * (float)Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05);
+            // Below a junction the flow splits across the channel: a slow side (share a of the width) and a fast one, which by conservation of
+            // water runs 1 / (1 - a) faster (owner, 2026-12-04; shared law, channel width 1, the fast side kept at least 5% of it; a is at most
+            // 1 - 1/w3 here, so the floor is a safety guard only). What each side carries per metre of its width follows its own speed by the
+            // one sand formula (issue 458: the fifth power; before, the slow side's square and the fast side's first power of the old law), and
+            // is shared among the classes that side can move.
+            float slower = Mathf.Sqrt(Mathf.Max(slowCap, 0f)), faster = (float)Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05);
+            float uSlow = u * slower, uFast = u * faster;
             for (int i = 0; i < k; i++)
             {
                 dropSlow[i] = a * avail[i] * (1f - Washed(i, uSlow, d));
@@ -441,8 +453,8 @@ public sealed class GrainLoads
                 MotionFactors((float)Principles.SedimentTransport.StressAtSpeedRatio(tau,
                     Principles.ConfluenceHydraulics.SpeedUp(1.0, a, 0.05)), dropMotionFast);
             }
-            Excess(dropSlow, a * capacity * slowCap, uSlow, threshold ? dropMotionSlow : null, dropExcessSlow);
-            Excess(dropFast, capacity / (1f - a), uFast, threshold ? dropMotionFast : null, dropExcess);
+            Excess(dropSlow, a * capacity * Principles.MovingBed.SandAtSpeedRatio(slower), uSlow, threshold ? dropMotionSlow : null, dropExcessSlow);
+            Excess(dropFast, (1f - a) * capacity * Principles.MovingBed.SandAtSpeedRatio(faster), uFast, threshold ? dropMotionFast : null, dropExcess);
             for (int i = 0; i < k; i++)
                 drop[i] = dropExcessSlow[i] * Settled(i, uSlow, d, dx) + dropExcess[i] * Settled(i, uFast, d, dx);
         }
@@ -794,7 +806,7 @@ public static partial class Sediment
         {
             walked[c] = true;
             float q = discharge[c] * dischargeScale;
-            // The water the real river carries through the channel's drawn width (issue 388): the stream power that carries and
+            // The water the real river carries through the channel's drawn width (issue 388): the flow that carries and
             // supplies sediment is the real river's, per cell of width, at every landscape scale.
             float water = realWater != null ? realWater(q) : q;
             float slope = Hydraulics.ReachSlope(c, receiver, filled, sizeX);

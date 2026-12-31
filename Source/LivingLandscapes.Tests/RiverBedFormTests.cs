@@ -97,6 +97,23 @@ public class RiverBedFormTests
         Assert.Equal(new[] { 5, 5 }, river.Skip(5));
     }
 
+    [Theory]
+    [InlineData(0.9f, true)]
+    [InlineData(0.2f, false)]
+    public void WhereARiverDivides_ItIsFollowedByItsWater(float share, bool armIsTheRiver)
+    {
+        // 0 -> 1 -> 2 -> 5 is the old line; an arm leaves at 1 by way of 3 -> 4 and comes back at 5.
+        var cells = new List<int> { 0, 1, 2, 3, 4, 5 };
+        int[] receiver = { 1, 2, 5, 4, 5, -1 }, main = { -1, 0, 1, -1, 3, armIsTheRiver ? 4 : 2 }, branchFrom = { -1, -1, -1, 1, -1, -1 };
+        float[] shares = { 0f, share, 0f, 0f, 0f, 0f }, flow = { 10f, 10f, 10f * (1f - share), 10f * share, 10f * share, 10f };
+        RiverBedForm.FollowTheWater(cells, main, receiver, branchFrom, shares, flow, out int[] stem, out int[] on);
+        int[] river = RiverBedForm.RiverOf(cells, stem, 6);
+        Assert.Equal(armIsTheRiver ? 3 : 2, on[1]);
+        Assert.Equal(armIsTheRiver ? 0 : 3, river[4]);
+        Assert.Equal(armIsTheRiver ? 2 : 0, river[2]);
+        Assert.Equal(0, river[5]);
+    }
+
     [Fact]
     public void AWideStraightRiver_HasNoDrawnPattern()
     {

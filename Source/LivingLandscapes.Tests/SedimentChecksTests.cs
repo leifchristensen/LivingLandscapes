@@ -487,6 +487,17 @@ public class SedimentChecksTests
         Assert.Equal(1f, settled.Worst, 3);
     }
 
+    [Fact]
+    public void ALoadThatIsNoNumberNeverPassesAsBalanced()
+    {
+        var river = new River(false, true);
+        int c = river.CarryingCell();
+        river.Grains.Deposit[0][c] = float.NaN;
+        SedimentCheck settled = SedimentChecks.ConservationSettled(river.Grains);
+        Assert.True(settled.Breaks > 0);
+        Assert.Equal(c, settled.WorstCell);
+    }
+
     /// <summary>
     /// The one-way ladder: a coarser class may lose mass to a finer one in a cell (grains wear down), a finer class never turns into
     /// a coarser one. Half the gravel a cell hands on is booked as fines (passes), then half the fines as gravel (fails).
