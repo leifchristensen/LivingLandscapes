@@ -37,14 +37,11 @@ public class GeologyGenerationExtension : DefModExtension
 
     /// <summary>
     /// Binds the channel geometry to this map (<see cref="TerrainChannelSettings.Geometry"/>): its landscape scale, which the
-    /// player can change from one map to the next, and the width its largest world river is drawn. Called when a map's
-    /// generation starts.
+    /// player can change from one map to the next. Called when a map's generation starts.
     /// </summary>
-    /// <param name="largestRiverVanillaWidth">Vanilla's width of the tile's largest world river; 0 without one.</param>
-    public void BindChannelGeometry(float largestRiverVanillaWidth)
+    public void BindChannelGeometry()
     {
         terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
-            largestRiverVanillaWidth > 0f ? WorldRiverWidth().Evaluate(largestRiverVanillaWidth) : 0f,
             terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent);
         // Lengths that follow river width stop at the scale's ceiling (issue 391): bend spacing reads it here.
         terrainChannels.meander.growth.LongestFollowingLength = FollowingLengthCeilingCells();
@@ -260,7 +257,7 @@ public static class LandscapeGenerator
         float metresPerModelCell = Mathf.Max(p.erosionCellSize, p.cellSize);
         float mapCellsPerModelCell = metresPerModelCell / p.cellSize;
         // The landscape scale the player chose and this tile's largest world river apply to this map's channels from here on.
-        p.BindChannelGeometry(world.RiverExitWidth);
+        p.BindChannelGeometry();
         float regionScale = Mathf.Max(1f, p.regionScale);
         int gx = Mathf.Max(8, Mathf.CeilToInt(sizeX * regionScale / mapCellsPerModelCell) + 1);
         int gz = Mathf.Max(8, Mathf.CeilToInt(sizeZ * regionScale / mapCellsPerModelCell) + 1);

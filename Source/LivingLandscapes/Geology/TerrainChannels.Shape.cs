@@ -48,9 +48,8 @@ public static partial class TerrainChannels
             seepCapacity[c] = seep;
             // P3 width. The seep is taken off and the coefficient applied here in float, as before: the double law with them
             // inside rounds differently in the last digit (#262) and would move cells.
-            float baseWidth = Mathf.Max(p.minWidth,
-                p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(0f, q - seep), seepLoss: 0.0, widthPerSqrtDischarge: 1.0));
-            fields["Discharge"] = Mathf.Log10(q);
+            float baseWidth = Mathf.Max(p.minWidth, p.Geometry.MapWidth(q - seep));
+            fields["Discharge"] = Mathf.Log10(p.Geometry.DrawnSizeWater(q));
             fields["Slope"] = slope[k];
             fields["BankStrength"] = rockStrength != null ? rockStrength[c] : 0.5f;
             float floor = ValleyFloor(natural, filled[c], c, direction[c], baseWidth, sizeX, sizeZ, p);
@@ -81,7 +80,7 @@ public static partial class TerrainChannels
             bankAmplitude[c] = Mathf.Clamp(p.bankNoise * nudge.bankNoise, 0f, 0.8f);
             spread[c] = nudge.spread;
             // Stream power per unit width: the flow's capacity to carry sediment.
-            power[c] = q * Mathf.Max(slope[k], 0f) / Mathf.Max(width[c], 1f);
+            power[c] = p.Geometry.DrawnSizeWater(q) * Mathf.Max(slope[k], 0f) / Mathf.Max(width[c], 1f);
         }
         return bankAmplitude;
     }

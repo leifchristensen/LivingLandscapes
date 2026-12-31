@@ -266,7 +266,7 @@ public static partial class TerrainChannels
             var wet = Environment.EnvironmentLayerDefOf.LL_Wetness.GetModExtension<Layers.WetnessExtension>() ?? new Layers.WetnessExtension();
             var scale = new float[n];
             foreach (int c in cells)
-                scale[c] = Principles.TerrainWetness.FloodScaleFloat(wet.heightAboveDrainageScale, wet.floodGrowthPerDecade, discharge[c] / runoff, Mathf.Pow(10f, wet.channelArea))
+                scale[c] = Principles.TerrainWetness.FloodScaleFloat(wet.heightAboveDrainageScale, wet.floodGrowthPerDecade, p.Geometry.DrawnSizeWater(discharge[c]) / runoff, Mathf.Pow(10f, wet.channelArea))
                            * (water?.floodplainScale ?? 1f);
             return new BankWater(scale, climate, wet.aridSharpening, p.slump.soilUnitWeight);
         }
@@ -380,7 +380,7 @@ public static partial class TerrainChannels
                     system.Aggradation.Snapshot(height, filled);
                 }
                 // The channels as they stand now, so the record knows what each river laid on its own bed (invariant 9; measurement only).
-                Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] channelNow,
+                Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, p.Geometry, out int[] channelNow,
                     worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
                 // Ground the water's impact cut away in the passes before joins this pass's load: a volume in metres, in the budget's
                 // units at this pass's kappa, so it is laid once, as that volume.
@@ -508,7 +508,7 @@ public static partial class TerrainChannels
             Log.Message($"[LivingLandscapes] Junctions at the bank (report, issue 403): {BankJunctionReport(cells, receiver, main, width, moving, filled, direction, sizeX, bodies, height, depthBeforeScour)}.");
             Log.Message($"[LivingLandscapes] Divisions at the bank (report, issue 403): {DivisionReport(cells, secondary, secondaryShare, filled, depthBeforeScour, sizeX, bodies, leavesBy, height)}.");
         }
-        List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, out int[] planOf,
+        List<RiverPlan> plans = Trace(cells, receiver, main, branchFrom, discharge, inflow, world, width, sizeX, runoff, vanillaWidth, p.Geometry, out int[] planOf,
             worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
         var natural = (float[])height.Clone();
         int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, bankAmplitude, BankNoiseAt, direction, planOf, sizeX, sizeZ, p, system,

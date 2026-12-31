@@ -346,9 +346,9 @@ public static partial class TerrainChannels
         return new Vector2(Mathf.Clamp(x, 0.5f, sizeX - 0.5f), Mathf.Clamp(z, 0.5f, sizeZ - 0.5f));
     }
 
-    /// <summary>The discharge that gives a world river of this vanilla width its width on the map.</summary>
+    /// <summary>The real flow (model units) of a world river of this vanilla width: that of the real river its class stands for.</summary>
     internal static float DischargeFor(float vanillaWidth, SimpleCurve worldRiverWidth, TerrainChannelSettings p) =>
-        Principles.HydraulicGeometry.DischargeForWidthFloat(worldRiverWidth.Evaluate(vanillaWidth), p.widthPerSqrtDischarge);
+        p.Geometry.DischargeOfMapWidth(worldRiverWidth.Evaluate(vanillaWidth));
 
     /// <summary>
     /// Scale for the map's own discharge on a tile without a world river: its largest channel (routed without losses)

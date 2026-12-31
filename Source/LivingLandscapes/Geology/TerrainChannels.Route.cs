@@ -179,7 +179,7 @@ public static partial class TerrainChannels
         if (aboveBase > p.backwaterDepths * depth)
             return -1;
         // P3 width; coefficient applied in float as before (#262 rounding).
-        float width = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(q, 0f), seepLoss: 0.0, widthPerSqrtDischarge: 1.0));
+        float width = Mathf.Max(p.minWidth, p.Geometry.MapWidth(q));
         float tolerance = p.depthTolerance * depth;
         Vector2 heading = momentum == Vector2.zero ? Hydraulics.Step(c, primary, sizeX) : momentum.normalized;
         // Momentum cone; the float twin keeps the old float sum (#262 rounding).
