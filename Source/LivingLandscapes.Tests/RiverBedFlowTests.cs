@@ -14,7 +14,7 @@ public class RiverBedFlowTests
 
     /// <summary>A straight river along x, <paramref name="across"/> cells wide; the bed's roughness as the settings say.</summary>
     private static RiverBedFlow Straight(int across, int along, float width, float depth, float discharge, RiverBedFlowSettings settings, out int columns, out bool[] river,
-        float slope = Slope)
+        float slope = Slope, Func<int, int, bool> island = null)
     {
         columns = along + 2 * RiverBedFlow.Margin;
         int rows = across + 2 * RiverBedFlow.Margin;
@@ -26,7 +26,7 @@ public class RiverBedFlowTests
             for (int x = 0; x < along; x++)
             {
                 int k = (y + RiverBedFlow.Margin) * columns + x + RiverBedFlow.Margin;
-                river[k] = true;
+                river[k] = island == null || !island(x, y);
                 grade[k] = -slope * x * cell;
             }
         }
@@ -183,13 +183,17 @@ public class RiverBedFlowTests
         Assert.Equal(Once(), Once());
     }
 
-    [Fact]
-    public void Any_number_of_threads_gives_the_same_bed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Any_number_of_threads_gives_the_same_bed(bool withIsland)
     {
+        // Round an island one grid line holds two runs of cells: a block of cells at the end of the first reaches into the second.
+        Func<int, int, bool> island = withIsland ? (x, y) => x >= 50 && x < 61 && y >= 4 && y < 7 : null;
         float[] Bed(int threads)
         {
             var settings = new RiverBedFlowSettings { settledChange = 0f, longestTime = 2, threads = threads, cellsPerThread = 1 };
-            RiverBedFlow flow = Straight(12, 120, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _);
+            RiverBedFlow flow = Straight(12, 120, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _, island: island);
             flow.Roughen(3);
             flow.Run();
             return flow.Cells.Select(k => flow.RiseAt(k)).ToArray();

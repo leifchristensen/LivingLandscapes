@@ -6,8 +6,9 @@ namespace LivingLandscapes.Geology;
 /// <summary>
 /// A few threads that work through the rows of a grid together, for a calculation that does so many thousands of times in a row
 /// (<see cref="RiverBedFlow"/>). Each thread always gets the same rows. The threads wait awake between the rounds, because a round lasts well under a
-/// millisecond; so the team lives only while the calculation runs and must be disposed of. Every piece of work must write only its own rows and read
-/// nothing another row writes in the same round: then the result does not depend on the number of threads.
+/// millisecond; so the team lives only while the calculation runs and must be disposed of. No piece of work may read
+/// what another row writes in the same round, and where it writes past its own rows it must write the same value as they do (<see cref="RiverBedFlow"/>
+/// works in blocks that can reach into the next run of cells): then the result does not depend on the number of threads.
 /// </summary>
 internal sealed class RowTeam : IDisposable
 {
