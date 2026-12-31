@@ -959,7 +959,7 @@ public class GrainLoadsTests
     }
 
 
-    /// <summary>A tenth of the time lays a bed below its fill limit, so the way the load spreads along and across the river shows.</summary>
+    /// <summary>Three times the shipped share of time still lays a bed below its fill limit, so the way the load spreads along and across the river shows.</summary>
     [Fact]
     public void Spread_WithLittleLoad_ThinsDownstream_AndClosesItsLedger()
     {

@@ -634,8 +634,6 @@
         <!-- The one lake rule (#180): a hollow holds a lake where its water stands at least this deep (m) above its
              floor, whatever its size; shallower water is damp ground. -->
         <minLakeDepth>0.25</minLakeDepth>
-        <!-- The least depth (m) of water the map draws: the same as in the ground rule "shallow water" (GroundRules.xml). -->
-        <drawnFrom>0.01</drawnFrom>
       </li>
     </modExtensions>
   </LivingLandscapes.Environment.EnvironmentLayerDef>

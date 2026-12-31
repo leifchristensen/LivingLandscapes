@@ -34,9 +34,6 @@ public class SurfaceWaterExtension : DefModExtension
     /// <summary>Depth (metres) the water must stand above a hollow's floor for the hollow to hold a lake (<see cref="HoldsLake"/>).</summary>
     public float minLakeDepth = 0.25f;
 
-    /// <summary>The least depth (metres) of water the map draws: the least LL_SurfaceWater of the ground rule "shallow water" (GroundRules.xml), kept the same.</summary>
-    public float drawnFrom = 0.01f;
-
     /// <summary>
     /// The one lake rule (#180): a hollow holds a lake where its water stands at least <see cref="minLakeDepth"/> above its
     /// floor; shallower water is damp ground. Its size does not matter. With the balance level it decides the lake layer
@@ -145,9 +142,9 @@ public static class SurfaceWaterModel
             if (!p.HoldsLake(landform[hollow[0]], level))
                 continue;
             lakes++;
-            // The lake rule again for each body a flowing river leaves of the hollow's water.
+            // The lake rule again for each body a flowing river leaves of the hollow's water; bodies join through water the map draws (a stand-in, issue 366).
             foreach (int c in WaterBalanceMath.StillWaterBodies(hollow, landform, level, i => inRiver(i) && result.Flow[i] > 0f,
-                         floor => p.HoldsLake(floor, level), sizeX, p.drawnFrom))
+                         floor => p.HoldsLake(floor, level), sizeX, Geology.WaterDefinition.MinDepth))
             {
                 // Pools in a river's bed are part of the river.
                 if (inRiver(c))

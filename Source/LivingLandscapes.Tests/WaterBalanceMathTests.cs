@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using LivingLandscapes.Geology;
 using Xunit;
 
@@ -261,25 +260,6 @@ public class WaterBalanceMathTests
     public void FilmJoinedByWaterTooThinToDrawIsNotALake(float between, int cells)
     {
         float[] ground = { 0.5f, between, 0.96f, 0.96f, 0.96f };
-        Assert.Equal(cells, WaterBalanceMath.StillWaterBodies(new[] { 0, 1, 2, 3, 4 }, ground, 1f, _ => false, floor => 1f - floor >= 0.25f, 5, 0.01f).Count);
-    }
-
-    /// <summary>The lake layer joins water from the same depth on as the ground rules draw it.</summary>
-    [Fact]
-    public void LakesJoinFromTheDepthTheGroundRulesDraw()
-    {
-        string defs = System.IO.Path.Combine(Repository(), "1.7", "Defs");
-        var rule = System.Xml.Linq.XDocument.Load(System.IO.Path.Combine(defs, "GroundRules", "GroundRules.xml")).Descendants("li")
-            .Single(li => (string)li.Element("label") == "shallow water").Descendants("min").Single();
-        var lake = System.Xml.Linq.XDocument.Load(System.IO.Path.Combine(defs, "EnvironmentLayerDefs", "EnvironmentLayers.xml")).Descendants("drawnFrom").Single();
-        Assert.Equal((string)rule, (string)lake);
-    }
-
-    private static string Repository()
-    {
-        string at = System.AppContext.BaseDirectory;
-        while (!System.IO.Directory.Exists(System.IO.Path.Combine(at, "1.7", "Defs")))
-            at = System.IO.Path.GetDirectoryName(at);
-        return at;
+        Assert.Equal(cells, WaterBalanceMath.StillWaterBodies(new[] { 0, 1, 2, 3, 4 }, ground, 1f, _ => false, floor => 1f - floor >= 0.25f, 5, WaterDefinition.MinDepth).Count);
     }
 }
