@@ -128,7 +128,7 @@ public class TerrainChannelSettings
     /// <summary>
     /// How much a river's width varies along its course (standard deviation over mean), and over what length (cells). A rule, sized by
     /// one measured river (owner 2026-12-30, issue 447): the Lochsa in Idaho, 61.4 m wide, varies by 9.6 m over 230 places (Dunne and
-    /// Jerolmack 2020). The water stays the same, so narrow places run deeper.
+    /// Jerolmack 2020). The water stays the same, so narrow places run deeper. It is the real river that varies, not its shortened drawing.
     /// </summary>
     public float widthVariation = 0.16f;
     public float widthNoiseWavelength = 40f;

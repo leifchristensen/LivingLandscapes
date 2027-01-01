@@ -70,15 +70,20 @@ public static partial class TerrainChannels
             float carried = Mathf.Max(0f, q - taken);
             float rockBanks = p.banks.RockShare(natural, filled[c], p.Geometry.Depth(carried), c, direction[c], baseWidth, hardRock, looseGround, laid, laidGrain,
                 p.sediment.grains, p.Geometry.GravelStress, sizeX, sizeZ, out float strength);
+            float fullDepth = p.Geometry.Depth(carried), realWidth = p.Geometry.RealWidthOfMapWidth(baseWidth);
+            // Roots hold as much of the bank as they reach down, and rock counts over bed and banks together (owner 2027-01-01).
+            float underTrees = (float)Principles.HydraulicGeometry.WidthWithinRoots(widthUnderTrees, fullDepth, p.banks.rootDepth);
+            float rock = (float)Principles.HydraulicGeometry.RockExposure(realWidth, fullDepth, BankStrengthSettings.BareBed(natural, filled[c], fullDepth, c, direction[c],
+                baseWidth, hardRock, looseGround, laid, p.Geometry.BedGrain, sizeX, sizeZ), rockBanks);
             // Banks of loose ground hold the river by what they are made of (issue 390); the width so far is the planned one, between banks of soil or on its own gravel.
-            float loose = p.Geometry.ByBanks ? widthUnderTrees * (float)Principles.BankLimitedRiver.WidthRatio(
-                Mathf.Max(strength, p.Geometry.BedStress(carried)), p.Geometry.PlannedStress(carried)) : widthUnderTrees;
-            float held = rockBanks <= 0f ? loose : (float)Principles.HydraulicGeometry.WidthBetweenBanks(loose,
-                Principles.HydraulicGeometry.WidthInHardRock(p.Geometry.RealWidthOfMapWidth(baseWidth)), rockBanks);
+            float loose = p.Geometry.ByBanks ? underTrees * (float)Principles.BankLimitedRiver.WidthRatio(
+                Mathf.Max(strength, p.Geometry.BedStress(carried)), p.Geometry.PlannedStress(carried)) : underTrees;
+            float held = rock <= 0f ? loose : (float)Principles.HydraulicGeometry.WidthBetweenBanks(loose,
+                Principles.HydraulicGeometry.WidthInHardRock(realWidth), rock);
             // The hold of roots and rock was measured on real rivers' widths, and the map draws a wide river shortened: it narrows the real river, which is
-            // then drawn. Taken from the drawn width it counted several times over, and rivers under trees ran far too deep.
-            width[c] = Mathf.Max(floorWidth, p.Geometry.MapWidthOfRealWidth(p.Geometry.RealWidthOfMapWidth(baseWidth) * held)
-                                             * Mathf.Max(0f, 1f + p.widthVariation / WidthNoiseDeviation * (float)widthNoise.GetValue(x, 0.0, z)));
+            // then drawn. Taken from the drawn width it counted several times over, and rivers under trees ran far too deep. So was the variation along it.
+            float varied = Mathf.Max(0f, 1f + p.widthVariation / WidthNoiseDeviation * (float)widthNoise.GetValue(x, 0.0, z));
+            width[c] = Mathf.Max(floorWidth, p.Geometry.MapWidthOfRealWidth(realWidth * held * varied));
             // P3 depth: the real mean depth of the real river this channel is drawn from (issue #388, owner 2026-12-24), from the water
             // the channel carries (a seep's runs through the ground), spread over the width drawn above: narrower than that
             // water asks for is deeper, wider is shallower, in the real river's widths (issue #447, owner 2026-12-29).

@@ -26,6 +26,37 @@ public class BankStrengthSettings
     /// </summary>
     public float sandAndMud = 8f;
 
+    /// <summary>How deep tree roots hold a bank (m): <see cref="Principles.HydraulicGeometry.TreeRootDepth"/>.</summary>
+    public float rootDepth = (float)Principles.HydraulicGeometry.TreeRootDepth;
+
+    /// <summary>
+    /// Share of a river's bed that is bare hard rock, along its middle for as long as it is wide: where the bed lies in the rock and the river has laid
+    /// less on it than one layer of its gravel. Before anything is laid (<paramref name="laid"/> null) the bed is the gravel one the river is planned on.
+    /// </summary>
+    /// <param name="grain">The gravel of this map's rivers (m).</param>
+    public static float BareBed(float[] ground, float level, float depth, int c, Vector2 direction, float width, bool[] hardRock, float[] looseGround,
+        float[] laid, float grain, int sizeX, int sizeZ)
+    {
+        if (hardRock == null || looseGround == null || laid == null || depth <= 0f || grain <= 0f)
+            return 0f;
+        var middle = new Vector2(c % sizeX + 0.5f, c / sizeX + 0.5f);
+        int along = direction == Vector2.zero ? 0 : Mathf.FloorToInt(width * 0.5f), counted = 0;
+        float bare = 0f;
+        for (int t = -along; t <= along; t++)
+        {
+            Vector2 v = middle + direction * t;
+            int x = Mathf.FloorToInt(v.x), z = Mathf.FloorToInt(v.y);
+            if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ)
+                continue;
+            int i = z * sizeX + x;
+            counted++;
+            // The bed stands this far below the ground; loose ground thicker than that leaves no rock in it.
+            if (hardRock[i] && looseGround[i] - laid[i] < ground[i] - level + depth)
+                bare += 1f - Mathf.Clamp01(laid[i] / grain);
+        }
+        return counted == 0 ? 0f : bare / counted;
+    }
+
     /// <summary>
     /// Critical stress (Pa) of a river's own deposits by their mean grain index, from sand and mud (<paramref name="sandIndex"/> and below) to gravel,
     /// which withstands <paramref name="gravel"/> (Pa).

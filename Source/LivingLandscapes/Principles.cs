@@ -134,6 +134,32 @@ internal static class HydraulicGeometry
         return 5.19 * Math.Pow(3.31 / 5.19, t) / 4.24;
     }
 
+    /// <summary>How deep tree roots reach (m): the average Torok and Parker (2022, Scientific Reports 12, 18141) give for trees.</summary>
+    public const double TreeRootDepth = 3.34;
+
+    /// <summary>
+    /// The hold of trees (<see cref="WidthUnderTrees"/>) on a river whose bed lies deeper than their roots: it counts for the share of the
+    /// bank the roots reach, as ratios multiply (owner 2027-01-01). Roots do not grow with the river (Eaton 2006), and the effect of trees
+    /// fades once the river is deeper than about the median root depth (Torok and Parker 2022). The even fading by share is this mod's own step.
+    /// </summary>
+    /// <param name="widthUnderTrees">Width ratio where the roots reach down the whole bank.</param>
+    /// <param name="bankDepth">Height of the bank from the river's bed to its full level (m).</param>
+    /// <param name="rootDepth">How deep the roots reach (m).</param>
+    public static double WidthWithinRoots(double widthUnderTrees, double bankDepth, double rootDepth = TreeRootDepth) =>
+        bankDepth <= rootDepth ? widthUnderTrees : Math.Pow(widthUnderTrees, Math.Max(0, rootDepth) / bankDepth);
+
+    /// <summary>
+    /// Share of a river's bed and banks together that is bare rock, by the length of each across the river: the measure the rock reaches of
+    /// <see cref="WidthInHardRock"/> were sorted by (Whitbread and others 2015, section 3: rock banks and less than 30% of bed and banks
+    /// under sediment). A river on its own gravel between rock banks is therefore nearly a loose one: its banks are a small part of it.
+    /// </summary>
+    /// <param name="width">Width of the river (m).</param>
+    /// <param name="depth">Its depth (m).</param>
+    /// <param name="bedRock">Share of the bed that is bare rock, 0..1.</param>
+    /// <param name="bankRock">Share of the two banks that is rock, 0..1.</param>
+    public static double RockExposure(double width, double depth, double bedRock, double bankRock) =>
+        width <= 0 || depth <= 0 ? bankRock : (width * bedRock + 2 * depth * bankRock) / (width + 2 * depth);
+
     /// <summary>
     /// Width of a river between hard rock (igneous or metamorphic) against its width in loose ground, at the same water: rock gives way
     /// only to more force, so the river runs narrower and deeper (issue 447, owner 2026-12-30). Measured on 139 reaches in the Scottish
@@ -156,7 +182,7 @@ internal static class HydraulicGeometry
     /// </summary>
     /// <param name="loose">Width ratio where the bank is loose (<see cref="WidthUnderTrees"/>).</param>
     /// <param name="rock">Width ratio where it is hard rock (<see cref="WidthInHardRock"/>).</param>
-    /// <param name="rockShare">Share of both banks that is hard rock, 0..1.</param>
+    /// <param name="rockShare">Share of the bed and banks that is bare hard rock, 0..1 (<see cref="RockExposure"/>).</param>
     public static double WidthBetweenBanks(double loose, double rock, double rockShare) =>
         Math.Pow(loose, 1 - rockShare) * Math.Pow(rock, rockShare);
 

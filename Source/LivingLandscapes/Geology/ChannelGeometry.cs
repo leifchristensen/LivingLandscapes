@@ -36,6 +36,9 @@ public sealed class ChannelGeometry
     /// <summary>What the gravel of the bed withstands (Pa), as a bank of it does.</summary>
     public float GravelStress => (float)Principles.BankStress.ShieldsCriticalStress(bedGrain, Principles.BankStress.ShieldsParameter(bedGrain));
 
+    /// <summary>The median gravel of the beds (m).</summary>
+    public float BedGrain => (float)bedGrain;
+
     /// <summary>Width and depth follow from what the banks withstand (issue 390).</summary>
     public bool ByBanks => bankStress > 0;
 
