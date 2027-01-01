@@ -139,7 +139,8 @@ public sealed class ChannelGeometry
 
     /// <summary>
     /// The water (model units) of a river whose real width is the width <paramref name="discharge"/> is drawn: for relations set on the
-    /// size a river has on the map (the channel regimes, how far a river wets its banks), which are not laws of the real river's flow.
+    /// size a river has on the map (the channel regimes' discharge limits, how far a river wets its banks and the land along it). A rule,
+    /// tracked in issue 391: those limits belong on the real flow.
     /// </summary>
     public float DrawnSizeWater(float discharge)
     {
