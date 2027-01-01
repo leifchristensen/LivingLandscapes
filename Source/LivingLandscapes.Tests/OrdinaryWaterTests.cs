@@ -122,17 +122,37 @@ public class OrdinaryWaterTests
         Assert.Equal(new[] { 9.5f, 9.5f, 9f, 9f }, surface);
     }
 
-    /// <summary>Beside a fall the river's upper water (left) is nearer than its lower water (right): the stream goes down, and through no higher water.</summary>
+    /// <summary>Beside a fall the river's upper water (left) is nearer than its lower water (right): the stream goes down.</summary>
     [Fact]
-    public void AStreamBesideAFall_RunsDownToTheLowerWater_NeverUpToTheHigher()
+    public void AStreamBesideAFall_RunsDownToTheLowerWater()
     {
         float[] ground = { 9f, 6f, 5f, 4f, 1f }, water = { 10f, float.NaN, float.NaN, float.NaN, 4.5f };
         bool Runs(int i) => i == 0 || i == 4;
         Assert.Equal(new[] { 2, 3, 4 }, OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 6f));
         Assert.Equal(new[] { 0 }, OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 10f)); // the river really stands that high there
-        // Both stand above the stream: it rises the least it can. Shut in beside higher water alone, it rises to that.
+        // Both stand above the stream: it rises the least it can.
         Assert.Equal(new[] { 2, 3, 4 }, OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 4f));
-        Assert.Equal(new[] { 0 }, OrdinaryWater.WayOverBed(1, 5, ground, i => i < 3, i => i == 0, water, 4f));
+    }
+
+    /// <summary>A stream shut in on the bar beside higher water alone rises to it, and stands at that level all the way: it never dips and rises again.</summary>
+    [Fact]
+    public void AStreamShutInBesideHigherWater_RisesToItAllTheWay()
+    {
+        float[] ground = { 6f, 5f, 5.5f, 4f, 9f }, water = { 6.2f, float.NaN, float.NaN, float.NaN, 10f };
+        List<int> way = OrdinaryWater.WayOverBed(0, 5, ground, i => i < 4, i => i == 4, water, 6.2f);
+        Assert.Equal(new[] { 1, 2, 3, 4 }, way);
+        Assert.All(OrdinaryWater.OverBed(way, ground, 6.2f, 10f), level => Assert.Equal(10f, level));
+    }
+
+    /// <summary>A pool on the bar that stands higher than the stream counts by its water, not by its bottom: the stream goes round it.</summary>
+    [Fact]
+    public void AStream_GoesRoundAPoolThatStandsHigher()
+    {
+        // Two rows of four, the river at the right. The pool (1) has the lowest bottom; the way below it climbs to 6.
+        float[] ground = { 5f, 1f, 5f, 1f, 9f, 6f, 9f, 9f }, water = { float.NaN, 8f, float.NaN, 4f, float.NaN, float.NaN, float.NaN, float.NaN };
+        Assert.Equal(new[] { 5, 2, 3 }, OrdinaryWater.WayOverBed(0, 4, ground, _ => true, i => i == 3, water, 5f));
+        water[1] = 4.5f;
+        Assert.Equal(new[] { 1, 2, 3 }, OrdinaryWater.WayOverBed(0, 4, ground, _ => true, i => i == 3, water, 5f));
     }
 
     /// <summary>A river falling 10 cm a cell along the row, its dry edge 20 cm below its level: a mouth's water follows that level down and up the river.</summary>

@@ -115,10 +115,11 @@ public static class OrdinaryWater
                 int x = cell % sizeX + dx, z = cell / sizeX + dz, i = z * sizeX + x;
                 if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ || before.ContainsKey(i))
                     continue;
-                if (runs(i))
-                    open.Add((water[i] > highest ? Math.Max(high, water[i]) : high, steps + 1, ++order, i, cell));
-                else if (bed(i))
-                    open.Add((Math.Max(high, ground[i]), steps + 1, ++order, i, cell));
+                if (!runs(i) && !bed(i))
+                    continue;
+                // Water no higher than the stream: the river's own takes it in, a pool it runs through over the bottom.
+                float climb = water[i] > highest ? water[i] : runs(i) ? high : ground[i];
+                open.Add((Math.Max(high, climb), steps + 1, ++order, i, cell));
             }
         }
         return new List<int>();
@@ -164,12 +165,14 @@ public static class OrdinaryWater
 
     /// <summary>
     /// The stream's surface (m) along that way: on the ground it crosses, cutting through what stands higher farther down, never below the water it meets.
+    /// Where that stands higher than the stream comes in, the whole way stands at its level: water does not dip and rise again.
     /// </summary>
     /// <param name="start">The stream's surface where it comes onto the dry bed.</param>
     /// <param name="end">The surface of the water it meets.</param>
     public static float[] OverBed(List<int> way, float[] ground, float start, float end)
     {
         var surface = new float[way.Count];
+        start = Math.Max(start, end);
         for (int k = 0; k < way.Count; k++)
             surface[k] = k == way.Count - 1 ? end : Math.Min(k == 0 ? start : surface[k - 1], Math.Max(end, ground[way[k]]));
         return surface;
