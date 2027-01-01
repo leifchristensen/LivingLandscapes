@@ -237,7 +237,7 @@ public class TerrainChannelSettings
     /// <summary>What the land upstream of a world river is like where the world map does not say (<see cref="RiverSupply"/>).</summary>
     public RiverSupplySettings supply = new RiverSupplySettings();
 
-    /// <summary>Junctions of moving water: slow zones, bars on the tributary's side and scour holes (<see cref="Confluences"/>, #20).</summary>
+    /// <summary>Junctions of moving water: slow zones, where more of the load settles, and scour holes (<see cref="Confluences"/>, #20).</summary>
     public ConfluenceSettings confluences = new ConfluenceSettings();
 
     /// <summary>Deposits raising the ground between routing passes (P7 feedback, <see cref="FeedbackSettings"/>).</summary>

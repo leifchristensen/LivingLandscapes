@@ -356,7 +356,7 @@ public static partial class TerrainChannels
             }
             return dry;
         }
-        // The everyday level of the river whose bed a cell is, also where it stands dry; none in an arm without water.
+        // The everyday level of the river whose bed a cell is, also where that lies too low to wet it; none on a dry sandbar or in an arm without water.
         var everyday = new float[n];
         System.Array.Fill(everyday, float.NaN);
         for (int i = 0; i < n; i++)
@@ -442,6 +442,8 @@ public static partial class TerrainChannels
                 int river = to;
                 while (river >= 0 && !Wet(river) && !system.HandedToLake[river])
                     river = receiver[river];
+                if (river >= 0 && !Wet(river) && !Wet(from))
+                    without.Add(System.FormattableString.Invariant($"({from % sizeX},{from / sizeX}) at {start:F2} m, where the river runs into a lake at ({river % sizeX},{river / sizeX})"));
                 if (river < 0 || !Wet(river) || body[river] == own)
                     continue;
                 int running = body[river];
@@ -479,10 +481,12 @@ public static partial class TerrainChannels
                 {
                     (float t, int k) = cell.Value;
                     int i = cell.Key, a = k == 0 ? from : way[k - 1], b = way[k + 1];
-                    system.WaterLevel[i] = surface[k];
+                    // Water the river backs up stands no higher than the river itself does here.
+                    float here = backsUp && everyday[i] < surface[k] ? everyday[i] : surface[k];
+                    system.WaterLevel[i] = here;
                     system.Flow[i] = new Vector2(b % sizeX - a % sizeX, b / sizeX - a / sizeX).normalized;
                     system.ChannelOf[i] = planOf[c];
-                    height[i] = Mathf.Min(height[i], surface[k] - Mathf.Max(p.minDepth, RiverBedForm.StraightDepth(p.Geometry, width[c], deep, t * edge, edge)));
+                    height[i] = Mathf.Min(height[i], here - Mathf.Max(p.minDepth, RiverBedForm.StraightDepth(p.Geometry, width[c], deep, t * edge, edge)));
                 }
                 if (backsUp)
                     BackUp(own, c, end, nearest.Keys);

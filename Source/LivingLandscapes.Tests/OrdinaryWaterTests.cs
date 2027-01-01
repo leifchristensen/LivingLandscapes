@@ -130,7 +130,9 @@ public class OrdinaryWaterTests
         bool Runs(int i) => i == 0 || i == 4;
         Assert.Equal(new[] { 2, 3, 4 }, OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 6f));
         Assert.Equal(new[] { 0 }, OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 10f)); // the river really stands that high there
-        Assert.Empty(OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 4f));
+        // Both stand above the stream: it rises the least it can. Shut in beside higher water alone, it rises to that.
+        Assert.Equal(new[] { 2, 3, 4 }, OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 4f));
+        Assert.Equal(new[] { 0 }, OrdinaryWater.WayOverBed(1, 5, ground, i => i < 3, i => i == 0, water, 4f));
     }
 
     /// <summary>A river falling 10 cm a cell along the row, its dry edge 20 cm below its level: a mouth's water follows that level down and up the river.</summary>

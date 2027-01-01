@@ -89,11 +89,10 @@ public static class OrdinaryWater
     /// </summary>
     /// <param name="bed">Dry river bed the stream may cross.</param>
     /// <param name="runs">The river's running water.</param>
-    /// <param name="water">The water surface (m); <paramref name="highest"/>: how high the stream's own water can stand there. It runs into no water above that:
-    /// beside a fall the river's upper water may lie nearer than the lower.</param>
+    /// <param name="water">The water surface (m); <paramref name="highest"/>: how high the stream's own water can stand there. Water above that is a height to
+    /// climb like a crest: the stream would have to rise to it first. Beside a fall the river's upper water may lie nearer than the lower.</param>
     public static List<int> WayOverBed(int from, int sizeX, float[] ground, Func<int, bool> bed, Func<int, bool> runs, float[] water, float highest)
     {
-        bool meets(int i) => runs(i) && water[i] <= highest;
         int sizeZ = ground.Length / sizeX, order = 0;
         var before = new Dictionary<int, int>();
         var open = new SortedSet<(float high, int steps, int order, int cell, int via)> { (float.MinValue, 0, 0, from, -1) };
@@ -104,7 +103,7 @@ public static class OrdinaryWater
             if (before.ContainsKey(cell))
                 continue;
             before[cell] = via;
-            if (cell != from && meets(cell))
+            if (cell != from && runs(cell))
             {
                 var way = new List<int>();
                 for (int c = cell; c != from; c = before[c])
@@ -116,9 +115,9 @@ public static class OrdinaryWater
                 int x = cell % sizeX + dx, z = cell / sizeX + dz, i = z * sizeX + x;
                 if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ || before.ContainsKey(i))
                     continue;
-                if (meets(i))
-                    open.Add((high, steps + 1, ++order, i, cell));
-                else if (bed(i) && !runs(i))
+                if (runs(i))
+                    open.Add((water[i] > highest ? Math.Max(high, water[i]) : high, steps + 1, ++order, i, cell));
+                else if (bed(i))
                     open.Add((Math.Max(high, ground[i]), steps + 1, ++order, i, cell));
             }
         }
