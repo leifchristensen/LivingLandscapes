@@ -188,8 +188,10 @@ public class RiverBedFlowTests
     [InlineData(true)]
     public void Any_number_of_threads_gives_the_same_bed(bool withIsland)
     {
-        // Round an island one grid line holds two runs of cells: a block of cells at the end of the first reaches into the second.
-        Func<int, int, bool> island = withIsland ? (x, y) => x >= 50 && x < 61 && y >= 4 && y < 7 : null;
+        // Past an island one grid line holds two runs of cells. The island is one cell long, so the last block of the first run reaches into the second.
+        const int first = 50;
+        Assert.NotEqual(0, first % System.Numerics.Vector<float>.Count);
+        Func<int, int, bool> island = withIsland ? (x, y) => x == first && y >= 4 && y < 7 : null;
         float[] Bed(int threads)
         {
             var settings = new RiverBedFlowSettings { settledChange = 0f, longestTime = 2, threads = threads, cellsPerThread = 1 };
