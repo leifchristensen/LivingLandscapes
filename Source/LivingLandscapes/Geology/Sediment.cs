@@ -1054,9 +1054,11 @@ public static partial class Sediment
         float[][] floodStays = null, floodRefused = null;
         if (grains.Overbank != null)
         {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             float[] builds = plains.Sheet(grains.Overbank, filled, sizeX, sizeZ, (i, c) => FloodLean(i, c, plains, flow, receiver, zones, sizeX, p),
                 c => Downstream(c, flow, receiver, sizeX).normalized, out float[][] settles, out floodStays);
             floodRefused = new float[classes][];
+            plains.Solves.Milliseconds = watch.ElapsedMilliseconds;
             for (int k = 0; k < classes; k++)
             {
                 var brought = new float[n + 1];

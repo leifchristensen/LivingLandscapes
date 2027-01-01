@@ -248,6 +248,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/RegionalSlopeMath.cs` | 1-world-and-plan | `H4` | Which way the map's region slopes, from neighbouring world tiles |
 | `Source/LivingLandscapes/Geology/DivideReport.cs` | 1-world-and-plan | `H4` | Words and angles of the report on what Realistic Planets 2 says about a tile; report only |
 | `Source/LivingLandscapes/Geology/FloodPlains.cs` | 2-model-and-rivers | `S10` | The ground each river floods, and what floods lay there and how high |
+| `Source/LivingLandscapes/Geology/SheetSolver.cs` | 2-model-and-rivers | `S10` | Works the flood water and its load out over all plains until they have settled; numerical only |
 | `Source/LivingLandscapes/Geology/ReliefSource.cs` | 2-model-and-rivers | `H7` | Measures how much of the model land's height differences follow uneven uplift and how much rock was removed; report only |
 | `Source/LivingLandscapes/Geology/RichSoil.cs` | 3-layers-ground-terrain | `O14` | Decides whether soil is rich from grains, depth, groundwater and climate |
 | `Source/LivingLandscapes/Geology/RiverBed.cs` | 2-model-and-rivers | `RW7` | Forced course of a world river; which channel lies in which river's water, and the hand-over at the bank (also R10, RW10) |

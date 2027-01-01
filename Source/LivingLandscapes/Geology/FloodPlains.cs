@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace LivingLandscapes.Geology;
@@ -41,6 +42,9 @@ public sealed class FloodPlains
     private readonly SedimentSettings p;
     private readonly float[][] shares, lengths, suspended;
     private readonly Func<float, float> channelRoughness;
+
+    /// <summary>How the last <see cref="Sheet"/> was worked out, for the log.</summary>
+    public SheetSolver Solves { get; private set; }
 
     /// <summary>The sheet of flood water each cell lies under (<see cref="Sheet"/>), 0 where no flood comes.</summary>
     public int[] SheetOf { get; private set; }
@@ -229,7 +233,7 @@ public sealed class FloodPlains
     /// The floods as one sheet of water over all the plains, once every river cell's load is known (<see cref="Carries"/>): how high the
     /// ground may be built, and how much of each grain comes down on it. Between rivers the sheet's level runs evenly from one to the
     /// other, and a grain thins away from the banks as it settles (<see cref="Principles.Floods.SheetPointFloat"/>). Each cell's nearest
-    /// bank gives the first guess, which is right but for the lines where two stretches meet; the relaxation carries those out.
+    /// bank gives the first guess; the solution (<see cref="SheetSolver"/>) keeps nothing of the lines where two stretches meet.
     /// </summary>
     /// <param name="over">Per class, the units floods took over the bank at each river cell.</param>
     /// <param name="lean">How much more than its even share a cell of ground gets from its river cell (1: even, 0: none).</param>
@@ -286,38 +290,16 @@ public sealed class FloodPlains
         // A river cell whose way is not known (the last one, where the river leaves the map) has no say in it.
         float[] alongX = Field(c => current(c).x), alongZ = Field(c => current(c).y), known = Field(c => current(c) == Vector2.zero ? 0f : 1f);
         var settling = new float[k][];
-        // grain -1: a level, which nothing takes out of the sheet.
-        void Relax(float[] field, int grain)
-        {
-            for (int round = 0; round < Rounds; round++)
-            {
-                foreach (int i in plain)
-                {
-                    int x = i % sizeX, z = i / sizeX;
-                    float sum = 0f, sides = 0f;
-                    // along: how far the step from that side to here runs with the current.
-                    void Side(int j, float along)
-                    {
-                        if (owner[j] < 0)
-                            return; // ground above every flood: a wall
-                        float share = grain < 0 ? 1f : Principles.Floods.ReachesFloat(along);
-                        sum += share * field[j];
-                        sides += share;
-                    }
-                    if (x > 0) Side(i - 1, alongX[i]);
-                    if (x < sizeX - 1) Side(i + 1, -alongX[i]);
-                    if (z > 0) Side(i - sizeX, alongZ[i]);
-                    if (z < sizeZ - 1) Side(i + sizeX, -alongZ[i]);
-                    if (sides > 0f)
-                        field[i] = Principles.Floods.SheetPointFloat(sum, sides, grain < 0 ? float.PositiveInfinity : settling[grain][i]);
-                }
-            }
-        }
+        var solver = new SheetSolver(plain, i => owner[i] >= 0, sizeX, sizeZ);
+        Solves = solver;
         float[] level = Field(c => filled[c]), rise = Field(c => stageRise[c]), perFlood = new float[n];
-        Relax(level, -1);
-        Relax(rise, -1);
-        foreach (float[] field in new[] { alongX, alongZ, known })
-            Relax(field, -1);
+        for (int g = 0; g < k; g++)
+        {
+            int grain = g;
+            settling[g] = Field(c => lengths[c]?[grain] ?? 0f);
+        }
+        // Each of these lies between the rivers on its own, so they are worked out side by side.
+        System.Threading.Tasks.Parallel.ForEach(new[] { level, rise, alongX, alongZ, known }.Concat(settling), field => solver.Level(field));
         foreach (int i in plain)
         {
             if (known[i] <= 0f)
@@ -325,16 +307,14 @@ public sealed class FloodPlains
             alongX[i] /= known[i];
             alongZ[i] /= known[i];
         }
+        solver.Current(alongX, alongZ);
         settles = new float[k][];
         stays = new float[k][];
+        float[][] mixes = new float[k][], downs = new float[k][], totals = new float[k][];
         for (int g = 0; g < k; g++)
         {
             int grain = g;
-            settling[g] = Field(c => lengths[c]?[grain] ?? 0f);
-            Relax(settling[g], -1);
-            float[] mix = Field(c => shares[c]?[grain] ?? 0f), down = new float[n];
-            var total = new float[sheets];
-            var sum = new float[sheets];
+            float[] mix = mixes[g] = Field(c => shares[c]?[grain] ?? 0f), down = downs[g] = new float[n], total = totals[g] = new float[sheets];
             foreach (int i in plain)
                 mix[i] *= Thins(owner[i], g, distance[i]);
             stays[g] = new float[n];
@@ -356,10 +336,13 @@ public sealed class FloodPlains
                 foreach ((int i, float fromBank) in Beside(c))
                     down[i] = over[g][c] / weight * Thins(c, g, fromBank) * lean(i, c);
             }
-            Relax(mix, g);
+        }
+        System.Threading.Tasks.Parallel.For(0, 2 * k, j => solver.Settling(j < k ? mixes[j] : downs[j - k], settling[j % k]));
+        for (int g = 0; g < k; g++)
+        {
+            float[] mix = mixes[g], down = downs[g], total = totals[g], sum = new float[sheets];
             foreach (int i in plain)
                 perFlood[i] += mix[i];
-            Relax(down, g);
             foreach (int i in plain)
                 sum[SheetOf[i]] += down[i];
             foreach (int i in plain)
@@ -375,8 +358,6 @@ public sealed class FloodPlains
     }
 
     private bool IsBed(int i) => bedOf[i] >= 0;
-
-    private const int Rounds = 100; // numerical: sweeps of the relaxation; a seam is spread over about the square root of twice this many cells
 
     /// <summary>
     /// The load the river carries at a cell, which decides what its floods lay: only grains the flow holds up leave the channel, each

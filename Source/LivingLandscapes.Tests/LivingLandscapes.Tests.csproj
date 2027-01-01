@@ -25,6 +25,7 @@
     <Compile Include="..\LivingLandscapes\Geology\BankSlump.cs" Link="Linked\BankSlump.cs" />
     <Compile Include="..\LivingLandscapes\Geology\BankStrengthSettings.cs" Link="Linked\BankStrengthSettings.cs" />
     <Compile Include="..\LivingLandscapes\Geology\FloodPlains.cs" Link="Linked\FloodPlains.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\SheetSolver.cs" Link="Linked\SheetSolver.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RankMath.cs" Link="Linked\RankMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Throughflow.cs" Link="Linked\Throughflow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\DeltaMath.cs" Link="Linked\DeltaMath.cs" />

@@ -121,6 +121,52 @@ public class FloodPlainsTests
         }
     }
 
+    /// <summary>The settled sheet keeps nothing of its first guess, and every cell is in keeping with the four beside it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSheetForgetsItsFirstGuess(bool settles)
+    {
+        const int size = 120, n = size * size;
+        bool Bed(int i) => i / size == 20 || i % size == 90 && i / size > 20;
+        bool Wall(int i) => i % size == 50 && i / size is > 30 and < 80;
+        var plain = Enumerable.Range(0, n).Where(i => !Bed(i) && !Wall(i)).ToList();
+        float[] distance = new float[n], alongX = new float[n], alongZ = new float[n];
+        for (int i = 0; i < n; i++)
+            (distance[i], alongX[i], alongZ[i]) = (i % size < 60 ? 8f : 300f, 0.8f, -0.6f);
+        float[] Solved(Func<int, float> guess)
+        {
+            var field = new float[n];
+            for (int i = 0; i < n; i++)
+                field[i] = Bed(i) ? (i / size == 20 ? 3f : 1f) : guess(i);
+            var solver = new SheetSolver(plain, i => !Wall(i), size, size);
+            solver.Current(alongX, alongZ);
+            if (settles) solver.Settling(field, distance);
+            else solver.Level(field);
+            Assert.Equal(0, solver.Unsettled);
+            return field;
+        }
+        float[] one = Solved(i => i / size < 60 ? 3f : 1f), other = Solved(_ => 1f);
+        foreach (int i in plain)
+        {
+            Assert.True(Math.Abs(one[i] - other[i]) < 1e-4f, $"cell {i}: {one[i]} from one guess, {other[i]} from the other");
+            float sum = 0f, sides = 0f;
+            void Side(bool on, int j, float along)
+            {
+                if (!on || Wall(j)) return;
+                float share = settles ? Principles.Floods.ReachesFloat(along) : 1f;
+                sum += share * one[j];
+                sides += share;
+            }
+            Side(i % size > 0, i - 1, alongX[i]);
+            Side(i % size < size - 1, i + 1, -alongX[i]);
+            Side(i / size > 0, i - size, alongZ[i]);
+            Side(i / size < size - 1, i + size, -alongZ[i]);
+            float law = Principles.Floods.SheetPointFloat(sum, sides, settles ? distance[i] : float.PositiveInfinity);
+            Assert.True(Math.Abs(law - one[i]) < 1e-5f, $"cell {i}: {one[i]}, by the four beside it {law}");
+        }
+    }
+
     [Fact]
     public void WhatFloodsTakeComesDownOnThePlainAndNoneInTheBed()
     {

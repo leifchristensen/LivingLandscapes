@@ -81,6 +81,13 @@ public static partial class TerrainChannels
             i => depth[i] > 0f ? depth[i] : p.Geometry.Depth(discharge[i] * dischargeScale),
             // Open water is the water the world's coast makes (the sea, a large lake on a lakeshore tile), not any water at the map's edge.
             standing.IsSea, handOver);
+        SheetSolver sheet = grains?.Plains?.Solves;
+        if (sheet != null)
+        {
+            Verse.Log.Message($"[LivingLandscapes] Flood sheet: {sheet.Count} fields settled in {sheet.Milliseconds} ms, {sheet.Longest} steps at most.");
+            if (sheet.Unsettled > 0)
+                Verse.Log.Warning($"[LivingLandscapes] Flood sheet: {sheet.Unsettled} of {sheet.Count} fields did not settle, so lines may show where two rivers' plains meet.");
+        }
         ledger.LastLaid = new LaidPass { Grains = grains, Books = books }; // the last pass's replaces the one before
         // The same two laws once more over the finished laying: they should find nothing to trim, and anything they do trim is
         // booked as held back (the log shows it), never silently dropped.
