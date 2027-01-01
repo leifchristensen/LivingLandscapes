@@ -57,7 +57,7 @@ public class RiverBedFlowSettings
     public float largestBedStep = 0.03f;
     /// <summary>
     /// Processor cores that work on one river together, at most. The result is the same to the last digit with any number of them. Chosen by timing (2026-12-31):
-    /// the largest rivers were done 2.6 to 4.4 times sooner with six.
+    /// three large rivers were done 1.9 to 3.1 times sooner in the game with six.
     /// </summary>
     public int threads = 6;
     /// <summary>A core is added for every so many grid cells: a small river is done sooner by fewer. It changes the time only, never the bed.</summary>
