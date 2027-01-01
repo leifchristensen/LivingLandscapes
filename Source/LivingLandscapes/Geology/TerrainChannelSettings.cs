@@ -90,9 +90,10 @@ public class TerrainChannelSettings
     public float maxWidthWithoutWorldRiver = 2.5f;
 
     /// <summary>
-    /// Transmission loss: a channel loses water into its bed, this much discharge per cell of length and cell of width,
-    /// times the biome's absorption. Small streams shrink and sink into seeps; rivers lose a negligible share. World
-    /// rivers keep the width the world gives them.
+    /// Transmission loss: where more water evaporates than rains, the ground water lies below the streams and they lose water into
+    /// their beds: this much discharge per cell of length and cell of width, times the biome's absorption. Small streams shrink and
+    /// sink into seeps. In wetter climates the ground is full and takes none (owner 2026-12-31, issue 391). World rivers keep the
+    /// flow the world gives them.
     /// </summary>
     public float transmissionLoss = 6f;
     public float minDepth = 0.15f;

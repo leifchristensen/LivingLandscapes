@@ -59,8 +59,9 @@
              saturated ground carries (seepCapacityWidth at the median slope, more on gentle ground: channel heads); from
              there on the stream has all its water, and is drawn at least two cells wide. Seeps are marsh, mud, or a damp or dry bed by how
              much water they gather. On a tile without
-             a world river the map's water is vanilla's world flow through the tile as a share of a creek's. Channels lose
-             water into their bed (transmissionLoss x the biome's absorption, per cell of length and width). -->
+             a world river the map's water is vanilla's world flow through the tile as a share of a creek's. Where more
+             water evaporates than rains, streams lose water into their bed (transmissionLoss x the biome's absorption, per
+             cell of length and width); in wetter climates the ground is full and takes none. -->
         <terrainChannels>
           <!-- A real river's mean depth (m) = realDepthCoefficient x Q^realDepthExponent, Q its real discharge in m3/s
                (Principles.HydraulicGeometry; Moody and Troutman 2002 as quoted by Andreadis et al. 2013; owner 2026-12-25,

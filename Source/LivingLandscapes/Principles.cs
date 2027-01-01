@@ -3025,15 +3025,16 @@ internal static class WaterBalance
         (1 - rockAbsorptionLoss * rockStrength) / (1 + grade / Math.Max(slopeAbsorptionHalf, 1e-9));
 
     /// <summary>
-    /// Water a channel loses into its bed (transmission loss): the loss follows the bed's wetted width, which grows with the
-    /// square root of the discharge. loss = factor x absorption x widthPerSqrtDischarge x sqrt(Q).
+    /// Water a channel loses into its bed per cell of its length (transmission loss) where the ground water lies below it: in a climate that
+    /// evaporates more than it rains. Elsewhere the ground is full and takes none (owner 2026-12-31, issue 391). The loss follows the width of
+    /// the bed: loss = factor x absorption x width.
     /// </summary>
-    /// <param name="discharge">Q: discharge in the channel.</param>
+    /// <param name="width">Width of the channel (cells).</param>
     /// <param name="absorption">Absorption of the bed ground (0..1).</param>
-    /// <param name="widthPerSqrtDischarge">Width in metres for a discharge of 1.</param>
-    /// <param name="lossFactor">Calibration (6 in the code).</param>
-    public static double TransmissionLoss(double discharge, double absorption, double widthPerSqrtDischarge, double lossFactor) =>
-        lossFactor * absorption * widthPerSqrtDischarge * Math.Sqrt(Math.Max(discharge, 0));
+    /// <param name="lossFactor">Calibration: what a cell of bed that absorbs all it can takes (6 model units in the code).</param>
+    /// <param name="dryClimate">Whether more water evaporates in a year than rains.</param>
+    public static float TransmissionLossFloat(float width, float absorption, float lossFactor, bool dryClimate) =>
+        dryClimate ? lossFactor * absorption * Math.Max(width, 0f) : 0f;
 
     /// <summary>
     /// Area of a closed-basin lake in balance: the lake grows until its net evaporation equals the inflow,

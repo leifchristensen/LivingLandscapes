@@ -62,7 +62,8 @@ public static partial class TerrainChannels
         float runoff = Mathf.Max(p.RunoffOf(climate, biome), 0.01f);
         float threshold = p.channelDischarge * (water?.nudges.discharge ?? 1f);
         float mapSpread = water?.nudges.spread ?? 1f;
-        float loss = p.transmissionLoss * p.AbsorptionOf(biome);
+        // What a stream one cell wide loses into its bed: nothing where rain beats evaporation (an infinite lake share), for there the ground is full.
+        float loss = Principles.WaterBalance.TransmissionLossFloat(1f, p.AbsorptionOf(biome), p.transmissionLoss, !float.IsPositiveInfinity(lakeShare));
         // Where the rain runs off: the climate's mean, distributed by the ground (rock, slope; GroundRunoff, #216).
         float[] runoffAt = GroundRunoff.Distribute(runoff, climate, p.AbsorptionOf(biome), rockStrength, GridMath.Slope(height, sizeX, sizeZ),
             p.rockAbsorptionLoss, p.slopeAbsorptionHalf);

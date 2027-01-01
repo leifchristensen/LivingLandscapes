@@ -262,4 +262,20 @@ public class WaterBalanceMathTests
         float[] ground = { 0.5f, between, 0.96f, 0.96f, 0.96f };
         Assert.Equal(cells, WaterBalanceMath.StillWaterBodies(new[] { 0, 1, 2, 3, 4 }, ground, 1f, _ => false, floor => 1f - floor >= 0.25f, 5, WaterDefinition.MinDepth).Count);
     }
+
+    /// <summary>
+    /// A running stream leaks into its bed only where more water evaporates than rains; elsewhere the ground is full and the stream keeps
+    /// all its water (issue 391, owner 2026-12-31). The climates are told apart as for lakes: a hollow fills to its rim where rain wins.
+    /// </summary>
+    [Theory]
+    [InlineData(300f, 1600f, true)]
+    [InlineData(1600f, 1600f, false)]
+    [InlineData(2500f, 1600f, false)]
+    public void AStreamLosesWaterIntoItsBedOnlyInADryClimate(float rain, float evaporation, bool leaks)
+    {
+        bool dry = !float.IsPositiveInfinity(WaterBalanceMath.LakeShare(0.3f, rain, evaporation, 0f));
+        float one = Principles.WaterBalance.TransmissionLossFloat(1f, 0.5f, 6f, dry);
+        Assert.Equal(leaks ? 3f : 0f, one);
+        Assert.Equal(2f * one, Principles.WaterBalance.TransmissionLossFloat(2f, 0.5f, 6f, dry));
+    }
 }

@@ -71,13 +71,9 @@ public static partial class TerrainChannels
                 water[c] = WaterBalanceMath.PassedOn(water[c], lakeLoss[c]);
             if (loss > 0f && !world[c] && discharge[c] >= threshold)
             {
-                // Transmission loss into the bed, by the channel's width (at map scale). The drainage line stays (the
-                // discharge it gathers decides where channels are); only the water it carries shrinks.
-                // P25 transmission loss. The absorption (loss) and the width coefficient multiply in float here, as before, so
-                // the law gets unit coefficients and only supplies sqrt(Q) (#262 rounding).
-                float lost = loss * p.widthPerSqrtDischarge
-                             * (float)Principles.WaterBalance.TransmissionLoss(water[c] * scale, absorption: 1.0,
-                                 widthPerSqrtDischarge: 1.0, lossFactor: 1.0) / scale;
+                // Transmission loss into the bed of a stream in a dry climate (P25, Principles.WaterBalance), by the stream's own width.
+                // The drainage line stays (the discharge it gathers decides where channels are); only the water it carries shrinks.
+                float lost = loss * p.Geometry.MapWidth(water[c] * scale) / scale;
                 water[c] = Mathf.Max(0f, water[c] - lost);
             }
             float share = 0f;

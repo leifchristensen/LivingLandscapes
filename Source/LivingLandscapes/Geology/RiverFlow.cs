@@ -69,6 +69,7 @@ public sealed class RiverFlow
     /// seep). Once the water has come up as a stream the ground takes no more (issue 391, owner 2026-12-31): what still moves under a valley
     /// floor is its section x how easily the ground lets water through x its fall (Darcy's law, as Ward and others 2019 use it, Hydrology and Earth
     /// System Sciences 23, 5199, equation 2, read as far as section 4.1), worked out here at some litres a second for common gravels, and is left out.
+    /// What a stream leaks into dry ground along its way is a loss of its own (<see cref="Principles.WaterBalance.TransmissionLossFloat"/>).
     /// </summary>
     /// <param name="water">Water collected at the cell.</param>
     /// <param name="seepCapacity">Water that must be exceeded for a stream to begin there.</param>
