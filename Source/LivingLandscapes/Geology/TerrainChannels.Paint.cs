@@ -27,54 +27,41 @@ public static partial class TerrainChannels
     private static float DrawnEdge(float width) => DrawnReach(width) + ChannelReach.HalfCell;
 
     /// <summary>
-    /// A river rising on the map (headwater) rises from springs; where they rise in a hollow, their water pools to the
-    /// hollow's spill level before it flows on: every cell connected to a spring and lying below the filled surface
-    /// becomes still water at that level, part of the river that leaves it. Returns the number of lake cells.
+    /// A river rising on the map (headwater) rises from springs; where they rise in a hollow, their water pools there before it flows on:
+    /// every cell connected to a spring and lying below the filled surface becomes still water, part of the river that leaves it, at that
+    /// river's level (<see cref="OrdinaryWater.SpringPool"/>). Returns the number of lake cells.
     /// </summary>
     private static int SpringLake(float[] natural, Standing standing, float[] inflow, bool[] worldSource, int sizeX, int sizeZ,
         TerrainChannelSettings p, RiverSystem system)
     {
         int n = natural.Length;
         bool InHollow(int i) => standing.InSpringHollow(i, natural[i]);
-        var queue = new Queue<int>();
-        var seen = new bool[n];
+        var springs = new List<int>();
         int plan = -1;
         for (int i = 0; i < n; i++)
         {
             int x = i % sizeX, z = i / sizeX;
             bool edge = x == 0 || z == 0 || x == sizeX - 1 || z == sizeZ - 1;
             if (worldSource[i] && inflow[i] > 0f && !edge && InHollow(i))
-            {
-                seen[i] = true;
-                queue.Enqueue(i);
-            }
+                springs.Add(i);
         }
-        for (int i = 0; i < n && plan < 0; i++)
+        foreach (int i in springs)
         {
-            if (seen[i] && system.ChannelOf[i] >= 0)
+            if (plan < 0 && system.ChannelOf[i] >= 0)
                 plan = system.ChannelOf[i];
         }
         if (plan < 0)
             plan = system.Channels.FindIndex(c => c.WorldRiver);
-        int count = 0;
-        while (queue.Count > 0)
+        List<(int cell, float level)> pool = OrdinaryWater.SpringPool(springs, sizeX, InHollow, standing.LevelAt, system.WaterLevel,
+            (i, level) => standing.SpringPools(level, natural[i]));
+        foreach ((int c, float level) in pool)
         {
-            int c = queue.Dequeue();
-            system.WaterLevel[c] = standing.LevelAt(c);
+            system.WaterLevel[c] = level;
             system.Still[c] = true;
             system.Flow[c] = Vector2.zero;
             system.ChannelOf[c] = plan;
-            count++;
-            GridMath.ForEachNeighbour(c, sizeX, sizeZ, nb =>
-            {
-                if (!seen[nb] && InHollow(nb))
-                {
-                    seen[nb] = true;
-                    queue.Enqueue(nb);
-                }
-            });
         }
-        return count;
+        return pool.Count;
     }
 
     /// <summary>Labels the connected areas where the filled surface lies above the ground (hollows) and finds each one's floor (its lowest ground).</summary>
@@ -462,12 +449,12 @@ public static partial class TerrainChannels
                     way.Insert(0, from);
                 if (way.Count < 2)
                     continue;
-                float end = system.WaterLevel[way[way.Count - 1]];
-                // The river stands higher than the stream's last water: it backs up into the stream's mouth.
-                bool backsUp = end > start;
-                // Shut in beside water higher than that alone, it has risen to it, over the river's level here.
-                bool shutIn = end > highest;
-                float[] surface = OrdinaryWater.OverBed(way, height, start, end);
+                // Water it still has to run into stands higher than the stream's last water: it backs up into the stream's mouth.
+                float needed = OrdinaryWater.Ahead(way, system.WaterLevel)[0];
+                bool backsUp = needed > start;
+                // Where no lower way is left it has risen over the river's level here.
+                bool shutIn = needed > highest;
+                float[] surface = OrdinaryWater.OverBed(way, height, system.WaterLevel, start);
                 float deep = Mathf.Max(p.minDepth, p.Geometry.DepthAtFlowShare(depthBeforeScour[c], p.OrdinaryFlow));
                 float edge = DrawnEdge(width[c]);
                 var nearest = new Dictionary<int, (float t, int k)>();
@@ -484,11 +471,23 @@ public static partial class TerrainChannels
                     system.ChannelOf[i] = planOf[c];
                     height[i] = Mathf.Min(height[i], here - Mathf.Max(p.minDepth, RiverBedForm.StraightDepth(p.Geometry, width[c], deep, t * edge, edge)));
                 }
+                // A pool on the way fills to what its water has to run into.
+                for (int k = 0; k < way.Count - 1; k++)
+                {
+                    int pool = body[way[k]];
+                    if (pool < 0 || pool == own || system.WaterLevel[way[k]] >= surface[k])
+                        continue;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (body[i] == pool)
+                            system.WaterLevel[i] = Mathf.Max(system.WaterLevel[i], surface[k]);
+                    }
+                }
                 if (backsUp)
                 {
-                    float over = BackUp(own, c, end, nearest.Keys);
+                    float over = BackUp(own, c, needed, nearest.Keys);
                     int meets = way[way.Count - 1];
-                    backed.Add(System.FormattableString.Invariant($"{end - start:F2} m at ({from % sizeX},{from / sizeX}), {(own < 0 ? "dry" : "wet")}{(shutIn ? ", shut in" : "")}, from {start:F2} m to {end:F2} m at ({meets % sizeX},{meets / sizeX}); river here {everyday[from]:F2} m{(over > 0f ? $", {over:F2} m ABOVE the stream's full level" : "")}"));
+                    backed.Add(System.FormattableString.Invariant($"{needed - start:F2} m at ({from % sizeX},{from / sizeX}), {(own < 0 ? "dry" : "wet")}{(shutIn ? ", shut in" : "")}, from {start:F2} m to {needed:F2} m, meets water at ({meets % sizeX},{meets / sizeX}); river here {everyday[from]:F2} m{(over > 0f ? $", {over:F2} m ABOVE the stream's full level" : "")}"));
                 }
                 GridMath.LabelRegions(Wet, sizeX, sizeZ, out body, diagonals: true);
             }

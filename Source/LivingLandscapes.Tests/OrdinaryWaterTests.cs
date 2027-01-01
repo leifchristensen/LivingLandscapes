@@ -118,7 +118,7 @@ public class OrdinaryWaterTests
         List<int> way = OrdinaryWater.WayOverBed(5, 5, ground, i => i % 5 < 4, i => i % 5 == 4, new float[15], 10f);
         Assert.Equal(4, way[^1] % 5);
         Assert.All(way, i => Assert.True(ground[i] <= 10f));
-        float[] surface = OrdinaryWater.OverBed(new List<int> { 1, 2, 3, 4 }, ground, 10f, 9f);
+        float[] surface = OrdinaryWater.OverBed(new List<int> { 1, 2, 3, 4 }, ground, new[] { float.NaN, float.NaN, float.NaN, float.NaN, 9f }, 10f);
         Assert.Equal(new[] { 9.5f, 9.5f, 9f, 9f }, surface);
     }
 
@@ -141,7 +141,33 @@ public class OrdinaryWaterTests
         float[] ground = { 6f, 5f, 5.5f, 4f, 9f }, water = { 6.2f, float.NaN, float.NaN, float.NaN, 10f };
         List<int> way = OrdinaryWater.WayOverBed(0, 5, ground, i => i < 4, i => i == 4, water, 6.2f);
         Assert.Equal(new[] { 1, 2, 3, 4 }, way);
-        Assert.All(OrdinaryWater.OverBed(way, ground, 6.2f, 10f), level => Assert.Equal(10f, level));
+        Assert.All(OrdinaryWater.OverBed(way, ground, water, 6.2f), level => Assert.Equal(10f, level));
+    }
+
+    /// <summary>Tile nt05: a stream ran from 8.88 m through a pool at 8.72 and then stood at 8.78 on the sand beyond. Below a pool it stands no higher than it.</summary>
+    [Fact]
+    public void AStreamThroughAPool_LeavesItNoHigherThanItStands_AndRisesToAHigherOne()
+    {
+        float[] ground = { 8.5f, 8.78f, 8.6f }, water = { 8.72f, float.NaN, 8.69f };
+        Assert.Equal(new[] { 8.72f, 8.72f, 8.69f }, OrdinaryWater.OverBed(new List<int> { 0, 1, 2 }, ground, water, 8.88f));
+        // Two pools, the second higher than the stream: it has to stand that high from where it comes in.
+        ground = new[] { 8.6f, 8.5f, 8.7f, 8.5f, 8.96f, 8.6f };
+        water = new[] { float.NaN, 8.72f, float.NaN, 8.95f, float.NaN, 8.69f };
+        Assert.Equal(new[] { 8.95f, 8.95f, 8.95f, 8.95f, 8.95f, 8.69f }, OrdinaryWater.OverBed(new List<int> { 0, 1, 2, 3, 4, 5 }, ground, water, 8.8f));
+    }
+
+    /// <summary>Tile nt05: the hollow a creek's springs rise in was filled to its brim, 8 cm above the creek that had cut through its rim.</summary>
+    [Fact]
+    public void ASpringPool_StandsAtTheLevelOfTheRiverThatLeavesIt()
+    {
+        // The river runs through cells 1 and 2 of the hollow 0 to 4; the ground at 4 lies above it.
+        float[] river = { float.NaN, 7.72f, 7.69f, float.NaN, float.NaN, float.NaN }, ground = { 7.5f, 7.5f, 7.4f, 7.5f, 7.72f, 7.9f };
+        List<(int cell, float level)> Pool(float[] runs) =>
+            OrdinaryWater.SpringPool(new[] { 1 }, 6, i => i < 5, _ => 7.78f, runs, (i, level) => level - ground[i] > 0.05f).OrderBy(c => c.cell).ToList();
+        Assert.Equal(new[] { (0, 7.72f), (1, 7.72f), (2, 7.69f), (3, 7.69f) }, Pool(river));
+        // Brim full, and where no river runs, it is the whole hollow at its brim, as before.
+        foreach (float level in new[] { 7.78f, float.NaN })
+            Assert.Equal(Enumerable.Range(0, 5).Select(i => (i, 7.78f)), Pool(Enumerable.Repeat(level, 6).ToArray()));
     }
 
     /// <summary>A pool on the bar that stands higher than the stream counts by its water, not by its bottom: the stream goes round it.</summary>

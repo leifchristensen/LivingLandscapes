@@ -67,7 +67,10 @@ public sealed class Standing
     public bool Is(int i, float bed, float depth) => IsSea(i) || Deep(i, bed, depth);
 
     /// <summary>A hollow deep enough that a headwater's springs pool in it (the spring lake's own, lower, threshold).</summary>
-    public bool InSpringHollow(int i, float bed) => level[i] - bed > springLakeDepth;
+    public bool InSpringHollow(int i, float bed) => SpringPools(level[i], bed);
+
+    /// <summary>The same test for a pool the river leaving it holds at <paramref name="poolLevel"/>.</summary>
+    public bool SpringPools(float poolLevel, float bed) => poolLevel - bed > springLakeDepth;
 
     /// <summary>
     /// A cell the channel stage leaves to the lake model: standing land water in a hollow the lake model says can hold a lake.

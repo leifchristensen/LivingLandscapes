@@ -164,17 +164,67 @@ public static class OrdinaryWater
     }
 
     /// <summary>
-    /// The stream's surface (m) along that way: on the ground it crosses, cutting through what stands higher farther down, never below the water it meets.
-    /// Where that stands higher than the stream comes in, the whole way stands at its level: water does not dip and rise again.
+    /// The stream's surface (m) along that way: on the ground it crosses, cutting through what stands higher farther down, level with the pools it runs
+    /// through. Water never climbs, so it stands at least as high as all the water it still has to run into (<see cref="Ahead"/>), and no higher below a
+    /// pool than in it.
     /// </summary>
+    /// <param name="water">The water surface (m), NaN where it is dry; the way's last cell is the water the stream meets.</param>
     /// <param name="start">The stream's surface where it comes onto the dry bed.</param>
-    /// <param name="end">The surface of the water it meets.</param>
-    public static float[] OverBed(List<int> way, float[] ground, float start, float end)
+    public static float[] OverBed(List<int> way, float[] ground, float[] water, float start)
     {
-        var surface = new float[way.Count];
-        start = Math.Max(start, end);
-        for (int k = 0; k < way.Count; k++)
-            surface[k] = k == way.Count - 1 ? end : Math.Min(k == 0 ? start : surface[k - 1], Math.Max(end, ground[way[k]]));
+        float[] surface = Ahead(way, water);
+        float above = Math.Max(start, surface[0]);
+        for (int k = 0; k < way.Count - 1; k++)
+            above = surface[k] = Math.Min(above, Math.Max(surface[k], float.IsNaN(water[way[k]]) ? ground[way[k]] : water[way[k]]));
         return surface;
+    }
+
+    /// <summary>
+    /// The pool a river's springs rise in, and its level (m). The river leaves it, and has cut its bed through the rim: where the river runs in the hollow
+    /// the pool stands at the river's own level, and the rest of it no higher than the water it joins. Where no river runs it stands at the brim.
+    /// </summary>
+    /// <param name="springs">Spring cells in the hollow; <paramref name="hollow"/>: cells of hollows the full water would fill.</param>
+    /// <param name="brim">The level (m) the hollow spills at.</param>
+    /// <param name="river">The river's surface (m); NaN where it does not run.</param>
+    /// <param name="pools">Whether water at a level still pools at a cell.</param>
+    public static List<(int cell, float level)> SpringPool(IEnumerable<int> springs, int sizeX, Func<int, bool> hollow, Func<int, float> brim, float[] river,
+        Func<int, float, bool> pools)
+    {
+        var pool = new List<(int cell, float level)>();
+        var seen = new HashSet<int>();
+        foreach (int spring in springs)
+            Take(spring, float.MaxValue);
+        for (int k = 0; k < pool.Count; k++)
+        {
+            (int cell, float level) = pool[k];
+            GridMath.ForEachNeighbour(cell, sizeX, river.Length / sizeX, i => Take(i, level));
+        }
+        return pool;
+
+        void Take(int i, float beside)
+        {
+            if (seen.Contains(i) || !hollow(i))
+                return;
+            bool runs = !float.IsNaN(river[i]);
+            float level = Math.Min(brim(i), runs ? river[i] : beside);
+            if (!runs && !pools(i, level))
+                return;
+            seen.Add(i);
+            pool.Add((i, level));
+        }
+    }
+
+    /// <summary>The highest water (m) from each cell of a way to its end.</summary>
+    public static float[] Ahead(List<int> way, float[] water)
+    {
+        var highest = new float[way.Count];
+        float ahead = float.MinValue;
+        for (int k = way.Count - 1; k >= 0; k--)
+        {
+            if (water[way[k]] > ahead)
+                ahead = water[way[k]];
+            highest[k] = ahead;
+        }
+        return highest;
     }
 }
