@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using LivingLandscapes.Geology;
 using Xunit;
 
@@ -119,6 +120,27 @@ public class OrdinaryWaterTests
         Assert.All(way, i => Assert.True(ground[i] <= 10f));
         float[] surface = OrdinaryWater.OverBed(new List<int> { 1, 2, 3, 4 }, ground, 10f, 9f);
         Assert.Equal(new[] { 9.5f, 9.5f, 9f, 9f }, surface);
+    }
+
+    /// <summary>A river falling 10 cm a cell along the row, its dry edge 20 cm below its level: a mouth's water follows that level down and up the river.</summary>
+    [Fact]
+    public void WaterBackedUpIntoAMouth_NeverStandsAboveTheRiverBesideIt()
+    {
+        const int size = 9;
+        float[] river = new float[size], ground = new float[size];
+        for (int x = 0; x < size; x++)
+            (river[x], ground[x]) = (10f - 0.1f * x, 9.8f - 0.1f * x);
+        river[8] = float.NaN; // an arm without water
+        var spread = OrdinaryWater.BackedUp(new[] { 3 }, river[3], size, ground, river, _ => true, 0.15f);
+        Assert.Equal(new[] { 2, 4, 5, 6, 7 }, spread.Select(s => s.cell).OrderBy(i => i));
+        foreach ((int cell, float level, int via) in spread)
+        {
+            Assert.Equal(System.Math.Min(river[3], river[cell]), level, 4);
+            Assert.Equal(1, System.Math.Abs(via - cell));
+        }
+        // Dry bed that stands above the river's level there stays dry, also where the mouth's level would cover it, and lets nothing past.
+        ground[5] = river[5] + 0.05f;
+        Assert.DoesNotContain(OrdinaryWater.BackedUp(new[] { 3 }, river[3], size, ground, river, _ => true, 0.15f), s => s.cell >= 5);
     }
 
     [Fact]

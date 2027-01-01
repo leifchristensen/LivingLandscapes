@@ -126,6 +126,41 @@ public static class OrdinaryWater
     private static readonly (int, int)[] Steps = { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
 
     /// <summary>
+    /// The dry bed the water of a stream's mouth spreads over where the river backs up into it: what joins it and lies below its level. Nowhere does it stand
+    /// above the river's own level at that place, which falls down the river.
+    /// </summary>
+    /// <param name="mouth">Cells of the stream that stand at the river's level; <paramref name="level"/>: that level (m).</param>
+    /// <param name="river">The river's everyday level at each cell of its bed (m); NaN where it has none.</param>
+    /// <param name="bed">Dry river bed.</param>
+    /// <param name="least">Water shallower than half of this is not drawn (issue 446).</param>
+    /// <returns>Each cell with its level, and the cell its water comes from.</returns>
+    public static List<(int cell, float level, int via)> BackedUp(IEnumerable<int> mouth, float level, int sizeX, float[] ground, float[] river,
+        Func<int, bool> bed, float least)
+    {
+        int sizeZ = ground.Length / sizeX;
+        var spread = new List<(int cell, float level, int via)>();
+        var open = new Queue<int>(mouth);
+        var seen = new HashSet<int>(open);
+        while (open.Count > 0)
+        {
+            int cell = open.Dequeue();
+            for (int k = 0; k < 4; k++)
+            {
+                int x = cell % sizeX + Steps[k].Item1, z = cell / sizeX + Steps[k].Item2, i = z * sizeX + x;
+                if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ || seen.Contains(i) || !bed(i) || float.IsNaN(river[i]))
+                    continue;
+                float here = Math.Min(level, river[i]);
+                if (here - ground[i] < 0.5f * least)
+                    continue;
+                seen.Add(i);
+                spread.Add((i, here, cell));
+                open.Enqueue(i);
+            }
+        }
+        return spread;
+    }
+
+    /// <summary>
     /// The stream's surface (m) along that way: on the ground it crosses, cutting through what stands higher farther down, never below the water it meets.
     /// </summary>
     /// <param name="start">The stream's surface where it comes onto the dry bed.</param>

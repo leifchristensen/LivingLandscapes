@@ -76,7 +76,7 @@ public static partial class TerrainChannels
         // Measurement only (issue 379): this pass's books per grain class, kept with its walk for the sediment checks (the last pass's are read).
         var books = new LaidBooks();
         LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
-            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater, roomCap, books,
+            out _, out float[] alluvium, discharge, baseLevel, null, null, grains, moving, laid, underWater, roomCap, books,
             // Water running over ground no channel is shaped for (a full lake's overflow): the depth its discharge makes (P3).
             i => depth[i] > 0f ? depth[i] : p.Geometry.Depth(discharge[i] * dischargeScale),
             // Open water is the water the world's coast makes (the sea, a large lake on a lakeshore tile), not any water at the map's edge.

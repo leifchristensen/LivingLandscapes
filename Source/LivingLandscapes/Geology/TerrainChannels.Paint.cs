@@ -356,6 +356,9 @@ public static partial class TerrainChannels
             }
             return dry;
         }
+        // The everyday level of the river whose bed a cell is, also where it stands dry; none in an arm without water.
+        var everyday = new float[n];
+        System.Array.Fill(everyday, float.NaN);
         for (int i = 0; i < n; i++)
         {
             int c = owner[i];
@@ -389,6 +392,8 @@ public static partial class TerrainChannels
                 low = Mathf.Min(low, ordinary[i]);
             float falls = level - low, water = best[i] - falls;
             height[i] = Mathf.Min(height[i], level - best[i]);
+            if (!noWater)
+                everyday[i] = low;
             if (noWater || falls > 0f && water < 0.5f * p.minDepth)
                 continue; // a side arm without water, a bar or the river's edge, dry at the ordinary level
             system.WaterLevel[i] = low;
@@ -422,7 +427,7 @@ public static partial class TerrainChannels
             bool Wet(int i) => !float.IsNaN(system.WaterLevel[i]);
             GridMath.LabelRegions(Wet, sizeX, sizeZ, out int[] body, diagonals: true);
             var without = new List<string>();
-            var backed = new List<float>();
+            var backed = new List<string>();
             foreach (int c in cells)
             {
                 int to = receiver[c], from = c;
@@ -449,11 +454,12 @@ public static partial class TerrainChannels
                 if (way.Count < 2)
                     continue;
                 float end = system.WaterLevel[way[way.Count - 1]];
-                if (end > start)
+                // The river stands higher than the stream's last water: it backs up into the stream's mouth.
+                bool backsUp = end > start;
+                if (backsUp)
                 {
-                    // The river stands higher than the stream's last water: it backs up into the stream's mouth.
-                    BackUp(own, c, end);
-                    backed.Add(end - start);
+                    int meets = way[way.Count - 1];
+                    backed.Add(System.FormattableString.Invariant($"{end - start:F2} m at ({from % sizeX},{from / sizeX}), {(own < 0 ? "dry" : "wet")}, from {start:F2} m to the river's {end:F2} m at ({meets % sizeX},{meets / sizeX}); river here {everyday[from]:F2} m"));
                     start = end;
                 }
                 float[] surface = OrdinaryWater.OverBed(way, height, start, end);
@@ -471,40 +477,33 @@ public static partial class TerrainChannels
                     system.ChannelOf[i] = planOf[c];
                     height[i] = Mathf.Min(height[i], surface[k] - Mathf.Max(p.minDepth, RiverBedForm.StraightDepth(p.Geometry, width[c], deep, t * edge, edge)));
                 }
+                if (backsUp)
+                    BackUp(own, c, end, nearest.Keys);
                 GridMath.LabelRegions(Wet, sizeX, sizeZ, out body, diagonals: true);
             }
             if (without.Count > 0)
                 Log.Message($"[LivingLandscapes] Streams that end on a river's dry bed without a way to its water: {string.Join("; ", without)}.");
 
             if (backed.Count > 0)
-                Log.Message(System.FormattableString.Invariant($"[LivingLandscapes] The river backs up into {backed.Count} stream mouths, by {backed.Average():F2} m on average and {backed.Max():F2} m at most."));
+                Log.Message(System.FormattableString.Invariant($"[LivingLandscapes] The river backs up into {backed.Count} stream mouths, {string.Join("; ", backed)}."));
 
-            // The water of a stream's mouth stands at the river's level, also over the dry bed beside it that lies lower.
-            void BackUp(int own, int c, float level)
+            // The water of a stream's mouth stands at the river's level, also over the dry bed beside it that lies lower than the river's level there.
+            void BackUp(int own, int c, float level, IEnumerable<int> onTheWay)
             {
-                var open = new Queue<int>();
+                var mouth = new List<int>(onTheWay);
                 for (int i = 0; i < n && own >= 0; i++)
                 {
                     if (body[i] != own || system.ChannelOf[i] != planOf[c])
                         continue;
                     system.WaterLevel[i] = Mathf.Max(system.WaterLevel[i], level);
-                    open.Enqueue(i);
+                    mouth.Add(i);
                 }
-                while (open.Count > 0)
+                foreach ((int i, float here, int via) in OrdinaryWater.BackedUp(mouth, level, sizeX, height, everyday, i => system.Bed[i] && !Wet(i), p.minDepth))
                 {
-                    int at = open.Dequeue();
-                    for (int k = 0; k < 4; k++)
-                    {
-                        int x = at % sizeX + (k == 0 ? 1 : k == 1 ? -1 : 0), z = at / sizeX + (k == 2 ? 1 : k == 3 ? -1 : 0), i = z * sizeX + x;
-                        // Under half the least depth the map draws it stays dry, as everywhere on the bed (issue 446).
-                        if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ || !system.Bed[i] || Wet(i) || level - height[i] < 0.5f * p.minDepth)
-                            continue;
-                        system.WaterLevel[i] = level;
-                        system.Flow[i] = system.Flow[at];
-                        system.ChannelOf[i] = planOf[c];
-                        height[i] = Mathf.Min(height[i], level - p.minDepth);
-                        open.Enqueue(i);
-                    }
+                    system.WaterLevel[i] = here;
+                    system.Flow[i] = system.Flow[via];
+                    system.ChannelOf[i] = planOf[c];
+                    height[i] = Mathf.Min(height[i], here - p.minDepth);
                 }
             }
 

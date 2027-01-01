@@ -43,12 +43,6 @@ public class SedimentSettings
     public FloodPlainSettings floods = new FloodPlainSettings();
 
     /// <summary>
-    /// Point bars: in a bend the flow spirals and sweeps sediment to the inner bank. A deposit's spread leans toward the inside of
-    /// the bend by this much at full curvature, and stays coarse there, while the outer (cut) bank gets little and fine.
-    /// </summary>
-    public float bendBias = 2.5f;
-
-    /// <summary>
     /// Where a river meets still water (base level) its load leaves the mouth as a plane turbulent jet: the jet's half-width
     /// grows as b(x) = w / 2 + jetSpreadRate x along its axis, and each grain class settles over its own settling length along
     /// the march, so the deposit falls along the axis and is a Gaussian of half-width b across it (a mouth bar and the lobe beyond).
@@ -336,43 +330,9 @@ public static partial class Sediment
         return amount - laid;
     }
 
-    /// <summary>
-    /// How much more than its even share the ground at <paramref name="i"/> gets of what floods take over the bank at river cell
-    /// <paramref name="c"/>: more on the inside of a bend or the slow side of a junction; none behind the cell where the river begins
-    /// (sediment moves with the water, L18).
-    /// </summary>
-    private static float FloodLean(int i, int c, FloodPlains plains, Vector2[] flow, int[] receiver, ConfluenceZones zones, int sizeX, SedimentSettings p)
-    {
-        var way = new Vector2(i % sizeX - c % sizeX, i / sizeX - c / sizeX);
-        if (plains.Behind(i, c))
-            return 0f;
-        return Mathf.Max(0.1f, 1f + p.bendBias * Vector2.Dot(InnerSide(c, flow, receiver, zones), way) / way.magnitude);
-    }
-
     private static Vector2 Downstream(int c, Vector2[] flow, int[] receiver, int sizeX) =>
         flow != null && flow[c] != Vector2.zero ? flow[c]
         : receiver[c] >= 0 ? new Vector2(receiver[c] % sizeX - c % sizeX, receiver[c] / sizeX - c / sizeX) : Vector2.zero;
-
-    /// <summary>
-    /// The side the water is slow on: the inside of the bend (the side the flow turns toward over the next few cells, and how sharply),
-    /// or below a junction the tributary's bank, whichever is stronger.
-    /// </summary>
-    private static Vector2 InnerSide(int c, Vector2[] flow, int[] receiver, ConfluenceZones zones)
-    {
-        Vector2 inner = Vector2.zero;
-        if (flow != null && flow[c] != Vector2.zero)
-        {
-            int ahead = c;
-            for (int s = 0; s < 3 && receiver[ahead] >= 0; s++)
-                ahead = receiver[ahead];
-            Vector2 f1 = flow[c], f2 = flow[ahead] != Vector2.zero ? flow[ahead] : f1;
-            float turn = f1.x * f2.y - f1.y * f2.x;
-            inner = new Vector2(-f1.y, f1.x) * turn;
-        }
-        if (zones != null && zones.SlowShare[c] > 0f && zones.SlowShare[c] > inner.magnitude)
-            inner = zones.SlowSide[c] * zones.SlowShare[c];
-        return inner;
-    }
 
     /// <summary>
     /// The ground a <see cref="Spread"/> lays on, in the budget's units, with the room under the flood surface that lays each part
@@ -540,21 +500,21 @@ public static partial class Sediment
     /// </summary>
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, float[] discharge = null, bool[] still = null,
-        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
+        int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
         ChannelDeposit byChannel = null, LaidBooks books = null, System.Func<int, float> overflowDepth = null,
         System.Func<int, bool> coastWater = null) =>
         Spread(cells, receiver, flow, deposit, depositGrain, width, filled, natural, sizeX, sizeZ, p, ledger, out alluvium, out grainSize, out _,
-            discharge, still, zones, secondary, secondaryShare, grains, moving, byChannel, books: books, overflowDepth: overflowDepth, coastWater: coastWater);
+            discharge, still, secondary, secondaryShare, grains, moving, byChannel, books: books, overflowDepth: overflowDepth, coastWater: coastWater);
 
     /// <summary>
-    /// <see cref="Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],ConfluenceZones,int[],float[],GrainLoads,bool[])"/>
+    /// <see cref="Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],int[],float[],GrainLoads,bool[])"/>
     /// also giving <paramref name="onGround"/>: every deposit's thickness in metres, the traces thinner than <c>minThickness</c>
     /// included (L14b review). The aggradation passes raise the ground by it, so a trace is on the ground, not lost; the alluvium
     /// layer shows only what is at least <c>minThickness</c> thick.
     /// </summary>
     public static LayTotals Spread(List<int> cells, int[] receiver, Vector2[] flow, float[] deposit, float[] depositGrain, float[] width, float[] filled, float[] natural, int sizeX, int sizeZ,
         SedimentSettings p, DepositLedger ledger, out float[] alluvium, out float[] grainSize, out float[] onGround, float[] discharge = null, bool[] still = null,
-        ConfluenceZones zones = null, int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
+        int[] secondary = null, float[] secondaryShare = null, GrainLoads grains = null, bool[] moving = null,
         ChannelDeposit byChannel = null, bool[] gradeBedsNotUnder = null, float[] riseCap = null, LaidBooks books = null,
         System.Func<int, float> overflowDepth = null, System.Func<int, bool> coastWater = null, bool[] handOver = null)
     {
@@ -1055,7 +1015,7 @@ public static partial class Sediment
         if (grains.Overbank != null)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            float[] builds = plains.Sheet(grains.Overbank, filled, sizeX, sizeZ, (i, c) => FloodLean(i, c, plains, flow, receiver, zones, sizeX, p),
+            float[] builds = plains.Sheet(grains.Overbank, filled, sizeX, sizeZ,
                 c => Downstream(c, flow, receiver, sizeX).normalized, out float[][] settles, out floodStays);
             floodRefused = new float[classes][];
             plains.Solves.Milliseconds = watch.ElapsedMilliseconds;
@@ -1257,7 +1217,7 @@ public static partial class Sediment
 
 /// <summary>
 /// Measurement only (L17, owner decision 2026-12-12): what each channel itself laid on its own cells, before the deposits of other
-/// channels mix in. <see cref="Sediment.Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],ConfluenceZones,int[],float[],GrainLoads,bool[],ChannelDeposit)"/>
+/// channels mix in. <see cref="Sediment.Spread(List{int},int[],Vector2[],float[],float[],float[],float[],float[],int,int,SedimentSettings,DepositLedger,out float[],out float[],float[],bool[],int[],float[],GrainLoads,bool[],ChannelDeposit)"/>
 /// books every unit a cell takes from the deposit of a cell of the same channel (its floodplain spread, its jet, its still-water
 /// fill, the load that settles there out of its water) and nothing else. Invariant 9 (grain does not coarsen downstream) walks
 /// this, so a neighbouring channel's spread deposit is no longer blamed on the river it lies on. Reading it changes nothing laid.

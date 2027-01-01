@@ -45,7 +45,7 @@ public class FloodPlainsTests
         }
 
         public float[] Sheet(FloodPlains plains, float[][] over, out float[][] settles, out float[][] stays) =>
-            plains.Sheet(over, Filled, SizeX, SizeZ, (i, c) => 1f, c => new Vector2(1f, 0f), out settles, out stays);
+            plains.Sheet(over, Filled, SizeX, SizeZ, c => new Vector2(1f, 0f), out settles, out stays);
     }
 
     private static float[][] Over(Func<int, int, float> units)
@@ -112,7 +112,7 @@ public class FloodPlainsTests
             plains.Carries(c, k => 1f);
             over[1][c] = Large(c) ? 25f : 0f;
         }
-        plains.Sheet(over, level, size, size, (i, c) => 1f, c => Large(c) ? new Vector2(1f, 0f) : new Vector2(0f, -1f), out float[][] settles, out _);
+        plains.Sheet(over, level, size, size, c => Large(c) ? new Vector2(1f, 0f) : new Vector2(0f, -1f), out float[][] settles, out _);
         float Falls(int z) => settles[1][z * size + 40] / Mathf.Max(settles[1][(z + 1) * size + 40], 1e-12f);
         for (int z = 56; z < 88; z++) // the side river's plain begins near 75
         {

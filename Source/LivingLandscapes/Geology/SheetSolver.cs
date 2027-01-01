@@ -8,7 +8,8 @@ namespace LivingLandscapes.Geology;
 /// beside it, the rivers' beds holding their own values, ground above the flood a wall. Stopped early, the sheet keeps the ruled lines of its first
 /// guess, where one river's nearest ground meets another's (issue 391). Numerical only: no law or tuning value lives here. Game-free.
 /// The method is BiCGSTAB (van der Vorst 1992), for the current makes the sheet one-sided, helped along by coarser grids (multigrid), for a level has
-/// to travel the whole plain.
+/// to travel the whole plain. It works in double precision and hands back single: this solves equations and chooses no way by comparing heights, which is
+/// where double precision changed maps (issue 262).
 /// </summary>
 public sealed class SheetSolver
 {

@@ -236,12 +236,11 @@ public sealed class FloodPlains
     /// bank gives the first guess; the solution (<see cref="SheetSolver"/>) keeps nothing of the lines where two stretches meet.
     /// </summary>
     /// <param name="over">Per class, the units floods took over the bank at each river cell.</param>
-    /// <param name="lean">How much more than its even share a cell of ground gets from its river cell (1: even, 0: none).</param>
     /// <param name="current">The way the water runs at each river cell (unit length, or zero where it has none): no load goes against it.</param>
     /// <param name="settles">Per class, the units that come down on each cell of ground.</param>
     /// <param name="stays">Per class, the units of a river cell with no ground to flood: they stay in the river.</param>
     /// <returns>The height floods build each cell of ground to, over the rivers' level (<paramref name="filled"/>).</returns>
-    public float[] Sheet(float[][] over, float[] filled, int sizeX, int sizeZ, Func<int, int, float> lean, Func<int, Vector2> current,
+    public float[] Sheet(float[][] over, float[] filled, int sizeX, int sizeZ, Func<int, Vector2> current,
         out float[][] settles, out float[][] stays)
     {
         int n = owner.Length, k = p.grains.Count;
@@ -324,7 +323,7 @@ public sealed class FloodPlains
                     continue;
                 float weight = 0f;
                 foreach ((int i, float fromBank) in Beside(c))
-                    weight += Thins(c, g, fromBank) * lean(i, c);
+                    weight += Behind(i, c) ? 0f : Thins(c, g, fromBank);
                 if (weight <= 0f)
                 {
                     stays[g][c] = over[g][c];
@@ -334,7 +333,7 @@ public sealed class FloodPlains
                 foreach (int i in Bed(c))
                     down[i] = over[g][c] / weight;
                 foreach ((int i, float fromBank) in Beside(c))
-                    down[i] = over[g][c] / weight * Thins(c, g, fromBank) * lean(i, c);
+                    down[i] = Behind(i, c) ? 0f : over[g][c] / weight * Thins(c, g, fromBank);
             }
         }
         System.Threading.Tasks.Parallel.For(0, 2 * k, j => solver.Settling(j < k ? mixes[j] : downs[j - k], settling[j % k]));
