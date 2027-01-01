@@ -14,7 +14,7 @@ public class RiverBedFlowTests
 
     /// <summary>A straight river along x, <paramref name="across"/> cells wide; the bed's roughness as the settings say.</summary>
     private static RiverBedFlow Straight(int across, int along, float width, float depth, float discharge, RiverBedFlowSettings settings, out int columns, out bool[] river,
-        float slope = Slope)
+        float slope = Slope, Func<int, int, bool> island = null)
     {
         columns = along + 2 * RiverBedFlow.Margin;
         int rows = across + 2 * RiverBedFlow.Margin;
@@ -26,7 +26,7 @@ public class RiverBedFlowTests
             for (int x = 0; x < along; x++)
             {
                 int k = (y + RiverBedFlow.Margin) * columns + x + RiverBedFlow.Margin;
-                river[k] = true;
+                river[k] = island == null || !island(x, y);
                 grade[k] = -slope * x * cell;
             }
         }
@@ -186,6 +186,58 @@ public class RiverBedFlowTests
             return flow.Cells.Select(flow.DepthAt).ToArray();
         }
         Assert.Equal(Once(), Once());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Any_number_of_threads_gives_the_same_bed(bool withIsland)
+    {
+        // Past an island one grid line holds two runs of cells. The island is one cell long, so the last block of the first run reaches into the second.
+        const int first = 50;
+        Assert.NotEqual(0, first % System.Numerics.Vector<float>.Count);
+        Func<int, int, bool> island = withIsland ? (x, y) => x == first && y >= 4 && y < 7 : null;
+        float[] Bed(int threads)
+        {
+            var settings = new RiverBedFlowSettings { settledChange = 0f, longestTime = 2, threads = threads, cellsPerThread = 1 };
+            RiverBedFlow flow = Straight(12, 120, 87f, 1.2f, Discharge(87f, 1.2f, RiverRoughness), settings, out _, out _, island: island);
+            flow.Roughen(3);
+            flow.Run();
+            return flow.Cells.Select(k => flow.RiseAt(k)).ToArray();
+        }
+        float[] one = Bed(1);
+        Assert.Contains(one, z => z != 0f);
+        // To the last digit, not nearly: heights must not depend on the computer (issue #262).
+        Assert.Equal(one, Bed(2));
+        Assert.Equal(one, Bed(4));
+        Assert.Equal(one, Bed(7));
+    }
+
+    [Fact]
+    public void Threads_share_all_rows_and_each_row_once()
+    {
+        foreach (int threads in new[] { 1, 2, 4, 9 })
+        {
+            const int rows = 9;
+            using var team = new RowTeam(threads, rows, r => 1 + r * r);
+            var done = new int[rows];
+            for (int round = 0; round < 500; round++)
+            {
+                team.Run((from, to) =>
+                {
+                    for (int r = from; r < to; r++)
+                        done[r]++;
+                });
+            }
+            Assert.All(done, times => Assert.Equal(500, times));
+        }
+    }
+
+    [Fact]
+    public void A_fault_on_any_thread_reaches_the_caller()
+    {
+        using var team = new RowTeam(3, 3, r => 1);
+        Assert.Throws<InvalidOperationException>(() => team.Run((from, to) => { if (to == 3) throw new ArithmeticException(); }));
     }
 
     [Fact]

@@ -297,7 +297,12 @@ public static partial class TerrainChannels
             List<RiverBedReach> reaches = RiverBedReach.Find(cells, c => moving[c] && !system.HandedToLake[c] && !still[c], owner, stem, on, width,
                 depthBeforeScour, riverFlow.Water, sizeX, sizeZ, p.Geometry, grain, p.movingBed, side, sideShare);
             // Each river works on a grid of its own and touches nothing of the others or of the game: side by side they come out the same as in turn.
-            System.Threading.Tasks.Parallel.ForEach(reaches, reach =>
+            // Several processor cores share each river (movingBed.threads), so only as many rivers run at a time as there are cores for.
+            var together = new System.Threading.Tasks.ParallelOptions
+            {
+                MaxDegreeOfParallelism = System.Math.Max(1, System.Environment.ProcessorCount / System.Math.Max(1, p.movingBed.threads)),
+            };
+            System.Threading.Tasks.Parallel.ForEach(reaches, together, reach =>
             {
                 reach.Flow.Roughen(reach.FirstCell);
                 reach.Flow.Run();
