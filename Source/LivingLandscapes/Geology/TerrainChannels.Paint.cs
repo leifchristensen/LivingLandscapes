@@ -258,7 +258,7 @@ public static partial class TerrainChannels
                     full[c] = reach.MeanDepth;
             }
             float[] levels = OrdinaryWater.Levels(cells, receiver, secondary, RiverBedForm.RiverOf(cells, stem, n), filled, full, c => still[c] || system.HandedToLake[c],
-                d => p.Geometry.DepthAtFlowShare(d, p.ordinaryFlow), p.minDepth, out lower);
+                d => p.Geometry.DepthAtFlowShare(d, p.OrdinaryFlow), p.minDepth, out lower);
             // On a bed that was worked out the water takes the ways it finds: none is cut for it.
             foreach (RiverBedReach reach in system.MovingBeds)
             {
@@ -409,7 +409,7 @@ public static partial class TerrainChannels
                 system.WaterLevel[c] = surface[c];
                 system.Flow[c] = direction[c];
                 system.ChannelOf[c] = planOf[c];
-                height[c] = Mathf.Min(height[c], surface[c] - Mathf.Max(p.minDepth, p.Geometry.DepthAtFlowShare(depthBeforeScour[c], p.ordinaryFlow)));
+                height[c] = Mathf.Min(height[c], surface[c] - Mathf.Max(p.minDepth, p.Geometry.DepthAtFlowShare(depthBeforeScour[c], p.OrdinaryFlow)));
             }
         }
         return inHollows;

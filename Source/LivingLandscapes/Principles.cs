@@ -3812,6 +3812,15 @@ internal static class Succession
     /// <param name="timeConstant">tau: years for a stand to reach 63% maturity (about 30 for a canopy).</param>
     public static double Maturity(double age, double timeConstant) => 1 - Math.Exp(-age / Math.Max(timeConstant, 1e-9));
 
+    /// <summary>
+    /// Age of the plants on a river's bed: no older than the last flood that filled the river (owner 2027-01-01). Floods of about 1 to 2.5 years cause the
+    /// significant loss of plants on the bed of the Tagliamento (Surian et al. 2015, abstract read). A simplification: there half of the plants last less
+    /// than 5 to 6 years and a tenth more than 18 to 19, so some outlive several such floods.
+    /// </summary>
+    /// <param name="age">Age by the other disturbances (years).</param>
+    /// <param name="floodsPerYear">Floods a year that fill the channel.</param>
+    public static float AgeOnRiverBedFloat(float age, float floodsPerYear) => floodsPerYear > 0f ? Math.Min(age, 1f / floodsPerYear) : age;
+
     /// <summary>Share of ground older than a given age: exp(-a / R), when disturbance strikes at random with rotation R.</summary>
     /// <param name="age">a: age (years).</param>
     /// <param name="rotation">R: mean years between disturbances at a point.</param>

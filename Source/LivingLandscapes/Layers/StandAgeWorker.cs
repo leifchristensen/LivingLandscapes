@@ -74,10 +74,14 @@ public class StandAgeExtension : DefModExtension
 /// rotations: events arrive at random (so ages follow P(age > a) = exp(-a / R)), each starts where fire can spread
 /// (fire, in proportion to the spread rate) or the ground most exposed (windthrow), draws a heavy-tailed size, and spreads over the cheapest ground,
 /// stopping at water and where the fire-spread law gives no spread (too wet, or nothing to burn). A cell's age is the time since the latest event over it; ground no event
-/// reached is older than the record. Plants read it for succession (stage by age); nothing changes plants yet.
+/// reached is older than the record. A river's dry bed is no older than the last flood that filled it. Plants read it for succession (stage by age); nothing changes plants yet.
 /// </summary>
 public class StandAgeWorker : EnvironmentLayerWorker
 {
+    /// <summary>Floods a year that fill a river's channel, from the landform layer's settings (<see cref="FloodPlainSettings.floodsPerYear"/>).</summary>
+    public static float FloodsPerYear =>
+        (EnvironmentLayerDefOf.LL_Landform.GetModExtension<GeologyGenerationExtension>() ?? new GeologyGenerationExtension()).terrainChannels.sediment.floods.floodsPerYear;
+
     public override float[] Compute(EnvironmentContext context)
     {
         Map map = context.Map;
@@ -160,8 +164,19 @@ public class StandAgeWorker : EnvironmentLayerWorker
             }
             painted += Spread(start, size, e + 1, times[e].yearsAgo, fire, stand, rate, p, sizeX, sizeZ, stamp, age);
         }
+        // The floods that fill a river clear its bars, however old the ground beside them is.
+        RiverSystem rivers = context.Environment.PlannedRivers;
+        float floodsPerYear = FloodsPerYear;
+        int flooded = 0;
+        for (int i = 0; rivers != null && i < n; i++)
+        {
+            if (!rivers.DryBed(i))
+                continue;
+            age[i] = Principles.Succession.AgeOnRiverBedFloat(age[i], floodsPerYear);
+            flooded++;
+        }
         Log.Message($"[LivingLandscapes] Stand age on {map}: rotation {rotation:F0} years ({map.Biome.defName}, rainfall {map.TileInfo?.rainfall ?? 0f:F0} mm), " +
-                    $"{events} disturbances ({fires} fires) over {horizon:F0} years ({failed} found no ground), fire share {regime.fireShare:0.##}, {painted} cells painted; " +
+                    $"{events} disturbances ({fires} fires) over {horizon:F0} years ({failed} found no ground), fire share {regime.fireShare:0.##}, {painted} cells painted, {flooded} on a river's dry bed; " +
                     $"of {n} cells {water} are water, {standCells} carry a stand, fire can spread on {burnable} of them (#315); fuel {fuelMs} ms, whole layer {watch.ElapsedMilliseconds} ms.");
         return age;
     }

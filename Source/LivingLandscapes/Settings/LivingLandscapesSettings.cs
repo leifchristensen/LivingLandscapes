@@ -61,6 +61,15 @@ public class LivingLandscapesSettings : ModSettings
     /// <summary>The slider has not been moved: the default scale applies.</summary>
     public const float LandscapeScaleNotChosen = 0f;
 
+    /// <summary>
+    /// How full rivers stand on an ordinary day: the share of their full flow the player chose, <see cref="RiverLevelNotChosen"/> until the slider is moved.
+    /// The range and the default are in <see cref="Geology.OrdinaryWaterSettings"/> (XML). Applies to maps generated afterwards.
+    /// </summary>
+    public float riverLevel = RiverLevelNotChosen;
+
+    /// <summary>The slider has not been moved: the default level applies.</summary>
+    public const float RiverLevelNotChosen = 0f;
+
     public Dictionary<string, string> tuning = new();
 
     public override void ExposeData()
@@ -73,6 +82,7 @@ public class LivingLandscapesSettings : ModSettings
         Scribe_Values.Look(ref fireRainDelayHours, "fireRainDelayHours", 0f);
         Scribe_Values.Look(ref watershedRivers, "watershedRivers", WatershedMode.WithRealisticPlanets2);
         Scribe_Values.Look(ref landscapeScale, "landscapeScale", LandscapeScaleNotChosen);
+        Scribe_Values.Look(ref riverLevel, "riverLevel", RiverLevelNotChosen);
         Scribe_Collections.Look(ref tuning, "tuning", LookMode.Value, LookMode.Value);
         tuning ??= new Dictionary<string, string>();
     }

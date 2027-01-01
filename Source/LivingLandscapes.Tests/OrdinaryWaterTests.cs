@@ -89,4 +89,22 @@ public class OrdinaryWaterTests
         foreach (float l in level)
             Assert.True(l >= 9.8f - 1e-4f);
     }
+
+    [Fact]
+    public void TheSlider_KeepsTheDefaultUntilMoved_AndStaysInItsRange()
+    {
+        var water = new OrdinaryWaterSettings { share = 0.12f, lowestShare = 0.06f, highestShare = 1f };
+        Assert.Equal(0.12f, water.ShareFor(0f));
+        Assert.Equal(0.3f, water.ShareFor(0.3f));
+        Assert.Equal(0.06f, water.ShareFor(0.01f));
+        Assert.Equal(1f, water.ShareFor(2f));
+    }
+
+    [Fact]
+    public void PlantsOnTheRiverBed_AreNoOlderThanTheLastFlood()
+    {
+        Assert.Equal(1.5f, Principles.Succession.AgeOnRiverBedFloat(200f, 1f / 1.5f), 5);
+        Assert.Equal(0.4f, Principles.Succession.AgeOnRiverBedFloat(0.4f, 1f / 1.5f), 5);
+        Assert.Equal(200f, Principles.Succession.AgeOnRiverBedFloat(200f, 0f), 5);
+    }
 }

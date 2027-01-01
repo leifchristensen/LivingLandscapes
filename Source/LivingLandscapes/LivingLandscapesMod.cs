@@ -66,6 +66,9 @@ public class LivingLandscapesMod : Mod
         DrawLandscapeScale(listing);
         listing.Gap();
 
+        DrawRiverLevel(listing);
+        listing.Gap();
+
         if (listing.ButtonTextLabeled("LL_WatershedRivers".Translate(), ("LL_WatershedRivers_" + Settings.watershedRivers).Translate()))
             Settings.watershedRivers = (WatershedMode)(((int)Settings.watershedRivers + 1) % 3);
         listing.Label("LL_WatershedRiversTip".Translate());
@@ -102,5 +105,22 @@ public class LivingLandscapesMod : Mod
         float moved = UnityEngine.Mathf.Round(listing.Slider(ratio, trueScale, scale.strongestRatio));
         if (moved != ratio)
             Settings.landscapeScale = moved;
+    }
+
+    /// <summary>
+    /// The everyday river level slider (owner 2027-01-01), in whole percents of the full flow. Its range, default and the numbers in its tooltip come from
+    /// <see cref="Geology.OrdinaryWaterSettings"/>; the setting is written only when the player moves the slider.
+    /// </summary>
+    private static void DrawRiverLevel(Listing_Standard listing)
+    {
+        Geology.OrdinaryWaterSettings water = Environment.EnvironmentLayerDefOf.LL_Landform?.GetModExtension<Geology.GeologyGenerationExtension>()?.terrainChannels.ordinaryWater;
+        if (water == null)
+            return;
+        float share = water.ShareFor(Settings.riverLevel);
+        listing.Label("LL_RiverLevel".Translate(share.ToStringPercent()), tooltip: "LL_RiverLevelTip".Translate(
+            water.share.ToStringPercent(), water.lowestShare.ToStringPercent(), water.highestShare.ToStringPercent()));
+        float moved = UnityEngine.Mathf.Round(listing.Slider(share, water.lowestShare, water.highestShare) * 100f) / 100f;
+        if (UnityEngine.Mathf.Abs(moved - share) > 0.001f)
+            Settings.riverLevel = moved;
     }
 }

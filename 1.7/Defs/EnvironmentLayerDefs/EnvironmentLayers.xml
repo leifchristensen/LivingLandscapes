@@ -78,6 +78,14 @@
             <!-- How deep tree roots hold a bank, in metres (Torok and Parker 2022): a deeper river is held by its trees less. -->
             <rootDepth>3.34</rootDepth>
           </banks>
+          <!-- The level rivers stand at on an ordinary day, as a share of the flow that fills them to their banks and makes their bed (issue 391,
+               owner 2027-01-01). share: the average of a year (Leopold 1994; Caissie, Technical Report 2637). lowestShare, highestShare: the ends of
+               the mod-options slider, the middle day of a year and full to the brim. -->
+          <ordinaryWater>
+            <share>0.12</share>
+            <lowestShare>0.06</lowestShare>
+            <highestShare>1</highestShare>
+          </ordinaryWater>
           <!-- The gravel rivers carry, from the hills and rock upstream; it sets their slope (Parker and others 2007). A stand-in: studies agree
                on the direction, none gives millimetres (issue 399). coarsestMillimetres: below the steepest, hardest land. steepLand: hillside
                slope (m per m) that gives it. wearPerKilometre: share of its size gravel loses in a kilometre. -->
@@ -851,7 +859,7 @@
   <LivingLandscapes.Environment.EnvironmentLayerDef>
     <defName>LL_StandAge</defName>
     <label>stand age</label>
-    <description>Years since the last stand-replacing disturbance (fire, windthrow). Young patches are meadow and shrub thicket, older ones young then old forest.</description>
+    <description>Years since the last stand-replacing disturbance (fire, windthrow). Young patches are meadow and shrub thicket, older ones young then old forest. On a river's dry bed never more than the time between the floods that fill the river.</description>
     <workerClass>LivingLandscapes.Layers.StandAgeWorker</workerClass>
     <unit>years</unit>
     <precision>UShort</precision>

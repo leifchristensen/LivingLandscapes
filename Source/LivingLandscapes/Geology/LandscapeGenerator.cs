@@ -44,6 +44,7 @@ public class GeologyGenerationExtension : DefModExtension
     {
         terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
             terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent, BankLawOff ? 0.0 : terrainChannels.banks.soil, gravel);
+        terrainChannels.OrdinaryFlow = terrainChannels.ordinaryWater.ShareFor(LivingLandscapesMod.Settings?.riverLevel ?? Settings.LivingLandscapesSettings.RiverLevelNotChosen);
         // Lengths that follow river width stop at the scale's ceiling (issue 391): bend spacing reads it here.
         terrainChannels.meander.growth.LongestFollowingLength = FollowingLengthCeilingCells();
         // The sediment conversion's water unit is a model fact that follows the channel width setting (issue 395).
