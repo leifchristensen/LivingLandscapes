@@ -113,6 +113,9 @@ public class RiverSystem
     /// </summary>
     public List<(int cell, float planned, Vector2 across)> WorldCourseWidths = new List<(int, float, Vector2)>();
 
+    /// <summary>The first and last of those cells on each world river's course, with their widths: its water runs unbroken from the one to the other (invariant 13).</summary>
+    public List<(int first, float firstWidth, int last, float lastWidth)> WorldCourseEnds = new List<(int, float, int, float)>();
+
     /// <summary>Where each world river's water ends after the final routing (invariant 14); empty without a world river's water.</summary>
     public List<WorldRiverWater> WorldDischarge = new List<WorldRiverWater>();
 

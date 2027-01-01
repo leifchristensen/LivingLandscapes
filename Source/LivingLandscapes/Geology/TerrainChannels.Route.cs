@@ -73,7 +73,7 @@ public static partial class TerrainChannels
             {
                 // Transmission loss into the bed of a stream in a dry climate (P25, Principles.WaterBalance), by the stream's own width.
                 // The drainage line stays (the discharge it gathers decides where channels are); only the water it carries shrinks.
-                float lost = loss * p.Geometry.OwnCells(water[c] * scale) / scale;
+                float lost = p.Geometry.BedLoss(loss, water[c] * scale) / scale;
                 water[c] = Mathf.Max(0f, water[c] - lost);
             }
             float share = 0f;

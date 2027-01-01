@@ -467,6 +467,9 @@ internal static class FlowResistance
         return (float)Math.Max(normal, CriticalDepth(unitFlow));
     }
 
+    /// <summary>The depth of the same channel, on the same slope and roughness, when it carries this share of the flow: by Manning's law q ~ d^(5/3).</summary>
+    public static double DepthAtFlowShare(double depth, double share) => share <= 0 ? 0 : depth * Math.Pow(share, 3.0 / 5.0);
+
     /// <summary>The depth (m) at which this much water per metre of width (m^2 / s) runs at its critical speed: (q^2 / g)^(1/3).</summary>
     public static double CriticalDepth(float unitFlow) => Math.Pow(unitFlow * unitFlow / PhysicalConstants.Gravity, 1.0 / 3.0);
 

@@ -184,6 +184,10 @@ public static class GroundCovers
         }
     }
 
+    /// <summary>Placed terrain a river leaves as its bed: the biome's sand, gravel or mud.</summary>
+    public static bool IsRiverBedTerrain(TerrainDef terrain, IntVec3 cell, Map map) => terrain != null && (terrain == TerrainFor(GroundCover.Gravel, cell, map)
+        || terrain == TerrainFor(GroundCover.Sand, cell, map) || terrain == TerrainFor(GroundCover.Mud, cell, map));
+
     /// <summary>The biome's lake beach where it is dry ground (sand, gravel, ice); sand where the biome's beach is marsh or mud.</summary>
     private static TerrainDef DryBeach(TerrainDef beach) => beach != null && !IsWetGround(beach) ? beach : TerrainDefOf.Sand;
 

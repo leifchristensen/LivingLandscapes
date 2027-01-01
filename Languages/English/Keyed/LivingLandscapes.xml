@@ -40,7 +40,7 @@ Click to show or hide; several overlays can be shown at once.</LL_OverlayToggleT
   <LL_LandscapeScale>Landscape scale: 1:{0}</LL_LandscapeScale>
   <LL_LandscapeScaleTip>How much large features such as rivers are shortened so one map holds several distinct areas. 1:{0} is true scale: nothing is shortened. Warning: near true scale a large river can be wider than the map, so a tile with a large or huge river can come out as all water with no land to settle. 1:{1} draws a whole world tile about {2} cells long. Features up to about {3} metres always keep their real size. Applies to maps generated afterwards.</LL_LandscapeScaleTip>
   <LL_RiverLevel>Everyday river level: {0} of full flow</LL_RiverLevel>
-  <LL_RiverLevelTip>How much water rivers carry on an ordinary day, as a share of the flow that fills them to their banks. Lower: more sandbars and gravel bars stand dry, and rivers are shallower and easier to cross. {0} is the average of a year, {1} a typical day without floods, {2} a river full to the brim. The river bed itself stays the same. Applies to maps generated afterwards.</LL_RiverLevelTip>
+  <LL_RiverLevelTip>How much water rivers carry on an ordinary day, as a share of the flow that fills them to their banks. Lower: more sandbars and gravel bars stand dry, and rivers are shallower and easier to cross. {0} is the average of a year, {1} a typical day without floods, {2} a river full to the brim. The river bed is still shaped by the full flow. Applies to maps generated afterwards.</LL_RiverLevelTip>
 
   <LL_WatershedRivers>World rivers: tributaries</LL_WatershedRivers>
   <LL_WatershedRivers_Off>Off</LL_WatershedRivers_Off>

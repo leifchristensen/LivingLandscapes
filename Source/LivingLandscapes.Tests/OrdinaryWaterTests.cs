@@ -14,10 +14,10 @@ public class OrdinaryWaterTests
         for (int i = 0; i < full.Length; i++)
             cells.Add(i);
         return OrdinaryWater.Levels(cells, receiver, secondary, new int[full.Length], full, depth, stands ?? (_ => false),
-            d => (float)Principles.BankLimitedRiver.DepthAtFlowShare(d, share), 0.15f, out deeper);
+            d => (float)Principles.BankLimitedRiver.DepthAtFlowShare(d, share), 0.15f, out dry);
     }
 
-    private static float[] deeper;
+    private static bool[] dry;
 
     [Fact]
     public void TheShareOfTheFlow_IsWhatTheLowerWaterCarries()
@@ -59,7 +59,7 @@ public class OrdinaryWaterTests
     }
 
     [Fact]
-    public void AShallowSideArm_DoesNotHoldTheRiverUp_AndStillRuns()
+    public void AShallowSideArm_DoesNotHoldTheRiverUp_AndStandsDry()
     {
         // Cell 0 divides: the river goes on through 1, a shallow arm through 2 and 3. Each ends off the map.
         int[] on = { 1, -1, 3, -1 }, arm = { 2, -1, -1, -1 };
@@ -67,20 +67,53 @@ public class OrdinaryWaterTests
         float[] level = Levels(full, depth, on, secondary: arm), alone = Levels(new[] { 10f, 9.9f }, new[] { 3f, 3f }, new[] { 1, -1 });
         Assert.Equal(alone[0], Levels(full, depth, on, secondary: arm)[0], 4);
         Assert.True(level[2] <= level[0] && level[3] <= level[2]);
-        float water = level[2] - (full[2] - depth[2] - deeper[2]); // over the arm's lowered bed
-        Assert.Equal(0.15f, water, 3);
+        Assert.Equal(new[] { false, false, true, true }, dry); // the river stands below its inlet
     }
 
     [Fact]
-    public void AStreamOverADryBar_CutsThroughItsCrest_AndStandsNoLowerThanTheRiver()
+    public void ADrySideArm_RunsAgainBelowAStreamThatJoinsIt_AndADeepOneRuns()
     {
-        // Cells 0 to 3 lie on the bar: falling ground, a crest, then a dip below the river (cell 4, at 9).
-        float[] ground = { 10f, 9.5f, 9.8f, 8.95f, 8f }, water = { float.NaN, float.NaN, float.NaN, float.NaN, 9f };
-        float[] surface = OrdinaryWater.OverDryBed(new List<int> { 0, 1, 2, 3, 4 }, new[] { 1, 2, 3, 4, -1 }, c => c < 2, _ => false, ground,
-            new[] { 20f, 20f, 20f, 20f, 9f }, water); // it enters at 0 and runs on along the river's own dry line
-        Assert.Equal(new[] { 10f, 9.5f, 9.5f, 9f }, surface[..4]);
-        Assert.True(float.IsNaN(surface[4]));
+        // Cell 0 divides into the river (1) and an arm (2, 4); a stream (3) joins the arm at 4.
+        int[] on = { 1, -1, 4, 4, -1 }, arm = { 2, -1, -1, -1, -1 };
+        float[] full = { 10f, 9.9f, 9.9f, 9.9f, 9.8f };
+        Levels(full, new[] { 3f, 3f, 0.3f, 0.3f, 0.3f }, on, secondary: arm);
+        Assert.Equal(new[] { false, false, true, false, false }, dry);
+        Levels(full, new[] { 3f, 3f, 2.5f, 0.3f, 2.5f }, on, secondary: arm);
+        Assert.DoesNotContain(true, dry);
     }
+
+    [Fact]
+    public void TheRiver_BacksUpIntoTheLowerEndOfADryArm()
+    {
+        // Cell 0 divides into the river (1) and an arm (2, 3) that comes back to it at 4; the arm's last cell lies low.
+        int[] on = { 1, 4, 3, 4, -1 }, arm = { 2, -1, -1, -1, -1 };
+        float[] level = Levels(new[] { 10f, 9.9f, 9.9f, 8.3f, 9.8f }, new[] { 3f, 3f, 0.3f, 0.3f, 3f }, on, secondary: arm);
+        Assert.Equal(new[] { false, false, true, false, false }, dry);
+        Assert.Equal(level[4], level[3], 4);
+    }
+
+    [Fact]
+    public void ManningsLaw_GivesTheSameShareOfTheFlow()
+    {
+        double low = Principles.FlowResistance.DepthAtFlowShare(3, 0.12);
+        Assert.Equal(0.12, low * Principles.FlowResistance.ManningSpeed(low, 0.002, 0.035) / (3 * Principles.FlowResistance.ManningSpeed(3, 0.002, 0.035)), 9);
+    }
+
+    [Fact]
+    public void AStreamOverADryBar_TakesTheLowestWay_CutsThroughItsCrest_AndStandsNoLowerThanTheRiver()
+    {
+        // Three rows of five: the stream comes in at the left of the middle row, the river runs down the right column. The straight way climbs to 11.
+        float[] ground = { 10f, 9.5f, 9.8f, 8.95f, 8f, 10f, 11f, 11f, 11f, 8f, 12f, 12f, 12f, 12f, 8f };
+        List<int> way = OrdinaryWater.WayOverBed(5, 5, ground, i => i % 5 < 4, i => i % 5 == 4);
+        Assert.Equal(4, way[^1] % 5);
+        Assert.All(way, i => Assert.True(ground[i] <= 10f));
+        float[] surface = OrdinaryWater.OverBed(new List<int> { 1, 2, 3, 4 }, ground, 10f, 9f);
+        Assert.Equal(new[] { 9.5f, 9.5f, 9f, 9f }, surface);
+    }
+
+    [Fact]
+    public void AStreamWithNoWaterToReach_HasNoWay() =>
+        Assert.Empty(OrdinaryWater.WayOverBed(0, 3, new float[9], i => i < 3, _ => false));
 
     [Fact]
     public void TheSea_HoldsBothArmsUp()

@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace LivingLandscapes.Geology;
 
 /// <summary>
-/// The level rivers stand at on an ordinary day. A river's bed is made by its bankfull flow, the yearly high water everything before this step works
-/// with; most days it carries a share of that (<see cref="TerrainChannelSettings.ordinaryFlow"/>) and runs lower on the same bed, so its bars stand dry
+/// The level rivers stand at on an ordinary day. A river's bed is made by its bankfull flow, the flood of every year or two everything before this
+/// step works with; most days it carries a share of that (<see cref="TerrainChannelSettings.OrdinaryFlow"/>) and runs lower on the same bed, so its bars stand dry
 /// (owner 2027-01-01). Worked out from the river's end upward: the sea, a lake or the river below holds the water up.
 /// </summary>
 public static class OrdinaryWater
@@ -22,13 +22,13 @@ public static class OrdinaryWater
     /// <param name="stands">Cells in standing water (the sea, lakes): it keeps its own level.</param>
     /// <param name="ordinaryDepth">Mean depth (m) at the ordinary flow of a river this deep at bankfull flow.</param>
     /// <param name="least">The shallowest water the map draws (m): no river is drawn shallower.</param>
-    /// <param name="deeper">How much lower than its own ordinary flow asks for the water stands (m): the bed of a lesser arm lies that much lower, so it still runs.</param>
+    /// <param name="dry">Cells of a lesser arm no water reaches: its inlet lies above the river's ordinary level, and no stream has joined it yet.</param>
     public static float[] Levels(List<int> cells, int[] receiver, int[] secondary, int[] river, float[] full, float[] depth, Func<int, bool> stands,
-        Func<float, float> ordinaryDepth, float least, out float[] deeper)
+        Func<float, float> ordinaryDepth, float least, out bool[] dry)
     {
         int n = full.Length;
         float[] level = new float[n], own = new float[n], end = new float[n];
-        deeper = new float[n];
+        dry = new bool[n];
         for (int i = 0; i < n; i++)
             level[i] = float.NaN;
         for (int k = cells.Count - 1; k >= 0; k--)
@@ -44,14 +44,35 @@ public static class OrdinaryWater
                 held = Math.Max(held, end[arm]);
             level[c] = Math.Min(full[c], held);
         }
+        bool[] reached = new bool[n], fed = new bool[n];
         foreach (int c in cells)
         {
+            dry[c] = reached[c] && !fed[c] && !stands(c);
+            int arm = secondary == null ? -1 : secondary[c];
             Lower(receiver[c], level[c]);
-            if (secondary != null)
-                Lower(secondary[c], level[c]);
-            deeper[c] = Math.Max(0f, own[c] - level[c]);
+            Lower(arm, level[c]);
+            // The river's own way always runs; the lesser arm only where the water reaches over its bed.
+            Feed(receiver[c], !dry[c]);
+            Feed(arm, !dry[c] && level[c] - (full[Math.Max(arm, 0)] - depth[Math.Max(arm, 0)]) >= 0.5f * least);
+        }
+        // The river below backs up into the lower end of a dry arm, as far as it reaches over the arm's bed.
+        for (int k = cells.Count - 1; k >= 0; k--)
+        {
+            int c = cells[k], below = receiver[c];
+            if (!dry[c] || below < 0 || dry[below] || float.IsNaN(level[below]) || level[below] - (full[c] - depth[c]) < 0.5f * least)
+                continue;
+            dry[c] = false;
+            level[c] = level[below];
         }
         return level;
+
+        void Feed(int to, bool runs)
+        {
+            if (to < 0)
+                return;
+            reached[to] = true;
+            fed[to] |= runs;
+        }
 
         void Lower(int to, float upstream)
         {
@@ -61,40 +82,57 @@ public static class OrdinaryWater
     }
 
     /// <summary>
-    /// The surface (m) of the streams that run on over a river's dry bed to its water; elsewhere NaN. Each keeps to its own line: it runs on the ground it
-    /// crosses, cuts through what stands higher farther down, and never stands below the water it runs into.
+    /// The way a stream takes over a river's dry bed to its water: the lowest (as high as its highest cell), and of those the shortest. From the cell after
+    /// <paramref name="from"/> to the water it meets, that cell included; empty where the dry bed leads to none.
     /// </summary>
-    /// <param name="cells">Channel cells, upstream before downstream.</param>
-    /// <param name="enters">Cells of a stream on another river's dry bed. From there it runs on, along that river's line too, until it meets water.</param>
-    /// <param name="ends">Cells a stream does not run on over (handed to a lake).</param>
-    /// <param name="water">The water surface already drawn (NaN: none).</param>
-    public static float[] OverDryBed(List<int> cells, int[] receiver, Func<int, bool> enters, Func<int, bool> ends, float[] ground, float[] ordinary, float[] water)
+    /// <param name="bed">Dry river bed the stream may cross.</param>
+    /// <param name="meets">Water it can run into.</param>
+    public static List<int> WayOverBed(int from, int sizeX, float[] ground, Func<int, bool> bed, Func<int, bool> meets)
     {
-        int n = ground.Length;
-        float[] surface = new float[n], floor = new float[n];
-        var over = new bool[n];
-        for (int i = 0; i < n; i++)
-            surface[i] = float.NaN;
-        foreach (int c in cells)
+        int sizeZ = ground.Length / sizeX, order = 0;
+        var before = new Dictionary<int, int>();
+        var open = new SortedSet<(float high, int steps, int order, int cell, int via)> { (float.MinValue, 0, 0, from, -1) };
+        while (open.Count > 0)
         {
-            over[c] |= float.IsNaN(water[c]) && enters(c);
-            if (over[c] && receiver[c] >= 0 && float.IsNaN(water[receiver[c]]) && !ends(receiver[c]))
-                over[receiver[c]] = true;
-        }
-        for (int k = cells.Count - 1; k >= 0; k--)
-        {
-            int c = cells[k], below = receiver[c];
-            if (!over[c])
+            (float high, int steps, int _, int cell, int via) = open.Min;
+            open.Remove(open.Min);
+            if (before.ContainsKey(cell))
                 continue;
-            floor[c] = below < 0 ? float.MinValue : !float.IsNaN(water[below]) ? water[below] : float.IsNaN(surface[below]) ? float.MinValue : floor[below];
-            surface[c] = Math.Max(floor[c], float.IsNaN(ordinary[c]) ? ground[c] : Math.Min(ordinary[c], ground[c]));
+            before[cell] = via;
+            if (cell != from && meets(cell))
+            {
+                var way = new List<int>();
+                for (int c = cell; c != from; c = before[c])
+                    way.Insert(0, c);
+                return way;
+            }
+            foreach ((int dx, int dz) in Steps)
+            {
+                int x = cell % sizeX + dx, z = cell / sizeX + dz, i = z * sizeX + x;
+                if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ || before.ContainsKey(i))
+                    continue;
+                if (meets(i))
+                    open.Add((high, steps + 1, ++order, i, cell));
+                else if (bed(i))
+                    open.Add((Math.Max(high, ground[i]), steps + 1, ++order, i, cell));
+            }
         }
-        foreach (int c in cells)
-        {
-            int below = receiver[c];
-            if (!float.IsNaN(surface[c]) && below >= 0 && surface[below] > surface[c])
-                surface[below] = surface[c];
-        }
+        return new List<int>();
+    }
+
+    /// <summary>Straight steps before diagonal ones.</summary>
+    private static readonly (int, int)[] Steps = { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
+
+    /// <summary>
+    /// The stream's surface (m) along that way: on the ground it crosses, cutting through what stands higher farther down, never below the water it meets.
+    /// </summary>
+    /// <param name="start">The stream's surface where it comes onto the dry bed.</param>
+    /// <param name="end">The surface of the water it meets.</param>
+    public static float[] OverBed(List<int> way, float[] ground, float start, float end)
+    {
+        var surface = new float[way.Count];
+        for (int k = 0; k < way.Count; k++)
+            surface[k] = k == way.Count - 1 ? end : Math.Min(k == 0 ? start : surface[k - 1], Math.Max(end, ground[way[k]]));
         return surface;
     }
 }

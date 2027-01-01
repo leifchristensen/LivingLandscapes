@@ -102,6 +102,10 @@ public sealed class ChannelGeometry
         : ByBanks ? (float)(Principles.BankLimitedRiver.Width(discharge / ModelDischargePerCubicMetre, bedGrain, PlannedStress(discharge)) / cellSize)
         : widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(discharge, seepLoss: 0.0, widthPerSqrtDischarge: 1.0);
 
+    /// <summary>The water (model units) a stream loses into its bed per cell of its length: by its own width, not the width it is drawn at.</summary>
+    /// <param name="loss">Loss per cell of bed (model units).</param>
+    public float BedLoss(float loss, float discharge) => loss * OwnCells(discharge);
+
     /// <summary>The flow (model units) of a river <paramref name="cells"/> cells wide at its real size: the inverse of <see cref="OwnCells"/>.</summary>
     private float DischargeOfOwnCells(float cells) => ByBanks ? FlowOfRealWidth(cells * cellSize) * ModelDischargePerCubicMetre
         : Principles.HydraulicGeometry.DischargeForWidthFloat(cells, widthPerSqrtDischarge);
@@ -183,7 +187,7 @@ public sealed class ChannelGeometry
 
     /// <summary>The depth (m) of a river this deep at bankfull flow when it carries <paramref name="share"/> of that flow.</summary>
     public float DepthAtFlowShare(float depth, float share) => ByBanks ? (float)Principles.BankLimitedRiver.DepthAtFlowShare(depth, share)
-        : depth * (float)System.Math.Pow(System.Math.Max(0f, share), 0.6);
+        : (float)Principles.FlowResistance.DepthAtFlowShare(depth, share);
 
     /// <summary>The depth (m) this much water per metre of width (m^2 / s) takes on this slope.</summary>
     public float DepthForFlow(float unitFlow, float slope) => ByBanks ? Principles.BankLimitedRiver.DepthForFlowFloat(unitFlow, slope, bedGrain)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace LivingLandscapes.Geology;
 
@@ -29,6 +30,23 @@ public static class WorldWidthMath
                 count++;
         }
         return count;
+    }
+
+    /// <summary>The water bodies (labels in <paramref name="body"/>, -1: dry) with a cell within <paramref name="reach"/> cells of a cell.</summary>
+    public static HashSet<int> BodiesNear(int cell, float reach, int[] body, int sizeX, int sizeZ)
+    {
+        var near = new HashSet<int>();
+        int cx = cell % sizeX, cz = cell / sizeX, r = (int)Math.Ceiling(reach);
+        for (int z = Math.Max(0, cz - r); z <= Math.Min(sizeZ - 1, cz + r); z++)
+        {
+            for (int x = Math.Max(0, cx - r); x <= Math.Min(sizeX - 1, cx + r); x++)
+            {
+                int dx = x - cx, dz = z - cz;
+                if (body[z * sizeX + x] >= 0 && dx * dx + dz * dz <= reach * reach)
+                    near.Add(body[z * sizeX + x]);
+            }
+        }
+        return near;
     }
 
     /// <summary>Whether <paramref name="placed"/> water cells across are a thread for a river planned this wide.</summary>

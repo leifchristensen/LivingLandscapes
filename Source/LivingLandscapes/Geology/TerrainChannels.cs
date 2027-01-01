@@ -678,6 +678,7 @@ public static partial class TerrainChannels
     {
         foreach (IReadOnlyList<int> leg in worldCourse.Legs)
         {
+            int first = -1, last = -1;
             for (int k = 0; k < leg.Count; k++)
             {
                 int c = leg[k], a = leg[Mathf.Max(0, k - 3)], b = leg[Mathf.Min(leg.Count - 1, k + 3)];
@@ -686,7 +687,11 @@ public static partial class TerrainChannels
                 // The direction over a few cells: single steps of a straight diagonal line zigzag.
                 Vector2 along = new Vector2(b % sizeX - a % sizeX, b / sizeX - a / sizeX).normalized;
                 system.WorldCourseWidths.Add((c, width[c], new Vector2(-along.y, along.x)));
+                first = first < 0 ? c : first;
+                last = c;
             }
+            if (first >= 0)
+                system.WorldCourseEnds.Add((first, width[first], last, width[last]));
         }
     }
 

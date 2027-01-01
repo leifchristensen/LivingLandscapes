@@ -485,4 +485,17 @@ public class ChannelGeometryTests
         }
         Assert.InRange(g.FlowOfRealWidth(g.RealWidth(q)) / flow, 0.999, 1.001);
     }
+
+    /// <summary>A stream leaks through the bed it really has: the loss goes by its own width, not by the shortened width it is drawn at.</summary>
+    [Theory]
+    [MemberData(nameof(EveryLaw))]
+    public void AStreamLeaksByItsOwnWidth_NotTheDrawnOne(double ratio, double bank, double grain)
+    {
+        ChannelGeometry g = At(ratio, bank, grain);
+        float big = 3000f * g.ModelDischargePerCubicMetre;
+        Assert.Equal(2f * g.OwnCells(big), g.BedLoss(2f, big), 1e-3f * g.OwnCells(big));
+        if (ratio > 1)
+            Assert.True(g.BedLoss(1f, big) > 1.5f * g.MapWidth(big));
+        Assert.Equal(0f, g.BedLoss(1f, 0f));
+    }
 }

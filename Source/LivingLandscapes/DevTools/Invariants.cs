@@ -836,24 +836,30 @@ public static class Invariants
 
     /// <summary>
     /// Invariant 13: a world river is as wide on the map as its discharge planned it. Along its course, the water cells across
-    /// the flow, and the dry bars of its own bed between its banks (it is drawn at its ordinary level, <see cref="RiverSystem.Bed"/>),
-    /// are counted from the map's terrain (<see cref="WorldWidthMath"/>); fails when more than
-    /// <see cref="ThreadsAllowed"/> of the course is a thread. Not run where the map has no world river course.
+    /// the flow, and the dry bars of its own bed between its banks (it is drawn at its ordinary level, <see cref="RiverSystem.Bed"/>)
+    /// where the placed ground is sand, gravel or mud, are counted from the map's terrain (<see cref="WorldWidthMath"/>); fails when more than
+    /// <see cref="ThreadsAllowed"/> of the course is a thread, or where a river's water does not run unbroken from one end of its course to the other. The width of the water alone is reported. Not run where the map has no world river course.
     /// </summary>
     private static void WorldRiverWidth(Map map, StringBuilder summary)
     {
         RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
         if (rivers == null)
             return;
-        int sizeX = map.Size.x, sizeZ = map.Size.z, measured = 0, threads = 0;
-        float plannedSum = 0f, placedSum = 0f;
+        int sizeX = map.Size.x, sizeZ = map.Size.z, measured = 0, threads = 0, narrowWater = 0, without = 0;
+        float plannedSum = 0f, placedSum = 0f, waterSum = 0f;
         foreach ((int cell, float planned, Vector2 across) in rivers.WorldCourseWidths)
         {
             if (planned < WorldWidthMath.MinPlanned)
                 continue;
             int placed = WorldWidthMath.WetAcross(cell % sizeX, cell / sizeX, across.x, across.y, planned, sizeX, sizeZ,
-                i => map.terrainGrid.TerrainAt(i).IsWater || rivers.Bed != null && rivers.Bed[i]);
+                i => map.terrainGrid.TerrainAt(i).IsWater || rivers.DryBed(i) && GroundCovers.IsRiverBedTerrain(map.terrainGrid.TerrainAt(i), map.cellIndices.IndexToCell(i), map));
+            int water = WorldWidthMath.WetAcross(cell % sizeX, cell / sizeX, across.x, across.y, planned, sizeX, sizeZ, i => map.terrainGrid.TerrainAt(i).IsWater);
             measured++;
+            waterSum += water;
+            if (water == 0)
+                without++;
+            if (WorldWidthMath.IsThread(water, planned))
+                narrowWater++;
             plannedSum += planned;
             placedSum += placed;
             if (WorldWidthMath.IsThread(placed, planned))
@@ -864,9 +870,19 @@ public static class Invariants
             summary.AppendLine("invariant 13 (world rivers keep their width): not run | no world river course of a measurable width on this map");
             return;
         }
+        // One body of water reaches within the river's own width of both ends of each course: a bar may cover the planned line, but the water runs past it.
+        GridMath.LabelRegions(i => map.terrainGrid.TerrainAt(i).IsWater, sizeX, sizeZ, out int[] body, diagonals: true);
+        var broken = new StringBuilder();
+        foreach ((int first, float firstWidth, int last, float lastWidth) in rivers.WorldCourseEnds)
+        {
+            if (!WorldWidthMath.BodiesNear(first, firstWidth, body, sizeX, sizeZ).Overlaps(WorldWidthMath.BodiesNear(last, lastWidth, body, sizeX, sizeZ)))
+                broken.Append($" ({first % sizeX}, {first / sizeX}) to ({last % sizeX}, {last / sizeX})");
+        }
         float share = (float)threads / measured;
-        summary.AppendLine($"invariant 13 (world rivers keep their width): {(share <= ThreadsAllowed ? "ok" : "FAIL")} | {share:P0} of {measured} course cells are under half their planned width " +
-                           $"(allowed {ThreadsAllowed:P0}); mean planned {plannedSum / measured:F1}, mean water across {placedSum / measured:F1} cells");
+        summary.AppendLine($"invariant 13 (world rivers keep their width): {(share <= ThreadsAllowed && broken.Length == 0 ? "ok" : "FAIL")} | {share:P0} of {measured} course cells are under half their planned width from bank to bank " +
+                           $"(allowed {ThreadsAllowed:P0}); mean planned {plannedSum / measured:F1}, mean from bank to bank {placedSum / measured:F1} cells; " +
+                           $"{rivers.WorldCourseEnds.Count} courses, {(broken.Length == 0 ? "each with unbroken water from end to end" : "water broken on" + broken)}; {without} course cells lie under a bar with the water beside them; " +
+                           $"water alone: mean {waterSum / measured:F1} cells, {(float)narrowWater / measured:P0} of the course under half the planned width");
     }
 
     /// <summary>
