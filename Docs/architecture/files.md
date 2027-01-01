@@ -78,6 +78,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/NaturalTileRequestTests.cs` | 5-shared | `X6` | Unit tests for asking a test world for a real river tile |
 | `Source/LivingLandscapes.Tests/NoUpstreamSpreadTests.cs` | 2-model-and-rivers | `S10` | Unit tests for water and sediment never spreading upstream |
 | `Source/LivingLandscapes.Tests/PhysicalDepositsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for physical plausibility of deposits |
+| `Source/LivingLandscapes.Tests/OrdinaryWaterTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the ordinary river level, its slider and plants on the dry bed |
 | `Source/LivingLandscapes.Tests/RankMathTests.cs` | 3-layers-ground-terrain | `O14` | Unit tests for ranking arithmetic |
 | `Source/LivingLandscapes.Tests/RegionExpectationMathTests.cs` | 1-world-and-plan | `H5` | Unit tests for expected feature-region arithmetic |
 | `Source/LivingLandscapes.Tests/RegionalSlopeMathTests.cs` | 1-world-and-plan | `H4` | Unit tests for regional slope arithmetic |
@@ -173,7 +174,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Flora/DerivedHabitatRules.cs` | 4-plants-and-colony | `P18` | Derives habitat curves for plants without their own XML |
 | `Source/LivingLandscapes/Flora/HabitatSampler.cs` | 4-plants-and-colony | `P18` | Reads water and light from layers for plant fitness |
 | `Source/LivingLandscapes/Flora/MapComponent_Ecology.cs` | 4-plants-and-colony | `P18` | Live plant ecology state: fitness, cluster and shade grids, occupancy |
-| `Source/LivingLandscapes/Flora/MapComponent_StandAge.cs` | 4-plants-and-colony | `P21` | Saved stand age in play, reset by fire and felling |
+| `Source/LivingLandscapes/Flora/MapComponent_StandAge.cs` | 4-plants-and-colony | `P21` | Saved stand age in play, reset by fire and felling, held young on a river's dry bed |
 | `Source/LivingLandscapes/Flora/PlantEcologyDef.cs` | 4-plants-and-colony | `P18` | Data class holding plant ecology tuning from XML |
 | `Source/LivingLandscapes/Flora/PlantHabitat.cs` | 4-plants-and-colony | `P18` | Data class for a plant's habitat needs and vegetation layer |
 | `Source/LivingLandscapes/Flora/PlantSeeder.cs` | 4-plants-and-colony | `P18` | Initial planting of clustering species as parents and offspring |
@@ -239,6 +240,8 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/LooseGround.cs` | 2-model-and-rivers | `K8` | Blends exported rock erodibility toward loose sediment where deposits lie |
 | `Source/LivingLandscapes/Geology/MeanderGrowth.cs` | 2-model-and-rivers | `R10` | Game-free growth of river bends by bank wear, for the age of the river |
 | `Source/LivingLandscapes/Geology/Meanders.cs` | 2-model-and-rivers | `R10` | Grows meanders on the map's channels for the age of the river |
+| `Source/LivingLandscapes/Geology/OrdinaryWater.cs` | 2-model-and-rivers | `H10` | The level rivers stand at on an ordinary day, on the bed their full flow made |
+| `Source/LivingLandscapes/Geology/OrdinaryWaterSettings.cs` | 2-model-and-rivers | `H10` | The ordinary day's share of the full flow and the range of the player's slider |
 | `Source/LivingLandscapes/Geology/Outlets.Keeping.cs` | 2-model-and-rivers | `R7` | Game-free part of the outlet rules, for unit tests |
 | `Source/LivingLandscapes/Geology/Outlets.cs` | 2-model-and-rivers | `R7` | Where water may leave a grid and at what level |
 | `Source/LivingLandscapes/Geology/RankMath.cs` | 3-layers-ground-terrain | `O14` | Maps a score by rank onto vanilla's fertility distribution |
