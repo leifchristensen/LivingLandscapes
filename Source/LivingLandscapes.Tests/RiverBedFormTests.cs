@@ -46,6 +46,17 @@ public class RiverBedFormTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void AStreamOverABar_HasTheSameBedAsBeforeIt(bool banks)
+    {
+        RiverBedForm bed = Bed(banks, k => new Vector2(10 + k, 100), 150, 3, out List<int> cells, out ChannelGeometry g);
+        float h = g.DepthOfMapWidth(3);
+        for (float r = 0f; r < 1.6f; r += 0.1f)
+            Assert.Equal(bed.DepthAt(cells[75], r, r, 1.5f), RiverBedForm.StraightDepth(g, 3, h, r, 1.5f), 4);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void AStraightBed_IsFlat_AndRisesOnlyAtTheBank(bool banks)
     {
         RiverBedForm bed = Bed(banks, k => new Vector2(10 + k, 100), 150, 30, out List<int> cells, out ChannelGeometry g);

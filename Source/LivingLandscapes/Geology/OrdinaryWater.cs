@@ -19,11 +19,13 @@ public static class OrdinaryWater
     /// <param name="river">The river each cell belongs to, both arms of a divided one alike (<see cref="RiverBedForm.RiverOf"/>).</param>
     /// <param name="full">The water surface at bankfull flow (m).</param>
     /// <param name="depth">Mean depth at bankfull flow (m).</param>
+    /// <param name="deepest">Depth (m) of the lowest part of the bed at bankfull flow: where a lesser arm's inlet lets the first water in.</param>
     /// <param name="stands">Cells in standing water (the sea, lakes): it keeps its own level.</param>
     /// <param name="ordinaryDepth">Mean depth (m) at the ordinary flow of a river this deep at bankfull flow.</param>
-    /// <param name="least">The shallowest water the map draws (m): no river is drawn shallower.</param>
+    /// <param name="least">The shallowest water the map draws (m): no river is drawn shallower. What is less than half of it is dry, as the drawing step has it
+    /// (a stand-in for drawing any depth, tracked in issue 446).</param>
     /// <param name="dry">Cells of a lesser arm no water reaches: its inlet lies above the river's ordinary level, and no stream has joined it yet.</param>
-    public static float[] Levels(List<int> cells, int[] receiver, int[] secondary, int[] river, float[] full, float[] depth, Func<int, bool> stands,
+    public static float[] Levels(List<int> cells, int[] receiver, int[] secondary, int[] river, float[] full, float[] depth, float[] deepest, Func<int, bool> stands,
         Func<float, float> ordinaryDepth, float least, out bool[] dry)
     {
         int n = full.Length;
@@ -53,13 +55,13 @@ public static class OrdinaryWater
             Lower(arm, level[c]);
             // The river's own way always runs; the lesser arm only where the water reaches over its bed.
             Feed(receiver[c], !dry[c]);
-            Feed(arm, !dry[c] && level[c] - (full[Math.Max(arm, 0)] - depth[Math.Max(arm, 0)]) >= 0.5f * least);
+            Feed(arm, !dry[c] && level[c] - (full[Math.Max(arm, 0)] - deepest[Math.Max(arm, 0)]) >= 0.5f * least);
         }
         // The river below backs up into the lower end of a dry arm, as far as it reaches over the arm's bed.
         for (int k = cells.Count - 1; k >= 0; k--)
         {
             int c = cells[k], below = receiver[c];
-            if (!dry[c] || below < 0 || dry[below] || float.IsNaN(level[below]) || level[below] - (full[c] - depth[c]) < 0.5f * least)
+            if (!dry[c] || below < 0 || dry[below] || float.IsNaN(level[below]) || level[below] - (full[c] - deepest[c]) < 0.5f * least)
                 continue;
             dry[c] = false;
             level[c] = level[below];

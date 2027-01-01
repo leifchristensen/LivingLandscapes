@@ -257,7 +257,16 @@ public static partial class TerrainChannels
                 foreach (int c in reach.Channel)
                     full[c] = reach.MeanDepth;
             }
-            return OrdinaryWater.Levels(cells, receiver, secondary, RiverBedForm.RiverOf(cells, stem, n), filled, full, c => still[c] || system.HandedToLake[c],
+            var deepest = (float[])full.Clone();
+            foreach (RiverBedReach reach in system.MovingBeds)
+            {
+                foreach (int i in reach.MapCells)
+                {
+                    if (owner[i] >= 0)
+                        deepest[owner[i]] = Mathf.Max(deepest[owner[i]], best[i]);
+                }
+            }
+            return OrdinaryWater.Levels(cells, receiver, secondary, RiverBedForm.RiverOf(cells, stem, n), filled, full, deepest, c => still[c] || system.HandedToLake[c],
                 d => p.Geometry.DepthAtFlowShare(d, p.OrdinaryFlow), p.minDepth, out dry);
         }
         // The bed between two sections of one river runs smoothly from the one to the other: every section whose disc reaches a cell
@@ -389,12 +398,31 @@ public static partial class TerrainChannels
             height[i] = Mathf.Min(height[i], low - Mathf.Min(best[i], p.minDepth));
         }
         StreamsOverBars();
+        ReportDryArms();
+        // How many lesser arms stand dry, and how wide they are.
+        void ReportDryArms()
+        {
+            int arms = 0;
+            var dryWidths = new List<float>();
+            foreach (int c in cells)
+            {
+                int arm = secondary == null ? -1 : secondary[c];
+                if (arm < 0 || !moving[arm])
+                    continue;
+                arms++;
+                if (dryArm[arm])
+                    dryWidths.Add(width[arm]);
+            }
+            if (arms > 0)
+                Log.Message(System.FormattableString.Invariant($"[LivingLandscapes] Side arms at the ordinary level: {dryWidths.Count} of {arms} dry, drawn widths {string.Join(", ", dryWidths.Select(w => w.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))} cells."));
+        }
         // A stream that came out at the bank of the full river runs on over its dry bed to the water, the lowest way, and cuts its depth into it.
         void StreamsOverBars()
         {
             bool Wet(int i) => !float.IsNaN(system.WaterLevel[i]);
             GridMath.LabelRegions(Wet, sizeX, sizeZ, out int[] body, diagonals: true);
             var without = new List<string>();
+            var backed = new List<float>();
             foreach (int c in cells)
             {
                 int to = receiver[c], from = c;
@@ -424,18 +452,16 @@ public static partial class TerrainChannels
                 if (end > start)
                 {
                     // The river stands higher than the stream's last water: it backs up into the stream's mouth.
-                    for (int i = 0; i < n && own >= 0; i++)
-                    {
-                        if (body[i] == own && system.ChannelOf[i] == planOf[c])
-                            system.WaterLevel[i] = Mathf.Max(system.WaterLevel[i], end);
-                    }
+                    BackUp(own, c, end);
+                    backed.Add(end - start);
                     start = end;
                 }
                 float[] surface = OrdinaryWater.OverBed(way, height, start, end);
                 float deep = Mathf.Max(p.minDepth, p.Geometry.DepthAtFlowShare(depthBeforeScour[c], p.OrdinaryFlow));
+                float edge = DrawnEdge(width[c]);
                 var nearest = new Dictionary<int, (float t, int k)>();
                 for (int k = 0; k < way.Count - 1; k++)
-                    Reach(way[k], k, nearest, DrawnEdge(width[c]));
+                    Reach(way[k], k, nearest, edge);
                 foreach (KeyValuePair<int, (float t, int k)> cell in nearest)
                 {
                     (float t, int k) = cell.Value;
@@ -443,12 +469,44 @@ public static partial class TerrainChannels
                     system.WaterLevel[i] = surface[k];
                     system.Flow[i] = new Vector2(b % sizeX - a % sizeX, b / sizeX - a / sizeX).normalized;
                     system.ChannelOf[i] = planOf[c];
-                    height[i] = Mathf.Min(height[i], surface[k] - Mathf.Max(p.minDepth, deep * (1f - t * t)));
+                    height[i] = Mathf.Min(height[i], surface[k] - Mathf.Max(p.minDepth, RiverBedForm.StraightDepth(p.Geometry, width[c], deep, t * edge, edge)));
                 }
                 GridMath.LabelRegions(Wet, sizeX, sizeZ, out body, diagonals: true);
             }
             if (without.Count > 0)
                 Log.Message($"[LivingLandscapes] Streams that end on a river's dry bed without a way to its water: {string.Join("; ", without)}.");
+
+            if (backed.Count > 0)
+                Log.Message(System.FormattableString.Invariant($"[LivingLandscapes] The river backs up into {backed.Count} stream mouths, by {backed.Average():F2} m on average and {backed.Max():F2} m at most."));
+
+            // The water of a stream's mouth stands at the river's level, also over the dry bed beside it that lies lower.
+            void BackUp(int own, int c, float level)
+            {
+                var open = new Queue<int>();
+                for (int i = 0; i < n && own >= 0; i++)
+                {
+                    if (body[i] != own || system.ChannelOf[i] != planOf[c])
+                        continue;
+                    system.WaterLevel[i] = Mathf.Max(system.WaterLevel[i], level);
+                    open.Enqueue(i);
+                }
+                while (open.Count > 0)
+                {
+                    int at = open.Dequeue();
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int x = at % sizeX + (k == 0 ? 1 : k == 1 ? -1 : 0), z = at / sizeX + (k == 2 ? 1 : k == 3 ? -1 : 0), i = z * sizeX + x;
+                        // Under half the least depth the map draws it stays dry, as everywhere on the bed (issue 446).
+                        if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ || !system.Bed[i] || Wet(i) || level - height[i] < 0.5f * p.minDepth)
+                            continue;
+                        system.WaterLevel[i] = level;
+                        system.Flow[i] = system.Flow[at];
+                        system.ChannelOf[i] = planOf[c];
+                        height[i] = Mathf.Min(height[i], level - p.minDepth);
+                        open.Enqueue(i);
+                    }
+                }
+            }
 
             // The dry bed within a stream's drawn width of its way, each cell by the nearest cell of the way.
             void Reach(int at, int k, Dictionary<int, (float t, int k)> nearest, float edge)

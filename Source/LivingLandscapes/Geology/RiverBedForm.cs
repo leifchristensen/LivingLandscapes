@@ -89,9 +89,18 @@ public class RiverBedForm
             return 0f;
         float across = Math.Max(-1f, Math.Min(1f, left / edge));
         float flat = depth[c] * Principles.RiverBedShape.BendDepthRatioFloat(across, bend[c], lean[c]);
-        float fromBank = (edge - distance) * geometry.RealWidthOfMapWidth(width[c]) / Math.Max(width[c], 1e-3f);
-        return flat * Principles.RiverBedShape.BankDepthRatioFloat(fromBank, depth[c], GrainFriction);
+        return flat * BankRatio(geometry, edge - distance, width[c], depth[c]);
     }
+
+    /// <summary>Water depth (m) of a straight section: a flat bed that rises to its banks as loose grains rest.</summary>
+    /// <param name="width">Drawn width (cells); <paramref name="depth"/>: depth of the flat bed (m).</param>
+    /// <param name="distance">Distance from the centre line, and <paramref name="edge"/>, where the water ends (cells).</param>
+    public static float StraightDepth(ChannelGeometry geometry, float width, float depth, float distance, float edge) =>
+        distance >= edge ? 0f : depth * BankRatio(geometry, edge - distance, width, depth);
+
+    /// <summary>Depth over that of the flat bed, by the cells from the water's edge in the real river's metres.</summary>
+    private static float BankRatio(ChannelGeometry geometry, float fromEdge, float width, float depth) => Principles.RiverBedShape.BankDepthRatioFloat(
+        fromEdge * geometry.RealWidthOfMapWidth(width) / Math.Max(width, 1e-3f), depth, GrainFriction);
 
     /// <summary>Half the river's width over the radius of the bend its bed has taken up at a cell; positive turns left. For checks.</summary>
     public float BendAt(int c) => bend[c];

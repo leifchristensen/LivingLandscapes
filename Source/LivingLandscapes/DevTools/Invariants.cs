@@ -870,12 +870,12 @@ public static class Invariants
             summary.AppendLine("invariant 13 (world rivers keep their width): not run | no world river course of a measurable width on this map");
             return;
         }
-        // One body of water reaches within the river's own width of both ends of each course: a bar may cover the planned line, but the water runs past it.
+        // One body of water reaches between the river's banks (half its width from the line) at both ends of each course: a bar may cover the planned line, but the water runs past it.
         GridMath.LabelRegions(i => map.terrainGrid.TerrainAt(i).IsWater, sizeX, sizeZ, out int[] body, diagonals: true);
         var broken = new StringBuilder();
         foreach ((int first, float firstWidth, int last, float lastWidth) in rivers.WorldCourseEnds)
         {
-            if (!WorldWidthMath.BodiesNear(first, firstWidth, body, sizeX, sizeZ).Overlaps(WorldWidthMath.BodiesNear(last, lastWidth, body, sizeX, sizeZ)))
+            if (!WorldWidthMath.BodiesNear(first, 0.5f * firstWidth, body, sizeX, sizeZ).Overlaps(WorldWidthMath.BodiesNear(last, 0.5f * lastWidth, body, sizeX, sizeZ)))
                 broken.Append($" ({first % sizeX}, {first / sizeX}) to ({last % sizeX}, {last / sizeX})");
         }
         float share = (float)threads / measured;

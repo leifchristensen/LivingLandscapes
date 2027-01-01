@@ -8,12 +8,12 @@ namespace LivingLandscapes.Tests;
 /// <summary>Rivers stand at their ordinary level on the bed their bankfull flow made (issue 391, owner 2027-01-01).</summary>
 public class OrdinaryWaterTests
 {
-    private static float[] Levels(float[] full, float[] depth, int[] receiver, Func<int, bool> stands = null, int[] secondary = null, float share = 0.25f)
+    private static float[] Levels(float[] full, float[] depth, int[] receiver, Func<int, bool> stands = null, int[] secondary = null, float share = 0.25f, float[] deepest = null)
     {
         var cells = new List<int>();
         for (int i = 0; i < full.Length; i++)
             cells.Add(i);
-        return OrdinaryWater.Levels(cells, receiver, secondary, new int[full.Length], full, depth, stands ?? (_ => false),
+        return OrdinaryWater.Levels(cells, receiver, secondary, new int[full.Length], full, depth, deepest ?? depth, stands ?? (_ => false),
             d => (float)Principles.BankLimitedRiver.DepthAtFlowShare(d, share), 0.15f, out dry);
     }
 
@@ -68,6 +68,16 @@ public class OrdinaryWaterTests
         Assert.Equal(alone[0], Levels(full, depth, on, secondary: arm)[0], 4);
         Assert.True(level[2] <= level[0] && level[3] <= level[2]);
         Assert.Equal(new[] { false, false, true, true }, dry); // the river stands below its inlet
+    }
+
+    [Fact]
+    public void AWideSideArm_RunsInItsDeepestThread()
+    {
+        // As above, but the arm's bed has a thread 2.9 m deep beside its shallow mean.
+        int[] on = { 1, -1, 3, -1 }, arm = { 2, -1, -1, -1 };
+        float[] full = { 10f, 9.9f, 9.9f, 9.8f }, depth = { 3f, 3f, 0.3f, 0.3f };
+        Levels(full, depth, on, secondary: arm, deepest: new[] { 3f, 3f, 2.9f, 2.9f });
+        Assert.Equal(new bool[4], dry);
     }
 
     [Fact]
