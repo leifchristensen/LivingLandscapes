@@ -46,6 +46,15 @@ public class RiverSystem
     /// <summary>Water surface height in each cell of a live channel (NaN elsewhere), set when the channels are carved.</summary>
     public float[] WaterLevel;
 
+    /// <summary>Cells of a live channel's bed from bank to bank, under water or dry at the ordinary level (<see cref="OrdinaryWater"/>).</summary>
+    public bool[] Bed;
+
+    /// <summary>
+    /// Whether a cell is river bed the water has left (a bar, the edge of the bed). A hollow there holds no water of its own: river sand and gravel let it
+    /// sink to the river's level, and below that level the river has it already.
+    /// </summary>
+    public bool DryBed(int cell) => Bed != null && Bed[cell] && (WaterLevel == null || float.IsNaN(WaterLevel[cell]));
+
     /// <summary>Downstream direction (unit) in each cell of a live channel, set when the channels are carved.</summary>
     public Vector2[] Flow;
 

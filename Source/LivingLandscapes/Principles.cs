@@ -415,6 +415,9 @@ internal static class BankLimitedRiver
     public static double WidthRatio(double bankStress, double reference) =>
         bankStress <= 0 || reference <= 0 ? 1 : Math.Pow(bankStress / reference, -FlowOverDepth);
 
+    /// <summary>The depth of the same river, on the same bed and slope, when it carries this share of the flow: the flow of a metre of width goes with depth^1.763.</summary>
+    public static double DepthAtFlowShare(double depth, double share) => share <= 0 ? 0 : depth * Math.Pow(share, 1.0 / FlowOverDepth);
+
     /// <summary>The depth of the same river, on the same slope, where it is <paramref name="ratio"/> times as wide.</summary>
     public static double DepthAtWidth(double depth, double ratio) => ratio <= 0 ? depth : depth * Math.Pow(ratio, -1.0 / FlowOverDepth);
 

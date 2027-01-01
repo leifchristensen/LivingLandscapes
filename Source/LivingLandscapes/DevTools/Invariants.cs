@@ -836,7 +836,8 @@ public static class Invariants
 
     /// <summary>
     /// Invariant 13: a world river is as wide on the map as its discharge planned it. Along its course, the water cells across
-    /// the flow are counted from the map's terrain (<see cref="WorldWidthMath"/>); fails when more than
+    /// the flow, and the dry bars of its own bed between its banks (it is drawn at its ordinary level, <see cref="RiverSystem.Bed"/>),
+    /// are counted from the map's terrain (<see cref="WorldWidthMath"/>); fails when more than
     /// <see cref="ThreadsAllowed"/> of the course is a thread. Not run where the map has no world river course.
     /// </summary>
     private static void WorldRiverWidth(Map map, StringBuilder summary)
@@ -851,7 +852,7 @@ public static class Invariants
             if (planned < WorldWidthMath.MinPlanned)
                 continue;
             int placed = WorldWidthMath.WetAcross(cell % sizeX, cell / sizeX, across.x, across.y, planned, sizeX, sizeZ,
-                i => map.terrainGrid.TerrainAt(i).IsWater);
+                i => map.terrainGrid.TerrainAt(i).IsWater || rivers.Bed != null && rivers.Bed[i]);
             measured++;
             plannedSum += planned;
             placedSum += placed;

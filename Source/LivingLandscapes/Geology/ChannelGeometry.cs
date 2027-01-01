@@ -181,6 +181,10 @@ public sealed class ChannelGeometry
     public float DepthAtWidth(float depth, float realWidth, float otherWidth) => ByBanks && realWidth > 0f && otherWidth > 0f
         ? (float)Principles.BankLimitedRiver.DepthAtWidth(depth, (double)otherWidth / realWidth) : Principles.HydraulicGeometry.DepthAtWidthFloat(depth, realWidth, otherWidth);
 
+    /// <summary>The depth (m) of a river this deep at bankfull flow when it carries <paramref name="share"/> of that flow.</summary>
+    public float DepthAtFlowShare(float depth, float share) => ByBanks ? (float)Principles.BankLimitedRiver.DepthAtFlowShare(depth, share)
+        : depth * (float)System.Math.Pow(System.Math.Max(0f, share), 0.6);
+
     /// <summary>The depth (m) this much water per metre of width (m^2 / s) takes on this slope.</summary>
     public float DepthForFlow(float unitFlow, float slope) => ByBanks ? Principles.BankLimitedRiver.DepthForFlowFloat(unitFlow, slope, bedGrain)
         : Principles.FlowResistance.DepthForFlowFloat(unitFlow, slope, (float)Principles.FlowResistance.DefaultManningN);

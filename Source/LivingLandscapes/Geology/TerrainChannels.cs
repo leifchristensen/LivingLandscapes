@@ -45,7 +45,7 @@ public static partial class TerrainChannels
         }
         var system = new RiverSystem
         {
-            Regime = water, WaterLevel = new float[n], Flow = new Vector2[n], ChannelOf = new int[n], Still = new bool[n],
+            Regime = water, WaterLevel = new float[n], Bed = new bool[n], Flow = new Vector2[n], ChannelOf = new int[n], Still = new bool[n],
             Seep = new bool[n],
             Sink = new bool[n],
             HandedToLake = new bool[n],
@@ -520,7 +520,7 @@ public static partial class TerrainChannels
             worldCourse.Legs.Count > 0 ? worldCourse.Legs[0] : null, leavesBy, filled, bodies);
         var natural = (float[])height.Clone();
         int inHollows = Paint(height, filled, cells, width, depth, depthBeforeScour, standing, moving, direction, planOf, sizeX, sizeZ, p, system,
-            worldCourse.Cells(n), stillBefore, main, receiver, riverFlow, bodies, branchFrom, secondaryShare, leavesBy);
+            worldCourse.Cells(n), stillBefore, main, receiver, riverFlow, bodies, branchFrom, secondaryShare, leavesBy, secondary);
         // How close each seep comes to running: its water as a share of what the seep can hold.
         foreach (int c in cells)
         {

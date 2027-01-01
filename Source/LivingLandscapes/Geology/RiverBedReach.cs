@@ -22,6 +22,8 @@ public sealed class RiverBedReach
     /// <summary>The river's cells on the map.</summary>
     public IEnumerable<int> MapCells => Enumerable.Range(0, water.Length).Where(i => water[i]);
     public int FirstCell { get; }
+    /// <summary>Its channel cells, those of its arms that come back included.</summary>
+    public IReadOnlyList<int> Channel { get; }
     public float RealWidth { get; }
     public float MeanDepth { get; }
 
@@ -140,6 +142,7 @@ public sealed class RiverBedReach
         columns = Mathf.CeilToInt(sizeX / grid) + 2 * RiverBedFlow.Margin;
         int rows = Mathf.CeilToInt(sizeZ / grid) + 2 * RiverBedFlow.Margin, n = columns * rows;
         FirstCell = line[0];
+        Channel = line.Concat(arms).ToList();
         RealWidth = geometry.RealWidthOfMapWidth(across);
         MeanDepth = line.Average(c => depth[c]);
         // The fall that carries this river's water at the depth it was given: steeper than its graded slope where the ground is.

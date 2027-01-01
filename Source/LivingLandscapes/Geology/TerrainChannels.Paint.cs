@@ -103,7 +103,7 @@ public static partial class TerrainChannels
     /// Elsewhere high ground stays dry; on a world river's course (<paramref name="onCourse"/>) the whole width is cut.
     /// </summary>
     private static int Paint(float[] height, float[] filled, List<int> cells, float[] width, float[] depth, float[] depthBeforeScour, Standing standing, bool[] moving, Vector2[] direction,
-        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, int[] receiver, RiverFlow riverFlow, RiverBodies bodies = null, int[] branchFrom = null, float[] branchShare = null, int[] leavesBy = null)
+        int[] planOf, int sizeX, int sizeZ, TerrainChannelSettings p, RiverSystem system, bool[] onCourse, bool[] still, int[] main, int[] receiver, RiverFlow riverFlow, RiverBodies bodies = null, int[] branchFrom = null, float[] branchShare = null, int[] leavesBy = null, int[] secondary = null)
     {
         int n = height.Length;
         RiverBedForm.FollowTheWater(cells, main, receiver, branchFrom, branchShare, riverFlow.Water, out int[] stem, out int[] on);
@@ -118,7 +118,7 @@ public static partial class TerrainChannels
         }
         // On its way from the bank to the river it is handed over to, a channel's water has the river's level (issue #403).
         var handedLevel = new float[n];
-        var handedPlan = new int[n];
+        int[] handedPlan = new int[n], handedBy = new int[n];
         for (int i = 0; i < n; i++)
         {
             handedLevel[i] = float.MaxValue;
@@ -216,6 +216,7 @@ public static partial class TerrainChannels
                 {
                     handedLevel[at] = filled[c];
                     handedPlan[at] = planOf[c];
+                    handedBy[at] = c;
                 }
             }
         }
@@ -246,6 +247,26 @@ public static partial class TerrainChannels
         var hole = new float[n];
         BlendSections();
         bool[] bar = MovingSand();
+        float[] ordinary = OrdinaryLevels(out float[] deeper);
+        // Where each channel cell's water stands on an ordinary day. A river whose bed was worked out falls by one depth along it, as its bed was.
+        float[] OrdinaryLevels(out float[] lower)
+        {
+            var full = (float[])depthBeforeScour.Clone();
+            foreach (RiverBedReach reach in system.MovingBeds)
+            {
+                foreach (int c in reach.Channel)
+                    full[c] = reach.MeanDepth;
+            }
+            float[] levels = OrdinaryWater.Levels(cells, receiver, secondary, RiverBedForm.RiverOf(cells, stem, n), filled, full, c => still[c] || system.HandedToLake[c],
+                d => p.Geometry.DepthAtFlowShare(d, p.ordinaryFlow), p.minDepth, out lower);
+            // On a bed that was worked out the water takes the ways it finds: none is cut for it.
+            foreach (RiverBedReach reach in system.MovingBeds)
+            {
+                foreach (int c in reach.Channel)
+                    lower[c] = 0f;
+            }
+            return levels;
+        }
         // The bed between two sections of one river runs smoothly from the one to the other: every section whose disc reaches a cell
         // counts there, less the farther off it lies and not at all at its own edge. A section alone would end in a step in the bed
         // where the next one's cells begin. Each river keeps to its own sections; a junction's scour holes stay the deepest there.
@@ -338,6 +359,7 @@ public static partial class TerrainChannels
             int c = owner[i];
             if (c < 0 || speck[i])
                 continue;
+            system.Bed[i] = true;
             if (bar[i])
             {
                 // A bar as high as the river: sand level with the water, and no water on it.
@@ -346,13 +368,49 @@ public static partial class TerrainChannels
             }
             // Water never stands above the surface a cell drains at: below a fall, a cell the upper channel cell's disc reaches
             // (a hollow centre cell left to the lake model, say) keeps its own lower level rather than the water above the fall.
-            float level = Mathf.Min(filled[RiverBedForm.LowestAsNear(c, i, Mathf.Min(height[i], filled[c] - best[i]), receiver, moving, planOf, filled, depth, sizeX)], filled[i]);
+            int at = RiverBedForm.LowestAsNear(c, i, Mathf.Min(height[i], filled[c] - best[i]), receiver, moving, planOf, filled, depth, sizeX);
+            float level = Mathf.Min(filled[at], filled[i]);
             if (handedPlan[i] == planOf[c])
+            {
                 level = handedLevel[i];
-            system.WaterLevel[i] = level;
+                at = handedBy[i];
+            }
+            float low = Mathf.Min(ordinary[at], level), lower = deeper[at];
+            if (planOf[i] == planOf[c] && handedPlan[i] != planOf[c] && !float.IsNaN(ordinary[i]))
+            {
+                // On the river's own line the water stands at its level there, not at that of the wider section up or down the line whose bed this is.
+                low = Mathf.Min(ordinary[i], level);
+                lower = Mathf.Max(lower, deeper[i]);
+            }
+            else if (!float.IsNaN(ordinary[i]))
+                low = Mathf.Min(low, ordinary[i]);
+            float falls = level - low, water = best[i] + lower - falls;
+            height[i] = Mathf.Min(height[i], level - best[i] - lower);
+            if (falls > 0f && water < 0.5f * p.minDepth)
+                continue; // a bar or the river's edge, dry at the ordinary level
+            system.WaterLevel[i] = low;
             system.Flow[i] = direction[c];
             system.ChannelOf[i] = planOf[c];
-            height[i] = Mathf.Min(height[i], level - best[i]);
+            // The map draws no water shallower than minDepth (the stand-in above, tracked in issue 446).
+            height[i] = Mathf.Min(height[i], low - Mathf.Min(best[i], p.minDepth));
+        }
+        StreamsOverBars();
+        // A stream that came out at the bank of the full river runs on over the dry bar to the water, along its own line, and cuts its depth into it.
+        void StreamsOverBars()
+        {
+            if (bodies == null)
+                return;
+            float[] surface = OrdinaryWater.OverDryBed(cells, receiver,
+                c => moving[c] && !system.HandedToLake[c] && bodies.Bound[c] && owner[c] >= 0 && planOf[owner[c]] != planOf[c], c => !moving[c] || system.HandedToLake[c], height, ordinary, system.WaterLevel);
+            foreach (int c in cells)
+            {
+                if (float.IsNaN(surface[c]))
+                    continue;
+                system.WaterLevel[c] = surface[c];
+                system.Flow[c] = direction[c];
+                system.ChannelOf[c] = planOf[c];
+                height[c] = Mathf.Min(height[c], surface[c] - Mathf.Max(p.minDepth, p.Geometry.DepthAtFlowShare(depthBeforeScour[c], p.ordinaryFlow)));
+            }
         }
         return inHollows;
     }

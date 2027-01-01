@@ -133,6 +133,11 @@ public class TerrainChannelSettings
     public float widthVariation = 0.16f;
     public float widthNoiseWavelength = 40f;
 
+    /// <summary>
+    /// The share of its bankfull flow a river carries on an ordinary day, as the map shows it (<see cref="OrdinaryWater"/>; owner 2027-01-01). 1: full to the brim.
+    /// </summary>
+    public float ordinaryFlow = 0.25f;
+
     /// <summary>Steps up and down a channel over which its flow direction is averaged (D8 steps are 45 degrees apart).</summary>
     public int flowSmoothingSteps = 3;
 

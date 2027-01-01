@@ -28,7 +28,7 @@ public class DrainageAreaWorker : EnvironmentLayerWorker
 
 /// <summary>
 /// How deep each cell lies below the spill level of its closed hollow (metres; 0 outside hollows): the water a hollow could
-/// hold before it spills on (<see cref="Drainage.Spill"/>). Whether it does is the lakes' water balance.
+/// hold before it spills on (<see cref="Drainage.Spill"/>). Whether it does is the lakes' water balance. A river's dry bars hold none (<see cref="RiverSystem.DryBed"/>).
 /// </summary>
 public class SpillDepthWorker : EnvironmentLayerWorker
 {
@@ -39,9 +39,10 @@ public class SpillDepthWorker : EnvironmentLayerWorker
         Drainage drainage = Drainage.Of(context);
         if (drainage == null)
             return null;
+        RiverSystem rivers = context.Environment.PlannedRivers;
         var depth = new float[drainage.Ground.Length];
         for (int i = 0; i < depth.Length; i++)
-            depth[i] = Mathf.Max(0f, drainage.Spill[i] - drainage.Ground[i]);
+            depth[i] = rivers != null && rivers.DryBed(i) ? 0f : Mathf.Max(0f, drainage.Spill[i] - drainage.Ground[i]);
         return depth;
     }
 }
