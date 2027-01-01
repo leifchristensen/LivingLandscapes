@@ -94,7 +94,7 @@ public sealed class ChannelGeometry
     }
 
     /// <summary>The width (cells) of the river that carries <paramref name="discharge"/> at its real size.</summary>
-    private float OwnCells(float discharge) =>
+    public float OwnCells(float discharge) =>
         discharge <= 0f ? 0f
         : ByBanks ? (float)(Principles.BankLimitedRiver.Width(discharge / ModelDischargePerCubicMetre, bedGrain, PlannedStress(discharge)) / cellSize)
         : widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(discharge, seepLoss: 0.0, widthPerSqrtDischarge: 1.0);

@@ -9,7 +9,7 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// Stage 2, routing: how much water each cell carries. Runoff and inflow gather downstream, highest cells first; water divides
-/// where the ground falls away two ways, and channels lose water into their bed
+/// where the ground falls away two ways, and where more water evaporates than rains, streams lose water into their bed
 /// (transmission loss) while the drainage line itself stays.
 /// </summary>
 public static partial class TerrainChannels
@@ -73,7 +73,7 @@ public static partial class TerrainChannels
             {
                 // Transmission loss into the bed of a stream in a dry climate (P25, Principles.WaterBalance), by the stream's own width.
                 // The drainage line stays (the discharge it gathers decides where channels are); only the water it carries shrinks.
-                float lost = loss * p.Geometry.MapWidth(water[c] * scale) / scale;
+                float lost = loss * p.Geometry.OwnCells(water[c] * scale) / scale;
                 water[c] = Mathf.Max(0f, water[c] - lost);
             }
             float share = 0f;
