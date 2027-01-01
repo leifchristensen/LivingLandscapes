@@ -16,7 +16,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `1.7/Defs/GroundRules/GroundScatter.xml` | 4-plants-and-colony | `K19` | Rules for loose stones and material laid on the ground after plants |
 | `1.7/Defs/MapGeneration/GenStepFilters.xml` | 3-layers-ground-terrain | `Z12` | Lists of vanilla generation steps and mutator shaping the mod leaves out |
 | `1.7/Defs/ThingDefs/Cliffs.xml` | 3-layers-ground-terrain | `K15` | Defines the cliff building placed at height changes |
-| `1.7/Defs/WaterRegimes/ChannelRegimes.xml` | 2-model-and-rivers | `R10` | Soft nudges to channel shape by local conditions |
+| `1.7/Defs/WaterRegimes/ChannelRegimes.xml` | 2-model-and-rivers | `R10` | Soft nudges to how readily channels divide, by local conditions |
 | `1.7/Defs/WaterRegimes/WaterRegimes.xml` | 1-world-and-plan | `R4` | Map-scale water regimes chosen from tile facts and mutators |
 | `1.7/Patches/ForestFungi.xml` | 4-plants-and-colony | `P19` | Adds forest versions of cave fungi that live in deep shade |
 | `1.7/Patches/MixedBiomeEcotone.xml` | 3-layers-ground-terrain | `P14` | Attaches biome-border tuning to the mixed-biome tile mutator |
@@ -184,9 +184,10 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Gameplay/Ecotone.cs` | 3-layers-ground-terrain | `P14` | Decides the biome per cell on mixed-biome maps |
 | `Source/LivingLandscapes/Gameplay/SlopeMovement.cs` | 4-plants-and-colony | `T21` | Extra walking time for climbing slopes |
 | `Source/LivingLandscapes/Geology/BankSlump.cs` | 2-model-and-rivers | `H10` | Undercut banks of loose ground fall, to a gentler slope where wet; how high loose ground can stand beside a river |
+| `Source/LivingLandscapes/Geology/BankStrengthSettings.cs` | 2-model-and-rivers | `R10` | What river banks withstand, by the ground they are made of |
 | `Source/LivingLandscapes/Geology/BoundaryMath.cs` | 2-model-and-rivers | `R10` | How much water the map's own channels may carry without a world river |
 | `Source/LivingLandscapes/Geology/Building_Cliff.cs` | 3-layers-ground-terrain | `K15` | The cliff building placed on the high side of a height step |
-| `Source/LivingLandscapes/Geology/ChannelGeometry.cs` | 2-model-and-rivers | `R10` | Reads a drawn channel as the real river it stands for: real width, depth, bed slope, water |
+| `Source/LivingLandscapes/Geology/ChannelGeometry.cs` | 2-model-and-rivers | `R10` | A river's real width, depth, slope and roughness from its flow, gravel and banks, and the width it is drawn |
 | `Source/LivingLandscapes/Geology/CliffDefs.cs` | 3-layers-ground-terrain | `K15` | Handles to the cliff band and cliff steps building definitions |
 | `Source/LivingLandscapes/Geology/CliffPlan.cs` | 3-layers-ground-terrain | `K14` | Plan of where cliffs go and which neighbours are lower |
 | `Source/LivingLandscapes/Geology/CoastMath.cs` | 2-model-and-rivers | `H9` | Conversions that keep the sea as the erosion model's base level |
@@ -254,6 +255,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/RiverEntryRules.cs` | 2-model-and-rivers | `RW10` | Where rivers enter the map and whether tributaries join the exit river |
 | `Source/LivingLandscapes/Geology/RiverExitRule.cs` | 2-model-and-rivers | `RW10` | Independent yardstick for where the world river should leave, for checks |
 | `Source/LivingLandscapes/Geology/RiverFlow.cs` | 2-model-and-rivers | `R10` | Depth and speed of every river from its flow, width and fall |
+| `Source/LivingLandscapes/Geology/RiverGravelSettings.cs` | 1-world-and-plan | `R4` | Size of the gravel rivers carry, from the hills and rock upstream |
 | `Source/LivingLandscapes/Geology/RiverNetwork.cs` | 2-model-and-rivers | `R7` | Landscape model's channel network settings and channel courses |
 | `Source/LivingLandscapes/Geology/RiverSupply.cs` | 1-world-and-plan | `RW4` | Slope, land and mud of the world tile a river comes from |
 | `Source/LivingLandscapes/Geology/RiverSystem.cs` | 2-model-and-rivers | `R11` | River step's result: channels, water level, flow, deposits, handed on |
@@ -279,7 +281,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs` | 2-model-and-rivers | `H10` | River step carving: channels cut into ground, sections of a river blended, spring pools |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Report.cs` | 2-model-and-rivers | `R10` | Log measures of the world river's network, branches and deltas |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Route.cs` | 2-model-and-rivers | `R10` | River step stage 2: how much water each cell carries |
-| `Source/LivingLandscapes/Geology/TerrainChannels.Shape.cs` | 2-model-and-rivers | `R10` | River step stage 3: channel width (water, trees, hard rock), depth and valley floor |
+| `Source/LivingLandscapes/Geology/TerrainChannels.Shape.cs` | 2-model-and-rivers | `R10` | River step stage 3: channel width (water, gravel bed, bank ground, trees, hard rock), depth and valley floor |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Trace.cs` | 2-model-and-rivers | `R10` | River step stage 5: routed cells become channel centre lines |
 | `Source/LivingLandscapes/Geology/TerrainChannels.cs` | 2-model-and-rivers | `R10` | Map river step entry point: runs the rounds and assembles the result |
 | `Source/LivingLandscapes/Geology/TerrainFeatures.cs` | 2-model-and-rivers | `H11` | What a cell's vanilla terrain says about the ground, for inferred height |
