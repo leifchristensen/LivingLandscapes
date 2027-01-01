@@ -115,11 +115,22 @@ public class OrdinaryWaterTests
     {
         // Three rows of five: the stream comes in at the left of the middle row, the river runs down the right column. The straight way climbs to 11.
         float[] ground = { 10f, 9.5f, 9.8f, 8.95f, 8f, 10f, 11f, 11f, 11f, 8f, 12f, 12f, 12f, 12f, 8f };
-        List<int> way = OrdinaryWater.WayOverBed(5, 5, ground, i => i % 5 < 4, i => i % 5 == 4);
+        List<int> way = OrdinaryWater.WayOverBed(5, 5, ground, i => i % 5 < 4, i => i % 5 == 4, new float[15], 10f);
         Assert.Equal(4, way[^1] % 5);
         Assert.All(way, i => Assert.True(ground[i] <= 10f));
         float[] surface = OrdinaryWater.OverBed(new List<int> { 1, 2, 3, 4 }, ground, 10f, 9f);
         Assert.Equal(new[] { 9.5f, 9.5f, 9f, 9f }, surface);
+    }
+
+    /// <summary>Beside a fall the river's upper water (left) is nearer than its lower water (right): the stream goes down, and through no higher water.</summary>
+    [Fact]
+    public void AStreamBesideAFall_RunsDownToTheLowerWater_NeverUpToTheHigher()
+    {
+        float[] ground = { 9f, 6f, 5f, 4f, 1f }, water = { 10f, float.NaN, float.NaN, float.NaN, 4.5f };
+        bool Runs(int i) => i == 0 || i == 4;
+        Assert.Equal(new[] { 2, 3, 4 }, OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 6f));
+        Assert.Equal(new[] { 0 }, OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 10f)); // the river really stands that high there
+        Assert.Empty(OrdinaryWater.WayOverBed(1, 5, ground, _ => true, Runs, water, 4f));
     }
 
     /// <summary>A river falling 10 cm a cell along the row, its dry edge 20 cm below its level: a mouth's water follows that level down and up the river.</summary>
@@ -145,7 +156,7 @@ public class OrdinaryWaterTests
 
     [Fact]
     public void AStreamWithNoWaterToReach_HasNoWay() =>
-        Assert.Empty(OrdinaryWater.WayOverBed(0, 3, new float[9], i => i < 3, _ => false));
+        Assert.Empty(OrdinaryWater.WayOverBed(0, 3, new float[9], i => i < 3, _ => false, new float[9], 0f));
 
     [Fact]
     public void TheSea_HoldsBothArmsUp()

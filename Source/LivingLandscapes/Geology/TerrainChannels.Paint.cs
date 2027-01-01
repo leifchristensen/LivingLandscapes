@@ -446,7 +446,14 @@ public static partial class TerrainChannels
                     continue;
                 int running = body[river];
                 // A pool on the bar is no end: the stream runs on through it.
-                List<int> way = OrdinaryWater.WayOverBed(from, sizeX, height, i => system.Bed[i], i => body[i] == running);
+                // It can stand as high as its own last water, or as the river does where it arrives.
+                float highest = start;
+                foreach (float riverHere in new[] { ordinary[to], everyday[from] })
+                {
+                    if (riverHere > highest) // not where the river has no level (NaN)
+                        highest = riverHere;
+                }
+                List<int> way = OrdinaryWater.WayOverBed(from, sizeX, height, i => system.Bed[i], i => body[i] == running, system.WaterLevel, highest);
                 if (way.Count == 0)
                     without.Add(System.FormattableString.Invariant($"({from % sizeX},{from / sizeX}) at {start:F2} m, river ({to % sizeX},{to / sizeX}) at {ordinary[to]:F2} m"));
                 if (way.Count > 0 && !Wet(from))

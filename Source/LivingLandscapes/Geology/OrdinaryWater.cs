@@ -88,9 +88,12 @@ public static class OrdinaryWater
     /// <paramref name="from"/> to the water it meets, that cell included; empty where the dry bed leads to none.
     /// </summary>
     /// <param name="bed">Dry river bed the stream may cross.</param>
-    /// <param name="meets">Water it can run into.</param>
-    public static List<int> WayOverBed(int from, int sizeX, float[] ground, Func<int, bool> bed, Func<int, bool> meets)
+    /// <param name="runs">The river's running water.</param>
+    /// <param name="water">The water surface (m); <paramref name="highest"/>: how high the stream's own water can stand there. It runs into no water above that:
+    /// beside a fall the river's upper water may lie nearer than the lower.</param>
+    public static List<int> WayOverBed(int from, int sizeX, float[] ground, Func<int, bool> bed, Func<int, bool> runs, float[] water, float highest)
     {
+        bool meets(int i) => runs(i) && water[i] <= highest;
         int sizeZ = ground.Length / sizeX, order = 0;
         var before = new Dictionary<int, int>();
         var open = new SortedSet<(float high, int steps, int order, int cell, int via)> { (float.MinValue, 0, 0, from, -1) };
@@ -115,7 +118,7 @@ public static class OrdinaryWater
                     continue;
                 if (meets(i))
                     open.Add((high, steps + 1, ++order, i, cell));
-                else if (bed(i))
+                else if (bed(i) && !runs(i))
                     open.Add((Math.Max(high, ground[i]), steps + 1, ++order, i, cell));
             }
         }
