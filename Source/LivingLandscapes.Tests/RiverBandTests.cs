@@ -236,6 +236,8 @@ public class RiverBandTests
         // 5 and 3 cells to either bank and half a cell drawn beyond each: 9 cells apart.
         int onRiver = rivers.ReachesFirstAt(1);
         Assert.Equal(60, onRiver);
+        Assert.Equal(-90f, rivers.Arrives(1), 1);
+        Assert.True(rivers.Settled);
         Assert.Equal(109f, course[course.Count - (201 - onRiver) - 1].y, 1);
         Assert.Equal(rivers.Course(0).Skip(onRiver), course.Skip(course.Count - (201 - onRiver)));
     }

@@ -24,7 +24,7 @@ public static partial class TerrainChannels
     /// How far a channel's water reaches from its centre line (cells): one figure for the
     /// drawing step and for the banks that may fall (<see cref="BankSlump"/>).
     /// </summary>
-    private static float DrawnEdge(float width) => DrawnReach(width) + ChannelReach.HalfCell;
+    internal static float DrawnEdge(float width) => DrawnReach(width) + ChannelReach.HalfCell;
 
     /// <summary>
     /// A river rising on the map (headwater) rises from springs; where they rise in a hollow, their water pools there before it flows on:
@@ -440,15 +440,20 @@ public static partial class TerrainChannels
                 if (river < 0 || !Wet(river))
                     return false;
                 int running = body[river];
+                List<int> ownLine = null;
                 if (own == running)
                 {
                     // The river's water reaches the stream's last cells, but the stream's own may end at a bar lying over its line farther up.
+                    // There it stays in its own bed: the lowest way could lead across a bend.
                     while (main[from] >= 0 && planOf[main[from]] == planOf[c] && !system.HandedToLake[from] && (!Wet(from) || body[from] == running))
                         from = main[from];
                     if (!Wet(from) || body[from] == running || system.HandedToLake[from])
                         return false;
                     own = body[from];
                     start = system.WaterLevel[from];
+                    ownLine = new List<int>();
+                    for (int i = receiver[from]; ownLine.Count == 0 || body[ownLine[ownLine.Count - 1]] != running; i = receiver[i])
+                        ownLine.Add(i);
                 }
                 // A pool on the bar is no end: the stream runs on through it.
                 // It can stand as high as its own last water, or as the river does where it arrives.
@@ -458,7 +463,7 @@ public static partial class TerrainChannels
                     if (riverHere > highest) // not where the river has no level (NaN)
                         highest = riverHere;
                 }
-                List<int> way = OrdinaryWater.WayOverBed(from, sizeX, height, i => system.Bed[i], i => body[i] == running, system.WaterLevel, highest);
+                List<int> way = ownLine ?? OrdinaryWater.WayOverBed(from, sizeX, height, i => system.Bed[i], i => body[i] == running, system.WaterLevel, highest);
                 if (way.Count == 0)
                     without.Add(System.FormattableString.Invariant($"({from % sizeX},{from / sizeX}) at {start:F2} m, river ({to % sizeX},{to / sizeX}) at {ordinary[to]:F2} m"));
                 if (way.Count > 0 && !Wet(from))

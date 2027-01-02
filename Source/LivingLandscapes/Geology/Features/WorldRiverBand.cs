@@ -71,7 +71,7 @@ public sealed class WorldRiverBand
     private readonly List<int> entryInflows = new List<int>();
     private int seed;
 
-    /// <summary>The headings (degrees) at the meeting of each entry leg's last segment and the exit leg's first: the junction angle (design 5.4).</summary>
+    /// <summary>The headings (degrees) where rivers meet: each one's own where it ends and the widest river's where that water reaches it; else into and out of the held point.</summary>
     public string MeetingHeadings = "";
 
     /// <summary>Band vertices this many map cells apart: close enough to follow a river's bends (about 11 channel widths long).</summary>
@@ -262,6 +262,8 @@ public sealed class WorldRiverBand
                 lines.Add(GrowLine(own, Enumerable.Repeat(Channel[k], own.Count).ToList(), -1, Vector2.zero, entryInflows[k], out _));
             }
             var joined = new WorldRiverCourse.Joined(lines, order.Select(k => flow(Channel[k])).ToList(), widthOfFlow, grid.HeldAt);
+            if (!joined.Settled)
+                log.Add("the places where rivers meet still moved in the last round");
             // Below the last of the places where others reach the widest river it carries them all: the exit leg.
             int parts = entries > 1 ? 0 : at;
             for (int n = 1; n < entries; n++)
@@ -269,6 +271,7 @@ public sealed class WorldRiverBand
                 int reaches = joined.ReachesFirstAt(n);
                 parts = Mathf.Max(parts, reaches);
                 log.Add($"river {order[n]} reaches river {main} at ({river[reaches].x:F0}, {river[reaches].y:F0}), {(river[reaches] - hub).magnitude:F0} cells from the regions' meeting");
+                headings.Add($"river {order[n]} in {joined.Arrives(n):F0}, river {main} there {WorldRiverCourse.Heading(river.GetRange(Mathf.Min(reaches, river.Count - 2), 2), false):F0}");
             }
             parts = Mathf.Min(parts, river.Count - 2);
             for (int n = 0; n < entries; n++)
@@ -280,9 +283,12 @@ public sealed class WorldRiverBand
         }
         else
             BentExitLeg = river.Select(grid.ToModel).ToList();
-        foreach (List<Vector2> leg in BentEntryLegs)
-            headings.Add($"in {WorldRiverCourse.Heading(leg, true):F0}");
-        headings.Add($"out {WorldRiverCourse.Heading(BentExitLeg, false):F0}");
+        if (headings.Count == 0)
+        {
+            foreach (List<Vector2> leg in BentEntryLegs)
+                headings.Add($"in {WorldRiverCourse.Heading(leg, true):F0}");
+            headings.Add($"out {WorldRiverCourse.Heading(BentExitLeg, false):F0}");
+        }
         MeetingHeadings = string.Join(", ", headings);
         Growth = "bends grown for the river's age, sinuosity " + string.Join("; ", log);
     }

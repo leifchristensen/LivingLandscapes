@@ -137,8 +137,8 @@ public class GeologyGenerationExtension : DefModExtension
 
     /// <summary>
     /// Antecedent drainage: a world river is older than the relief around it and keeps cutting down as the land rises, so the
-    /// erosion model starts with each world river already flowing from where it enters, through the meeting point the world gives,
-    /// to its exit (a course falling to base level, antecedentDepth of the starting relief below the ground). Uplift, stream power
+    /// erosion model starts with each world river already flowing from where it enters, along the line its bends
+    /// grew to and from where it meets another river in that one's bed, to its exit (a course falling to base level, antecedentDepth of the starting relief below the ground). Uplift, stream power
     /// and deposition then keep or change it like any other channel. Without it a river follows the region's own slope and can
     /// leave the map before the rivers of a confluence meet.
     /// </summary>
@@ -1088,7 +1088,7 @@ public static class LandscapeGenerator
         // Erode adds a full step of uplift before it first routes the water, so the course must lie below the ground as it stands
         // then (start height plus one step), below its lowest bank along the course: the river is entrenched from the first routing
         // on, however unevenly the land rises across it. The floor is returned as a start height (less the first step's uplift).
-        // The exit leg (meeting -> window exit -> region exit) is one path shared by every entry; each entry has its own leg to the meeting cell.
+        // The exit leg (meeting -> window exit -> region exit) is one path shared by every entry; each entry has its own leg to that path's first cell.
         // The legs follow the band's grown centre line (design 4.2), cell by cell along its points; a leg that touches itself has
         // the loop cut, so no cell has two successors. A leg the band does not hold (a river that rises on the map) runs straight.
         List<int> Through(List<Vector2> points)

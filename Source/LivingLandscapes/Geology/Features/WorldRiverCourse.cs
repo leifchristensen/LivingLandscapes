@@ -61,7 +61,7 @@ public static class WorldRiverCourse
     /// Grows a river's bends from its line between the world's points. A river does not begin or end at the map's edge: bends travel
     /// downstream, so they come in from above and leave below. The line is therefore grown as part of a longer river that runs straight
     /// on past both ends, and the stretch between the ends is kept and laid through the world's points. With <paramref name="held"/>
-    /// at least 0 that point does not move (rivers meet there) and the line leaves it along <paramref name="leaving"/>, the direction
+    /// at least 0 that point does not move (an island or basin stands there) and the line leaves it along <paramref name="leaving"/>, the direction
     /// of the joined momentum.
     /// </summary>
     /// <param name="line">The line to start from, points about one map cell apart.</param>
@@ -330,7 +330,8 @@ public static class WorldRiverCourse
                     from[k, r] = k == r ? 0 : int.MaxValue;
                 meets[k] = (lines[k].Count - 1, -1, 0);
             }
-            // Where one river joins sets how wide the other is for the rest, so they are placed again until none moves: at most once for each river.
+            // Where one river joins sets how wide the other is for the rest, so they are placed again until none moves. Rivers that keep
+            // moving each other are left where the last round put them: every one joins another all the same.
             bool moved = count > 1;
             for (int round = 0; moved && round < count; round++)
             {
@@ -346,7 +347,14 @@ public static class WorldRiverCourse
                         from[k, river] = at;
                 }
             }
+            Settled = !moved;
         }
+
+        /// <summary>False when the last round still moved a river.</summary>
+        public bool Settled { get; }
+
+        /// <summary>The heading (degrees) a river arrives with where it ends.</summary>
+        public float Arrives(int river) => Heading(lines[river].GetRange(meets[river].end - 1, 2), true);
 
         private (int end, int into, int at) Meet(int k)
         {

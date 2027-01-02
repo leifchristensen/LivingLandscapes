@@ -127,7 +127,7 @@ public static class MeanderGrowth
         public bool RiverGoesOnUpstream { get; set; }
 
         /// <summary>
-        /// The <see cref="Node.Index"/> of a node that stays exactly where it is, or NaN: where the world's rivers meet. The line is spaced out
+        /// The <see cref="Node.Index"/> of a node that stays exactly where it is, or NaN: where an island or basin stands in the river. The line is spaced out
         /// afresh at every step, which would carry a point within it along, and a loop cut off could take the point with it; so the line is
         /// spaced, and its necks are cut, on either side of the point.
         /// </summary>
