@@ -86,7 +86,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/FloodPlainsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for floods over the banks |
 | `Source/LivingLandscapes.Tests/ReliefSourceTests.cs` | 2-model-and-rivers | `H7` | Unit tests for the counts behind the report on where the model's height comes from |
 | `Source/LivingLandscapes.Tests/RichSoilTests.cs` | 3-layers-ground-terrain | `O14` | Unit tests for the rich soil law |
-| `Source/LivingLandscapes.Tests/RiverBandTests.cs` | 1-world-and-plan | `RW5` | Unit tests for river band width |
+| `Source/LivingLandscapes.Tests/RiverBandTests.cs` | 1-world-and-plan | `RW5` | Unit tests for river band width and where rivers join |
 | `Source/LivingLandscapes.Tests/RiverBedFormTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the bed drawn under a river |
 | `Source/LivingLandscapes.Tests/RiverBedFlowTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the river bed made by moving water and sand |
 | `Source/LivingLandscapes.Tests/RiverBedShapeTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the laws of a river bed's shape and of depth at another width |
@@ -214,7 +214,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/Features/TimeWindow.cs` | 1-world-and-plan | `H5` | When during the erosion run a feature contribution acts |
 | `Source/LivingLandscapes/Geology/Features/ValleyWidth.cs` | 1-world-and-plan | `RW5` | Width of a world river's valley from land ruggedness and river size |
 | `Source/LivingLandscapes/Geology/Features/WorldRiverBand.cs` | 1-world-and-plan | `RW5` | World river's valley corridor on the model grid, before ground exists |
-| `Source/LivingLandscapes/Geology/Features/WorldRiverCourse.cs` | 1-world-and-plan | `RW5` | Grows the world river's centre line between its edge crossings |
+| `Source/LivingLandscapes/Geology/Features/WorldRiverCourse.cs` | 1-world-and-plan | `RW5` | Grows the world river's centre line between its edge crossings; finds where world rivers first touch and join |
 | `Source/LivingLandscapes/Geology/FedBasinRules.cs` | 2-model-and-rivers | `RW7` | Reopens a closed basin that a world river runs into |
 | `Source/LivingLandscapes/Geology/FeedbackSettings.cs` | 2-model-and-rivers | `S10` | Tuning of the river step's sediment feedback rounds |
 | `Source/LivingLandscapes/Geology/FloorSeepageDef.cs` | 3-layers-ground-terrain | `L12` | XML table of seepage through lake floors by floor class |

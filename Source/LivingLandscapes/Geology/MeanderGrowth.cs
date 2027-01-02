@@ -126,6 +126,13 @@ public static class MeanderGrowth
         /// </summary>
         public bool RiverGoesOnUpstream { get; set; }
 
+        /// <summary>
+        /// The <see cref="Node.Index"/> of a node that stays exactly where it is, or NaN: where the world's rivers meet. The line is spaced out
+        /// afresh at every step, which would carry a point within it along, and a loop cut off could take the point with it; so the line is
+        /// spaced, and its necks are cut, on either side of the point.
+        /// </summary>
+        public float HeldIndex { get; set; } = float.NaN;
+
         public Settings Copy() => (Settings)MemberwiseClone();
 
         public bool Counts(Node node) => node.Index >= CountFrom && node.Index <= CountTo;
@@ -318,7 +325,7 @@ public static class MeanderGrowth
     public static Result Grow(IList<Node> start, Settings p, bool linearOnlyForTests = false, Func<Node, float, float, float> bankHeight = null,
         Func<float, float, float> rockWear = null, Func<float, float, float> soil = null)
     {
-        var line = Resample(start);
+        List<Node> line = BesideHeld(new List<Node>(start), p, part => Resample(part));
         var result = new Result();
         WornGround worn = bankHeight != null && line.Count > 0 ? new WornGround(line) : null;
         float leaving = 0f, age = 0f, meanWidth = Math.Max(1f, line.Where(p.Counts).Select(nd => nd.Width).DefaultIfEmpty(1f).Average());
@@ -402,16 +409,32 @@ public static class MeanderGrowth
                 }
                 line[i] = nd;
             }
-            line = Resample(line);
+            line = BesideHeld(line, p, part => Resample(part));
             HoldAsAtStart(line, start);
             if (step % 8 == 7)
-                line = CutOff(line, p, result.Cutoffs);
+                line = BesideHeld(line, p, part => CutOff(part, p, result.Cutoffs));
         }
         result.Steps = step;
         result.Line = line;
         result.Sinuosity = SinuosityOf(line, p);
         result.AgeInWidths = age;
         return result;
+    }
+
+    /// <summary>
+    /// Changes the line on either side of the held node (<see cref="Settings.HeldIndex"/>) by itself, the node staying as it is in both; the
+    /// whole line at once where none is held.
+    /// </summary>
+    private static List<Node> BesideHeld(List<Node> line, Settings p, Func<List<Node>, List<Node>> change)
+    {
+        int held = float.IsNaN(p.HeldIndex) ? -1 : line.FindIndex(node => node.Index == p.HeldIndex);
+        if (held <= 0 || held >= line.Count - 1)
+            return change(line);
+        Node stays = line[held];
+        List<Node> above = change(line.GetRange(0, held + 1)), below = change(line.GetRange(held, line.Count - held));
+        above[above.Count - 1] = stays;
+        above.AddRange(below.Skip(1));
+        return above;
     }
 
     /// <summary>

@@ -27,6 +27,13 @@ public readonly struct ModelGrid
     public Vector2 ToMap(Vector2 model) => new Vector2((model.x - OriginX) * MapCellsPerModelCell, (model.y - OriginZ) * MapCellsPerModelCell);
     public Vector2 ToModel(Vector2 map) => new Vector2(map.x / MapCellsPerModelCell + OriginX, map.y / MapCellsPerModelCell + OriginZ);
 
+    /// <summary>The middle (map coordinates) of the model cell a map position lies in: where the model holds a river's line.</summary>
+    public Vector2 HeldAt(Vector2 map)
+    {
+        Vector2 model = ToModel(map);
+        return ToMap(new Vector2(Mathf.RoundToInt(model.x), Mathf.RoundToInt(model.y)));
+    }
+
     /// <summary>A map position from map-width fractions from the map centre (the units regions are laid in).</summary>
     public Vector2 FromFraction(Vector2 f) => new Vector2(f.x * SizeX + SizeX * 0.5f, f.y * SizeX + SizeZ * 0.5f);
 
@@ -164,9 +171,10 @@ public sealed class WorldRiverBand
     /// <summary>
     /// Grows the river's bends inside the regions laid for it (<see cref="WorldRiverCourse.Grow"/>), before any ground exists. The
     /// regions stay where they are: the river moves in its valley, the valley does not follow the river (issue 447). The
-    /// widest entry and the exit are one river; other entries end at the meeting. The meeting stays in place where rivers join or a
-    /// feature stands in the river there; elsewhere the river bends through it freely. Each river has its own random state, so
-    /// growing the band moves no other random number.
+    /// widest entry and the exit are one river, and it bends freely: only a feature that stands in the river holds it in place there.
+    /// Every other river ends where its water first touches a river already laid (<see cref="WorldRiverCourse.Joined"/>), so rivers the world
+    /// map joins always meet, and where they do follows from how they bend (owner 2027-01-02). Each river has its own random state,
+    /// so growing the band moves no other random number.
     /// </summary>
     /// <param name="holdMeeting">A feature of the water regime (an island, a basin) lies at the meeting.</param>
     /// <param name="rockWear">How easily the rock at a model position wears, against river sediment (1).</param>
@@ -174,9 +182,10 @@ public sealed class WorldRiverBand
     /// <param name="depth">Water depth (m) of a channel of a width (map cells).</param>
     /// <param name="ageInWidths">The age of a river of a width (map cells), in the times it could have moved by its own width.</param>
     /// <param name="flow">The flow of the real river drawn at a width (map cells).</param>
+    /// <param name="widthOfFlow">The width (map cells) a river of a flow is drawn at.</param>
     public void Grow(ModelGrid grid, bool holdMeeting, MeanderSettings meander, System.Func<Vector2, float> rockWear,
         System.Func<Vector2, float> landHeight, System.Func<float, float> depth,
-        System.Func<float, float> ageInWidths, System.Func<float, float> flow)
+        System.Func<float, float> ageInWidths, System.Func<float, float> flow, System.Func<float, float> widthOfFlow)
     {
         if (BentExitLeg == null)
             return;
@@ -212,9 +221,6 @@ public sealed class WorldRiverBand
         Vector2 hub = grid.ToMap(BentExitLeg[0]);
         for (int k = 0; k < entries; k++)
         {
-            if (k != main)
-                BentEntryLegs[k] = GrowLine(BentEntryLegs[k].Select(grid.ToMap).ToList(), Enumerable.Repeat(Channel[k], BentEntryLegs[k].Count).ToList(),
-                    -1, Vector2.zero, entryInflows[k], out _).Select(grid.ToModel).ToList();
             // Momentum flux: discharge times speed, at one speed for all.
             Vector2 d = (hub - grid.ToMap(BentEntryLegs[k][0])).normalized;
             flux.Add(flow(Channel[k]));
@@ -226,7 +232,7 @@ public sealed class WorldRiverBand
         List<float> widths = Enumerable.Repeat(main >= 0 ? Channel[main] : trunk, meeting).ToList();
         line.AddRange(BentExitLeg.Skip(1).Select(grid.ToMap));
         widths.AddRange(Enumerable.Repeat(trunk, line.Count - meeting));
-        bool hold = main >= 0 && (entries > 1 || holdMeeting);
+        bool hold = main >= 0 && holdMeeting;
         Vector2 leaving = Vector2.zero;
         if (entries > 1)
         {
@@ -246,8 +252,31 @@ public sealed class WorldRiverBand
                         at = i;
                 }
             }
-            BentEntryLegs[main] = river.Take(at + 1).Select(grid.ToModel).ToList();
-            BentExitLeg = river.Skip(at).Select(grid.ToModel).ToList();
+            // The other rivers come down their own valleys towards the meeting and end where their water first touches another river, the
+            // wider of the two running on. From there each runs in that river's bed, to the exit.
+            List<int> order = Enumerable.Range(0, entries).OrderByDescending(k => k == main ? float.MaxValue : Channel[k]).ToList();
+            var lines = new List<List<Vector2>> { river };
+            foreach (int k in order.Skip(1))
+            {
+                List<Vector2> own = WorldRiverCourse.Straight(grid.ToMap(BentEntryLegs[k][0]), river[at]);
+                lines.Add(GrowLine(own, Enumerable.Repeat(Channel[k], own.Count).ToList(), -1, Vector2.zero, entryInflows[k], out _));
+            }
+            var joined = new WorldRiverCourse.Joined(lines, order.Select(k => flow(Channel[k])).ToList(), widthOfFlow, grid.HeldAt);
+            // Below the last of the places where others reach the widest river it carries them all: the exit leg.
+            int parts = entries > 1 ? 0 : at;
+            for (int n = 1; n < entries; n++)
+            {
+                int reaches = joined.ReachesFirstAt(n);
+                parts = Mathf.Max(parts, reaches);
+                log.Add($"river {order[n]} reaches river {main} at ({river[reaches].x:F0}, {river[reaches].y:F0}), {(river[reaches] - hub).magnitude:F0} cells from the regions' meeting");
+            }
+            parts = Mathf.Min(parts, river.Count - 2);
+            for (int n = 0; n < entries; n++)
+            {
+                List<Vector2> course = joined.Course(n);
+                BentEntryLegs[order[n]] = course.Take(course.Count - river.Count + parts + 1).Select(grid.ToModel).ToList();
+            }
+            BentExitLeg = river.Skip(parts).Select(grid.ToModel).ToList();
         }
         else
             BentExitLeg = river.Select(grid.ToModel).ToList();

@@ -418,9 +418,14 @@ public static partial class TerrainChannels
             var filledPools = new List<string>();
             foreach (int c in cells)
             {
+                while (RunsOn(c)) { }
+            }
+            // Carries the stream on to the river's water. True when it did: another bar may lie farther up its line.
+            bool RunsOn(int c)
+            {
                 int to = receiver[c], from = c;
                 if (!moving[c] || dryArm[c] || system.HandedToLake[c] || to < 0 || planOf[to] == planOf[c] || !moving[to] || system.HandedToLake[to])
-                    continue;
+                    return false;
                 // The river's bar may lie over the stream's last cells too.
                 while (!Wet(from) && main[from] >= 0 && planOf[main[from]] == planOf[c])
                     from = main[from];
@@ -432,9 +437,19 @@ public static partial class TerrainChannels
                     river = receiver[river];
                 if (river >= 0 && !Wet(river) && !Wet(from))
                     without.Add(System.FormattableString.Invariant($"({from % sizeX},{from / sizeX}) at {start:F2} m, where the river runs into a lake at ({river % sizeX},{river / sizeX})"));
-                if (river < 0 || !Wet(river) || body[river] == own)
-                    continue;
+                if (river < 0 || !Wet(river))
+                    return false;
                 int running = body[river];
+                if (own == running)
+                {
+                    // The river's water reaches the stream's last cells, but the stream's own may end at a bar lying over its line farther up.
+                    while (main[from] >= 0 && planOf[main[from]] == planOf[c] && !system.HandedToLake[from] && (!Wet(from) || body[from] == running))
+                        from = main[from];
+                    if (!Wet(from) || body[from] == running || system.HandedToLake[from])
+                        return false;
+                    own = body[from];
+                    start = system.WaterLevel[from];
+                }
                 // A pool on the bar is no end: the stream runs on through it.
                 // It can stand as high as its own last water, or as the river does where it arrives.
                 float highest = start;
@@ -449,7 +464,7 @@ public static partial class TerrainChannels
                 if (way.Count > 0 && !Wet(from))
                     way.Insert(0, from);
                 if (way.Count < 2)
-                    continue;
+                    return false;
                 // Water it still has to run into stands higher than the stream's last water: it backs up into the stream's mouth.
                 float needed = OrdinaryWater.Ahead(way, system.WaterLevel)[0];
                 bool backsUp = needed > start;
@@ -496,6 +511,7 @@ public static partial class TerrainChannels
                     backed.Add(System.FormattableString.Invariant($"{needed - start:F2} m at ({from % sizeX},{from / sizeX}), {(own < 0 ? "dry" : "wet")}{(shutIn ? ", shut in" : "")}, from {start:F2} m to {needed:F2} m, meets water at ({meets % sizeX},{meets / sizeX}); river here {everyday[from]:F2} m{(over > 0f ? $", {over:F2} m ABOVE the stream's full level" : "")}"));
                 }
                 GridMath.LabelRegions(Wet, sizeX, sizeZ, out body, diagonals: true);
+                return body[from] == body[river];
             }
             if (without.Count > 0)
                 Log.Message($"[LivingLandscapes] Streams that end on a river's dry bed without a way to its water: {string.Join("; ", without)}.");
