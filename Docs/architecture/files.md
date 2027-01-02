@@ -16,7 +16,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `1.7/Defs/GroundRules/GroundScatter.xml` | 4-plants-and-colony | `K19` | Rules for loose stones and material laid on the ground after plants |
 | `1.7/Defs/MapGeneration/GenStepFilters.xml` | 3-layers-ground-terrain | `Z12` | Lists of vanilla generation steps and mutator shaping the mod leaves out |
 | `1.7/Defs/ThingDefs/Cliffs.xml` | 3-layers-ground-terrain | `K15` | Defines the cliff building placed at height changes |
-| `1.7/Defs/WaterRegimes/ChannelRegimes.xml` | 2-model-and-rivers | `R10` | Soft nudges to channel shape by local conditions |
+| `1.7/Defs/WaterRegimes/ChannelRegimes.xml` | 2-model-and-rivers | `R10` | Soft nudges to how readily channels divide, by local conditions |
 | `1.7/Defs/WaterRegimes/WaterRegimes.xml` | 1-world-and-plan | `R4` | Map-scale water regimes chosen from tile facts and mutators |
 | `1.7/Patches/ForestFungi.xml` | 4-plants-and-colony | `P19` | Adds forest versions of cave fungi that live in deep shade |
 | `1.7/Patches/MixedBiomeEcotone.xml` | 3-layers-ground-terrain | `P14` | Attaches biome-border tuning to the mixed-biome tile mutator |
@@ -78,6 +78,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/NaturalTileRequestTests.cs` | 5-shared | `X6` | Unit tests for asking a test world for a real river tile |
 | `Source/LivingLandscapes.Tests/NoUpstreamSpreadTests.cs` | 2-model-and-rivers | `S10` | Unit tests for water and sediment never spreading upstream |
 | `Source/LivingLandscapes.Tests/PhysicalDepositsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for physical plausibility of deposits |
+| `Source/LivingLandscapes.Tests/OrdinaryWaterTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the ordinary river level, its slider and plants on the dry bed |
 | `Source/LivingLandscapes.Tests/RankMathTests.cs` | 3-layers-ground-terrain | `O14` | Unit tests for ranking arithmetic |
 | `Source/LivingLandscapes.Tests/RegionExpectationMathTests.cs` | 1-world-and-plan | `H5` | Unit tests for expected feature-region arithmetic |
 | `Source/LivingLandscapes.Tests/RegionalSlopeMathTests.cs` | 1-world-and-plan | `H4` | Unit tests for regional slope arithmetic |
@@ -85,7 +86,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes.Tests/FloodPlainsTests.cs` | 2-model-and-rivers | `S10` | Unit tests for floods over the banks |
 | `Source/LivingLandscapes.Tests/ReliefSourceTests.cs` | 2-model-and-rivers | `H7` | Unit tests for the counts behind the report on where the model's height comes from |
 | `Source/LivingLandscapes.Tests/RichSoilTests.cs` | 3-layers-ground-terrain | `O14` | Unit tests for the rich soil law |
-| `Source/LivingLandscapes.Tests/RiverBandTests.cs` | 1-world-and-plan | `RW5` | Unit tests for river band width |
+| `Source/LivingLandscapes.Tests/RiverBandTests.cs` | 1-world-and-plan | `RW5` | Unit tests for river band width and where rivers join |
 | `Source/LivingLandscapes.Tests/RiverBedFormTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the bed drawn under a river |
 | `Source/LivingLandscapes.Tests/RiverBedFlowTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the river bed made by moving water and sand |
 | `Source/LivingLandscapes.Tests/RiverBedShapeTests.cs` | 2-model-and-rivers | `H10` | Unit tests for the laws of a river bed's shape and of depth at another width |
@@ -173,7 +174,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Flora/DerivedHabitatRules.cs` | 4-plants-and-colony | `P18` | Derives habitat curves for plants without their own XML |
 | `Source/LivingLandscapes/Flora/HabitatSampler.cs` | 4-plants-and-colony | `P18` | Reads water and light from layers for plant fitness |
 | `Source/LivingLandscapes/Flora/MapComponent_Ecology.cs` | 4-plants-and-colony | `P18` | Live plant ecology state: fitness, cluster and shade grids, occupancy |
-| `Source/LivingLandscapes/Flora/MapComponent_StandAge.cs` | 4-plants-and-colony | `P21` | Saved stand age in play, reset by fire and felling |
+| `Source/LivingLandscapes/Flora/MapComponent_StandAge.cs` | 4-plants-and-colony | `P21` | Saved stand age in play, reset by fire and felling, held young on a river's dry bed |
 | `Source/LivingLandscapes/Flora/PlantEcologyDef.cs` | 4-plants-and-colony | `P18` | Data class holding plant ecology tuning from XML |
 | `Source/LivingLandscapes/Flora/PlantHabitat.cs` | 4-plants-and-colony | `P18` | Data class for a plant's habitat needs and vegetation layer |
 | `Source/LivingLandscapes/Flora/PlantSeeder.cs` | 4-plants-and-colony | `P18` | Initial planting of clustering species as parents and offspring |
@@ -184,9 +185,10 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Gameplay/Ecotone.cs` | 3-layers-ground-terrain | `P14` | Decides the biome per cell on mixed-biome maps |
 | `Source/LivingLandscapes/Gameplay/SlopeMovement.cs` | 4-plants-and-colony | `T21` | Extra walking time for climbing slopes |
 | `Source/LivingLandscapes/Geology/BankSlump.cs` | 2-model-and-rivers | `H10` | Undercut banks of loose ground fall, to a gentler slope where wet; how high loose ground can stand beside a river |
+| `Source/LivingLandscapes/Geology/BankStrengthSettings.cs` | 2-model-and-rivers | `R10` | What river banks withstand, by the ground they are made of |
 | `Source/LivingLandscapes/Geology/BoundaryMath.cs` | 2-model-and-rivers | `R10` | How much water the map's own channels may carry without a world river |
 | `Source/LivingLandscapes/Geology/Building_Cliff.cs` | 3-layers-ground-terrain | `K15` | The cliff building placed on the high side of a height step |
-| `Source/LivingLandscapes/Geology/ChannelGeometry.cs` | 2-model-and-rivers | `R10` | Reads a drawn channel as the real river it stands for: real width, depth, bed slope, water |
+| `Source/LivingLandscapes/Geology/ChannelGeometry.cs` | 2-model-and-rivers | `R10` | A river's real width, depth, slope and roughness from its flow, gravel and banks, and the width it is drawn |
 | `Source/LivingLandscapes/Geology/CliffDefs.cs` | 3-layers-ground-terrain | `K15` | Handles to the cliff band and cliff steps building definitions |
 | `Source/LivingLandscapes/Geology/CliffPlan.cs` | 3-layers-ground-terrain | `K14` | Plan of where cliffs go and which neighbours are lower |
 | `Source/LivingLandscapes/Geology/CoastMath.cs` | 2-model-and-rivers | `H9` | Conversions that keep the sea as the erosion model's base level |
@@ -212,7 +214,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/Features/TimeWindow.cs` | 1-world-and-plan | `H5` | When during the erosion run a feature contribution acts |
 | `Source/LivingLandscapes/Geology/Features/ValleyWidth.cs` | 1-world-and-plan | `RW5` | Width of a world river's valley from land ruggedness and river size |
 | `Source/LivingLandscapes/Geology/Features/WorldRiverBand.cs` | 1-world-and-plan | `RW5` | World river's valley corridor on the model grid, before ground exists |
-| `Source/LivingLandscapes/Geology/Features/WorldRiverCourse.cs` | 1-world-and-plan | `RW5` | Grows the world river's centre line between its edge crossings |
+| `Source/LivingLandscapes/Geology/Features/WorldRiverCourse.cs` | 1-world-and-plan | `RW5` | Grows the world river's centre line between its edge crossings; finds where world rivers first touch and join |
 | `Source/LivingLandscapes/Geology/FedBasinRules.cs` | 2-model-and-rivers | `RW7` | Reopens a closed basin that a world river runs into |
 | `Source/LivingLandscapes/Geology/FeedbackSettings.cs` | 2-model-and-rivers | `S10` | Tuning of the river step's sediment feedback rounds |
 | `Source/LivingLandscapes/Geology/FloorSeepageDef.cs` | 3-layers-ground-terrain | `L12` | XML table of seepage through lake floors by floor class |
@@ -238,12 +240,15 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/LooseGround.cs` | 2-model-and-rivers | `K8` | Blends exported rock erodibility toward loose sediment where deposits lie |
 | `Source/LivingLandscapes/Geology/MeanderGrowth.cs` | 2-model-and-rivers | `R10` | Game-free growth of river bends by bank wear, for the age of the river |
 | `Source/LivingLandscapes/Geology/Meanders.cs` | 2-model-and-rivers | `R10` | Grows meanders on the map's channels for the age of the river |
+| `Source/LivingLandscapes/Geology/OrdinaryWater.cs` | 2-model-and-rivers | `H10` | The level rivers stand at on an ordinary day, on the bed their full flow made |
+| `Source/LivingLandscapes/Geology/OrdinaryWaterSettings.cs` | 2-model-and-rivers | `H10` | The ordinary day's share of the full flow and the range of the player's slider |
 | `Source/LivingLandscapes/Geology/Outlets.Keeping.cs` | 2-model-and-rivers | `R7` | Game-free part of the outlet rules, for unit tests |
 | `Source/LivingLandscapes/Geology/Outlets.cs` | 2-model-and-rivers | `R7` | Where water may leave a grid and at what level |
 | `Source/LivingLandscapes/Geology/RankMath.cs` | 3-layers-ground-terrain | `O14` | Maps a score by rank onto vanilla's fertility distribution |
 | `Source/LivingLandscapes/Geology/RegionalSlopeMath.cs` | 1-world-and-plan | `H4` | Which way the map's region slopes, from neighbouring world tiles |
 | `Source/LivingLandscapes/Geology/DivideReport.cs` | 1-world-and-plan | `H4` | Words and angles of the report on what Realistic Planets 2 says about a tile; report only |
 | `Source/LivingLandscapes/Geology/FloodPlains.cs` | 2-model-and-rivers | `S10` | The ground each river floods, and what floods lay there and how high |
+| `Source/LivingLandscapes/Geology/SheetSolver.cs` | 2-model-and-rivers | `S10` | Works the flood water and its load out over all plains until they have settled; numerical only |
 | `Source/LivingLandscapes/Geology/ReliefSource.cs` | 2-model-and-rivers | `H7` | Measures how much of the model land's height differences follow uneven uplift and how much rock was removed; report only |
 | `Source/LivingLandscapes/Geology/RichSoil.cs` | 3-layers-ground-terrain | `O14` | Decides whether soil is rich from grains, depth, groundwater and climate |
 | `Source/LivingLandscapes/Geology/RiverBed.cs` | 2-model-and-rivers | `RW7` | Forced course of a world river; which channel lies in which river's water, and the hand-over at the bank (also R10, RW10) |
@@ -254,6 +259,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/RiverEntryRules.cs` | 2-model-and-rivers | `RW10` | Where rivers enter the map and whether tributaries join the exit river |
 | `Source/LivingLandscapes/Geology/RiverExitRule.cs` | 2-model-and-rivers | `RW10` | Independent yardstick for where the world river should leave, for checks |
 | `Source/LivingLandscapes/Geology/RiverFlow.cs` | 2-model-and-rivers | `R10` | Depth and speed of every river from its flow, width and fall |
+| `Source/LivingLandscapes/Geology/RiverGravelSettings.cs` | 1-world-and-plan | `R4` | Size of the gravel rivers carry, from the hills and rock upstream |
 | `Source/LivingLandscapes/Geology/RiverNetwork.cs` | 2-model-and-rivers | `R7` | Landscape model's channel network settings and channel courses |
 | `Source/LivingLandscapes/Geology/RiverSupply.cs` | 1-world-and-plan | `RW4` | Slope, land and mud of the world tile a river comes from |
 | `Source/LivingLandscapes/Geology/RowTeam.cs` | 2-model-and-rivers | `H10` | Threads that share the rows of the moving-bed calculation |
@@ -280,7 +286,7 @@ One row per tracked file under `Source/`, `1.7/`, `Languages/` and `About/`. The
 | `Source/LivingLandscapes/Geology/TerrainChannels.Paint.cs` | 2-model-and-rivers | `H10` | River step carving: channels cut into ground, sections of a river blended, spring pools |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Report.cs` | 2-model-and-rivers | `R10` | Log measures of the world river's network, branches and deltas |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Route.cs` | 2-model-and-rivers | `R10` | River step stage 2: how much water each cell carries |
-| `Source/LivingLandscapes/Geology/TerrainChannels.Shape.cs` | 2-model-and-rivers | `R10` | River step stage 3: channel width (water, trees, hard rock), depth and valley floor |
+| `Source/LivingLandscapes/Geology/TerrainChannels.Shape.cs` | 2-model-and-rivers | `R10` | River step stage 3: channel width (water, gravel bed, bank ground, trees, hard rock), depth and valley floor |
 | `Source/LivingLandscapes/Geology/TerrainChannels.Trace.cs` | 2-model-and-rivers | `R10` | River step stage 5: routed cells become channel centre lines |
 | `Source/LivingLandscapes/Geology/TerrainChannels.cs` | 2-model-and-rivers | `R10` | Map river step entry point: runs the rounds and assembles the result |
 | `Source/LivingLandscapes/Geology/TerrainFeatures.cs` | 2-model-and-rivers | `H11` | What a cell's vanilla terrain says about the ground, for inferred height |

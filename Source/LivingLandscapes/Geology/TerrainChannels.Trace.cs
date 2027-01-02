@@ -21,7 +21,7 @@ public static partial class TerrainChannels
     /// channel carrying world water that leaves the map.
     /// </summary>
     private static List<RiverPlan> Trace(List<int> cells, int[] receiver, int[] main, int[] branchFrom, float[] discharge, float[] inflow, bool[] world, float[] width,
-        int sizeX, float runoff, float vanillaWidth, out int[] planOf, IReadOnlyList<int> worldLeg = null, int[] leavesBy = null, float[] filled = null, RiverBodies bodies = null)
+        int sizeX, float runoff, float vanillaWidth, ChannelGeometry geometry, out int[] planOf, IReadOnlyList<int> worldLeg = null, int[] leavesBy = null, float[] filled = null, RiverBodies bodies = null)
     {
         int n = receiver.Length;
         planOf = new int[n];
@@ -73,9 +73,9 @@ public static partial class TerrainChannels
             // Water entering from beyond the map, as the drainage area that would bring it (for drainage and wetness). Water that
             // rises inside the map (the springs of a headwater river) is not an entry: it is the channel's own source.
             if (RiverEntryRules.IsEdgeCell(c, sizeX, n / sizeX))
-                plans[k].EntryArea += inflow[c] / runoff;
+                plans[k].EntryArea += geometry.DrawnSizeWater(inflow[c]) / runoff;
             else
-                plans[k].SourceArea += inflow[c] / runoff;
+                plans[k].SourceArea += geometry.DrawnSizeWater(inflow[c]) / runoff;
             plans[k].Main.Add(Centre(c));
             plans[k].MainWidth.Add(Mathf.Max(1f, Mathf.Round(width[c])));
             plans[k].NominalWidth = width[c];

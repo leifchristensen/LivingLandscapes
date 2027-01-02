@@ -8,7 +8,7 @@ namespace LivingLandscapes.Geology;
 /// <see cref="GeologyGenerationExtension"/> and set in XML on the LL_Landform layer. This is the one place they are kept:
 /// the generator, the mod-options slider and the slider's texts all read them here, so changing a value in XML changes it
 /// everywhere. The real widths of the world river classes are with the river network
-/// (<see cref="RiverNetworkSettings.worldRiverMetres"/>).
+/// (<see cref="RiverNetworkSettings.worldRiverFlow"/>).
 /// </summary>
 public class LandscapeScaleSettings
 {

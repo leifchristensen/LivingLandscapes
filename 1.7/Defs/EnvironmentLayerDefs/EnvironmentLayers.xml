@@ -56,18 +56,44 @@
       <li Class="LivingLandscapes.Geology.GeologyGenerationExtension">
         <!-- Channels from drainage (TerrainChannels). The ground absorbs rain first: runoff = (climate wetness -
              absorption) / (1 - absorption), by biome. Drainage lines are seeps until their water exceeds what the
-             saturated ground carries (seepCapacityWidth at the median slope, more on gentle ground: channel heads); the
-             channel carries the excess, so it starts one cell wide. Seeps are marsh, mud, or a damp or dry bed by how
+             saturated ground carries (seepCapacityWidth at the median slope, more on gentle ground: channel heads); from
+             there on the stream has all its water, and is drawn at least two cells wide. Seeps are marsh, mud, or a damp or dry bed by how
              much water they gather. On a tile without
-             a world river the map's water is vanilla's world flow through the tile as a share of a creek's. Channels lose
-             water into their bed (transmissionLoss x the biome's absorption, per cell of length and width). -->
+             a world river the map's water is vanilla's world flow through the tile as a share of a creek's. Where more
+             water evaporates than rains, streams lose water into their bed (transmissionLoss x the biome's absorption, per
+             cell of length and width); in wetter climates the ground is full and takes none. -->
         <terrainChannels>
           <!-- A real river's mean depth (m) = realDepthCoefficient x Q^realDepthExponent, Q its real discharge in m3/s
                (Principles.HydraulicGeometry; Moody and Troutman 2002 as quoted by Andreadis et al. 2013; owner 2026-12-25,
-               issue 398). Every channel's depth and a world river's bed slope use it. At exponent 0.3 every river falls at
+               issue 398). Not used in play since 2026-12-31: gravel and banks (below) set depth and slope. It serves the
+               comparison launch "-ll-banks=off". At exponent 0.3 every river falls at
                the same rate; above it bigger rivers fall more gently (issue 399). -->
           <realDepthCoefficient>0.27</realDepthCoefficient>
           <realDepthExponent>0.30</realDepthExponent>
+          <!-- What river banks withstand before the water moves them, in Pa (issue 390, owner 2026-12-31): a river widens until its
+               water just reaches it (Dunne and Jerolmack 2020), so weak banks make it wide and shallow. soil 0 turns the law off. -->
+          <banks>
+            <soil>10</soil>
+            <sandAndMud>8</sandAndMud>
+            <!-- How deep tree roots hold a bank, in metres (Torok and Parker 2022): a deeper river is held by its trees less. -->
+            <rootDepth>3.34</rootDepth>
+          </banks>
+          <!-- The level rivers stand at on an ordinary day, as a share of the flow that fills them to their banks and makes their bed (issue 391,
+               owner 2027-01-01). share: the average of a year (Leopold 1994; Caissie, Technical Report 2637). lowestShare, highestShare: the ends of
+               the mod-options slider, the middle day of a year and full to the brim. -->
+          <ordinaryWater>
+            <share>0.12</share>
+            <lowestShare>0.06</lowestShare>
+            <highestShare>1</highestShare>
+          </ordinaryWater>
+          <!-- The gravel rivers carry, from the hills and rock upstream; it sets their slope (Parker and others 2007). A stand-in: studies agree
+               on the direction, none gives millimetres (issue 399). coarsestMillimetres: below the steepest, hardest land. steepLand: hillside
+               slope (m per m) that gives it. wearPerKilometre: share of its size gravel loses in a kilometre. -->
+          <gravel>
+            <coarsestMillimetres>100</coarsestMillimetres>
+            <steepLand>0.8</steepLand>
+            <wearPerKilometre>0.007</wearPerKilometre>
+          </gravel>
           <transmissionLoss>6</transmissionLoss>
           <absorption>0.3</absorption>
           <seepCapacityWidth>2</seepCapacityWidth>
@@ -210,16 +236,17 @@
         <network>
           <sourceShare>0.02</sourceShare>
           <minLengthInside>20</minLengthInside>
-          <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to the river's real width in metres; the
-               landscape scale turns it into cells. A rule, authorized 2026-12-24, tracked in issue 391. -->
-          <worldRiverMetres>
+          <!-- Vanilla width by class (creek 4, river 6, large 14, huge 30) to the river's real flow in m3/s; its width,
+               depth and speed follow from it, and the landscape scale turns the width into cells. A rule, authorized
+               2026-12-31, tracked in issue 391. -->
+          <worldRiverFlow>
             <points>
-              <li>(4, 4)</li>
-              <li>(6, 15)</li>
-              <li>(14, 80)</li>
-              <li>(30, 400)</li>
+              <li>(4, 0.3)</li>
+              <li>(6, 4)</li>
+              <li>(14, 120)</li>
+              <li>(30, 3000)</li>
             </points>
-          </worldRiverMetres>
+          </worldRiverFlow>
         </network>
         <microRelief>0.3</microRelief>
         <microWavelength>6</microWavelength>
@@ -832,7 +859,7 @@
   <LivingLandscapes.Environment.EnvironmentLayerDef>
     <defName>LL_StandAge</defName>
     <label>stand age</label>
-    <description>Years since the last stand-replacing disturbance (fire, windthrow). Young patches are meadow and shrub thicket, older ones young then old forest.</description>
+    <description>Years since the last stand-replacing disturbance (fire, windthrow). Young patches are meadow and shrub thicket, older ones young then old forest. On a river's dry bed never more than the time between the floods that fill the river.</description>
     <workerClass>LivingLandscapes.Layers.StandAgeWorker</workerClass>
     <unit>years</unit>
     <precision>UShort</precision>

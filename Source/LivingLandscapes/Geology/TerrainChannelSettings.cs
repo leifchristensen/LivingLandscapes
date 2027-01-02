@@ -28,8 +28,9 @@ public class TerrainChannelSettings
     /// <summary>
     /// Channel heads (Montgomery and Dietrich 1988; Dietrich and Dunne 1993): above them water moves through saturated
     /// ground without banks (seeps, valley-head marsh); a channel begins where the water exceeds what that ground can
-    /// carry. The seep's capacity, as the width of channel its discharge would fill, at the map's median channel slope.
-    /// Moving water carries only the excess, so it starts one cell wide below a seep and widens as water gathers.
+    /// carry. The seep's capacity at the map's median channel slope, a fixed 0.08 m^3 / s, written as a width (cells)
+    /// by the older width relation (<see cref="widthPerSqrtDischarge"/>); it is also the narrowest running water is drawn. From there on the stream keeps all its water (<see cref="RiverFlow.TakenByGround"/>, owner 2026-12-31). The capacity is a stand-in, kept to
+    /// place where streams begin (issue 391).
     /// </summary>
     public float seepCapacityWidth = 2f;
 
@@ -70,13 +71,15 @@ public class TerrainChannelSettings
     public float channelDischarge = 1500f;
 
     /// <summary>
-    /// Hydraulic geometry: a channel at true scale is this × √discharge cells wide. Width as drawn and depth come from
-    /// <see cref="Geometry"/>: every channel has the real depth of the real river that carries its water, and a river wider
-    /// than the true-scale length is drawn narrower (issue 388). A world river's inflow is the discharge that gives vanilla's width for its class (drawn at the landscape
-    /// scale by <see cref="RiverNetworkSettings.WorldRiverWidth"/>), so vanilla's class scales the river, nothing else.
+    /// Sets the unit the water is counted in: 32,400 to the m^3 / s at 0.04 (<see cref="ChannelGeometry.ModelDischargePerCubicMetre"/>). Width as drawn
+    /// and depth come from <see cref="Geometry"/>: every channel has the real size of the river that carries its water, and a river wider than the
+    /// true-scale length is drawn narrower (issue 388). A world river brings the flow of its class (<see cref="RiverNetworkSettings.worldRiverFlow"/>).
+    /// Only where rivers are sized by their flow alone ("-ll-banks=off", unit tests) is a channel this x the root of its water cells wide.
     /// </summary>
     public float widthPerSqrtDischarge = 0.04f;
     public float minWidth = 1f;
+    /// <summary>The narrowest a channel is drawn (cells): running water emerges as wide as the seep it came from (<see cref="seepCapacityWidth"/>).</summary>
+    public float LeastWidth(bool moving) => moving ? Mathf.Max(minWidth, seepCapacityWidth) : minWidth;
 
     /// <summary>
     /// On a tile without a world river the map's own channels carry the tile's world flow (<see cref="WorldFlow"/>): the
@@ -87,24 +90,25 @@ public class TerrainChannelSettings
     public float maxWidthWithoutWorldRiver = 2.5f;
 
     /// <summary>
-    /// Transmission loss: a channel loses water into its bed, this much discharge per cell of length and cell of width,
-    /// times the biome's absorption. Small streams shrink and sink into seeps; rivers lose a negligible share. World
-    /// rivers keep the width the world gives them.
+    /// Transmission loss: where more water evaporates than rains, the ground water lies below the streams and they lose water into
+    /// their beds: this much discharge per cell of length and cell of width, times the biome's absorption. Small streams shrink and
+    /// sink into seeps. In wetter climates the ground is full and takes none (owner 2026-12-31, issue 391). World rivers keep the
+    /// flow the world gives them.
     /// </summary>
     public float transmissionLoss = 6f;
     public float minDepth = 0.15f;
 
     /// <summary>
     /// A real river's mean depth: depth (m) = this x Q^<see cref="realDepthExponent"/>, Q the river's real discharge in m^3 / s
-    /// (the law and the default: <see cref="Principles.HydraulicGeometry.RealDepthForWidth(double, double, double)"/>). The depth
-    /// of every channel on the map and a world river's graded slope use it.
+    /// (the law and the default: <see cref="Principles.HydraulicGeometry.RealDepthForWidth(double, double, double)"/>). Used only
+    /// where rivers are sized by their flow alone ("-ll-banks=off", unit tests): in play gravel and banks set the depth (<see cref="Principles.BankLimitedRiver"/>).
     /// </summary>
     public float realDepthCoefficient = (float)Principles.HydraulicGeometry.RealDepthCoefficient;
 
     /// <summary>
     /// How fast a real river's depth grows with its discharge (default <see cref="Principles.HydraulicGeometry.RealDepthExponent"/>,
     /// owner 2026-12-25, issue 398). Above 0.3 a wider river also falls more gently; at 0.3 every river falls at the same rate
-    /// (issue 399).
+    /// (issue 399). Used as <see cref="realDepthCoefficient"/> is.
     /// </summary>
     public float realDepthExponent = (float)Principles.HydraulicGeometry.RealDepthExponent;
 
@@ -124,14 +128,16 @@ public class TerrainChannelSettings
     /// <summary>
     /// How much a river's width varies along its course (standard deviation over mean), and over what length (cells). A rule, sized by
     /// one measured river (owner 2026-12-30, issue 447): the Lochsa in Idaho, 61.4 m wide, varies by 9.6 m over 230 places (Dunne and
-    /// Jerolmack 2020). The water stays the same, so narrow places run deeper.
+    /// Jerolmack 2020). The water stays the same, so narrow places run deeper. It is the real river that varies, not its shortened drawing.
     /// </summary>
     public float widthVariation = 0.16f;
     public float widthNoiseWavelength = 40f;
 
-    /// <summary>Noise, as vanilla's river: the bank line varies cell by cell. The amplitude is a share; the wavelength in cells.</summary>
-    public float bankNoise = 0.2f;
-    public float bankNoiseWavelength = 6f;
+    /// <summary>The level rivers stand at on an ordinary day, and the range the player can choose it from.</summary>
+    public OrdinaryWaterSettings ordinaryWater = new OrdinaryWaterSettings();
+
+    /// <summary>The share of its bankfull flow a river carries on this map, by the player's choice (<see cref="GeologyGenerationExtension.BindChannelGeometry"/>).</summary>
+    public float OrdinaryFlow { get; internal set; } = 1f;
 
     /// <summary>Steps up and down a channel over which its flow direction is averaged (D8 steps are 45 degrees apart).</summary>
     public int flowSmoothingSteps = 3;
@@ -178,7 +184,6 @@ public class TerrainChannelSettings
     /// </summary>
     public bool tolerantRouting = true;
 
-
     public float backwaterDepths = 1f;
 
     /// <summary>
@@ -190,7 +195,6 @@ public class TerrainChannelSettings
     public float depthTolerance = 1f;
     public float bendRadiusWidths = 2.5f;
     public float momentumCells = 4f;
-
 
     /// <summary>
     /// Confinement field for the channel regimes: the valley floor is ground no higher than this (metres) above the
@@ -224,10 +228,16 @@ public class TerrainChannelSettings
     /// <summary>Sediment budget and floodplain deposits (<see cref="Sediment"/>).</summary>
     public SedimentSettings sediment = new SedimentSettings();
 
+    /// <summary>What the banks of a river withstand, by the ground they are made of (issue 390).</summary>
+    public BankStrengthSettings banks = new BankStrengthSettings();
+
+    /// <summary>How coarse the gravel of the rivers is, from the hills and rock upstream (issue 399).</summary>
+    public RiverGravelSettings gravel = new RiverGravelSettings();
+
     /// <summary>What the land upstream of a world river is like where the world map does not say (<see cref="RiverSupply"/>).</summary>
     public RiverSupplySettings supply = new RiverSupplySettings();
 
-    /// <summary>Junctions of moving water: slow zones, bars on the tributary's side and scour holes (<see cref="Confluences"/>, #20).</summary>
+    /// <summary>Junctions of moving water: slow zones, where more of the load settles, and scour holes (<see cref="Confluences"/>, #20).</summary>
     public ConfluenceSettings confluences = new ConfluenceSettings();
 
     /// <summary>Deposits raising the ground between routing passes (P7 feedback, <see cref="FeedbackSettings"/>).</summary>

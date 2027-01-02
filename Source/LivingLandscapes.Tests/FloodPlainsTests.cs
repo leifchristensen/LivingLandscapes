@@ -38,14 +38,14 @@ public class FloodPlainsTests
 
         public FloodPlains Plains()
         {
-            var plains = new FloodPlains(Cells, Receiver, Width, Depth, Filled, Ground, null, null, SizeX, SizeZ, P, 0.035f, c => 60f);
+            var plains = new FloodPlains(Cells, Receiver, Width, Depth, Filled, Ground, null, null, SizeX, SizeZ, P, _ => 0.035f, c => 60f);
             foreach (int c in Cells)
                 plains.Carries(c, k => 1f);
             return plains;
         }
 
         public float[] Sheet(FloodPlains plains, float[][] over, out float[][] settles, out float[][] stays) =>
-            plains.Sheet(over, Filled, SizeX, SizeZ, (i, c) => 1f, c => new Vector2(1f, 0f), out settles, out stays);
+            plains.Sheet(over, Filled, SizeX, SizeZ, c => new Vector2(1f, 0f), out settles, out stays);
     }
 
     private static float[][] Over(Func<int, int, float> units)
@@ -75,6 +75,96 @@ public class FloodPlainsTests
             Assert.InRange(builds[At(30, -d)], builds[At(30, d)] - 0.01f, builds[At(30, d)] + 0.01f);
         }
         Assert.True(builds[At(30, 19)] < builds[At(30, 4)] - 0.01f, $"far out {builds[At(30, 19)]}, at the bank {builds[At(30, 4)]}");
+    }
+
+    /// <summary>
+    /// A large river's sand thins evenly across the line where a side river's plain begins, also where that river is too slow to lift sand:
+    /// it once stopped there along a ruled line (issue 391).
+    /// </summary>
+    [Theory]
+    [InlineData(120f)]
+    [InlineData(40f)]
+    public void SandOfALargeRiverThinsEvenlyOntoASideRiversPlain(float sideFlow)
+    {
+        const int size = 140, row = 40, column = 70, n = size * size;
+        var cells = new List<int>();
+        var receiver = new int[n];
+        float[] width = new float[n], depth = new float[n], level = new float[n];
+        Array.Fill(receiver, -1);
+        for (int z = size - 1; z > row; z--)
+        {
+            int c = z * size + column;
+            cells.Add(c);
+            (receiver[c], width[c], depth[c]) = (c - size, 10f, 2f);
+        }
+        for (int x = 0; x < size; x++)
+        {
+            int c = row * size + x;
+            cells.Add(c);
+            (receiver[c], width[c], depth[c]) = (x < size - 1 ? c + 1 : -1, 24f, 8f);
+        }
+        bool Large(int c) => width[c] > 20f;
+        var plains = new FloodPlains(cells, receiver, width, depth, level, new float[n], null, null, size, size, new SedimentSettings(), _ => 0.033f,
+            c => Large(c) ? 120f : 28f, null, real => real > 50f ? 3000f : sideFlow);
+        var over = new[] { new float[n], new float[n], new float[n] };
+        foreach (int c in cells)
+        {
+            plains.Carries(c, k => 1f);
+            over[1][c] = Large(c) ? 25f : 0f;
+        }
+        plains.Sheet(over, level, size, size, c => Large(c) ? new Vector2(1f, 0f) : new Vector2(0f, -1f), out float[][] settles, out _);
+        float Falls(int z) => settles[1][z * size + 40] / Mathf.Max(settles[1][(z + 1) * size + 40], 1e-12f);
+        for (int z = 56; z < 88; z++) // the side river's plain begins near 75
+        {
+            float change = Falls(z + 1) / Falls(z);
+            Assert.True(change < 1.2f, $"the sand falls {Falls(z):F2} times over one cell and {Falls(z + 1):F2} over the next, {z - row} cells out");
+        }
+    }
+
+    /// <summary>The settled sheet keeps nothing of its first guess, and every cell is in keeping with the four beside it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSheetForgetsItsFirstGuess(bool settles)
+    {
+        const int size = 120, n = size * size;
+        bool Bed(int i) => i / size == 20 || i % size == 90 && i / size > 20;
+        bool Wall(int i) => i % size == 50 && i / size is > 30 and < 80;
+        var plain = Enumerable.Range(0, n).Where(i => !Bed(i) && !Wall(i)).ToList();
+        float[] distance = new float[n], alongX = new float[n], alongZ = new float[n];
+        for (int i = 0; i < n; i++)
+            (distance[i], alongX[i], alongZ[i]) = (i % size < 60 ? 8f : 300f, 0.8f, -0.6f);
+        float[] Solved(Func<int, float> guess)
+        {
+            var field = new float[n];
+            for (int i = 0; i < n; i++)
+                field[i] = Bed(i) ? (i / size == 20 ? 3f : 1f) : guess(i);
+            var solver = new SheetSolver(plain, i => !Wall(i), size, size);
+            solver.Current(alongX, alongZ);
+            if (settles) solver.Settling(field, distance);
+            else solver.Level(field);
+            Assert.Equal(0, solver.Unsettled);
+            return field;
+        }
+        float[] one = Solved(i => i / size < 60 ? 3f : 1f), other = Solved(_ => 1f);
+        foreach (int i in plain)
+        {
+            Assert.True(Math.Abs(one[i] - other[i]) < 1e-4f, $"cell {i}: {one[i]} from one guess, {other[i]} from the other");
+            float sum = 0f, sides = 0f;
+            void Side(bool on, int j, float along)
+            {
+                if (!on || Wall(j)) return;
+                float share = settles ? Principles.Floods.ReachesFloat(along) : 1f;
+                sum += share * one[j];
+                sides += share;
+            }
+            Side(i % size > 0, i - 1, alongX[i]);
+            Side(i % size < size - 1, i + 1, -alongX[i]);
+            Side(i / size > 0, i - size, alongZ[i]);
+            Side(i / size < size - 1, i + size, -alongZ[i]);
+            float law = Principles.Floods.SheetPointFloat(sum, sides, settles ? distance[i] : float.PositiveInfinity);
+            Assert.True(Math.Abs(law - one[i]) < 1e-5f, $"cell {i}: {one[i]}, by the four beside it {law}");
+        }
     }
 
     [Fact]

@@ -63,6 +63,40 @@ public class PrescribedCourseTests
         Assert.Equal(new[] { 5f, 4.5f, 4f, 1f }, g);
     }
 
+    /// <summary>A small river (cells 0, 1) keeps its own steep slope down to the large one (3, 4) it joins at 4, which falls gently (issue 399).</summary>
+    [Fact]
+    public void EachRiverFallsAtItsOwnSlopeUpToWhereTheyJoin()
+    {
+        int[] r = Receivers(6, new[] { 3, 4, 5 }, new[] { 0, 1, 4 });
+        float[] flow = PrescribedCourse.CourseFlow(r, new[] { 3, 0 }, new[] { 9f, 1f }), fall = System.Array.ConvertAll(flow, q => q > 5f ? 0.125f : 0.5f);
+        float[] g = { 5f, 5f, 0f, 4f, 5f, 5f };
+        PrescribedCourse.CutDownhill(g, r, fall);
+        Assert.Equal(new[] { 5f, 4.5f, 0f, 4f, 3.875f, 3.75f }, g);
+        float[] low = new float[6];
+        PrescribedCourse.RaiseToSea(low, r, new[] { false, false, false, false, false, true }, 1f, fall, 6);
+        Assert.Equal(1.125f, low[4], 5);
+        Assert.Equal(1.25f, low[3], 5);
+        Assert.True(low[0] - low[1] >= 0.5f && low[1] - low[4] >= 0.5f);
+    }
+
+    /// <summary>
+    /// A creek that rises on the map comes up over many cells, most of them beside its course: it falls at the slope of all its water, not of the
+    /// one spring on its line (issue 399; a creek on flat land had cut itself a gorge 5 m deep).
+    /// </summary>
+    [Fact]
+    public void ARiverThatRisesOnTheMapBringsAllItsSpringsToTheHeadOfItsCourse()
+    {
+        // The course runs 0 -> 1 -> 2 -> 3. Springs rise at 1 (on it) and at 4, 5 and 6 (beside it).
+        int[] r = Receivers(8, new[] { 0, 1, 2, 3 });
+        bool[] source = { false, true, false, false, true, true, true, false };
+        float[] inflow = { 0f, 2f, 0f, 0f, 2f, 2f, 2f, 9f };
+        var sources = PrescribedCourse.Sources(source, inflow, 0, _ => false);
+        float[] flow = PrescribedCourse.CourseFlow(r, sources.ConvertAll(s => s.cell), sources.ConvertAll(s => s.flow));
+        Assert.Equal(new[] { 8f, 8f, 8f, 8f, 0f, 0f, 0f, 0f }, flow);
+        // Rivers from beyond the map keep the edge cells they enter by.
+        Assert.Equal(new[] { (1, 2f), (4, 2f), (5, 2f), (6, 2f) }, PrescribedCourse.Sources(source, inflow, 0, _ => true).ToArray());
+    }
+
     [Fact]
     public void ACourseNeverLiesBelowTheSeaAndClimbsInlandAtItsOwnSlope()
     {

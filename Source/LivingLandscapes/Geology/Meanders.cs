@@ -34,9 +34,6 @@ public class MeanderSettings
 
     /// <summary>The growth law's own settings (see <see cref="MeanderGrowth.Settings"/>).</summary>
     public MeanderGrowth.Settings growth = new MeanderGrowth.Settings();
-
-    /// <summary>Manning roughness for the flow speed.</summary>
-    public float manningN = (float)Principles.FlowResistance.DefaultManningN;
 }
 
 public static class Meanders
@@ -124,8 +121,8 @@ public static class Meanders
                 continue;
             float w = Mathf.Max(width[t[Mathf.Max(0, t.Count - 2)]], 1f), d = Mathf.Max(depth[t[Mathf.Max(0, t.Count - 2)]], 0.05f);
             float slope = Mathf.Max(1e-4f, (filled[t[back]] - filled[last]) / len);
-            float speed = (float)Principles.FlowResistance.Speed(d, slope, p.manningN);
-            inflows[trunk].Add(new Inflow { Cell = last, Dx = dx / len, Dz = dz / len, Flux = w * w * speed });
+            float speed = (float)Principles.FlowResistance.Speed(d, slope, geometry.Roughness(d));
+            inflows[trunk].Add(new Inflow { Cell = last, Dx = dx / len, Dz = dz / len, Flux = geometry.DischargeOfMapWidth(w) * speed });
         }
         float[] soil = stems.Count > 0 ? soilDepth() : null;
         for (int k = 0; k < stems.Count; k++)
@@ -199,7 +196,7 @@ public static class Meanders
             float w = Mathf.Max(width[c], 1f), d = Mathf.Max(depth[c], 0.05f);
             int ahead = Mathf.Min(count - 1, i + 6), behind = Mathf.Max(0, i - 6);
             float slope = Mathf.Max(0f, profile[behind] - profile[ahead]) / Mathf.Max(arc[ahead] - arc[behind], 1f);
-            float speed = (float)Principles.FlowResistance.Speed(d, slope, p.manningN);
+            float speed = (float)Principles.FlowResistance.Speed(d, slope, geometry.Roughness(d));
             // The flow's adaptation length L, from the bend length rivers of this width have (owner 2026-12-17): widths and depths are
             // compressed differently at map scale, so L from depth and friction would give bends longer than the map.
             float froude = (float)Principles.FlowResistance.Froude(speed, d);
@@ -238,7 +235,7 @@ public static class Meanders
             float ml = Mathf.Sqrt(mx * mx + mz * mz);
             if (ml < 1e-3f)
                 continue;
-            float fluxMain = start[j - 1].Width * start[j - 1].Width * start[j - 1].Speed;
+            float fluxMain = geometry.DischargeOfMapWidth(start[j - 1].Width) * start[j - 1].Speed;
             var joined = Principles.FlowMomentum.JoinedDirection(new double[] { fluxMain, inflow.Flux },
                 new double[] { mx / ml, inflow.Dx }, new double[] { mz / ml, inflow.Dz });
             MeanderGrowth.Node hub = start[j];

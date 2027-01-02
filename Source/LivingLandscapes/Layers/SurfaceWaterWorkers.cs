@@ -71,6 +71,7 @@ public static class SurfaceWaterModel
         RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
         float[] river = rivers?.WaterLevel;
         bool InRiver(int i) => river != null && !float.IsNaN(river[i]);
+        bool InRiversBed(int i) => InRiver(i) || rivers != null && rivers.DryBed(i);
         for (int i = 0; river != null && i < n; i++)
         {
             if (!InRiver(i))
@@ -79,7 +80,7 @@ public static class SurfaceWaterModel
             result.Flow[i] = rivers.Still != null && rivers.Still[i] ? 0f : 1f;
         }
 
-        int lakes = Lakes(map, landform, drainage, sizeX, sizeZ, p, result, InRiver, spill, hollowLevel);
+        int lakes = Lakes(map, landform, drainage, sizeX, sizeZ, p, result, InRiver, InRiversBed, spill, hollowLevel);
 
         if (!log)
             return result;
@@ -101,7 +102,7 @@ public static class SurfaceWaterModel
     /// Returns the number of lakes.
     /// </summary>
     private static int Lakes(Map map, float[] landform, float[] drainage, int sizeX, int sizeZ, SurfaceWaterExtension p, Result result,
-        System.Func<int, bool> inRiver, float[] spillLevel = null, float[] hollowLevel = null)
+        System.Func<int, bool> inRiver, System.Func<int, bool> inRiversBed, float[] spillLevel = null, float[] hollowLevel = null)
     {
         var filled = (float[])(spillLevel ?? landform).Clone();
         // Water leaves at the map's base levels (#97); without them (Off mode) every edge drains.
@@ -146,8 +147,8 @@ public static class SurfaceWaterModel
             foreach (int c in WaterBalanceMath.StillWaterBodies(hollow, landform, level, i => inRiver(i) && result.Flow[i] > 0f,
                          floor => p.HoldsLake(floor, level), sizeX, Geology.WaterDefinition.MinDepth))
             {
-                // Pools in a river's bed are part of the river.
-                if (inRiver(c))
+                // Pools in a river's bed are part of the river; its dry bars hold none (RiverSystem.DryBed).
+                if (inRiversBed(c))
                     continue;
                 result.Depth[c] = level - landform[c];
                 result.Flow[c] = 0f;

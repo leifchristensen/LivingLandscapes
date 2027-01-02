@@ -46,6 +46,15 @@ public class RiverSystem
     /// <summary>Water surface height in each cell of a live channel (NaN elsewhere), set when the channels are carved.</summary>
     public float[] WaterLevel;
 
+    /// <summary>Cells of a live channel's bed from bank to bank, under water or dry at the ordinary level (<see cref="OrdinaryWater"/>).</summary>
+    public bool[] Bed;
+
+    /// <summary>
+    /// Whether a cell is river bed the water has left (a bar, the edge of the bed). A hollow there holds no water of its own: river sand and gravel let it
+    /// sink to the river's level, and below that level the river has it already.
+    /// </summary>
+    public bool DryBed(int cell) => Bed != null && Bed[cell] && (WaterLevel == null || float.IsNaN(WaterLevel[cell]));
+
     /// <summary>Downstream direction (unit) in each cell of a live channel, set when the channels are carved.</summary>
     public Vector2[] Flow;
 
@@ -104,6 +113,9 @@ public class RiverSystem
     /// </summary>
     public List<(int cell, float planned, Vector2 across)> WorldCourseWidths = new List<(int, float, Vector2)>();
 
+    /// <summary>The first and last of those cells on each world river's course, with their widths: its water runs unbroken from the one to the other (invariant 13).</summary>
+    public List<(int first, float firstWidth, int last, float lastWidth)> WorldCourseEnds = new List<(int, float, int, float)>();
+
     /// <summary>Where each world river's water ends after the final routing (invariant 14); empty without a world river's water.</summary>
     public List<WorldRiverWater> WorldDischarge = new List<WorldRiverWater>();
 
@@ -139,6 +151,12 @@ public class RiverSystem
     /// Reporting only: nothing reads them back into the map.
     /// </summary>
     public List<string> WaterEnergyReport = new List<string>();
+
+    /// <summary>
+    /// One line per channel cell of the finished network: its water, real flow, width, depth, speed and slope (issue 391). Written to
+    /// <c>rivers.csv</c> by a test run (-ll-export), null otherwise; nothing reads it back into the map.
+    /// </summary>
+    public string RiverTable;
 
     /// <summary>Stretches of river whose bed was made by their moving water and sand (<see cref="RiverBedFlow"/>, issue #446). For checks and reports.</summary>
     public readonly List<RiverBedReach> MovingBeds = new List<RiverBedReach>();

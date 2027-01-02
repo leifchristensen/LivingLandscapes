@@ -111,7 +111,7 @@ public sealed class GrainLoads
     }
 
     internal void PrepareFloods(List<int> cells, int[] receiver, float[] filled, bool[] still, int sizeX) =>
-        Plains = new FloodPlains(cells, receiver, floodWidth, Depth, filled, floodGround, still, floodMoving, sizeX, floodSizeZ, P, ManningN, RealWidth, SectionWidth);
+        Plains = new FloodPlains(cells, receiver, floodWidth, Depth, filled, floodGround, still, floodMoving, sizeX, floodSizeZ, P, Roughness, RealWidth, SectionWidth, FlowOfWidth);
 
     /// <summary>True when the walk floods cell <paramref name="c"/>: context set, floods switched on, running water, more than one class
     /// (<paramref name="c"/> below 0 asks whether the walk floods at all).</summary>
@@ -137,6 +137,9 @@ public sealed class GrainLoads
 
     /// <summary>Width (m) of the real river as wide as it is drawn at a cell: with its depth, its section. Null: as <see cref="RealWidth"/>.</summary>
     public System.Func<int, float> SectionWidth;
+
+    /// <summary>The flow (m^3 / s) of a river of a real width (m) (<see cref="ChannelGeometry.FlowOfRealWidth"/>). Null: the general width relation.</summary>
+    public System.Func<float, float> FlowOfWidth;
 
     internal float FloodedArea(int c, int k, float level, bool[] network, bool[] still) => Plains.FloodedArea(c, k, level, floodGround, network, still);
 
@@ -322,12 +325,15 @@ public sealed class GrainLoads
     /// <summary>The water of each river cell (<see cref="Create"/>); null for loads built without one (tests).</summary>
     private RiverFlow flow;
 
+    /// <summary>How rough the rivers' beds are at this depth (m): by their gravel (<see cref="ChannelGeometry.Roughness"/>); <see cref="ManningN"/> for loads built without rivers.</summary>
+    internal float Roughness(float depth) => flow != null ? flow.Roughness(depth) : ManningN;
+
     /// <summary>
     /// Sand the river of cell <paramref name="c"/> can hold as a share of its water, by volume (Engelund and Hansen, issue 458): the
     /// formula the river's bed moves by (<see cref="RiverBedFlow"/>), for the sand size, at this speed and depth.
     /// </summary>
     internal float SandShare(float speed, float depth) => depth <= 0f ? 0f
-        : Principles.MovingBed.SandShareOfWater(speed, depth, (float)Principles.FlowResistance.DragCoefficient(depth, ManningN), P.grains[SandClass].diameter / 1000f);
+        : Principles.MovingBed.SandShareOfWater(speed, depth, (float)Principles.FlowResistance.DragCoefficient(depth, Roughness(depth)), P.grains[SandClass].diameter / 1000f);
 
     /// <summary>What <paramref name="water"/> (model units) can carry through cell <paramref name="c"/> as the river runs there, in the budget's units.</summary>
     public float Capacity(int c, float water) => InUnits(water, SandShare(Speed[c], Depth[c]));
@@ -375,7 +381,7 @@ public sealed class GrainLoads
     {
         if (!IsMud(i) || speed <= 0f || depth <= 0f)
             return 0f;
-        double shear = Principles.FlowEnergy.ShearSpeed(speed, Principles.FlowResistance.DragCoefficient(depth, ManningN));
+        double shear = Principles.FlowEnergy.ShearSpeed(speed, Principles.FlowResistance.DragCoefficient(depth, Roughness(depth)));
         return shear <= 0 ? 0f : (float)Principles.SedimentTransport.SuspendedShare(Principles.SedimentTransport.RouseNumber(P.grains[i].FallSpeed, shear));
     }
 

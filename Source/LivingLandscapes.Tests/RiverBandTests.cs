@@ -188,6 +188,102 @@ public class RiverBandTests
     }
 
     [Theory]
+    [InlineData(6f, 9f, 1f)]
+    [InlineData(6f, 9f, 2f)]
+    [InlineData(6f, 9f, 3f)]
+    [InlineData(17f, 24f, 1f)]
+    [InlineData(17f, 24f, 2f)]
+    [InlineData(17f, 24f, 3f)]
+    public void WhereRiversMeet_TheLineRunsOnUnbroken_AndTheMeetingStays(float above, float below, float seed)
+    {
+        // Random map riqf8tt: the line below the meeting was left where it had grown, 95 cells off, with one straight leg across the gap.
+        Vector2 a = new Vector2(0f, 40f), hub = new Vector2(78f, 81f), b = new Vector2(200f, 0f);
+        List<Vector2> line = WorldRiverCourse.Straight(a, hub);
+        int held = line.Count - 1;
+        line.AddRange(WorldRiverCourse.Straight(hub, b).Skip(1));
+        List<float> width = Enumerable.Range(0, line.Count).Select(i => i < held ? above : below).ToList();
+        WorldRiverCourse.Conditions conditions = Soft(age: 104f);
+        conditions.Growth.LongestFollowingLength = 150f;
+        conditions.Seed = x => (float)(0.6 * Math.Sin(0.57 * x + seed) + 0.4 * Math.Sin(1.3 * x + 2.1 * seed));
+        List<Vector2> grown = WorldRiverCourse.Grow(line, width, held, new Vector2(1f, 0f), conditions, out int split, out MeanderGrowth.Result result);
+        Assert.Equal(hub, grown[split]);
+        Assert.Contains(result.Line, node => (new Vector2(node.X, node.Z) - hub).magnitude < 1f);
+        for (int i = 1; i < grown.Count; i++)
+            Assert.True((grown[i] - grown[i - 1]).magnitude < 4f, $"{(grown[i] - grown[i - 1]).magnitude:F1} cells in one step at {grown[i - 1]}, meeting at step {split}, here {i}");
+    }
+
+    /// <summary>Rivers joining one of 10 cells wide that runs along z = 100. Width is the root of the flow.</summary>
+    private static WorldRiverCourse.Joined Rivers(params (float flow, Vector2[] line)[] others) => Rivers(q => q, others);
+
+    private static WorldRiverCourse.Joined Rivers(Func<Vector2, Vector2> heldAt, params (float flow, Vector2[] line)[] others)
+    {
+        var lines = new List<List<Vector2>> { WorldRiverCourse.Straight(new Vector2(0f, 100f), new Vector2(200f, 100f)) };
+        foreach ((float _, Vector2[] line) in others)
+        {
+            var points = new List<Vector2> { line[0] };
+            for (int i = 1; i < line.Length; i++)
+                points.AddRange(WorldRiverCourse.Straight(line[i - 1], line[i]).Skip(1));
+            lines.Add(points);
+        }
+        return new WorldRiverCourse.Joined(lines, new[] { 100f }.Concat(others.Select(o => o.flow)).ToList(), flow => (float)Math.Sqrt(flow), heldAt);
+    }
+
+    [Fact]
+    public void ASideRiver_EndsWhereItsWaterFirstTouchesTheOther()
+    {
+        WorldRiverCourse.Joined rivers = Rivers((36f, new[] { new Vector2(60f, 200f), new Vector2(60f, 0f) }));
+        List<Vector2> course = rivers.Course(1);
+        // 5 and 3 cells to either bank and half a cell drawn beyond each: 9 cells apart.
+        int onRiver = rivers.ReachesFirstAt(1);
+        Assert.Equal(60, onRiver);
+        Assert.Equal(-90f, rivers.Arrives(1), 1);
+        Assert.True(rivers.Settled);
+        Assert.Equal(109f, course[course.Count - (201 - onRiver) - 1].y, 1);
+        Assert.Equal(rivers.Course(0).Skip(onRiver), course.Skip(course.Count - (201 - onRiver)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARiverIsAsWideAsAllTheWaterThatJoinsItAbove_WhicheverIsPlacedFirst(bool wideOneFirst)
+    {
+        // Passes 12 cells off: clear of the first river's own 10 cells, not of the 30 cells it has below the join.
+        (float, Vector2[]) passing = (4f, new[] { new Vector2(80f, 200f), new Vector2(80f, 112f), new Vector2(180f, 112f), new Vector2(180f, 100f) });
+        (float, Vector2[]) above = (800f, new[] { new Vector2(20f, 200f), new Vector2(20f, 100f) });
+        WorldRiverCourse.Joined rivers = wideOneFirst ? Rivers(above, passing) : Rivers(passing, above);
+        Assert.Equal(80, rivers.ReachesFirstAt(wideOneFirst ? 2 : 1));
+    }
+
+    [Theory]
+    [InlineData(false, 180)]
+    [InlineData(true, 80)]
+    public void RiversTouch_ByTheCellsTheMapHoldsThemOn(bool onCells, int joins)
+    {
+        // Passes 9.4 cells off, 9 touch; on a grid of 2 cells it is held 8 off.
+        WorldRiverCourse.Joined rivers = Rivers(q => onCells ? new Vector2(2f * (float)Math.Floor(q.x / 2f), 2f * (float)Math.Floor(q.y / 2f)) : q,
+            (36f, new[] { new Vector2(80f, 200f), new Vector2(80f, 109.4f), new Vector2(180f, 109.4f), new Vector2(180f, 100f) }));
+        Assert.InRange(rivers.ReachesFirstAt(1), joins - 1, joins + 1);
+    }
+
+    [Fact]
+    public void ARiverThatJoinsASideRiver_ReachesTheFirstWhereThatOneDoes()
+    {
+        WorldRiverCourse.Joined rivers = Rivers((36f, new[] { new Vector2(60f, 200f), new Vector2(60f, 100f) }), (4f, new[] { new Vector2(0f, 160f), new Vector2(120f, 160f) }));
+        Assert.Equal(rivers.ReachesFirstAt(1), rivers.ReachesFirstAt(2));
+        Assert.Equal(new Vector2(200f, 100f), rivers.Course(2).Last());
+        Assert.Contains(rivers.Course(2), q => q == new Vector2(60f, 150f));
+        Assert.Equal(0, rivers.ReachesFirstAt(0));
+    }
+
+    [Fact]
+    public void ARiverThatTouchesNone_JoinsWhereItComesNearest()
+    {
+        WorldRiverCourse.Joined rivers = Rivers((4f, new[] { new Vector2(90f, 200f), new Vector2(90f, 130f) }));
+        Assert.Equal(90, rivers.ReachesFirstAt(1));
+        Assert.Equal(new Vector2(200f, 100f), rivers.Course(1).Last());
+    }
+
+    [Theory]
     [InlineData(3f)]
     [InlineData(16f)]
     [InlineData(34f)]
@@ -232,6 +328,46 @@ public class RiverBandTests
         Assert.Equal(hub, grown[split]);
         Vector2 left = grown[split + 4] - grown[split];
         Assert.True((left.x * leaving.x + left.y * leaving.y) / left.magnitude > 0.9f, $"leaves along " + string.Join(" ", grown.Skip(split - 6).Take(16).Select(q => $"({q.x:F1},{q.y:F1})")));
+    }
+
+    /// <summary>
+    /// The grown line is moved to pass through the world's points, which pushed reaches of it into each other's water: the river ran
+    /// beside itself in one bed, half as wide as its water makes it (issue 391). Each side of the meeting is free of that.
+    /// </summary>
+    [Fact]
+    public void ValleyLine_LaidThroughTheWorldsPoints_NowhereRunsBesideItself()
+    {
+        const float width = 10f;
+        foreach (int k in new[] { 0, 7, 9, 11 })
+        {
+            var random = new System.Random(k);
+            float Next(float from, float range) => from + range * (float)random.NextDouble();
+            Vector2 start = new Vector2(250f, Next(20f, 210f)), hub = new Vector2(Next(90f, 70f), Next(90f, 70f)), end = new Vector2(0f, Next(20f, 210f));
+            List<Vector2> line = WorldRiverCourse.Straight(start, hub);
+            int held = line.Count - 1;
+            line.AddRange(WorldRiverCourse.Straight(hub, end).Skip(1));
+            float[] phases = Enumerable.Range(0, 12).Select(_ => Next(0f, 6.28f)).ToArray();
+            WorldRiverCourse.Conditions conditions = Soft(_ => 1f, age: 104f);
+            conditions.SeedWidths = 0.2f;
+            conditions.Seed = x => phases.Select((phase, i) => MathF.Sin(x * 0.12f * (i + 1) + phase) / 5f).Sum();
+            List<Vector2> grown = WorldRiverCourse.Grow(line, Enumerable.Repeat(width, line.Count).ToList(), held, (end - hub).normalized, conditions, out int split, out _);
+            Assert.Equal(line[0], grown[0]);
+            Assert.Equal(hub, grown[split]);
+            Assert.Equal(line[line.Count - 1], grown[grown.Count - 1]);
+            foreach (List<Vector2> side in new[] { grown.Take(split + 1).ToList(), grown.Skip(split).ToList() })
+            {
+                for (int i = 0; i < side.Count; i++)
+                {
+                    float along = 0f;
+                    for (int j = i + 1; j < side.Count; j++)
+                    {
+                        along += (side[j] - side[j - 1]).magnitude;
+                        // A cell and a half of slack: the nodes lie a cell apart.
+                        Assert.True(along < 4f * width + 1.5f || (side[j] - side[i]).magnitude > width - 1.5f, $"river {k}: {side[i]} and {side[j]}, {along:F0} cells apart along it");
+                    }
+                }
+            }
+        }
     }
 
     // Uniform land of uplift 1 and erodibility 1 on a 40 x 40 model grid, all land unless told otherwise.

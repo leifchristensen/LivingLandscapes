@@ -29,7 +29,7 @@ public class RiverBedForm
     /// <param name="directionSteps">Cells up and down the river each direction is averaged over: a bend is measured no closer.</param>
     /// <param name="grainMillimetres">Grain size of the moving bed (mm): the sediment step's sand, in every river.</param>
     public RiverBedForm(List<int> cells, int[] main, Vector2[] direction, float[] width, float[] depth, int sizeX, ChannelGeometry geometry,
-        float manningN, int directionSteps, float grainMillimetres)
+        int directionSteps, float grainMillimetres)
     {
         this.geometry = geometry;
         this.width = width;
@@ -60,9 +60,9 @@ public class RiverBedForm
         {
             if (width[c] <= 0f || depth[c] <= 0f)
                 continue;
-            double real = geometry.RealWidthOfMapWidth(width[c]), slope = geometry.GradedSlopeOfMapWidth(width[c], manningN);
+            double real = geometry.RealWidthOfMapWidth(width[c]), slope = geometry.GradedSlopeOfMapWidth(width[c]);
             double side = Principles.RiverBedShape.SideSlopeFactor(grain, depth[c], Principles.RiverBedShape.ShieldsStress(depth[c], slope, grain));
-            lean[c] = (float)(Principles.RiverBedShape.SpiralFlowFactor(depth[c], manningN) * side);
+            lean[c] = (float)(Principles.RiverBedShape.SpiralFlowFactor(depth[c], geometry.Roughness(depth[c])) * side);
             float here = turn[c] * width[c] / 2f;
             int up = main[c];
             if (up < 0)
@@ -89,9 +89,18 @@ public class RiverBedForm
             return 0f;
         float across = Math.Max(-1f, Math.Min(1f, left / edge));
         float flat = depth[c] * Principles.RiverBedShape.BendDepthRatioFloat(across, bend[c], lean[c]);
-        float fromBank = (edge - distance) * geometry.RealWidthOfMapWidth(width[c]) / Math.Max(width[c], 1e-3f);
-        return flat * Principles.RiverBedShape.BankDepthRatioFloat(fromBank, depth[c], GrainFriction);
+        return flat * BankRatio(geometry, edge - distance, width[c], depth[c]);
     }
+
+    /// <summary>Water depth (m) of a straight section: a flat bed that rises to its banks as loose grains rest.</summary>
+    /// <param name="width">Drawn width (cells); <paramref name="depth"/>: depth of the flat bed (m).</param>
+    /// <param name="distance">Distance from the centre line, and <paramref name="edge"/>, where the water ends (cells).</param>
+    public static float StraightDepth(ChannelGeometry geometry, float width, float depth, float distance, float edge) =>
+        distance >= edge ? 0f : depth * BankRatio(geometry, edge - distance, width, depth);
+
+    /// <summary>Depth over that of the flat bed, by the cells from the water's edge in the real river's metres.</summary>
+    private static float BankRatio(ChannelGeometry geometry, float fromEdge, float width, float depth) => Principles.RiverBedShape.BankDepthRatioFloat(
+        fromEdge * geometry.RealWidthOfMapWidth(width) / Math.Max(width, 1e-3f), depth, GrainFriction);
 
     /// <summary>Half the river's width over the radius of the bend its bed has taken up at a cell; positive turns left. For checks.</summary>
     public float BendAt(int c) => bend[c];
@@ -120,6 +129,29 @@ public class RiverBedForm
                 stem[old] = -1;
             stem[c] = from;
             on[from] = c;
+        }
+    }
+
+    /// <summary>
+    /// Where the lesser part of a dividing river's water goes, once the river has been followed by its water (<see cref="FollowTheWater"/>): the arm
+    /// that leaves it, or the old line where the arm took most of the water.
+    /// </summary>
+    /// <param name="side">That way's first cell, per cell (-1: the river does not divide there); <paramref name="sideShare"/>: its share of the water.</param>
+    internal static void SideArms(List<int> cells, int[] receiver, int[] on, int[] branchFrom, float[] branchShare, out int[] side, out float[] sideShare)
+    {
+        side = new int[on.Length];
+        sideShare = new float[on.Length];
+        Array.Fill(side, -1);
+        if (branchFrom == null || branchShare == null)
+            return;
+        foreach (int c in cells)
+        {
+            int from = branchFrom[c];
+            if (from < 0 || branchShare[from] <= 0f)
+                continue;
+            bool river = on[from] == c;
+            side[from] = river ? receiver[from] : c;
+            sideShare[from] = river ? 1f - branchShare[from] : branchShare[from];
         }
     }
 

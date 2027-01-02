@@ -14,15 +14,15 @@ public static class GradedPlain
 {
     /// <summary>
     /// Metres each course point lies above its river's outlet. <paramref name="courses"/> run from each river's entry to the exit
-    /// and share their points below a meeting; <paramref name="widths"/> is each course's river width (cells). The outlet is the
+    /// and share their points below a meeting; <paramref name="flows"/> is the water each course's river brings. The outlet is the
     /// first point in the sea (<paramref name="isSea"/>), or the course's last point; from there the rise grows upstream by the
-    /// slope of the river at each point times the step's length. Where courses share a point the rivers have joined: their widths
-    /// add in quadrature (<see cref="Principles.HydraulicGeometry.JoinedWidth"/>), so the joined river is wider and its slope gentler.
+    /// slope of the river at each point times the step's length. Where courses share a point the rivers have joined: their water
+    /// adds up (issue 391), so the joined river is larger and its slope gentler.
     /// </summary>
-    public static List<float[]> CourseRise(IReadOnlyList<IReadOnlyList<(float x, float z)>> courses, IReadOnlyList<float> widths,
-        Func<float, float> slopeForWidth, Func<float, float, bool> isSea)
+    public static List<float[]> CourseRise(IReadOnlyList<IReadOnlyList<(float x, float z)>> courses, IReadOnlyList<float> flows,
+        Func<float, float> slopeForFlow, Func<float, float, bool> isSea)
     {
-        var widthsAt = new Dictionary<(int, int), List<double>>();
+        var flowAt = new Dictionary<(int, int), float>();
         (int, int) Key((float x, float z) p) => ((int)Math.Round(p.x * 100f), (int)Math.Round(p.z * 100f));
         for (int c = 0; c < courses.Count; c++)
         {
@@ -31,9 +31,8 @@ public static class GradedPlain
             {
                 if (!seen.Add(Key(p)))
                     continue;
-                if (!widthsAt.TryGetValue(Key(p), out List<double> list))
-                    widthsAt[Key(p)] = list = new List<double>();
-                list.Add(widths[c]);
+                flowAt.TryGetValue(Key(p), out float above);
+                flowAt[Key(p)] = above + flows[c];
             }
         }
         var result = new List<float[]>();
@@ -52,8 +51,7 @@ public static class GradedPlain
             for (int k = outlet - 1; k >= 0; k--)
             {
                 float dx = course[k].x - course[k + 1].x, dz = course[k].z - course[k + 1].z;
-                float width = (float)Principles.HydraulicGeometry.JoinedWidth(widthsAt[Key(course[k])].ToArray());
-                rise[k] = Principles.FlowResistance.GradedPlainHeightFloat(rise[k + 1], slopeForWidth(width), (float)Math.Sqrt(dx * dx + dz * dz));
+                rise[k] = Principles.FlowResistance.GradedPlainHeightFloat(rise[k + 1], slopeForFlow(flowAt[Key(course[k])]), (float)Math.Sqrt(dx * dx + dz * dz));
             }
             result.Add(rise);
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace LivingLandscapes.Geology;
@@ -60,7 +61,7 @@ public static class WorldRiverCourse
     /// Grows a river's bends from its line between the world's points. A river does not begin or end at the map's edge: bends travel
     /// downstream, so they come in from above and leave below. The line is therefore grown as part of a longer river that runs straight
     /// on past both ends, and the stretch between the ends is kept and laid through the world's points. With <paramref name="held"/>
-    /// at least 0 that point does not move (rivers meet there) and the line leaves it along <paramref name="leaving"/>, the direction
+    /// at least 0 that point does not move (an island or basin stands there) and the line leaves it along <paramref name="leaving"/>, the direction
     /// of the joined momentum.
     /// </summary>
     /// <param name="line">The line to start from, points about one map cell apart.</param>
@@ -131,6 +132,8 @@ public static class WorldRiverCourse
         growth.MapSizeX = growth.MapSizeZ = 0f;
         growth.CountFrom = first;
         growth.CountTo = last;
+        if (hub >= 0)
+            growth.HeldIndex = hub;
         if (conditions.AgeInWidths != null)
         {
             float typical = Math.Max(1f, widths[(first + last) / 2]);
@@ -154,14 +157,58 @@ public static class WorldRiverCourse
             grown.Add(new Vector2(node.X, node.Z));
         if (split >= 0)
         {
+            // The meeting belongs to both stretches: the second reads where it grew, not where the first has laid it.
+            Vector2 meetingGrew = grown[split];
             Lay(grown, 0, split, line[0], line[held]);
+            grown[split] = meetingGrew;
             Lay(grown, split, grown.Count - 1, line[held], line[n - 1]);
         }
         else
             Lay(grown, 0, grown.Count - 1, line[0], line[n - 1]);
         if (sizeX > 0f)
             KeepOnMap(grown, kept, split, growth, sizeX, sizeZ);
+        CutNecks(grown, kept, ref split, growth, sizeX, sizeZ);
         return grown;
+    }
+
+    /// <summary>
+    /// Laying the grown line through the world's points moves reaches towards each other. Where they then lie in one another's
+    /// water the river has a neck, and it takes the short way as it does while its bends grow (<see cref="MeanderGrowth.WithoutNecks"/>):
+    /// the two would otherwise share one bed and each lose half its width. The ends and the held point stay.
+    /// </summary>
+    private static void CutNecks(List<Vector2> grown, List<MeanderGrowth.Node> nodes, ref int split, MeanderGrowth.Settings growth, float sizeX, float sizeZ)
+    {
+        List<Vector2> Cut(int a, int b)
+        {
+            var part = new List<MeanderGrowth.Node>(b - a + 1);
+            for (int i = a; i <= b; i++)
+            {
+                MeanderGrowth.Node node = nodes[i];
+                node.X = grown[i].x;
+                node.Z = grown[i].y;
+                part.Add(node);
+            }
+            List<MeanderGrowth.Node> cut = MeanderGrowth.WithoutNecks(part, growth);
+            if (cut == null)
+                return grown.GetRange(a, b - a + 1);
+            List<Vector2> points = cut.ConvertAll(node => new Vector2(node.X, node.Z));
+            points[0] = grown[a];
+            points[points.Count - 1] = grown[b];
+            // An end may lie a model cell beyond the map; the points now spaced evenly between it and the map are not needed.
+            if (sizeX > 0f)
+                points = points.Where((q, i) => i == 0 || i == points.Count - 1 || q.x >= 0f && q.y >= 0f && q.x <= sizeX && q.y <= sizeZ).ToList();
+            return points;
+        }
+        List<Vector2> line = Cut(0, split >= 0 ? split : grown.Count - 1);
+        if (split >= 0)
+        {
+            List<Vector2> below = Cut(split, grown.Count - 1);
+            split = line.Count - 1;
+            below.RemoveAt(0);
+            line.AddRange(below);
+        }
+        grown.Clear();
+        grown.AddRange(line);
     }
 
     private static int Nearest(List<MeanderGrowth.Node> line, int index)
@@ -247,5 +294,114 @@ public static class WorldRiverCourse
     {
         Vector2 d = atEnd ? line[line.Count - 1] - line[line.Count - 2] : line[1] - line[0];
         return (float)(Math.Atan2(d.y, d.x) * 180.0 / Math.PI);
+    }
+
+    /// <summary>
+    /// The world rivers of a map as they join. The first runs its whole line; each other one ends where its water first touches a river before
+    /// it in the list, as the map draws them (<see cref="ChannelReach.HalfCell"/>): ground less than a cell wide between them is none. From there on
+    /// its water runs in that river, which is as wide as all its water makes it. One that touches none joins where it comes nearest.
+    /// </summary>
+    public sealed class Joined
+    {
+        private readonly IReadOnlyList<List<Vector2>> lines;
+        private readonly List<Vector2[]> held;
+        private readonly IReadOnlyList<float> flows;
+        private readonly Func<float, float> widthOfFlow;
+
+        /// <summary>Where each river ends on its own line, the river it runs into (-1: none) and where on that river's line.</summary>
+        private readonly (int end, int into, int at)[] meets;
+
+        /// <summary>From where on a river's line (second index) the water of a river (first index) runs in it.</summary>
+        private readonly int[,] from;
+
+        /// <param name="lines">The line each river would run down alone, the widest river first.</param>
+        /// <param name="widthOfFlow">How wide (map cells) a river of a flow is.</param>
+        /// <param name="heldAt">Where the map holds a point of a line: a river runs on whole grid cells, so rivers touch or not by those.</param>
+        public Joined(IReadOnlyList<List<Vector2>> lines, IReadOnlyList<float> flows, Func<float, float> widthOfFlow, Func<Vector2, Vector2> heldAt)
+        {
+            held = lines.Select(line => line.Select(heldAt).ToArray()).ToList();
+            (this.lines, this.flows, this.widthOfFlow) = (lines, flows, widthOfFlow);
+            int count = lines.Count;
+            meets = new (int end, int into, int at)[count];
+            from = new int[count, count];
+            for (int k = 0; k < count; k++)
+            {
+                for (int r = 0; r < count; r++)
+                    from[k, r] = k == r ? 0 : int.MaxValue;
+                meets[k] = (lines[k].Count - 1, -1, 0);
+            }
+            // Where one river joins sets how wide the other is for the rest, so they are placed again until none moves. Rivers that keep
+            // moving each other are left where the last round put them: every one joins another all the same.
+            bool moved = count > 1;
+            for (int round = 0; moved && round < count; round++)
+            {
+                moved = false;
+                for (int k = 1; k < count; k++)
+                {
+                    (int end, int into, int at) now = Meet(k);
+                    moved |= now != meets[k];
+                    meets[k] = now;
+                    for (int r = 0; r < count; r++)
+                        from[k, r] = k == r ? 0 : int.MaxValue;
+                    for ((int river, int at) = (now.into, now.at); river >= 0; (river, at) = (meets[river].into, Math.Max(0, meets[river].at)))
+                        from[k, river] = at;
+                }
+            }
+            Settled = !moved;
+        }
+
+        /// <summary>False when the last round still moved a river.</summary>
+        public bool Settled { get; }
+
+        /// <summary>The heading (degrees) a river arrives with where it ends.</summary>
+        public float Arrives(int river) => Heading(lines[river].GetRange(meets[river].end - 1, 2), true);
+
+        private (int end, int into, int at) Meet(int k)
+        {
+            (int end, int into, int at) best = (lines[k].Count - 1, 0, lines[0].Count - 1);
+            float own = 0.5f * widthOfFlow(flows[k]) + ChannelReach.HalfCell, nearest = float.MaxValue;
+            var half = new float[k][];
+            for (int r = 0; r < k; r++)
+            {
+                half[r] = new float[meets[r].end + 1];
+                for (int j = 0; j < half[r].Length; j++)
+                {
+                    float flow = 0f;
+                    for (int m = 0; m < lines.Count; m++)
+                    {
+                        if (m != k && from[m, r] <= j)
+                            flow += flows[m];
+                    }
+                    half[r][j] = 0.5f * widthOfFlow(flow) + ChannelReach.HalfCell;
+                }
+            }
+            for (int i = 1; i < lines[k].Count && nearest > 0f; i++)
+            {
+                for (int r = 0; r < k; r++)
+                {
+                    for (int j = 1; j < half[r].Length; j++)
+                    {
+                        float between = (held[k][i] - held[r][j]).magnitude - own - half[r][j];
+                        if (between >= nearest)
+                            continue;
+                        nearest = between;
+                        best = (i, r, j);
+                    }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>A river's line from its start to the end of the first river, along each river it joins.</summary>
+        public List<Vector2> Course(int river)
+        {
+            var course = new List<Vector2>();
+            for (int at = 0; river >= 0; (at, river) = (meets[river].at, meets[river].into))
+                course.AddRange(lines[river].GetRange(at, meets[river].end + 1 - at));
+            return course;
+        }
+
+        /// <summary>Where along the first river's line a river's water comes into it.</summary>
+        public int ReachesFirstAt(int river) => from[river, 0];
     }
 }

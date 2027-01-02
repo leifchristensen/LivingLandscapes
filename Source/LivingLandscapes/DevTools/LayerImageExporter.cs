@@ -37,7 +37,7 @@ public static class LayerImageExporter
         // binding and region are fixed until the curved-river orders add their switches (phase 2 design, section 0).
         // The landscape scale the map was made at (1 : scale; the player's setting or -ll-scale), so every summary records it.
         float scale = EnvironmentLayerDefOf.LL_Landform?.GetModExtension<Geology.GeologyGenerationExtension>()?.scale.Ratio ?? float.NaN;
-        summary.AppendLine($"flags: corridor=on binding=on region=wide features={(FeatureSwitches.On ? "on" : "off")} scale={scale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
+        summary.AppendLine($"flags: corridor=on binding=on region=wide features={(FeatureSwitches.On ? "on" : "off")} scale={scale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} banks={(Geology.GeologyGenerationExtension.BankLawOff ? "off" : "on")}");
         summary.AppendLine($"map {map} | biome {map.Biome?.defName} | size {map.Size.x}x{map.Size.z} | tile {map.Tile} | hilliness {map.TileInfo?.hilliness} | rainfall {map.TileInfo?.rainfall:F0} mm");
         foreach (EnvironmentLayerDef layer in EnvironmentLayerOrder.Sorted)
         {
@@ -60,20 +60,28 @@ public static class LayerImageExporter
             summary.AppendLine($"{layer.defName}: min {grid.Min:F3} max {grid.Max:F3} {layer.unit} -> {path}");
         }
         // The land's relief without the water's depth: channel beds, scour holes and lake floors are left out (the test
-        // battery's relief check reads this line).
+        // battery's relief check reads this line), also where a river bed stands dry on an ordinary day (owner 2027-01-02): that has its own line.
         if (environment.TryGetGrid(EnvironmentLayerDefOf.LL_Landform, out EnvironmentGrid landform)
             && environment.TryGetGrid(EnvironmentLayerDefOf.LL_SurfaceWater, out EnvironmentGrid water))
         {
-            float lo = float.MaxValue, hi = float.MinValue;
+            float lo = float.MaxValue, hi = float.MinValue, bedLo = float.MaxValue, bedHi = float.MinValue;
             for (int i = 0; i < landform.Count; i++)
             {
                 if (water[i] > 0f)
                     continue;
+                if (environment.PlannedRivers?.DryBed(i) == true)
+                {
+                    bedLo = System.Math.Min(bedLo, landform[i]);
+                    bedHi = System.Math.Max(bedHi, landform[i]);
+                    continue;
+                }
                 lo = System.Math.Min(lo, landform[i]);
                 hi = System.Math.Max(hi, landform[i]);
             }
             if (lo <= hi)
                 summary.AppendLine($"LL_Landform dry ground: min {lo:F3} max {hi:F3} m");
+            if (bedLo <= bedHi)
+                summary.AppendLine($"LL_Landform dry river bed: min {bedLo:F3} max {bedHi:F3} m");
         }
         summary.AppendLine($"layers hash: {LayersHash(map, environment)}");
         ExportTerrainMap(map, Path.Combine(Folder, "Map.png"));
@@ -88,6 +96,8 @@ public static class LayerImageExporter
         TerrainReport(map, summary);
         CliffReport.Append(map, summary);
         FeatureRegionReport.Append(map, summary);
+        if (rivers?.RiverTable != null)
+            File.WriteAllText(Path.Combine(Folder, "rivers.csv"), rivers.RiverTable);
         RiverMetrics.Write(map, environment, Path.Combine(Folder, "metrics.txt"));
         File.WriteAllText(Path.Combine(Folder, "summary.txt"), summary.ToString());
         WriteLog();

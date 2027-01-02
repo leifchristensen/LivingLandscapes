@@ -51,6 +51,18 @@ public static class Hydraulics
         }
     }
 
+    /// <summary>
+    /// The same law where a river enters the map: the reach above its first cell lies beyond the map's edge, so nothing on the map limits what that
+    /// cell lays, and a river that drops a little of its load there would stand on a heap of its own (issue 391: 6 m, and a fall of 6 m behind it).
+    /// Caps <paramref name="room"/> in place: the surface rises no higher than the river came in at.
+    /// </summary>
+    /// <param name="entersAt">The level of the water each river enters the map with, by the cell it enters at.</param>
+    public static void RoomAtEntries(IReadOnlyDictionary<int, float> entersAt, float[] surface, float[] room)
+    {
+        foreach (KeyValuePair<int, float> entry in entersAt)
+            room[entry.Key] = Mathf.Min(room[entry.Key], Principles.SedimentBudget.GradedRiseFloat(entry.Value, surface[entry.Key]));
+    }
+
     private static void CapRise(int r, float top, float[] surface, float[] rises, bool[] underWater)
     {
         if (r >= 0 && underWater != null && underWater[r])

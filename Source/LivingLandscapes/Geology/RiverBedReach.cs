@@ -22,6 +22,8 @@ public sealed class RiverBedReach
     /// <summary>The river's cells on the map.</summary>
     public IEnumerable<int> MapCells => Enumerable.Range(0, water.Length).Where(i => water[i]);
     public int FirstCell { get; }
+    /// <summary>Its channel cells, those of its arms that come back included.</summary>
+    public IReadOnlyList<int> Channel { get; }
     public float RealWidth { get; }
     public float MeanDepth { get; }
 
@@ -35,16 +37,19 @@ public sealed class RiverBedReach
     /// <param name="width">Drawn width (cells).</param>
     /// <param name="depth">Mean depth (m), without junction holes.</param>
     /// <param name="flow">The real river's water at each cell (m^3 / s; <see cref="RiverFlow.Water"/>).</param>
-    /// <param name="roughness">Manning's n of the river as a whole: with it the water and its depth give the fall it runs on.</param>
     /// <param name="grain">Grain size of the bed's sand (m).</param>
+    /// <param name="side">Where the lesser part of the water goes where a river divides (<see cref="RiverBedForm.SideArms"/>; -1: it does not), and
+    /// <paramref name="sideShare"/> its share. An arm that comes back is part of the river it left.</param>
     public static List<RiverBedReach> Find(List<int> cells, Func<int, bool> running, int[] owner, int[] main, int[] receiver, float[] width, float[] depth,
-        float[] flow, int sizeX, int sizeZ, ChannelGeometry geometry, float roughness, float grain, RiverBedFlowSettings settings)
+        float[] flow, int sizeX, int sizeZ, ChannelGeometry geometry, float grain, RiverBedFlowSettings settings, int[] side = null, float[] sideShare = null)
     {
         var reaches = new List<RiverBedReach>();
         int[] riverOf = RiverBedForm.RiverOf(cells, main, owner.Length);
-        foreach (IGrouping<int, int> one in cells.Where(running).GroupBy(c => riverOf[c]))
+        Dictionary<int, int> partOf = ArmsThatReturn(cells, running, riverOf, receiver, side);
+        ILookup<int, int> arms = cells.Where(c => partOf.ContainsKey(riverOf[c])).ToLookup(c => partOf[riverOf[c]]);
+        foreach (IGrouping<int, int> one in cells.Where(c => running(c) && !partOf.ContainsKey(riverOf[c])).GroupBy(c => riverOf[c]))
         {
-            var centre = new HashSet<int>(one);
+            var centre = new HashSet<int>(one.Concat(arms[one.Key]));
             var inRiver = new bool[owner.Length];
             for (int i = 0; i < owner.Length; i++)
                 inRiver[i] = owner[i] >= 0 && centre.Contains(owner[i]);
@@ -58,10 +63,56 @@ public sealed class RiverBedReach
                 var water = new bool[owner.Length];
                 for (int i = 0; i < water.Length; i++)
                     water[i] = part[i] == stretch.Key;
-                reaches.Add(new RiverBedReach(line, water, receiver, width, depth, flow, across, grid, sizeX, sizeZ, geometry, roughness, grain, settings));
+                reaches.Add(new RiverBedReach(line, arms[one.Key].Where(c => part[c] == stretch.Key).ToList(), water, receiver, side, sideShare, cells, width, depth,
+                    flow, across, grid, sizeX, sizeZ, geometry, grain, settings));
             }
         }
         return reaches;
+    }
+
+    /// <summary>
+    /// The arms of divided rivers whose water comes back to the river it left, and that river: both sides of an island are one river, and its water
+    /// shares itself out between them here. Taken for rivers of their own, arms that part and meet again within the river's own bed were cut out
+    /// of it like land. Arms of such an arm count too; one that ends elsewhere, or in still water, does not.
+    /// </summary>
+    private static Dictionary<int, int> ArmsThatReturn(List<int> cells, Func<int, bool> running, int[] riverOf, int[] receiver, int[] side)
+    {
+        // Per river named by its first cell: the river it left, and the rivers its own water goes on to (-1: off the map).
+        var left = new Dictionary<int, int>();
+        var goesTo = new Dictionary<int, int>();
+        var partOf = new Dictionary<int, int>();
+        if (side == null)
+            return partOf;
+        var stops = new HashSet<int>(cells.Where(c => !running(c)).Select(c => riverOf[c]));
+        foreach (int c in cells)
+        {
+            int to = receiver[c], arm = side[c];
+            if (to < 0 || riverOf[to] != riverOf[c])
+                goesTo[riverOf[c]] = to < 0 ? -1 : riverOf[to];
+            if (arm >= 0 && riverOf[arm] == arm && arm != riverOf[c])
+                left[arm] = riverOf[c];
+        }
+        // Rivers come before their arms: each arm's own river is known when the arm is reached.
+        foreach (int c in cells)
+        {
+            if (riverOf[c] == c && left.TryGetValue(c, out int from) && !stops.Contains(c))
+                partOf[c] = partOf.TryGetValue(from, out int whole) ? whole : from;
+        }
+        // An arm whose water ends up elsewhere drops out, and with it the arms that only came from it or led to it.
+        for (bool dropped = true; dropped;)
+        {
+            dropped = false;
+            foreach (int arm in partOf.Keys.ToList())
+            {
+                int whole = partOf[arm], end = goesTo.TryGetValue(arm, out int e) ? e : -1;
+                bool Belongs(int river) => river == whole || (river >= 0 && partOf.TryGetValue(river, out int same) && same == whole);
+                if (Belongs(end) && Belongs(left[arm]))
+                    continue;
+                partOf.Remove(arm);
+                dropped = true;
+            }
+        }
+        return partOf;
     }
 
     /// <summary>Length of a stretch along its middle (cells), corner to corner where it runs diagonally.</summary>
@@ -80,8 +131,9 @@ public sealed class RiverBedReach
         return length;
     }
 
-    private RiverBedReach(List<int> line, bool[] water, int[] receiver, float[] width, float[] depth, float[] flow, float across, float grid, int sizeX, int sizeZ,
-        ChannelGeometry geometry, float roughness, float grain, RiverBedFlowSettings settings)
+    /// <param name="arms">Cells of its arms that come back to it.</param>
+    private RiverBedReach(List<int> line, List<int> arms, bool[] water, int[] receiver, int[] side, float[] sideShare, List<int> cells,
+        float[] width, float[] depth, float[] flow, float across, float grid, int sizeX, int sizeZ, ChannelGeometry geometry, float grain, RiverBedFlowSettings settings)
     {
         this.sizeX = sizeX;
         this.sizeZ = sizeZ;
@@ -90,10 +142,11 @@ public sealed class RiverBedReach
         columns = Mathf.CeilToInt(sizeX / grid) + 2 * RiverBedFlow.Margin;
         int rows = Mathf.CeilToInt(sizeZ / grid) + 2 * RiverBedFlow.Margin, n = columns * rows;
         FirstCell = line[0];
+        Channel = line.Concat(arms).ToList();
         RealWidth = geometry.RealWidthOfMapWidth(across);
         MeanDepth = line.Average(c => depth[c]);
         // The fall that carries this river's water at the depth it was given: steeper than its graded slope where the ground is.
-        float slope = (float)Principles.FlowEnergy.FrictionSlope(line.Average(c => flow[c]) / (RealWidth * MeanDepth), MeanDepth, roughness),
+        float slope = (float)Principles.FlowEnergy.FrictionSlope(line.Average(c => flow[c]) / (RealWidth * MeanDepth), MeanDepth, geometry.Roughness(MeanDepth)),
             cell = RealWidth / across * grid;
 
         river = new bool[n];
@@ -131,9 +184,15 @@ public sealed class RiverBedReach
         float carries = flow[line[0]];
         Flow = new RiverBedFlow(river, columns, grade, cell, RealWidth, MeanDepth, carries, grain, settings);
 
-        // The top and bottom rows are two cells deep, so a stepped edge leaves no gap in them.
-        int[] top = all.Where(k => down[k] < first + EndRows).ToArray();
-        var bottom = new HashSet<int>(all.Where(k => down[k] > final - EndRows));
+        // Where the river crosses the map's edge its water does so along the whole of that crossing: until the river lies on the map in its full width,
+        // and from where it no longer does. Any other end is the part of the river furthest up or down it, two cells deep, so a stepped edge leaves no
+        // gap. Taken so at the map's edge too, a river that came in aslant got all its water in one corner, and it burst out through whatever gap led on.
+        List<int> whole = line.Where(c => Math.Min(Math.Min(c % sizeX, sizeX - 1 - c % sizeX), Math.Min(c / sizeX, sizeZ - 1 - c / sizeX)) + 0.5f >= 0.5f * width[c]).ToList();
+        int[] top = whole.Count == 0 ? Array.Empty<int>() : AlongTheEdge(NearestTo(line[0])).Where(k => down[k] < down[NearestTo(whole[0])]).ToArray(),
+            leaving = whole.Count == 0 ? Array.Empty<int>() : AlongTheEdge(NearestTo(last)).Where(k => down[k] > down[NearestTo(whole[whole.Count - 1])]).ToArray();
+        if (top.Length == 0)
+            top = all.Where(k => down[k] < first + EndRows).ToArray();
+        var bottom = new HashSet<int>(leaving.Length > 0 ? leaving : all.Where(k => down[k] > final - EndRows));
         foreach (int c in ends)
         {
             int at = NearestTo(c);
@@ -147,16 +206,30 @@ public sealed class RiverBedReach
             : Enumerable.Range(0, row.Length).Select(i => below[(int)((i + 0.5f) / row.Length * below.Length)]).ToArray(),
             low.Select(k => inside.Length == 0 ? k : inside.OrderBy(j => Apart(j, k)).First()).ToArray());
 
-        // Water joining from side streams, and leaving where the river divides or loses it to its bed: wherever the river carries more or
-        // less than it did above, across its width there.
-        foreach (int c in line)
+        // Water joining from side streams, and leaving where the river divides for good or loses it to its bed: wherever the river carries more or
+        // less than comes down to it from above, across its width there. What an arm takes and brings back stays in the river.
+        var next = new Dictionary<int, int>();
+        for (int i = 0; i + 1 < line.Count; i++)
+            next[line[i]] = line[i + 1];
+        var inArms = new HashSet<int>(arms);
+        var comes = new Dictionary<int, float> { [line[0]] = carries };
+        foreach (int c in arms.Count == 0 ? line : cells.Where(c => inLine.Contains(c) || inArms.Contains(c)))
         {
-            float here = flow[c];
-            if (Math.Abs(here - carries) <= carries * SideWaterNoise)
-                continue;
-            int at = NearestTo(c);
-            Flow.AddSideWater(all.Where(k => Apart(k, at) <= 0.5f * width[c] / grid).DefaultIfEmpty(at).ToArray(), here - carries);
-            carries = here;
+            float here = flow[c], came = comes.TryGetValue(c, out float w) ? w : 0f;
+            if (Math.Abs(here - came) > came * SideWaterNoise)
+            {
+                int at = NearestTo(c);
+                Flow.AddSideWater(all.Where(k => Apart(k, at) <= 0.5f * width[c] / grid).DefaultIfEmpty(at).ToArray(), here - came);
+                came = here;
+            }
+            if (side != null && side[c] >= 0 && inArms.Contains(side[c]))
+            {
+                comes[side[c]] = comes.GetValueOrDefault(side[c]) + came * sideShare[c];
+                came *= 1f - sideShare[c];
+            }
+            int to = next.TryGetValue(c, out int n1) ? n1 : receiver[c];
+            if (to >= 0)
+                comes[to] = comes.GetValueOrDefault(to) + came;
         }
     }
 
@@ -271,6 +344,33 @@ public sealed class RiverBedReach
 
     private int GridCellOf(int mapCell) => (Mathf.FloorToInt((mapCell / sizeX + 0.5f) / mapPerCell) + RiverBedFlow.Margin) * columns
         + Mathf.FloorToInt((mapCell % sizeX + 0.5f) / mapPerCell) + RiverBedFlow.Margin;
+
+    /// <summary>
+    /// The river's cells along the map's edge, side by side with the cell <paramref name="start"/>: where it crosses the edge there. None where that
+    /// cell lies inside the map.
+    /// </summary>
+    private List<int> AlongTheEdge(int start)
+    {
+        var found = new List<int>();
+        bool OffMap(int x, int y) => x < RiverBedFlow.Margin || y < RiverBedFlow.Margin
+            || (x - RiverBedFlow.Margin + 0.5f) * mapPerCell >= sizeX || (y - RiverBedFlow.Margin + 0.5f) * mapPerCell >= sizeZ;
+        bool AtTheEdge(int k) => river[k] && (OffMap(k % columns - 1, k / columns) || OffMap(k % columns + 1, k / columns)
+            || OffMap(k % columns, k / columns - 1) || OffMap(k % columns, k / columns + 1));
+        if (!AtTheEdge(start))
+            return found;
+        var seen = new HashSet<int> { start };
+        var open = new Queue<int>(seen);
+        while (open.TryDequeue(out int k))
+        {
+            found.Add(k);
+            foreach (int j in new[] { k - 1, k + 1, k - columns, k + columns })
+            {
+                if (AtTheEdge(j) && seen.Add(j))
+                    open.Enqueue(j);
+            }
+        }
+        return found;
+    }
 
     /// <summary>Drops grid cells not joined to the river's first: a corner the coarser grid cut off.</summary>
     private void KeepOnePiece(int start)

@@ -134,6 +134,32 @@ internal static class HydraulicGeometry
         return 5.19 * Math.Pow(3.31 / 5.19, t) / 4.24;
     }
 
+    /// <summary>How deep tree roots reach (m): the average Torok and Parker (2022, Scientific Reports 12, 18141) give for trees.</summary>
+    public const double TreeRootDepth = 3.34;
+
+    /// <summary>
+    /// The hold of trees (<see cref="WidthUnderTrees"/>) on a river whose bed lies deeper than their roots: it counts for the share of the
+    /// bank the roots reach, as ratios multiply (owner 2027-01-01). Roots do not grow with the river (Eaton 2006), and the effect of trees
+    /// fades once the river is deeper than about the median root depth (Torok and Parker 2022). The even fading by share is this mod's own step.
+    /// </summary>
+    /// <param name="widthUnderTrees">Width ratio where the roots reach down the whole bank.</param>
+    /// <param name="bankDepth">Height of the bank from the river's bed to its full level (m).</param>
+    /// <param name="rootDepth">How deep the roots reach (m).</param>
+    public static double WidthWithinRoots(double widthUnderTrees, double bankDepth, double rootDepth = TreeRootDepth) =>
+        bankDepth <= rootDepth ? widthUnderTrees : Math.Pow(widthUnderTrees, Math.Max(0, rootDepth) / bankDepth);
+
+    /// <summary>
+    /// Share of a river's bed and banks together that is bare rock, by the length of each across the river: the measure the rock reaches of
+    /// <see cref="WidthInHardRock"/> were sorted by (Whitbread and others 2015, section 3: rock banks and less than 30% of bed and banks
+    /// under sediment). A river on its own gravel between rock banks is therefore nearly a loose one: its banks are a small part of it.
+    /// </summary>
+    /// <param name="width">Width of the river (m).</param>
+    /// <param name="depth">Its depth (m).</param>
+    /// <param name="bedRock">Share of the bed that is bare rock, 0..1.</param>
+    /// <param name="bankRock">Share of the two banks that is rock, 0..1.</param>
+    public static double RockExposure(double width, double depth, double bedRock, double bankRock) =>
+        width <= 0 || depth <= 0 ? bankRock : (width * bedRock + 2 * depth * bankRock) / (width + 2 * depth);
+
     /// <summary>
     /// Width of a river between hard rock (igneous or metamorphic) against its width in loose ground, at the same water: rock gives way
     /// only to more force, so the river runs narrower and deeper (issue 447, owner 2026-12-30). Measured on 139 reaches in the Scottish
@@ -156,7 +182,7 @@ internal static class HydraulicGeometry
     /// </summary>
     /// <param name="loose">Width ratio where the bank is loose (<see cref="WidthUnderTrees"/>).</param>
     /// <param name="rock">Width ratio where it is hard rock (<see cref="WidthInHardRock"/>).</param>
-    /// <param name="rockShare">Share of both banks that is hard rock, 0..1.</param>
+    /// <param name="rockShare">Share of the bed and banks that is bare hard rock, 0..1 (<see cref="RockExposure"/>).</param>
     public static double WidthBetweenBanks(double loose, double rock, double rockShare) =>
         Math.Pow(loose, 1 - rockShare) * Math.Pow(rock, rockShare);
 
@@ -289,6 +315,118 @@ internal static class HydraulicGeometry
 }
 
 /// <summary>
+/// The size of a river from its flow, the gravel of its bed and the strength of its banks. Adopted by the owner on
+/// 2026-12-31 (issues 390 and 399), the gravel bed's part included; that sandy and muddy rivers borrow the slope measured on gravel rivers is a known gap (issue 399).
+/// <para>
+/// Slope: S = 0.101 Qd^-0.344 with Qd = Q / (sqrt(g D) D^2), D the median grain of the bed (Parker and others 2007, Journal of Geophysical
+/// Research 112, F04005; 72 single-channel gravel reaches, Q 2.7 to 5,440 m^3 / s, D 27 to 168 mm; slopes scatter over a factor of about 15).
+/// Not measured on sandy rivers. Depth: banks widen until the water just moves them, rho g d S = 1.2 tau_c (Dunne and Jerolmack 2020,
+/// Science Advances 6, eabc1505; the supplement was not read). Width: what carries the flow at that depth and slope over
+/// that gravel (<see cref="Speed"/>), where Dunne and Jerolmack use a fixed friction factor.
+/// </para>
+/// </summary>
+internal static class BankLimitedRiver
+{
+    /// <summary>Water in a river at its bank's limit presses on its bed this many times as hard as the bank withstands (Parker 1978, in Dunne and Jerolmack 2020).</summary>
+    public const double StressOverBankStrength = 1.2;
+
+    private const double SlopeCoefficient = 0.101, SlopeExponent = 0.344;
+
+    /// <summary>Slope (m / m) of a gravel river.</summary>
+    /// <param name="discharge">Q, bankfull (m^3 / s).</param>
+    /// <param name="grain">D, the bed's median grain (m).</param>
+    public static double Slope(double discharge, double grain) => discharge <= 0 || grain <= 0 ? 0
+        : SlopeCoefficient * Math.Pow(discharge / (Math.Sqrt(PhysicalConstants.Gravity * grain) * grain * grain), -SlopeExponent);
+
+    /// <summary>Mean depth (m) at which water on this slope presses a bank of critical stress <paramref name="bankStress"/> (Pa) to its limit.</summary>
+    public static double Depth(double slope, double bankStress) => slope <= 0 ? 0
+        : StressOverBankStrength * bankStress / (PhysicalConstants.WaterDensity * PhysicalConstants.Gravity * slope);
+
+    /// <summary>
+    /// Mean depth (m) of a river its own gravel holds: H = 0.382 Q^0.4 / g^0.2, measured on the same 72 reaches as <see cref="Slope"/> (Parker and
+    /// others 2007); the size of the gravel drops out.
+    /// </summary>
+    public static double GravelDepth(double discharge) => discharge <= 0 ? 0 : GravelDepthCoefficient * Math.Pow(discharge, GravelDepthExponent) / Math.Pow(PhysicalConstants.Gravity, 0.2);
+
+    private const double GravelDepthCoefficient = 0.382, GravelDepthExponent = 0.4;
+
+    /// <summary>
+    /// What a river's gravel bed withstands, as the strength of banks that would hold it at the depth such rivers have (Pa). A river adjusts to the
+    /// most resistant material lining it, bed or bank (Dunne and Jerolmack 2020), so it counts where it is more than the banks withstand.
+    /// </summary>
+    public static double GravelStress(double discharge, double grain) =>
+        PhysicalConstants.WaterDensity * PhysicalConstants.Gravity * GravelDepth(discharge) * Slope(discharge, grain) / StressOverBankStrength;
+
+    private const double WidthCoefficient = 4.63, WidthExponent = 0.0667,
+        ResistanceExponent = (0.5 * SlopeExponent - WidthExponent) / GravelDepthExponent;
+
+    private static readonly double ResistanceCoefficient = 1.0 / (GravelDepthCoefficient * WidthCoefficient * Math.Sqrt(GravelDepthCoefficient * SlopeCoefficient))
+        * Math.Pow(GravelDepthCoefficient, -ResistanceExponent);
+
+    /// <summary>
+    /// How a gravel bed holds up the water: speed over friction speed = 3.71 (H / D)^0.263. It is what the three relations measured on the same
+    /// reaches (width 4.63 Q^0.4 / g^0.2 x Qd^0.0667, depth and slope; Parker and others 2007) say together, since width x depth x speed is the
+    /// flow: coarse gravel in shallow water holds it up most.
+    /// </summary>
+    /// <param name="depth">H, mean depth (m).</param>
+    /// <param name="slope">S (m / m).</param>
+    /// <param name="grain">D, the bed's median gravel (m).</param>
+    /// <returns>Mean speed (m / s).</returns>
+    public static double Speed(double depth, double slope, double grain) => depth <= 0 || slope <= 0 || grain <= 0 ? 0
+        : ResistanceCoefficient * Math.Pow(depth / grain, ResistanceExponent) * Math.Sqrt(PhysicalConstants.Gravity * depth * slope);
+
+    /// <summary>The same resistance as Manning's roughness n (s / m^(1/3)) at that depth.</summary>
+    public static double Roughness(double depth, double grain) =>
+        Math.Pow(depth, 1.0 / 6.0) / (Math.Sqrt(PhysicalConstants.Gravity) * ResistanceCoefficient * Math.Pow(depth / grain, ResistanceExponent));
+
+    /// <summary>
+    /// The depth (m) at which a metre of width carries <paramref name="unitFlow"/> (m^2 / s) down this slope over this gravel (<see cref="Speed"/>),
+    /// no shallower than the critical depth; as <see cref="FlowResistance.DepthForFlowFloat"/> with a fixed roughness.
+    /// </summary>
+    public static float DepthForFlowFloat(float unitFlow, float slope, double grain)
+    {
+        if (unitFlow <= 0f) return 0f;
+        if (slope <= 0f) return float.PositiveInfinity;
+        double normal = Math.Pow(unitFlow / Speed(1.0, slope, grain), 1.0 / FlowOverDepth);
+        return (float)Math.Max(normal, FlowResistance.CriticalDepth(unitFlow));
+    }
+
+    /// <summary>The flow of a metre of width goes with depth to this power on one slope (5/3 by Manning's law).</summary>
+    private const double FlowOverDepth = 1.5 + ResistanceExponent;
+
+    /// <summary>Width (m) that carries the flow at the depth its bed or banks hold (<see cref="Depth"/>) and its slope.</summary>
+    public static double Width(double discharge, double grain, double bankStress)
+    {
+        if (discharge <= 0) return 0;
+        double s = Slope(discharge, grain), d = Depth(s, bankStress);
+        return d <= 0 ? 0 : discharge / (d * Speed(d, s, grain));
+    }
+
+    /// <summary>The flow (m^3 / s) of a river this wide (m) that its gravel holds: its width grows as Q^(1 - 0.4 (1.5 + 0.263) + 0.344 / 2).</summary>
+    public static double DischargeForGravelWidth(double width, double grain) => width <= 0 ? 0
+        : Math.Pow(width / Width(1, grain, GravelStress(1, grain)), 1.0 / (1.0 - FlowOverDepth * GravelDepthExponent + 0.5 * SlopeExponent));
+
+    /// <summary>
+    /// How much wider the same river runs between banks of another strength, its flow and slope unchanged: depth goes with the strength
+    /// (<see cref="Depth"/>) and the flow of a metre of width with depth^1.763, so the width goes with strength^-1.763.
+    /// </summary>
+    /// <param name="bankStress">What these banks withstand (Pa).</param>
+    /// <param name="reference">What the banks the width is known for withstand (Pa).</param>
+    public static double WidthRatio(double bankStress, double reference) =>
+        bankStress <= 0 || reference <= 0 ? 1 : Math.Pow(bankStress / reference, -FlowOverDepth);
+
+    /// <summary>The depth of the same river, on the same bed and slope, when it carries this share of the flow: the flow of a metre of width goes with depth^1.763.</summary>
+    public static double DepthAtFlowShare(double depth, double share) => share <= 0 ? 0 : depth * Math.Pow(share, 1.0 / FlowOverDepth);
+
+    /// <summary>The depth of the same river, on the same slope, where it is <paramref name="ratio"/> times as wide.</summary>
+    public static double DepthAtWidth(double depth, double ratio) => ratio <= 0 ? depth : depth * Math.Pow(ratio, -1.0 / FlowOverDepth);
+
+    /// <summary>The flow (m^3 / s) of a river this wide (m) held by its banks: the inverse of <see cref="Width"/>, which grows as Q^(1 - 1.263 x 0.344).</summary>
+    public static double DischargeForWidth(double width, double grain, double bankStress) => width <= 0 ? 0
+        : Math.Pow(width / Width(1, grain, bankStress), 1.0 / (1.0 - (FlowOverDepth - 0.5) * SlopeExponent));
+}
+
+/// <summary>
 /// Flow resistance and conveyance (P4; Manning). Rough beds slow water; deep water carries more. Manning's equation gives the
 /// mean speed u = d^(2/3) S^(1/2) / n for a wide channel (hydraulic radius ~ depth), and water cannot run faster than the speed
 /// of a surface wave, sqrt(g d) (Froude number 1).
@@ -326,8 +464,14 @@ internal static class FlowResistance
         if (unitFlow <= 0f) return 0f;
         if (slope <= 0f) return float.PositiveInfinity;
         double normal = Math.Pow(manningN * unitFlow / Math.Sqrt(slope), 0.6);
-        return (float)Math.Max(normal, Math.Pow(unitFlow * unitFlow / PhysicalConstants.Gravity, 1.0 / 3.0));
+        return (float)Math.Max(normal, CriticalDepth(unitFlow));
     }
+
+    /// <summary>The depth of the same channel, on the same slope and roughness, when it carries this share of the flow: by Manning's law q ~ d^(5/3).</summary>
+    public static double DepthAtFlowShare(double depth, double share) => share <= 0 ? 0 : depth * Math.Pow(share, 3.0 / 5.0);
+
+    /// <summary>The depth (m) at which this much water per metre of width (m^2 / s) runs at its critical speed: (q^2 / g)^(1/3).</summary>
+    public static double CriticalDepth(float unitFlow) => Math.Pow(unitFlow * unitFlow / PhysicalConstants.Gravity, 1.0 / 3.0);
 
     /// <summary>Bed drag coefficient that matches Manning's equation: Cf = g n^2 / d^(1/3).</summary>
     public static double DragCoefficient(double depth, double manningN) =>
@@ -1206,8 +1350,8 @@ internal static class RiverBedShape
 
     /// <summary>
     /// How steep a sideways slope the moving bed can hold against gravity: f = 9 (D / d)^0.3 sqrt(theta) (Talmon et al. 1995, the
-    /// form for natural rivers). The map's rivers all fall at one grade (issue #399), which puts the Shields stress of a large sand
-    /// river near 3 and of a huge one near 7, beyond the measurements the law was fitted to: there it is an extrapolation.
+    /// form for natural rivers). For 0.5 mm sand in the map's rivers, on 16 to 60 mm gravel, the Shields stress is about 1.5 to 6,
+    /// beyond the measurements the law was fitted to: there it is an extrapolation.
     /// </summary>
     /// <param name="grainDiameter">Grain size D (m).</param>
     /// <param name="depth">Water depth d (m).</param>
@@ -2277,6 +2421,26 @@ internal static class SedimentTransport
         sourceGrainSize * Math.Exp(-finingCoefficient * distance);
 
     /// <summary>
+    /// The size of the gravel in a river from all the land upstream: the mean size of what each piece of land supplied, worn on its way down
+    /// (<see cref="DownstreamFining"/>) and weighed by the gravel left of it, whose volume wears as the cube of its size. Land close by counts most,
+    /// so a river's bed mirrors the hillsides near it, and it fines only where the hills beside it give finer stone or none (Sklar and others 2006,
+    /// Water Resources Research 42, W06D18: the abstract, conclusions and parts of the theory read). Wear to silt only; no selective deposition.
+    /// </summary>
+    /// <param name="land">Each piece of land: the size of the stone it supplies, how much it supplies (relative), and how far upstream it lies (m).</param>
+    /// <param name="finingCoefficient">a: loss of size per metre.</param>
+    public static double RiverGravel(System.Collections.Generic.IEnumerable<(double size, double supply, double distance)> land, double finingCoefficient)
+    {
+        double sum = 0, left = 0;
+        foreach ((double size, double supply, double distance) in land)
+        {
+            double worn = DownstreamFining(1, distance, finingCoefficient), volume = supply * worn * worn * worn;
+            sum += volume * size * worn;
+            left += volume;
+        }
+        return left <= 0 ? 0 : sum / left;
+    }
+
+    /// <summary>
     /// Grain of the sediment a hillslope supplies: coarser on steep slopes and from hard rock. lerp(0.2, 1, slope / coarseSlope)
     /// x lerp(0.7, 1, rockStrength), clamped 0..1.
     /// </summary>
@@ -2893,15 +3057,16 @@ internal static class WaterBalance
         (1 - rockAbsorptionLoss * rockStrength) / (1 + grade / Math.Max(slopeAbsorptionHalf, 1e-9));
 
     /// <summary>
-    /// Water a channel loses into its bed (transmission loss): the loss follows the bed's wetted width, which grows with the
-    /// square root of the discharge. loss = factor x absorption x widthPerSqrtDischarge x sqrt(Q).
+    /// Water a channel loses into its bed per cell of its length (transmission loss) where the ground water lies below it: in a climate that
+    /// evaporates more than it rains. Elsewhere the ground is full and takes none (owner 2026-12-31, issue 391). The loss follows the width of
+    /// the bed: loss = factor x absorption x width.
     /// </summary>
-    /// <param name="discharge">Q: discharge in the channel.</param>
+    /// <param name="width">Width of the channel (cells).</param>
     /// <param name="absorption">Absorption of the bed ground (0..1).</param>
-    /// <param name="widthPerSqrtDischarge">Width in metres for a discharge of 1.</param>
-    /// <param name="lossFactor">Calibration (6 in the code).</param>
-    public static double TransmissionLoss(double discharge, double absorption, double widthPerSqrtDischarge, double lossFactor) =>
-        lossFactor * absorption * widthPerSqrtDischarge * Math.Sqrt(Math.Max(discharge, 0));
+    /// <param name="lossFactor">Calibration: what a cell of bed that absorbs all it can takes (6 model units in the code).</param>
+    /// <param name="dryClimate">Whether more water evaporates in a year than rains.</param>
+    public static float TransmissionLossFloat(float width, float absorption, float lossFactor, bool dryClimate) =>
+        dryClimate ? lossFactor * absorption * Math.Max(width, 0f) : 0f;
 
     /// <summary>
     /// Area of a closed-basin lake in balance: the lake grows until its net evaporation equals the inflow,
@@ -3649,6 +3814,15 @@ internal static class Succession
     /// <param name="age">Stand age (years).</param>
     /// <param name="timeConstant">tau: years for a stand to reach 63% maturity (about 30 for a canopy).</param>
     public static double Maturity(double age, double timeConstant) => 1 - Math.Exp(-age / Math.Max(timeConstant, 1e-9));
+
+    /// <summary>
+    /// Age of the plants on a river's bed: no older than the last flood that filled the river (owner 2027-01-01). Floods of about 1 to 2.5 years cause the
+    /// significant loss of plants on the bed of the Tagliamento (Surian et al. 2015, abstract read). A simplification: there half of the plants last less
+    /// than 5 to 6 years and a tenth more than 18 to 19, so some outlive several such floods.
+    /// </summary>
+    /// <param name="age">Age by the other disturbances (years).</param>
+    /// <param name="floodsPerYear">Floods a year that fill the channel.</param>
+    public static float AgeOnRiverBedFloat(float age, float floodsPerYear) => floodsPerYear > 0f ? Math.Min(age, 1f / floodsPerYear) : age;
 
     /// <summary>Share of ground older than a given age: exp(-a / R), when disturbance strikes at random with rotation R.</summary>
     /// <param name="age">a: age (years).</param>

@@ -8,13 +8,13 @@ using Verse;
 namespace LivingLandscapes.Geology;
 
 /// <summary>
-/// Gentle nudges on the channel processes (Docs/WATER-AUDIT.md, step 4): factors on the bank noise, on flow spreading (above 1: water divides more readily where the
+/// Gentle nudges on the channel processes (Docs/WATER-AUDIT.md, step 4): factors on flow spreading (above 1: water divides more readily where the
 /// ground falls away more than one way, so channels split around islands), and (water regimes only) on the discharge
 /// where channels start (below 1: a denser network). 1 leaves a process as it is; keep factors within about 0.5..3.
 /// </summary>
 public class ChannelNudges
 {
-    public float bankNoise = 1f, spread = 1f, discharge = 1f;
+    public float spread = 1f, discharge = 1f;
 
     public static readonly ChannelNudges None = new ChannelNudges();
 
@@ -22,13 +22,12 @@ public class ChannelNudges
     public static ChannelNudges Blend(List<(ChannelNudges nudges, float weight)> parts, float neutralWeight)
     {
         float total = neutralWeight;
-        float bn = 0f, sp = 0f, q = 0f;
+        float sp = 0f, q = 0f;
         foreach ((ChannelNudges n, float weight) in parts)
         {
             if (weight <= 0f)
                 continue;
             total += weight;
-            bn += weight * Mathf.Log(n.bankNoise);
             sp += weight * Mathf.Log(n.spread);
             q += weight * Mathf.Log(n.discharge);
         }
@@ -36,14 +35,14 @@ public class ChannelNudges
             return None;
         return new ChannelNudges
         {
-            bankNoise = Mathf.Exp(bn / total), spread = Mathf.Exp(sp / total),
+            spread = Mathf.Exp(sp / total),
             discharge = Mathf.Exp(q / total),
         };
     }
 
     public ChannelNudges Times(ChannelNudges o) => new ChannelNudges
     {
-        bankNoise = bankNoise * o.bankNoise, spread = spread * o.spread,
+        spread = spread * o.spread,
         discharge = discharge * o.discharge,
     };
 }

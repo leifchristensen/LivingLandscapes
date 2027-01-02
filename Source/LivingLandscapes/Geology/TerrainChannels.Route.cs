@@ -9,7 +9,7 @@ namespace LivingLandscapes.Geology;
 
 /// <summary>
 /// Stage 2, routing: how much water each cell carries. Runoff and inflow gather downstream, highest cells first; water divides
-/// where the ground falls away two ways, and channels lose water into their bed
+/// where the ground falls away two ways, and where more water evaporates than rains, streams lose water into their bed
 /// (transmission loss) while the drainage line itself stays.
 /// </summary>
 public static partial class TerrainChannels
@@ -59,7 +59,7 @@ public static partial class TerrainChannels
             baseLevel[c] = receiver[c] < 0 ? filled[c] : baseLevel[receiver[c]];
         }
         // The river's depth where it may divide: from its flow and the fall of its surface, as its channel is shaped (issue 275).
-        float FlowDepth(int c) => RiverFlow.DepthOnSlope(discharge[c] * scale, Hydraulics.ReachSlope(c, receiver, filled, sizeX), p.Geometry, p.impact.manningN);
+        float FlowDepth(int c) => RiverFlow.DepthOnSlope(discharge[c] * scale, Hydraulics.ReachSlope(c, receiver, filled, sizeX), p.Geometry);
         foreach (int c in order)
         {
             int r = receiver[c];
@@ -71,13 +71,9 @@ public static partial class TerrainChannels
                 water[c] = WaterBalanceMath.PassedOn(water[c], lakeLoss[c]);
             if (loss > 0f && !world[c] && discharge[c] >= threshold)
             {
-                // Transmission loss into the bed, by the channel's width (at map scale). The drainage line stays (the
-                // discharge it gathers decides where channels are); only the water it carries shrinks.
-                // P25 transmission loss. The absorption (loss) and the width coefficient multiply in float here, as before, so
-                // the law gets unit coefficients and only supplies sqrt(Q) (#262 rounding).
-                float lost = loss * p.widthPerSqrtDischarge
-                             * (float)Principles.WaterBalance.TransmissionLoss(water[c] * scale, absorption: 1.0,
-                                 widthPerSqrtDischarge: 1.0, lossFactor: 1.0) / scale;
+                // Transmission loss into the bed of a stream in a dry climate (P25, Principles.WaterBalance), by the stream's own width.
+                // The drainage line stays (the discharge it gathers decides where channels are); only the water it carries shrinks.
+                float lost = p.Geometry.BedLoss(loss, water[c] * scale) / scale;
                 water[c] = Mathf.Max(0f, water[c] - lost);
             }
             float share = 0f;
@@ -179,7 +175,7 @@ public static partial class TerrainChannels
         if (aboveBase > p.backwaterDepths * depth)
             return -1;
         // P3 width; coefficient applied in float as before (#262 rounding).
-        float width = Mathf.Max(p.minWidth, p.widthPerSqrtDischarge * (float)Principles.HydraulicGeometry.Width(Mathf.Max(q, 0f), seepLoss: 0.0, widthPerSqrtDischarge: 1.0));
+        float width = Mathf.Max(p.minWidth, p.Geometry.MapWidth(q));
         float tolerance = p.depthTolerance * depth;
         Vector2 heading = momentum == Vector2.zero ? Hydraulics.Step(c, primary, sizeX) : momentum.normalized;
         // Momentum cone; the float twin keeps the old float sum (#262 rounding).

@@ -25,7 +25,7 @@ public class RiverEntryLoadTests
         // Without the threshold of motion the entry load is the law's alone; the game runs with it on.
         var p = new SedimentSettings { motionThreshold = threshold, entryGrade = entryGrade };
         // As in the game: its depth and speed are those its own water takes on the ground (issue 275).
-        RiverFlow flow = RiverFlow.Solve(cells, receiver, level, discharge, 1f, new float[n], width, depth, n, Geometry, N, 0.15f);
+        RiverFlow flow = RiverFlow.Solve(cells, receiver, level, discharge, 1f, new float[n], width, depth, n, Geometry, 0.15f);
         GrainLoads grains = GrainLoads.Create(p, N, cells, receiver, null, null, discharge, level, depth, n, flow);
         if (from != null)
         {
@@ -103,9 +103,12 @@ public class RiverEntryLoadTests
     [Fact]
     public void TheSlopeARiverIsLoadedOnIsThatOfTheWidthItsWaterDraws()
     {
-        var g = new ChannelGeometry(0.04f, 1f, 30000, 30, 8);
-        foreach (float q in new[] { 100f, 5000f, 200000f })
-            Assert.Equal(g.GradedSlopeOfMapWidth(g.MapWidth(q), Principles.FlowResistance.DefaultManningN), g.GradedSlope(q));
+        foreach ((double bank, double grain) in new[] { (0.0, 0.0), (10.0, 0.005), (10.0, 0.03) })
+        {
+            var g = new ChannelGeometry(0.04f, 1f, 30000, 30, 8, bankStress: bank, bedGrain: grain);
+            foreach (float q in new[] { 100f, 5000f, 200000f })
+                Assert.Equal(1f, g.GradedSlopeOfMapWidth(g.MapWidth(q)) / g.GradedSlope(q), bank > 0 ? 3 : 7);
+        }
     }
 
     [Fact]
@@ -283,4 +286,40 @@ public class RiverEntryLoadTests
     [InlineData(0f, 0f, 0f)]
     public void SparePickupShareFallsFromOneToNoneAsTheLoadFillsTheCapacity(float load, float capacity, float share) =>
         Assert.Equal(share, Principles.SedimentTransport.SparePickupShareFloat(load, capacity));
+
+    [Fact]
+    public void ACatchmentKnowsHowFarUpstreamEachTileLies()
+    {
+        int[] downstream = { 1, 2, 3, -1, 1 };
+        List<int> tiles = RiverSupply.Catchment(downstream, 3, -1, out List<int> steps);
+        Assert.Equal(tiles.Count, steps.Count);
+        Assert.Equal(new[] { 3, 2, 1, 3, 0 }, new[] { 0, 1, 2, 4, 3 }.Select(i => steps[tiles.IndexOf(i)]));
+    }
+
+    /// <summary>Issue 399, owner 2026-12-31: a river's gravel is coarser below steep, hard land and finer far from the hills.</summary>
+    [Fact]
+    public void RiverGravelIsCoarserBelowSteepHardLandAndFinerFarFromTheHills()
+    {
+        const double wear = 7e-6, tile = 30000;
+        double From(double slope, double rock) => 0.1 * Principles.SedimentTransport.SupplyGrain(slope, 0.8, rock);
+        (double, double, double) Land(double slope, double rock, int steps) => (From(slope, rock), slope, steps * tile);
+        double plain = Principles.SedimentTransport.RiverGravel(new[] { Land(0.06, 0.5, 0) }, wear);
+        Assert.Equal(From(0.06, 0.5), plain, 9);
+        Assert.True(From(1.2, 0.9) > From(1.2, 0.35) && From(1.2, 0.5) > From(0.2, 0.5));
+        double last = double.MaxValue;
+        for (int steps = 1; steps <= 12; steps++)
+        {
+            // A river that leaves the mountains and crosses a plain that feeds it along the way.
+            double here = Principles.SedimentTransport.RiverGravel(
+                Enumerable.Range(0, steps).Select(k => Land(0.06, 0.5, k)).Append(Land(1.2, 0.5, steps)), wear);
+            if (steps <= 6)
+                Assert.True(here < 0.9 * last);
+            else if (steps > 8)
+                Assert.InRange(here / last, 0.99, 1.01);
+            last = here;
+        }
+        // Resupplied all along, it does not wear away: it settles a little below the size the plain itself supplies (Sklar and others 2006).
+        Assert.InRange(last / plain, 0.8, 0.85);
+        Assert.Equal(0, Principles.SedimentTransport.RiverGravel(Array.Empty<(double, double, double)>(), wear));
+    }
 }

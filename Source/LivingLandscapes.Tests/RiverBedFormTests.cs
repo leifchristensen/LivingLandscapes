@@ -12,9 +12,12 @@ public class RiverBedFormTests
 {
     private const int Size = 200;
 
-    private static RiverBedForm Bed(Func<int, Vector2> path, int count, float cellsWide, out List<int> cells, out ChannelGeometry geometry)
+    /// <summary>Rivers sized by their flow alone (false), or as in the game by gravel and banks.</summary>
+    private static ChannelGeometry Geometry(bool banks) => new ChannelGeometry(0.04f, 1f, 0, 1, 0, bankStress: banks ? 10 : 0, bedGrain: banks ? 0.03 : 0);
+
+    private static RiverBedForm Bed(bool banks, Func<int, Vector2> path, int count, float cellsWide, out List<int> cells, out ChannelGeometry geometry)
     {
-        geometry = ChannelGeometry.TrueScale(0.04f);
+        geometry = Geometry(banks);
         var line = new List<Vector2>();
         cells = new List<int>();
         for (int k = 0; k < count; k++)
@@ -37,13 +40,26 @@ public class RiverBedFormTests
             width[cells[k]] = cellsWide;
             depth[cells[k]] = geometry.DepthOfMapWidth(cellsWide);
         }
-        return new RiverBedForm(cells, main, direction, width, depth, Size, geometry, 0.035f, 3, 0.5f);
+        return new RiverBedForm(cells, main, direction, width, depth, Size, geometry, 3, 0.5f);
     }
 
-    [Fact]
-    public void AStraightBed_IsFlat_AndRisesOnlyAtTheBank()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStreamOverABar_HasTheSameBedAsBeforeIt(bool banks)
     {
-        RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 150, 30, out List<int> cells, out ChannelGeometry g);
+        RiverBedForm bed = Bed(banks, k => new Vector2(10 + k, 100), 150, 3, out List<int> cells, out ChannelGeometry g);
+        float h = g.DepthOfMapWidth(3);
+        for (float r = 0f; r < 1.6f; r += 0.1f)
+            Assert.Equal(bed.DepthAt(cells[75], r, r, 1.5f), RiverBedForm.StraightDepth(g, 3, h, r, 1.5f), 4);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStraightBed_IsFlat_AndRisesOnlyAtTheBank(bool banks)
+    {
+        RiverBedForm bed = Bed(banks, k => new Vector2(10 + k, 100), 150, 30, out List<int> cells, out ChannelGeometry g);
         int c = cells[75];
         float h = g.DepthOfMapWidth(30);
         for (int n = -10; n <= 10; n++)
@@ -52,12 +68,14 @@ public class RiverBedFormTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(-1)]
-    public void ABend_IsDeepOutside_AndShallowInside_WithTheSameMean(int turn)
+    [InlineData(1, false)]
+    [InlineData(-1, false)]
+    [InlineData(1, true)]
+    [InlineData(-1, true)]
+    public void ABend_IsDeepOutside_AndShallowInside_WithTheSameMean(int turn, bool banks)
     {
         // A circle of 60 cells radius around the map's middle; counter-clockwise turns left, so its outside is to the right.
-        RiverBedForm bed = Bed(k => new Vector2(100 + 60 * (float)Math.Cos(turn * k * 0.01), 100 + 60 * (float)Math.Sin(turn * k * 0.01)), 500, 10,
+        RiverBedForm bed = Bed(banks, k => new Vector2(100 + 60 * (float)Math.Cos(turn * k * 0.01), 100 + 60 * (float)Math.Sin(turn * k * 0.01)), 500, 10,
             out List<int> cells, out ChannelGeometry g);
         int c = cells[cells.Count * 3 / 4];
         Assert.Equal(turn, Math.Sign(bed.BendAt(c)));
@@ -66,23 +84,28 @@ public class RiverBedFormTests
         Assert.InRange(mean, 0.98, 1.02);
     }
 
-    [Fact]
-    public void AWideRiver_LeansLessThanItsBend_AndNotAtAllWhereItsLineBegins()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARiver_TakesUpItsBendAtItsOwnPace_AndNotAtAllWhereItsLineBegins(bool banks)
     {
         // The same bend for its width (radius 6 widths) at two sizes: the wide river's bed has not caught up.
-        RiverBedForm Of(float w, out List<int> cells) => Bed(k => new Vector2(100 + 6 * w * (float)Math.Cos(k * 0.005), 100 + 6 * w * (float)Math.Sin(k * 0.005)), 600, w, out cells, out _);
+        RiverBedForm Of(float w, out List<int> cells) => Bed(banks, k => new Vector2(100 + 6 * w * (float)Math.Cos(k * 0.005), 100 + 6 * w * (float)Math.Sin(k * 0.005)), 600, w, out cells, out _);
         RiverBedForm small = Of(5, out List<int> a), wide = Of(15, out List<int> b);
         Assert.Equal(0f, wide.BendAt(b[0]));
         Assert.InRange(small.BendAt(a[a.Count - 20]), 0.05f, 0.12f);
         // Four widths into the bend each has taken up the share of its own settled lean that its adaptation length gives.
         double Share(float w)
         {
-            ChannelGeometry g = ChannelGeometry.TrueScale(0.04f);
-            double real = g.RealWidthOfMapWidth(w), d = g.DepthOfMapWidth(w), slope = g.GradedSlopeOfMapWidth(w, 0.035);
+            ChannelGeometry g = Geometry(banks);
+            double real = g.RealWidthOfMapWidth(w), d = g.DepthOfMapWidth(w), slope = g.GradedSlopeOfMapWidth(w);
             double f = Principles.RiverBedShape.SideSlopeFactor(0.0005, d, Principles.RiverBedShape.ShieldsStress(d, slope, 0.0005));
             return 1 - Math.Exp(-4 * w / (Principles.RiverBedShape.BedAdaptationLength(real, d, f) / real * w));
         }
-        Assert.True(wide.BendAt(b[60]) < small.BendAt(a[20]));
+        // Sized by their flow alone, wide rivers are much shallower for their width and lag behind. Held by gravel and banks, width and depth grow
+        // nearly together, so both take up the bend about equally fast. Either way the one the law says is ahead is ahead.
+        Assert.Equal(Share(15) < Share(5), wide.BendAt(b[60]) < small.BendAt(a[20]));
+        Assert.True(banks || wide.BendAt(b[60]) < small.BendAt(a[20]));
         double lag = wide.BendAt(b[60]) / wide.BendAt(b[b.Count - 20]) / (small.BendAt(a[20]) / small.BendAt(a[a.Count - 20]));
         Assert.InRange(lag / (Share(15) / Share(5)), 0.9, 1.1);
     }
@@ -114,13 +137,18 @@ public class RiverBedFormTests
         Assert.Equal(0, river[5]);
     }
 
-    [Fact]
-    public void AWideStraightRiver_HasNoDrawnPattern()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWideStraightRiver_HasNoDrawnPattern(bool banks)
     {
-        RiverBedForm bed = Bed(k => new Vector2(10 + k, 100), 180, 40, out List<int> cells, out ChannelGeometry g);
+        RiverBedForm bed = Bed(banks, k => new Vector2(10 + k, 100), 180, 40, out List<int> cells, out ChannelGeometry g);
         float h = g.DepthOfMapWidth(40);
+        // Flat up to where the banks begin: loose sand slopes up over a distance of pi / 2 depths over its friction (33 degrees).
+        int flat = (int)(20 - h * Math.PI / 2 / Math.Tan(33 * Math.PI / 180));
+        Assert.True(flat >= (banks ? 16 : 17));
         foreach (int c in cells.Skip(10))
-            for (int n = -17; n <= 17; n++)
+            for (int n = -flat; n <= flat; n++)
                 Assert.Equal(h, bed.DepthAt(c, n, Math.Abs(n), 20), 4);
     }
 

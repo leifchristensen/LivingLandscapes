@@ -23,7 +23,9 @@
     <Compile Include="..\LivingLandscapes\Geology\RowTeam.cs" Link="Linked\RowTeam.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RiverBedReach.cs" Link="Linked\RiverBedReach.cs" />
     <Compile Include="..\LivingLandscapes\Geology\BankSlump.cs" Link="Linked\BankSlump.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\BankStrengthSettings.cs" Link="Linked\BankStrengthSettings.cs" />
     <Compile Include="..\LivingLandscapes\Geology\FloodPlains.cs" Link="Linked\FloodPlains.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\SheetSolver.cs" Link="Linked\SheetSolver.cs" />
     <Compile Include="..\LivingLandscapes\Geology\RankMath.cs" Link="Linked\RankMath.cs" />
     <Compile Include="..\LivingLandscapes\Geology\Throughflow.cs" Link="Linked\Throughflow.cs" />
     <Compile Include="..\LivingLandscapes\Geology\DeltaMath.cs" Link="Linked\DeltaMath.cs" />
@@ -48,6 +50,8 @@
     <Compile Include="..\LivingLandscapes\Geology\RiverBed.cs" Link="Linked\RiverBed.cs" />
     <Compile Include="..\LivingLandscapes\Geology\GradedPlain.cs" Link="Linked\GradedPlain.cs" />
     <Compile Include="..\LivingLandscapes\Geology\ChannelGeometry.cs" Link="Linked\ChannelGeometry.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\OrdinaryWater.cs" Link="Linked\OrdinaryWater.cs" />
+    <Compile Include="..\LivingLandscapes\Geology\OrdinaryWaterSettings.cs" Link="Linked\OrdinaryWaterSettings.cs" />
     <Compile Include="..\LivingLandscapes\Geology\MeanderGrowth.cs" Link="Linked\MeanderGrowth.cs" />
     <Compile Include="..\LivingLandscapes\Geology\LandscapeScaleRules.cs" Link="Linked\LandscapeScaleRules.cs" />
     <Compile Include="..\LivingLandscapes\Geology\WorldWidthMath.cs" Link="Linked\WorldWidthMath.cs" />

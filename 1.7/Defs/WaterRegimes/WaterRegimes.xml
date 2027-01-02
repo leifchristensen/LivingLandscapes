@@ -13,7 +13,7 @@
     marshland: 0..1, how much damp ground becomes marsh (ground rules field Marshland).
     channelRegimes: weights on channel regimes (0 forbids; unlisted weigh 1; exclusive regimes only where listed).
     nudges: map-wide factors on the channel processes (Docs/WATER-AUDIT.md, step 4): discharge (where channels start;
-    below 1 a denser network), bankNoise, spread (water divides more readily).
+    below 1 a denser network), spread (water divides more readily).
     Keep within about 0.5..3.
     Features as erosion inputs (W5): at the river centre, centreRadiusShare of the map across, basinUpliftDrop (0..1, the
     share of rock uplift taken away: erosion forms a closed basin that spills at the river) or knobErodibility (below 1:
@@ -87,7 +87,6 @@
     <label>marsh web</label>
     <nudges>
       <discharge>0.5</discharge>
-      <bankNoise>1.6</bankNoise>
       <spread>2.5</spread>
     </nudges>
     <order>14</order>

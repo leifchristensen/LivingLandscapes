@@ -9,7 +9,8 @@ namespace LivingLandscapes.Flora;
 /// Stand age in play (P22, tools/Docs/DISTURBANCE-MOSAIC.md): the generated LL_StandAge layer plus the succession years
 /// that have passed since (<see cref="PlantEcologyDef.successionSpeed"/> per year of the mod's clock,
 /// <see cref="GameComponent_LivingTime"/>), and the cells reset to age 0
-/// since by fire or by cutting a tree. Saves the generation tick and the resets; the layer itself is saved with the
+/// since by fire or by cutting a tree. On a river's dry bed the age never passes the time between floods that fill the
+/// river. Saves the generation tick, the resets and the dry bed; the layer itself is saved with the
 /// environment.
 /// </summary>
 public class MapComponent_StandAge : MapComponent
@@ -17,6 +18,10 @@ public class MapComponent_StandAge : MapComponent
     private int generatedTick = -1;
     private Dictionary<int, int> resets = new Dictionary<int, int>();
 
+    /// <summary>Cells of river bed the water had left when the map was made; null where there are none, or in a save from before they were kept.</summary>
+    private bool[] riverBed;
+
+    private float floodsPerYear;
     private float[] generated;
     private int[] resetTicks;
     private bool loaded;
@@ -30,7 +35,21 @@ public class MapComponent_StandAge : MapComponent
         base.FinalizeInit();
         // A new map, or a save from before stand age existed: the layer's ages count from now.
         if (generatedTick < 0)
+        {
             generatedTick = GameComponent_LivingTime.Ticks;
+            KeepRiverBed();
+        }
+    }
+
+    /// <summary>The planned rivers are not saved, so a new map's dry river bed is kept here.</summary>
+    private void KeepRiverBed()
+    {
+        Geology.RiverSystem rivers = map.GetComponent<MapComponent_Environment>()?.PlannedRivers;
+        if (rivers?.Bed == null)
+            return;
+        riverBed = new bool[map.cellIndices.NumGridCells];
+        for (int i = 0; i < riverBed.Length; i++)
+            riverBed[i] = rivers.DryBed(i);
     }
 
     public override void ExposeData()
@@ -38,6 +57,10 @@ public class MapComponent_StandAge : MapComponent
         base.ExposeData();
         Scribe_Values.Look(ref generatedTick, "generatedTick", -1);
         Scribe_Collections.Look(ref resets, "resets", LookMode.Value, LookMode.Value);
+        bool hasBed = riverBed != null;
+        Scribe_Values.Look(ref hasBed, "hasRiverBed", false);
+        if (hasBed)
+            DataExposeUtility.LookBoolArray(ref riverBed, map.cellIndices.NumGridCells, "riverBed");
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
             resets ??= new Dictionary<int, int>();
@@ -55,7 +78,8 @@ public class MapComponent_StandAge : MapComponent
         int now = GameComponent_LivingTime.Ticks;
         int since = resetTicks[index] >= 0 ? resetTicks[index] : generatedTick < 0 ? now : generatedTick;
         float years = (now - since) / (float)GenDate.TicksPerYear * PlantEcologyDef.Current.successionSpeed;
-        return resetTicks[index] >= 0 ? years : generated[index] + years;
+        float age = resetTicks[index] >= 0 ? years : generated[index] + years;
+        return riverBed != null && riverBed[index] ? Principles.Succession.AgeOnRiverBedFloat(age, floodsPerYear) : age;
     }
 
     /// <summary>A stand-replacing disturbance on a cell (fire, a tree cut down): its stand starts again at age 0.</summary>
@@ -92,6 +116,7 @@ public class MapComponent_StandAge : MapComponent
             return;
         loaded = true;
         generated = grid.ToArray();
+        floodsPerYear = Layers.StandAgeWorker.FloodsPerYear;
         resetTicks = new int[generated.Length];
         for (int i = 0; i < resetTicks.Length; i++)
             resetTicks[i] = -1;

@@ -25,7 +25,7 @@ public static partial class TerrainChannels
         float[] height, float[] filled, float[] inflow, float[] rockStrength, bool[] moving, float[] width, float[] depth, bool[] sand, Standing standing,
         System.Func<int, bool> isOutlet, int sizeX, int sizeZ, TerrainChannelSettings p, DepositLedger ledger, AccommodationTally accom,
         out float raisedVolume, AggradationTrace trace = null, int[] channelOf = null, float[] gougedUnits = null, RiverBodies bodies = null, float[] standsTo = null,
-        RiverFlow riverFlow = null, RiverSupply[] upstream = null)
+        RiverFlow riverFlow = null, RiverSupply[] upstream = null, IReadOnlyDictionary<int, float> entersAt = null)
     {
         int n = height.Length;
         bool[] handOver = bodies?.Bound;
@@ -49,6 +49,7 @@ public static partial class TerrainChannels
         grains.Upstream = upstream;
         grains.RealWidth = c => p.Geometry.RealWidth(discharge[c] * dischargeScale);
         grains.SectionWidth = c => p.Geometry.RealWidthOfMapWidth(width[c]);
+        grains.FlowOfWidth = p.Geometry.FlowOfRealWidth;
         grains.Floods(height, width, moving, sizeZ); // overbank floods on the ground this pass spreads over (we-8)
         Sediment.Deposits(cells, receiver, discharge, dischargeScale, filled, inflow, rockStrength, baseLevel, sizeX, p.sediment,
             out float[] deposit, out float[] depositGrain, out float deposited, out float atBase, out float eroded, out _, gougedUnits, sand, zones, secondary, secondaryShare,
@@ -69,14 +70,24 @@ public static partial class TerrainChannels
         // Beside a river a deposit stands no higher than loose ground can (BankSlump, issue #447): the rest stays in the water too.
         for (int i = 0; standsTo != null && i < n; i++)
             roomCap[i] = Mathf.Min(roomCap[i], Mathf.Max(0f, standsTo[i] - height[i]));
+        // No bed above the bed upstream, also where that bed lies beyond the map's edge.
+        if (entersAt != null)
+            Hydraulics.RoomAtEntries(entersAt, filled, roomCap);
         // Measurement only (issue 379): this pass's books per grain class, kept with its walk for the sediment checks (the last pass's are read).
         var books = new LaidBooks();
         LayTotals totals = Sediment.Spread(cells, receiver, direction, deposit, depositGrain, width, filled, height, sizeX, sizeZ, p.sediment, passLedger, out _,
-            out _, out float[] alluvium, discharge, baseLevel, zones, null, null, grains, moving, laid, underWater, roomCap, books,
+            out _, out float[] alluvium, discharge, baseLevel, null, null, grains, moving, laid, underWater, roomCap, books,
             // Water running over ground no channel is shaped for (a full lake's overflow): the depth its discharge makes (P3).
             i => depth[i] > 0f ? depth[i] : p.Geometry.Depth(discharge[i] * dischargeScale),
             // Open water is the water the world's coast makes (the sea, a large lake on a lakeshore tile), not any water at the map's edge.
             standing.IsSea, handOver);
+        SheetSolver sheet = grains?.Plains?.Solves;
+        if (sheet != null)
+        {
+            Verse.Log.Message($"[LivingLandscapes] Flood sheet: {sheet.Count} fields settled in {sheet.Milliseconds} ms, {sheet.Longest} steps at most.");
+            if (sheet.Unsettled > 0)
+                Verse.Log.Warning($"[LivingLandscapes] Flood sheet: {sheet.Unsettled} of {sheet.Count} fields did not settle, so lines may show where two rivers' plains meet.");
+        }
         ledger.LastLaid = new LaidPass { Grains = grains, Books = books }; // the last pass's replaces the one before
         // The same two laws once more over the finished laying: they should find nothing to trim, and anything they do trim is
         // booked as held back (the log shows it), never silently dropped.

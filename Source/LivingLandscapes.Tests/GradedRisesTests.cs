@@ -48,6 +48,18 @@ public class GradedRisesTests
     }
 
     [Fact]
+    public void WhereARiverEntersTheMap_ItsBedRisesNoHigherThanItCameInAt()
+    {
+        // Cell 0 is the river's first on the map: nothing on the map lies above it, so its 6 m would stand, and the reach below could follow.
+        float[] offered = { 6f, 6f, 0f, 0f, 0f };
+        float[] room = { float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity };
+        Hydraulics.RoomAtEntries(new Dictionary<int, float> { [0] = 5.5f }, Surface, room);
+        float[] rises = DepositLedger.Rises(offered, 1f, room);
+        Hydraulics.GradeRises(Cells, Receiver, null, Surface, rises);
+        Assert.Equal(new[] { 0.5f, 1.5f, 0f, 0f, 0f }, rises);
+    }
+
+    [Fact]
     public void TheSecondaryWayIsCappedToo()
     {
         // Cell 0 divides: its second way is cell 3 (2 m), which only that way feeds and would rise 6 m above the 5 m donor.

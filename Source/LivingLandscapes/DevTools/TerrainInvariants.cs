@@ -82,7 +82,8 @@ public static class TerrainInvariants
         RiverSystem rivers = map.GetComponent<Environment.MapComponent_Environment>()?.PlannedRivers;
         float[] river = rivers?.WaterLevel;
         bool InRiver(int i) => river != null && !float.IsNaN(river[i]);
-        bool[] lakeWater = DryHollowBalance.LakeWater(drainage.Ground, drainage.Spill, drainage.HollowLevel, InRiver,
+        // As in the lake layer: a river's dry bars hold no lake (RiverSystem.DryBed).
+        bool[] lakeWater = DryHollowBalance.LakeWater(drainage.Ground, drainage.Spill, drainage.HollowLevel, i => InRiver(i) || rivers != null && rivers.DryBed(i),
             i => InRiver(i) && !(rivers.Still != null && rivers.Still[i]), lake.HoldsLake, sizeX, landform.Length / sizeX, WaterDefinition.MinDepth);
         DryHollowBalance.Verdict v = DryHollowBalance.Judge(labels, regions, drainage.Ground, drainage.HollowLevel, lakeWater);
         float Share(int cells) => land > 0 ? cells * 100f / land : 0f;

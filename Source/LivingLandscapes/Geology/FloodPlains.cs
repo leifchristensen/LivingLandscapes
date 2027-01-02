@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace LivingLandscapes.Geology;
@@ -40,7 +41,10 @@ public sealed class FloodPlains
     private readonly float[] distance;
     private readonly SedimentSettings p;
     private readonly float[][] shares, lengths, suspended;
-    private readonly float channelManning;
+    private readonly Func<float, float> channelRoughness;
+
+    /// <summary>How the last <see cref="Sheet"/> was worked out, for the log.</summary>
+    public SheetSolver Solves { get; private set; }
 
     /// <summary>The sheet of flood water each cell lies under (<see cref="Sheet"/>), 0 where no flood comes.</summary>
     public int[] SheetOf { get; private set; }
@@ -72,19 +76,20 @@ public sealed class FloodPlains
     /// <summary>Metres the flood level rises for each e-fold a flood is rarer.</summary>
     public float StageRise(int c) => stageRise[c];
 
-    /// <param name="channelManning">Manning's roughness of the rivers' beds, as the river step has it.</param>
+    /// <param name="channelRoughness">Manning's roughness of the rivers' beds at a depth (m), as the river step has it.</param>
     /// <param name="realWidth">Width (m) of a river with this water in general: its full discharge. Null: the drawn width.</param>
     /// <param name="sectionWidth">Width (m) of the real river as wide as it is drawn here (narrower under trees and between rock), which
     /// goes with <paramref name="depth"/>: its section. Null: as <paramref name="realWidth"/>.</param>
+    /// <param name="flowOfWidth">The flow (m^3 / s) of a river of a real width (m). Null: the general width relation read back.</param>
     public FloodPlains(List<int> cells, int[] receiver, float[] width, float[] depth, float[] filled, float[] ground, bool[] still,
-        bool[] moving, int sizeX, int sizeZ, SedimentSettings p, float channelManning, Func<int, float> realWidth = null,
-        Func<int, float> sectionWidth = null)
+        bool[] moving, int sizeX, int sizeZ, SedimentSettings p, Func<float, float> channelRoughness, Func<int, float> realWidth = null,
+        Func<int, float> sectionWidth = null, Func<float, float> flowOfWidth = null)
     {
         int n = ground.Length;
         this.p = p;
         this.receiver = receiver;
         this.sizeX = sizeX;
-        this.channelManning = channelManning;
+        this.channelRoughness = channelRoughness;
         this.depth = depth;
         speed = new float[n];
         water = new float[n];
@@ -134,7 +139,7 @@ public sealed class FloodPlains
             if (!Runs(c))
                 continue;
             // The river's full flow, evenly through its section: the speed at one cell of the map jumps with the ground's small steps.
-            float full = (float)Principles.HydraulicGeometry.RealDischargeForWidth(Width(c));
+            float full = flowOfWidth?.Invoke(Width(c)) ?? (float)Principles.HydraulicGeometry.RealDischargeForWidth(Width(c));
             speed[c] = full / Area(c);
             water[c] = full * width[c] / Section(c);
             top[c] = filled[c] + rarest * Principles.Floods.StageRiseFloat(depth[c], Area(c), 0f, 1f / f.floodsPerYear);
@@ -220,7 +225,7 @@ public sealed class FloodPlains
                 across += Mathf.Max(width[c], 1f);
             }
             foreach (int c in run)
-                stageRise[c] = Principles.Floods.StageRiseFloat(depth[c], Area(c), land / across * channelManning / f.plainManning, 1f / f.floodsPerYear);
+                stageRise[c] = Principles.Floods.StageRiseFloat(depth[c], Area(c), land / across * channelRoughness(Mathf.Max(depth[c], p.dMin)) / f.plainManning, 1f / f.floodsPerYear);
         }
     }
 
@@ -228,15 +233,14 @@ public sealed class FloodPlains
     /// The floods as one sheet of water over all the plains, once every river cell's load is known (<see cref="Carries"/>): how high the
     /// ground may be built, and how much of each grain comes down on it. Between rivers the sheet's level runs evenly from one to the
     /// other, and a grain thins away from the banks as it settles (<see cref="Principles.Floods.SheetPointFloat"/>). Each cell's nearest
-    /// bank gives the first guess, which is right but for the lines where two stretches meet; the relaxation carries those out.
+    /// bank gives the first guess; the solution (<see cref="SheetSolver"/>) keeps nothing of the lines where two stretches meet.
     /// </summary>
     /// <param name="over">Per class, the units floods took over the bank at each river cell.</param>
-    /// <param name="lean">How much more than its even share a cell of ground gets from its river cell (1: even, 0: none).</param>
     /// <param name="current">The way the water runs at each river cell (unit length, or zero where it has none): no load goes against it.</param>
     /// <param name="settles">Per class, the units that come down on each cell of ground.</param>
     /// <param name="stays">Per class, the units of a river cell with no ground to flood: they stay in the river.</param>
     /// <returns>The height floods build each cell of ground to, over the rivers' level (<paramref name="filled"/>).</returns>
-    public float[] Sheet(float[][] over, float[] filled, int sizeX, int sizeZ, Func<int, int, float> lean, Func<int, Vector2> current,
+    public float[] Sheet(float[][] over, float[] filled, int sizeX, int sizeZ, Func<int, Vector2> current,
         out float[][] settles, out float[][] stays)
     {
         int n = owner.Length, k = p.grains.Count;
@@ -280,47 +284,36 @@ public sealed class FloodPlains
             }
         }
         sheets++;
-        var runs = new Vector2[n];
-        for (int i = 0; i < n; i++)
-            runs[i] = owner[i] >= 0 ? current(owner[i]) : Vector2.zero;
-        // grain -1: a level, which nothing takes out of the sheet.
-        void Relax(float[] field, int grain)
-        {
-            for (int round = 0; round < Rounds; round++)
-            {
-                foreach (int i in plain)
-                {
-                    int x = i % sizeX, z = i / sizeX;
-                    float sum = 0f, sides = 0f;
-                    // along: how far the step from that side to here runs with the current.
-                    void Side(int j, float along)
-                    {
-                        if (owner[j] < 0)
-                            return; // ground above every flood: a wall
-                        float share = grain < 0 ? 1f : Principles.Floods.ReachesFloat(along);
-                        sum += share * field[j];
-                        sides += share;
-                    }
-                    if (x > 0) Side(i - 1, runs[i].x);
-                    if (x < sizeX - 1) Side(i + 1, -runs[i].x);
-                    if (z > 0) Side(i - sizeX, runs[i].y);
-                    if (z < sizeZ - 1) Side(i + sizeX, -runs[i].y);
-                    if (sides > 0f)
-                        field[i] = Principles.Floods.SheetPointFloat(sum, sides, grain < 0 ? float.PositiveInfinity : lengths[owner[i]]?[grain] ?? 0f);
-                }
-            }
-        }
+        // How the water runs over the plain, and how far each grain gets before it settles, change evenly from one river to the next, as the level
+        // does (below). With each cell's nearest river's own, sand of a large river stopped along a ruled line where a smaller one's ground began.
+        // A river cell whose way is not known (the last one, where the river leaves the map) has no say in it.
+        float[] alongX = Field(c => current(c).x), alongZ = Field(c => current(c).y), known = Field(c => current(c) == Vector2.zero ? 0f : 1f);
+        var settling = new float[k][];
+        var solver = new SheetSolver(plain, i => owner[i] >= 0, sizeX, sizeZ);
+        Solves = solver;
         float[] level = Field(c => filled[c]), rise = Field(c => stageRise[c]), perFlood = new float[n];
-        Relax(level, -1);
-        Relax(rise, -1);
-        settles = new float[k][];
-        stays = new float[k][];
         for (int g = 0; g < k; g++)
         {
             int grain = g;
-            float[] mix = Field(c => shares[c]?[grain] ?? 0f), down = new float[n];
-            var total = new float[sheets];
-            var sum = new float[sheets];
+            settling[g] = Field(c => lengths[c]?[grain] ?? 0f);
+        }
+        // Each of these lies between the rivers on its own, so they are worked out side by side.
+        System.Threading.Tasks.Parallel.ForEach(new[] { level, rise, alongX, alongZ, known }.Concat(settling), field => solver.Level(field));
+        foreach (int i in plain)
+        {
+            if (known[i] <= 0f)
+                continue;
+            alongX[i] /= known[i];
+            alongZ[i] /= known[i];
+        }
+        solver.Current(alongX, alongZ);
+        settles = new float[k][];
+        stays = new float[k][];
+        float[][] mixes = new float[k][], downs = new float[k][], totals = new float[k][];
+        for (int g = 0; g < k; g++)
+        {
+            int grain = g;
+            float[] mix = mixes[g] = Field(c => shares[c]?[grain] ?? 0f), down = downs[g] = new float[n], total = totals[g] = new float[sheets];
             foreach (int i in plain)
                 mix[i] *= Thins(owner[i], g, distance[i]);
             stays[g] = new float[n];
@@ -330,7 +323,7 @@ public sealed class FloodPlains
                     continue;
                 float weight = 0f;
                 foreach ((int i, float fromBank) in Beside(c))
-                    weight += Thins(c, g, fromBank) * lean(i, c);
+                    weight += Behind(i, c) ? 0f : Thins(c, g, fromBank);
                 if (weight <= 0f)
                 {
                     stays[g][c] = over[g][c];
@@ -340,12 +333,15 @@ public sealed class FloodPlains
                 foreach (int i in Bed(c))
                     down[i] = over[g][c] / weight;
                 foreach ((int i, float fromBank) in Beside(c))
-                    down[i] = over[g][c] / weight * Thins(c, g, fromBank) * lean(i, c);
+                    down[i] = Behind(i, c) ? 0f : over[g][c] / weight * Thins(c, g, fromBank);
             }
-            Relax(mix, g);
+        }
+        System.Threading.Tasks.Parallel.For(0, 2 * k, j => solver.Settling(j < k ? mixes[j] : downs[j - k], settling[j % k]));
+        for (int g = 0; g < k; g++)
+        {
+            float[] mix = mixes[g], down = downs[g], total = totals[g], sum = new float[sheets];
             foreach (int i in plain)
                 perFlood[i] += mix[i];
-            Relax(down, g);
             foreach (int i in plain)
                 sum[SheetOf[i]] += down[i];
             foreach (int i in plain)
@@ -362,8 +358,6 @@ public sealed class FloodPlains
 
     private bool IsBed(int i) => bedOf[i] >= 0;
 
-    private const int Rounds = 100; // numerical: sweeps of the relaxation; a seam is spread over about the square root of twice this many cells
-
     /// <summary>
     /// The load the river carries at a cell, which decides what its floods lay: only grains the flow holds up leave the channel, each
     /// settling over its own length away from the bank.
@@ -372,7 +366,7 @@ public sealed class FloodPlains
     {
         int k = p.grains.Count;
         // The turbulence that holds grains up, from the river's own speed over its bed (Manning's friction).
-        float drag = (float)Principles.FlowResistance.DragCoefficient(Mathf.Max(depth[c], p.dMin), channelManning);
+        float drag = (float)Principles.FlowResistance.DragCoefficient(Mathf.Max(depth[c], p.dMin), channelRoughness(Mathf.Max(depth[c], p.dMin)));
         float shearSpeed = (float)Principles.FlowEnergy.ShearSpeed(speed[c], drag), sum = 0f;
         shares[c] = new float[k];
         lengths[c] = new float[k];
@@ -384,8 +378,9 @@ public sealed class FloodPlains
             suspended[c][i] = held;
             shares[c][i] = held * Mathf.Max(load(i), 0f);
             sum += shares[c][i];
-            // The water over a bank stands on average one e-fold of its level above it, whatever the bank's height.
-            lengths[c][i] = held > 0f ? p.settlingCompression * (float)Principles.SedimentTransport.SettlingLength(p.floods.overbankSpeedShare * speed[c], stageRise[c], fall) : 0f;
+            // The water over a bank stands on average one e-fold of its level above it, whatever the bank's height. A grain this river cannot lift
+            // itself settles over a distance here too: another river's floods bring it.
+            lengths[c][i] = p.settlingCompression * (float)Principles.SedimentTransport.SettlingLength(p.floods.overbankSpeedShare * speed[c], stageRise[c], fall);
         }
         for (int i = 0; i < k && sum > 0f; i++)
             shares[c][i] /= sum;

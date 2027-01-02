@@ -289,6 +289,27 @@ public static partial class TerrainChannels
         return lines;
     }
 
+    /// <summary>
+    /// Report only (issue 391: a river's flow is kept where it divides and joins): every channel cell of the finished network, highest
+    /// first, with the water routed to it and carried by it (model units), the real river it is read as (m^3 / s) and its shape. The water
+    /// above and below each division and junction is added up from it outside the game. Changes nothing.
+    /// </summary>
+    private static string RiverTable(List<int> cells, int[] receiver, int[] secondary, float[] secondaryShare, float[] discharge, float[] carried, float dischargeScale,
+        float[] seepCapacity, float[] inflow, float[] filled, float[] width, float[] depth, bool[] moving, bool[] still, bool[] world, int sizeX,
+        TerrainChannelSettings p, RiverBodies bodies, RiverFlow flow)
+    {
+        var table = new System.Text.StringBuilder();
+        table.AppendLine("cell,x,z,receiver,second,secondShare,routed,carried,seep,inflow,flow,flowPerMetre,cellsWide,metresWide,depth,speed,slope,surface,moving,still,inRiver,world");
+        foreach (int c in cells)
+        {
+            table.AppendLine(FormattableString.Invariant($"{c},{c % sizeX},{c / sizeX},{receiver[c]},{secondary[c]},{secondaryShare[c]:R},{discharge[c] * dischargeScale:R},{carried[c] * dischargeScale:R},")
+                + FormattableString.Invariant($"{seepCapacity[c]:R},{inflow[c] * dischargeScale:R},{flow.Water[c]:R},{flow.PerWidth[c]:R},{width[c]:R},{p.Geometry.RealWidthOfMapWidth(width[c]):R},")
+                + FormattableString.Invariant($"{depth[c]:R},{flow.SpeedAt(c, depth[c]):R},{Hydraulics.ReachSlope(c, receiver, filled, sizeX):R},{filled[c]:R},{(moving[c] ? 1 : 0)},{(still[c] ? 1 : 0)},")
+                + FormattableString.Invariant($"{(bodies != null && bodies.Bound[c] ? 1 : 0)},{(world[c] ? 1 : 0)}"));
+        }
+        return table.ToString();
+    }
+
     /// <summary>A step a report counts as a step (m). Report only: a figure to count by, chosen by eye, not a check and not a limit on any map.</summary>
     private const float CountedStep = 0.3f;
 

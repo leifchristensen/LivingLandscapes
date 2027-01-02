@@ -53,6 +53,9 @@ public class WorldContext
     /// <summary>World rivers entering the map, the main one first. Empty at a headwater, where the river rises on the map.</summary>
     public List<RiverInflow> RiverInflows = new List<RiverInflow>();
 
+    /// <summary>Median size (m) of the gravel in this tile's rivers, from the hills and rock of the tile and all the land that drains to it (<see cref="RiverGravelSettings"/>).</summary>
+    public float RiverGravel;
+
     /// <summary>Direction in which the world river leaves the map (toward the sea at a river mouth), and its width there.</summary>
     public Vector2 RiverExit;
     public float RiverExitWidth;
@@ -135,6 +138,8 @@ public class WorldContext
         };
 
         PlanetTile here = map.Tile;
+        if (p != null)
+            context.RiverGravel = GravelAt(here, PlanetTile.Invalid, p);
         var neighbours = new List<PlanetTile>();
         Find.WorldGrid.GetTileNeighbors(here, neighbours);
 
@@ -277,7 +282,33 @@ public class WorldContext
         supply.Temperature = warmth / catchment.Count;
         supply.Water = WorldFlow.At(from) * flowUnit * 1e-6f; // millimetres a year over square kilometres
         supply.SetMud(p.terrainChannels.supply);
+        supply.Gravel = GravelAt(from, here, p);
         return supply;
+    }
+
+    /// <summary>
+    /// Median size (m) of the gravel in the rivers of a tile: what its own land and every tile upstream give, worn on the way
+    /// (<see cref="Principles.SedimentTransport.RiverGravel"/>). Steeper land gives more in proportion to its slope. Water gives none.
+    /// </summary>
+    private static float GravelAt(PlanetTile outlet, PlanetTile without, GeologyGenerationExtension p)
+    {
+        RiverGravelSettings settings = p.terrainChannels.gravel;
+        int[] downstream = WorldFlow.Downstream(outlet.Layer);
+        var steps = new List<int> { 0 };
+        List<int> tiles = downstream == null ? new List<int> { outlet.tileId } : RiverSupply.Catchment(downstream, outlet.tileId, without.tileId, out steps);
+        var land = new List<(double size, double supply, double distance)>();
+        for (int k = 0; k < tiles.Count; k++)
+        {
+            var at = new PlanetTile(tiles[k], outlet.Layer);
+            Tile tile = Find.WorldGrid[at];
+            if (tile.WaterCovered)
+                continue;
+            Hilliness hills = HillinessFor(tile);
+            double slope = ValleyWidth.Gradient(p.ReliefFor(hills), p.LandformWavelengthFor(hills));
+            float rock = Find.World.NaturalRockTypesIn(at).Average(r => RockProperties.Of(r).strength);
+            land.Add((settings.SizeFrom(slope, rock), slope, (double)steps[k] * p.tileSpacingMetres));
+        }
+        return (float)Principles.SedimentTransport.RiverGravel(land, settings.wearPerKilometre / 1000.0);
     }
 
     /// <summary>

@@ -37,23 +37,25 @@ public class GeologyGenerationExtension : DefModExtension
 
     /// <summary>
     /// Binds the channel geometry to this map (<see cref="TerrainChannelSettings.Geometry"/>): its landscape scale, which the
-    /// player can change from one map to the next, and the width its largest world river is drawn. Called when a map's
-    /// generation starts.
+    /// player can change from one map to the next. Called when a map's generation starts.
     /// </summary>
-    /// <param name="largestRiverVanillaWidth">Vanilla's width of the tile's largest world river; 0 without one.</param>
-    public void BindChannelGeometry(float largestRiverVanillaWidth)
+    /// <param name="gravel">Median size (m) of the gravel in this map's rivers (<see cref="WorldContext.RiverGravel"/>).</param>
+    public void BindChannelGeometry(double gravel)
     {
         terrainChannels.Geometry = new ChannelGeometry(terrainChannels.widthPerSqrtDischarge, cellSize, tileSpacingMetres, scale.Ratio, scale.trueScaleMetres,
-            largestRiverVanillaWidth > 0f ? WorldRiverWidth().Evaluate(largestRiverVanillaWidth) : 0f,
-            terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent);
+            terrainChannels.realDepthCoefficient, terrainChannels.realDepthExponent, BankLawOff ? 0.0 : terrainChannels.banks.soil, gravel);
+        terrainChannels.OrdinaryFlow = terrainChannels.ordinaryWater.ShareFor(LivingLandscapesMod.Settings?.riverLevel ?? Settings.LivingLandscapesSettings.RiverLevelNotChosen);
         // Lengths that follow river width stop at the scale's ceiling (issue 391): bend spacing reads it here.
         terrainChannels.meander.growth.LongestFollowingLength = FollowingLengthCeilingCells();
         // The sediment conversion's water unit is a model fact that follows the channel width setting (issue 395).
         terrainChannels.sediment.dischargePerCubicMetre = terrainChannels.Geometry.ModelDischargePerCubicMetre;
     }
 
+    /// <summary>Dev: "-ll-banks=off" makes a map with width, depth and slope from the flow alone, to compare with (issue 390).</summary>
+    internal static bool BankLawOff => GenCommandLine.TryGetCommandLineArg("ll-banks", out string text) && text == "off";
+
     /// <summary>Width of a world river on the map (cells) by vanilla's width for its class, at the landscape scale.</summary>
-    public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(MapCells);
+    public SimpleCurve WorldRiverWidth() => network.WorldRiverWidth(terrainChannels.Geometry.MapWidthOfFlow);
 
     /// <summary>Height difference between the lowest and highest ground on a map, by tile hilliness.</summary>
     public float reliefFlat = 4f;
@@ -135,8 +137,8 @@ public class GeologyGenerationExtension : DefModExtension
 
     /// <summary>
     /// Antecedent drainage: a world river is older than the relief around it and keeps cutting down as the land rises, so the
-    /// erosion model starts with each world river already flowing from where it enters, through the meeting point the world gives,
-    /// to its exit (a course falling to base level, antecedentDepth of the starting relief below the ground). Uplift, stream power
+    /// erosion model starts with each world river already flowing from where it enters, along the line its bends
+    /// grew to and from where it meets another river in that one's bed, to its exit (a course falling to base level, antecedentDepth of the starting relief below the ground). Uplift, stream power
     /// and deposition then keep or change it like any other channel. Without it a river follows the region's own slope and can
     /// leave the map before the rivers of a confluence meet.
     /// </summary>
@@ -259,8 +261,12 @@ public static class LandscapeGenerator
         int sizeX = map.Size.x, sizeZ = map.Size.z;
         float metresPerModelCell = Mathf.Max(p.erosionCellSize, p.cellSize);
         float mapCellsPerModelCell = metresPerModelCell / p.cellSize;
-        // The landscape scale the player chose and this tile's largest world river apply to this map's channels from here on.
-        p.BindChannelGeometry(world.RiverExitWidth);
+        // The landscape scale the player chose and the gravel of this tile's rivers apply to this map's channels from here on.
+        p.BindChannelGeometry(world.RiverGravel);
+        ChannelGeometry sizes = p.terrainChannels.Geometry;
+        Log.Message($"[LivingLandscapes] River gravel: {1000f * world.RiverGravel:F0} mm from the hills and rock upstream"
+            + (world.RiverInflows.Count > 0 ? $" (each river entering: {string.Join(" ", world.RiverInflows.Select(r => $"{1000f * r.Supply?.Gravel ?? 0f:F0}"))})" : "")
+            + $"; rivers of 4, 120 and 3,000 m3/s are planned for {sizes.PlannedStress(4f * sizes.ModelDischargePerCubicMetre):F1}, {sizes.PlannedStress(120f * sizes.ModelDischargePerCubicMetre):F1} and {sizes.PlannedStress(3000f * sizes.ModelDischargePerCubicMetre):F1} Pa.");
         float regionScale = Mathf.Max(1f, p.regionScale);
         int gx = Mathf.Max(8, Mathf.CeilToInt(sizeX * regionScale / mapCellsPerModelCell) + 1);
         int gz = Mathf.Max(8, Mathf.CeilToInt(sizeZ * regionScale / mapCellsPerModelCell) + 1);
@@ -322,7 +328,7 @@ public static class LandscapeGenerator
             SeaOnModel();
             Ends();
             band = WorldRiverBand.Draw(map, world, entries, entryInflows, riverCentre, exitOnWindow, riverExit, seaDepth, modelGrid,
-                p.WorldRiverWidth());
+                p.WorldRiverWidth(), p.terrainChannels.Geometry);
         }
 
         // The feature regions, planned before terrain (FEATURE-REGIONS.md): they only change conditions the erosion model reads.
@@ -422,11 +428,11 @@ public static class LandscapeGenerator
             MeanderSettings bends = p.terrainChannels.meander;
             // The river has moved in its valley for as long as its sediment has gathered: the Holocene.
             float AgeOf(float channel) => (float)Principles.ChannelPlanform.AgeInWidths(bends.floodplainErodibility,
-                Principles.FlowResistance.Speed(geometry.DepthOfMapWidth(channel), geometry.GradedSlopeOfMapWidth(channel, bends.manningN), bends.manningN),
+                Principles.FlowResistance.Speed(geometry.DepthOfMapWidth(channel), geometry.GradedSlopeOfMapWidth(channel), geometry.Roughness(geometry.DepthOfMapWidth(channel))),
                 p.terrainChannels.sediment.accumulationYears, geometry.RealWidthOfMapWidth(channel));
             band.Grow(modelGrid, centreFeature, p.terrainChannels.meander, m => bends.RockWear(StrengthAt(m)) * meanRegionErodibility[CellAt(m)] / regionK,
                 m => Mathf.Max(0f, withRiver[CellAt(m)]) / highestWithRiver * relief,
-                geometry.DepthOfMapWidth, AgeOf);
+                geometry.DepthOfMapWidth, AgeOf, geometry.DischargeOfMapWidth, geometry.MapWidth);
             Log.Message($"[LivingLandscapes] World river band: {band.ModelPieces.Count} courses, {widths}; {band.Growth}; headings at the meeting {band.MeetingHeadings}).");
         }
         // Where each region lies, kept for the dev overlay and the test exports; the generator does not read it.
@@ -668,8 +674,8 @@ public static class LandscapeGenerator
                 int cx = Mathf.RoundToInt(px), cz = Mathf.RoundToInt(pz);
                 return seaWater != null && cx >= 0 && cz >= 0 && cx < sizeX && cz < sizeZ && seaWater[cz * sizeX + cx];
             }
-            List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths,
-                w => p.terrainChannels.Geometry.GradedSlopeOfMapWidth(w, Principles.FlowResistance.DefaultManningN) * p.cellSize, Sea);
+            List<float[]> rises = GradedPlain.CourseRise(coursePoints, courseWidths.ConvertAll(p.terrainChannels.Geometry.DischargeOfMapWidth),
+                q => p.terrainChannels.Geometry.GradedSlope(q) * p.cellSize, Sea);
             var landPoints = new List<IReadOnlyList<(float x, float z)>>(coursePoints);
             var landRises = new List<float[]>(rises);
             // No river enters, and none came in from the sea's side: the river rises here, and the land above its spring keeps the world's fall.
@@ -677,7 +683,7 @@ public static class LandscapeGenerator
                 (landPoints[0], landRises[0]) = GradedPlain.AboveSpring(coursePoints[0], rises[0], -world.Downhill.x, -world.Downhill.y,
                     world.RegionalGradient * p.cellSize, sizeX, sizeZ);
             riverRise = GridMath.Blur(GradedPlain.RiseField(landPoints, landRises, sizeX, sizeZ), sizeX, sizeZ, mapCellsPerModelCell * 0.75f);
-            Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {p.terrainChannels.Geometry.GradedSlopeOfMapWidth(courseWidths[k], Principles.FlowResistance.DefaultManningN):E2} at its entry)"))}.");
+            Log.Message($"[LivingLandscapes] River grade (#352): {string.Join("; ", rises.Select((r, k) => $"river {k} width {courseWidths[k]:F0} cells rises {r.Max():F2} m from its outlet over {WorldCourses[k].Count} course points (slope {p.terrainChannels.Geometry.GradedSlopeOfMapWidth(courseWidths[k]):E2} at its entry)"))}.");
         }
         for (int z = 0; z < sizeZ; z++)
         {
@@ -1082,7 +1088,7 @@ public static class LandscapeGenerator
         // Erode adds a full step of uplift before it first routes the water, so the course must lie below the ground as it stands
         // then (start height plus one step), below its lowest bank along the course: the river is entrenched from the first routing
         // on, however unevenly the land rises across it. The floor is returned as a start height (less the first step's uplift).
-        // The exit leg (meeting -> window exit -> region exit) is one path shared by every entry; each entry has its own leg to the meeting cell.
+        // The exit leg (meeting -> window exit -> region exit) is one path shared by every entry; each entry has its own leg to that path's first cell.
         // The legs follow the band's grown centre line (design 4.2), cell by cell along its points; a leg that touches itself has
         // the loop cut, so no cell has two successors. A leg the band does not hold (a river that rises on the map) runs straight.
         List<int> Through(List<Vector2> points)
