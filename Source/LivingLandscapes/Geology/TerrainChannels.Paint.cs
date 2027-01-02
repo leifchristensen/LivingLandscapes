@@ -479,9 +479,10 @@ public static partial class TerrainChannels
                 float[] surface = OrdinaryWater.OverBed(way, height, system.WaterLevel, start);
                 float deep = Mathf.Max(p.minDepth, p.Geometry.DepthAtFlowShare(depthBeforeScour[c], p.OrdinaryFlow));
                 float edge = DrawnEdge(width[c]);
-                var nearest = new Dictionary<int, (float t, int k)>();
-                for (int k = 0; k < way.Count - 1; k++)
-                    Reach(way[k], k, nearest, edge);
+                var above = new List<int>();
+                for (int i = main[from]; i >= 0 && planOf[i] == planOf[c]; i = main[i])
+                    above.Add(i);
+                Dictionary<int, (float t, int k)> nearest = OrdinaryWater.Beside(way, above, sizeX, sizeZ, edge, i => system.Bed[i] && !Wet(i));
                 foreach (KeyValuePair<int, (float t, int k)> cell in nearest)
                 {
                     (float t, int k) = cell.Value;
@@ -555,24 +556,6 @@ public static partial class TerrainChannels
                     system.Flow[i] = system.Flow[via];
                     system.ChannelOf[i] = system.ChannelOf[via];
                     height[i] = Mathf.Min(height[i], here - p.minDepth);
-                }
-            }
-
-            // The dry bed within a stream's drawn width of its way, each cell by the nearest cell of the way.
-            void Reach(int at, int k, Dictionary<int, (float t, int k)> nearest, float edge)
-            {
-                int reach = Mathf.CeilToInt(edge);
-                for (int dz = -reach; dz <= reach; dz++)
-                {
-                    for (int dx = -reach; dx <= reach; dx++)
-                    {
-                        int x = at % sizeX + dx, z = at / sizeX + dz, i = z * sizeX + x;
-                        float t = Mathf.Sqrt(dx * dx + dz * dz) / edge;
-                        if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ || t >= 1f && i != at || !system.Bed[i] || Wet(i))
-                            continue;
-                        if (!nearest.TryGetValue(i, out (float t, int k) known) || t < known.t)
-                            nearest[i] = (t, k);
-                    }
                 }
             }
         }

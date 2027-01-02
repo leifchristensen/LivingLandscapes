@@ -180,6 +180,48 @@ public static class OrdinaryWater
     }
 
     /// <summary>
+    /// The dry bed within a stream's drawn width of the way it takes over that bed: each cell with the nearest cell of the way (its index) and how far
+    /// out it lies, as a share of <paramref name="edge"/>. What lies nearer to the stream's own line above the way is not the way's to fill: in a bend
+    /// that line can come close again, and its water stands higher.
+    /// </summary>
+    /// <param name="way">The way, its last cell the water it meets: that one is not laid.</param>
+    /// <param name="above">The stream's own line above the way.</param>
+    /// <param name="edge">Half the stream's drawn width (cells).</param>
+    /// <param name="open">Dry river bed.</param>
+    public static Dictionary<int, (float t, int k)> Beside(List<int> way, IEnumerable<int> above, int sizeX, int sizeZ, float edge, Func<int, bool> open)
+    {
+        var nearest = new Dictionary<int, (float t, int k)>();
+        for (int k = 0; k < way.Count - 1; k++)
+            Reach(way[k], k, nearest);
+        var aboves = new Dictionary<int, (float t, int k)>();
+        foreach (int i in above)
+            Reach(i, -1, aboves);
+        foreach (KeyValuePair<int, (float t, int k)> cell in aboves)
+        {
+            if (nearest.TryGetValue(cell.Key, out (float t, int k) own) && cell.Value.t < own.t)
+                nearest.Remove(cell.Key);
+        }
+        return nearest;
+
+        void Reach(int at, int k, Dictionary<int, (float t, int k)> into)
+        {
+            int reach = (int)Math.Ceiling(edge);
+            for (int dz = -reach; dz <= reach; dz++)
+            {
+                for (int dx = -reach; dx <= reach; dx++)
+                {
+                    int x = at % sizeX + dx, z = at / sizeX + dz, i = z * sizeX + x;
+                    float t = (float)Math.Sqrt(dx * dx + dz * dz) / edge;
+                    if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ || t >= 1f && i != at || !open(i))
+                        continue;
+                    if (!into.TryGetValue(i, out (float t, int k) known) || t < known.t)
+                        into[i] = (t, k);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The pool a river's springs rise in, and its level (m). The river leaves it, and has cut its bed through the rim: where the river runs in the hollow
     /// the pool stands at the river's own level, and the rest of it as high as the lowest way to the river makes it: that water's level, or the ground in
     /// between. A hollow no river runs in stands at its brim.

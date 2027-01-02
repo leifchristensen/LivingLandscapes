@@ -206,6 +206,22 @@ public class OrdinaryWaterTests
     }
 
     [Fact]
+    public void AStreamOverADryBar_LeavesTheBedOfItsOwnLineAboveAlone()
+    {
+        // A hairpin on a 9 x 9 bed: the stream comes down column 2, turns along row 1 and runs on over the dry bed up column 5.
+        int Cell(int x, int z) => z * 9 + x;
+        var above = new List<int> { Cell(4, 1), Cell(3, 1), Cell(2, 1), Cell(2, 2), Cell(2, 3), Cell(2, 4), Cell(2, 5), Cell(2, 6) };
+        var way = new List<int> { Cell(5, 1), Cell(5, 2), Cell(5, 3), Cell(5, 4), Cell(5, 5), Cell(5, 6) };
+        Dictionary<int, (float t, int k)> beside = OrdinaryWater.Beside(way, above, 9, 9, 3.5f, _ => true);
+        Assert.Equal((0f, 3), beside[Cell(5, 4)]);
+        Assert.Equal(3, beside[Cell(7, 4)].k);
+        Assert.Equal(3, beside[Cell(4, 4)].k);           // one cell from the way, two from the line above
+        Assert.DoesNotContain(Cell(2, 4), beside.Keys);  // on the line above
+        Assert.DoesNotContain(Cell(3, 4), beside.Keys);  // nearer to it
+        Assert.DoesNotContain(Cell(5, 6), beside.Keys.Where(i => beside[i].t == 0f));  // the water it meets
+    }
+
+    [Fact]
     public void AStreamWithNoWaterToReach_HasNoWay() =>
         Assert.Empty(OrdinaryWater.WayOverBed(0, 3, new float[9], i => i < 3, _ => false, new float[9], 0f));
 
