@@ -472,7 +472,7 @@ public static partial class TerrainChannels
                     system.ChannelOf[i] = planOf[c];
                     height[i] = Mathf.Min(height[i], here - Mathf.Max(p.minDepth, RiverBedForm.StraightDepth(p.Geometry, width[c], deep, t * edge, edge)));
                 }
-                // A pool on the way fills to what its water has to run into, over the low bed beside it too.
+                // A pool on the way fills to what its water has to run into. Bed beside it floods only where the river's own level there covers it.
                 for (int k = 0; k < way.Count - 1; k++)
                 {
                     int pool = body[way[k]];
