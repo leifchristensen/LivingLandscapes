@@ -408,7 +408,8 @@ public static partial class TerrainChannels
             if (arms > 0)
                 Log.Message(System.FormattableString.Invariant($"[LivingLandscapes] Side arms at the ordinary level: {dryWidths.Count} of {arms} dry, drawn widths {string.Join(", ", dryWidths.Select(w => w.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))} cells."));
         }
-        // A stream that came out at the bank of the full river runs on over its dry bed to the water, the lowest way, and cuts its depth into it.
+        // A stream that came out at the bank of the full river runs on over its dry bed to the water and cuts its depth into it: the lowest way or,
+        // where a bar lies over its own line farther up, along its own bed.
         void StreamsOverBars()
         {
             bool Wet(int i) => !float.IsNaN(system.WaterLevel[i]);
@@ -473,7 +474,7 @@ public static partial class TerrainChannels
                 // Water it still has to run into stands higher than the stream's last water: it backs up into the stream's mouth.
                 float needed = OrdinaryWater.Ahead(way, system.WaterLevel)[0];
                 bool backsUp = needed > start;
-                // Where no lower way is left it has risen over the river's level here.
+                // Where no lower way is left, or the stream keeps to its own bed, it has risen over the river's level here.
                 bool shutIn = needed > highest;
                 float[] surface = OrdinaryWater.OverBed(way, height, system.WaterLevel, start);
                 float deep = Mathf.Max(p.minDepth, p.Geometry.DepthAtFlowShare(depthBeforeScour[c], p.OrdinaryFlow));

@@ -71,7 +71,7 @@ public sealed class WorldRiverBand
     private readonly List<int> entryInflows = new List<int>();
     private int seed;
 
-    /// <summary>The headings (degrees) where rivers meet: each one's own where it ends and the widest river's where that water reaches it; else into and out of the held point.</summary>
+    /// <summary>The headings (degrees) where rivers meet: each one's own where it ends and the widest river's where that water reaches it; with a single river, into and out of the point where its line is parted.</summary>
     public string MeetingHeadings = "";
 
     /// <summary>Band vertices this many map cells apart: close enough to follow a river's bends (about 11 channel widths long).</summary>
