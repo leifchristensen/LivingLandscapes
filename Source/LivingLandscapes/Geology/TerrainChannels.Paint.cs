@@ -31,7 +31,7 @@ public static partial class TerrainChannels
     /// every cell connected to a spring and lying below the filled surface becomes still water, part of the river that leaves it, at that
     /// river's level (<see cref="OrdinaryWater.SpringPool"/>). Returns the number of lake cells.
     /// </summary>
-    private static int SpringLake(float[] natural, Standing standing, float[] inflow, bool[] worldSource, int sizeX, int sizeZ,
+    private static int SpringLake(float[] natural, float[] height, Standing standing, float[] inflow, bool[] worldSource, int sizeX, int sizeZ,
         TerrainChannelSettings p, RiverSystem system)
     {
         int n = natural.Length;
@@ -53,7 +53,7 @@ public static partial class TerrainChannels
         if (plan < 0)
             plan = system.Channels.FindIndex(c => c.WorldRiver);
         List<(int cell, float level)> pool = OrdinaryWater.SpringPool(springs, sizeX, InHollow, standing.LevelAt, system.WaterLevel,
-            (i, level) => standing.SpringPools(level, natural[i]));
+            height, (i, level) => standing.SpringPools(level, height[i]));
         foreach ((int c, float level) in pool)
         {
             system.WaterLevel[c] = level;
@@ -415,6 +415,7 @@ public static partial class TerrainChannels
             GridMath.LabelRegions(Wet, sizeX, sizeZ, out int[] body, diagonals: true);
             var without = new List<string>();
             var backed = new List<string>();
+            var filledPools = new List<string>();
             foreach (int c in cells)
             {
                 int to = receiver[c], from = c;
@@ -471,17 +472,22 @@ public static partial class TerrainChannels
                     system.ChannelOf[i] = planOf[c];
                     height[i] = Mathf.Min(height[i], here - Mathf.Max(p.minDepth, RiverBedForm.StraightDepth(p.Geometry, width[c], deep, t * edge, edge)));
                 }
-                // A pool on the way fills to what its water has to run into.
+                // A pool on the way fills to what its water has to run into, over the low bed beside it too.
                 for (int k = 0; k < way.Count - 1; k++)
                 {
                     int pool = body[way[k]];
                     if (pool < 0 || pool == own || system.WaterLevel[way[k]] >= surface[k])
                         continue;
+                    filledPools.Add(System.FormattableString.Invariant($"({way[k] % sizeX},{way[k] / sizeX}) from {system.WaterLevel[way[k]]:F2} m to {surface[k]:F2} m"));
+                    var risen = new List<int>();
                     for (int i = 0; i < n; i++)
                     {
-                        if (body[i] == pool)
-                            system.WaterLevel[i] = Mathf.Max(system.WaterLevel[i], surface[k]);
+                        if (body[i] != pool || system.WaterLevel[i] > surface[k])
+                            continue;
+                        system.WaterLevel[i] = surface[k];
+                        risen.Add(i);
                     }
+                    Flood(risen, surface[k]);
                 }
                 if (backsUp)
                 {
@@ -497,6 +503,9 @@ public static partial class TerrainChannels
             if (backed.Count > 0)
                 Log.Message(System.FormattableString.Invariant($"[LivingLandscapes] The river backs up into {backed.Count} stream mouths, {string.Join("; ", backed)}."));
 
+            if (filledPools.Count > 0)
+                Log.Message($"[LivingLandscapes] Pools on a stream's way over the dry bed that fill to the water ahead: {string.Join("; ", filledPools)}.");
+
             // The water of a stream's mouth stands at the river's level, also over the dry bed beside it that lies lower than the river's level there.
             // Returns how far (m) it then stands above the level of the full stream, at most.
             float BackUp(int own, int c, float level, IEnumerable<int> onTheWay)
@@ -511,14 +520,20 @@ public static partial class TerrainChannels
                     over = Mathf.Max(over, level - filled[i]);
                     mouth.Add(i);
                 }
-                foreach ((int i, float here, int via) in OrdinaryWater.BackedUp(mouth, level, sizeX, height, everyday, i => system.Bed[i] && !Wet(i), p.minDepth))
+                Flood(mouth, level);
+                return over;
+            }
+
+            // Risen water spreads over the dry bed that joins it and lies lower, nowhere above the river's level there.
+            void Flood(List<int> risen, float level)
+            {
+                foreach ((int i, float here, int via) in OrdinaryWater.BackedUp(risen, level, sizeX, height, everyday, i => system.Bed[i] && !Wet(i), p.minDepth))
                 {
                     system.WaterLevel[i] = here;
                     system.Flow[i] = system.Flow[via];
-                    system.ChannelOf[i] = planOf[c];
+                    system.ChannelOf[i] = system.ChannelOf[via];
                     height[i] = Mathf.Min(height[i], here - p.minDepth);
                 }
-                return over;
             }
 
             // The dry bed within a stream's drawn width of its way, each cell by the nearest cell of the way.

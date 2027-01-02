@@ -160,14 +160,17 @@ public class OrdinaryWaterTests
     [Fact]
     public void ASpringPool_StandsAtTheLevelOfTheRiverThatLeavesIt()
     {
-        // The river runs through cells 1 and 2 of the hollow 0 to 4; the ground at 4 lies above it.
-        float[] river = { float.NaN, 7.72f, 7.69f, float.NaN, float.NaN, float.NaN }, ground = { 7.5f, 7.5f, 7.4f, 7.5f, 7.72f, 7.9f };
-        List<(int cell, float level)> Pool(float[] runs) =>
-            OrdinaryWater.SpringPool(new[] { 1 }, 6, i => i < 5, _ => 7.78f, runs, (i, level) => level - ground[i] > 0.05f).OrderBy(c => c.cell).ToList();
-        Assert.Equal(new[] { (0, 7.72f), (1, 7.72f), (2, 7.69f), (3, 7.69f) }, Pool(river));
-        // Brim full, and where no river runs, it is the whole hollow at its brim, as before.
-        foreach (float level in new[] { 7.78f, float.NaN })
-            Assert.Equal(Enumerable.Range(0, 5).Select(i => (i, 7.78f)), Pool(Enumerable.Repeat(level, 6).ToArray()));
+        // The river runs through cells 1 and 2 of the hollow 0 to 6; a rise at 4 holds the water beyond it up, and 6 lies too high for a pool.
+        float[] river = { float.NaN, 7.72f, 7.69f, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN }, ground = { 7.5f, 7.5f, 7.4f, 7.5f, 7.73f, 7.5f, 7.7f, 7.9f };
+        List<(int cell, float level)> Pool(float[] runs, params int[] springs) =>
+            OrdinaryWater.SpringPool(springs, 8, i => i < 7, _ => 7.78f, runs, ground, (i, level) => level - ground[i] > 0.1f).OrderBy(c => c.cell).ToList();
+        var expected = new[] { (0, 7.72f), (1, 7.72f), (2, 7.69f), (3, 7.69f), (5, 7.73f) };
+        // Springs are a patch of cells, on the river and beside it: which of them come first makes no difference.
+        foreach (int[] springs in new[] { new[] { 1 }, new[] { 0, 1, 2, 3 }, new[] { 3, 5, 0 } })
+            Assert.Equal(expected, Pool(river, springs));
+        // Brim full, and where no river runs, the hollow stands at its brim.
+        Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6 }.Select(i => (i, 7.78f)), Pool(Enumerable.Repeat(7.78f, 8).ToArray(), 1));
+        Assert.Equal(new[] { 0, 1, 2, 3, 5 }.Select(i => (i, 7.78f)), Pool(Enumerable.Repeat(float.NaN, 8).ToArray(), 3, 0));
     }
 
     /// <summary>A pool on the bar that stands higher than the stream counts by its water, not by its bottom: the stream goes round it.</summary>

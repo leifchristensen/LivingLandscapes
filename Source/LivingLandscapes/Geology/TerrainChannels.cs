@@ -533,7 +533,7 @@ public static partial class TerrainChannels
         bool[] entries = RiverEntryRules.WorldEntries(worldSource, planOf, plans.Count, sizeX, sizeZ);
         for (int k = 0; k < plans.Count; k++)
             plans[k].WorldEntry = entries[k];
-        int springLake = SpringLake(natural, standing, inflow, worldSource, sizeX, sizeZ, p, system);
+        int springLake = SpringLake(natural, height, standing, inflow, worldSource, sizeX, sizeZ, p, system);
         // Base level: the sea, lakes and hollows the water stands in. Rivers drop their load there.
         var baseLevel = new bool[n];
         for (int i = 0; i < n; i++)

@@ -181,37 +181,66 @@ public static class OrdinaryWater
 
     /// <summary>
     /// The pool a river's springs rise in, and its level (m). The river leaves it, and has cut its bed through the rim: where the river runs in the hollow
-    /// the pool stands at the river's own level, and the rest of it no higher than the water it joins. Where no river runs it stands at the brim.
+    /// the pool stands at the river's own level, and the rest of it as high as the lowest way to the river makes it: that water's level, or the ground in
+    /// between. A hollow no river runs in stands at its brim.
     /// </summary>
     /// <param name="springs">Spring cells in the hollow; <paramref name="hollow"/>: cells of hollows the full water would fill.</param>
     /// <param name="brim">The level (m) the hollow spills at.</param>
     /// <param name="river">The river's surface (m); NaN where it does not run.</param>
+    /// <param name="ground">The ground (m), with the river's bed cut into it.</param>
     /// <param name="pools">Whether water at a level still pools at a cell.</param>
     public static List<(int cell, float level)> SpringPool(IEnumerable<int> springs, int sizeX, Func<int, bool> hollow, Func<int, float> brim, float[] river,
-        Func<int, float, bool> pools)
+        float[] ground, Func<int, float, bool> pools)
     {
+        int sizeZ = river.Length / sizeX;
         var pool = new List<(int cell, float level)>();
-        var seen = new HashSet<int>();
+        var left = new HashSet<int>();
         foreach (int spring in springs)
-            Take(spring, float.MaxValue);
-        for (int k = 0; k < pool.Count; k++)
         {
-            (int cell, float level) = pool[k];
-            GridMath.ForEachNeighbour(cell, sizeX, river.Length / sizeX, i => Take(i, level));
+            if (!hollow(spring) || !left.Add(spring))
+                continue;
+            // One hollow, and the water that leaves it.
+            var cells = new List<int> { spring };
+            for (int k = 0; k < cells.Count; k++)
+                GridMath.ForEachNeighbour(cells[k], sizeX, sizeZ, i =>
+                {
+                    if (hollow(i) && left.Add(i))
+                        cells.Add(i);
+                });
+            var inside = new HashSet<int>(cells);
+            var level = new Dictionary<int, float>();
+            var open = new SortedSet<(float level, int cell)>();
+            foreach (int i in cells)
+            {
+                if (!float.IsNaN(river[i]))
+                    Reach(i, Math.Min(brim(i), river[i]));
+            }
+            while (open.Count > 0)
+            {
+                (float at, int cell) = open.Min;
+                open.Remove(open.Min);
+                GridMath.ForEachNeighbour(cell, sizeX, sizeZ, i =>
+                {
+                    if (inside.Contains(i) && float.IsNaN(river[i]))
+                        Reach(i, Math.Min(brim(i), Math.Max(at, ground[i])));
+                });
+            }
+            foreach (int i in cells)
+            {
+                float stands = level.TryGetValue(i, out float known) ? known : brim(i);
+                if (!float.IsNaN(river[i]) || pools(i, stands))
+                    pool.Add((i, stands));
+            }
+
+            void Reach(int i, float at)
+            {
+                if (level.TryGetValue(i, out float known) && known <= at)
+                    return;
+                level[i] = at;
+                open.Add((at, i));
+            }
         }
         return pool;
-
-        void Take(int i, float beside)
-        {
-            if (seen.Contains(i) || !hollow(i))
-                return;
-            bool runs = !float.IsNaN(river[i]);
-            float level = Math.Min(brim(i), runs ? river[i] : beside);
-            if (!runs && !pools(i, level))
-                return;
-            seen.Add(i);
-            pool.Add((i, level));
-        }
     }
 
     /// <summary>The highest water (m) from each cell of a way to its end.</summary>
